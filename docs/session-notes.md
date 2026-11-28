@@ -190,3 +190,4 @@ Video: notes stop ~330 ms at ~49.4 s when a background (venue → Liquid chrome)
 
 Helpers (each in its own worktree): Lag hunter (Opus), Style tuner (Sonnet, styles/*.js only), Pedal builder (Opus, native + gear files).
 Held back: the DigiTech RP500 panel in the pack carries another company's name and logo (same rule as the seven skipped Lab pedals): ask the user.
+- User answered: Mouthpiece uses the microphone (Sing along's mic) as a real talk box; pick-driven mouth only without a mic. Sent the Frozen Lake ice and Deep Ocean sand textures (Style tuner now adds texture support in hdstyle.js) and a STAGEHAND-branded floorboard picture instead of the RP500: Floorboard builder (Sonnet) makes a tone-slot floor unit (4 banks × 5, live LCD, 5 amp knobs) on Jam and Tones.
