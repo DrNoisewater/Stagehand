@@ -181,3 +181,12 @@ Done: `slotgrid.js` (shared two-row slot grid: Jam, tone menu, Tones page, Now p
 
 Status: all done (flicker fix, the Tone line in Sound & settings, HANDOFF, 4.35.0). Waiting on the user: try on the PC.
 
+
+## 4.36 (in progress, 2026-11-28): menu lag, five new pedals, calmer HD styles
+
+Asked (video + pedal pack): flicker and lag when picking things in the highway's side menu; new pedals Mouthpiece (talk box), Chop Shop (slicer), Howlback (feedback), Carousel (rotary), Junction (parallel mixer), and a photo for the loop switcher (Switchback); "make sure these pedals actually function"; HD styles' effects a hair too much (Deep Ocean bubbles), Frozen Lake's highway more like ice; ChatGPT can make textures.
+
+Video: notes stop ~330 ms at ~49.4 s when a background (venue → Liquid chrome) is picked.
+
+Helpers (each in its own worktree): Lag hunter (Opus), Style tuner (Sonnet, styles/*.js only), Pedal builder (Opus, native + gear files).
+Held back: the DigiTech RP500 panel in the pack carries another company's name and logo (same rule as the seven skipped Lab pedals): ask the user.
