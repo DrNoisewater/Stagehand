@@ -5,6 +5,7 @@
  *   [u32 type][u32 length][payload]
  *   in:  1 = JSON command, 2 = song audio (f32 stereo interleaved),
  *        4 = the singer's voice, already tuned (f32 stereo interleaved; 1.2.0)
+ *        6 = the singer's microphone as it is, for Mouthpiece (f32 stereo interleaved; 1.3.0)
  *   out: 1 = JSON event,   3 = guitar input (f32 mono, engine rate)
  */
 #include <stdio.h>
@@ -13,7 +14,7 @@
 #include <math.h>
 #include "host.h"
 
-#define VERSION "1.2.0"
+#define VERSION "1.3.0"
 
 /* ---------------------------------------------------------------- rings -- */
 int ring_init(ring_t *r, uint32_t cap) {
@@ -258,7 +259,7 @@ int slip_pull(slip_t *s, ring_t *r, float *L, float *R, int frames) {
 }
 
 /* ----------------------------------------------------------- host state -- */
-enum { Q_SELECT = 1, Q_PARAM, Q_SONGCFG, Q_SONGON, Q_RESET_IN, Q_VOICECFG, Q_VOICEON };
+enum { Q_SELECT = 1, Q_PARAM, Q_SONGCFG, Q_SONGON, Q_RESET_IN, Q_VOICECFG, Q_VOICEON, Q_MOUTHCFG, Q_MOUTHON };
 typedef struct {
   int type, i;
   float v;
@@ -279,7 +280,7 @@ static struct {
   void *mem;
   size_t memsz;
   int rate, in_rate, in_period, out_period;
-  ring_t in_ring, song_ring, voice_ring, tap_ring, processed_ring, mix_ring;
+  ring_t in_ring, song_ring, voice_ring, mouth_ring, tap_ring, processed_ring, mix_ring;
   _Atomic int monitor;
   drs_t in_drs;
   slip_t song_slip;
@@ -288,6 +289,11 @@ static struct {
   slip_t voice_slip;
   int voice_rate, voice_on;
   float vl[SH_MAX_BLOCK], vr[SH_MAX_BLOCK];
+  /* 4.36: the microphone as it is, shaping Mouthpiece (never heard itself): kept as close to now
+     as the line allows */
+  slip_t mouth_slip;
+  int mouth_rate, mouth_on;
+  float ml[SH_MAX_BLOCK], mr[SH_MAX_BLOCK];
   float song_gain;
   char *spec[SLOTS];
   float *ir[SLOTS];
@@ -303,7 +309,7 @@ static struct {
   float params[SHP_COUNT];
   int params_set[SHP_COUNT];
   _Atomic int xruns;
-  double song_target, voice_target, in_target;
+  double song_target, voice_target, mouth_target, in_target;
   _Atomic int quit;
   _Atomic int lost;
 } H;
@@ -420,6 +426,11 @@ static void drain_queue(void) {
         ring_clear(&H.voice_ring);
         break;
       case Q_VOICEON: H.voice_on = c.i; break;
+      case Q_MOUTHCFG:
+        slip_init(&H.mouth_slip, c.v, H.rate, H.mouth_target * c.v / H.rate);
+        ring_clear(&H.mouth_ring);
+        break;
+      case Q_MOUTHON: H.mouth_on = c.i; break;
     }
   }
 }
@@ -447,6 +458,11 @@ void host_on_render(float *L, float *R, int frames) {
     int ok = drs_pull(&H.in_drs, &H.in_ring, H.inbuf, 0, n);
     if (!ok && H.in_drs.underruns) atomic_store(&H.xruns, H.in_drs.underruns);
     ring_write(&H.tap_ring, H.inbuf, (uint32_t)n);
+    if (H.mouth_on && H.mouth_rate) {
+      slip_pull(&H.mouth_slip, &H.mouth_ring, H.ml, H.mr, n);
+      sh_engine_mouth(H.eng, H.ml);
+    } else
+      sh_engine_mouth(H.eng, 0);
     sh_engine_process(H.eng, H.inbuf, H.gl, H.gr, n);
     int song = H.song_on && H.song_rate, voice = H.voice_on && H.voice_rate;
     if (song || voice) {
@@ -573,6 +589,7 @@ static void cmd_start(const char *j) {
   ring_clear(&H.tap_ring);
   ring_clear(&H.song_ring);
   ring_clear(&H.voice_ring);
+  ring_clear(&H.mouth_ring);
   if (!io_start(&cfg, &H.st, err, sizeof err, code, sizeof code)) {
     send_error(code[0] ? code : "start", err[0] ? err : "Couldn't open the audio devices.", "start");
     return;
@@ -586,6 +603,11 @@ static void cmd_start(const char *j) {
   H.in_target = ip + (cfg.buffer == 0 ? 0.15 : cfg.buffer == 1 ? 0.4 : 1.0) * H.out_period + 24;
   H.song_target = H.rate * 0.06 + H.out_period;
   H.voice_target = H.rate * 0.025 + H.out_period;
+  H.mouth_target = H.rate * 0.012 + H.out_period;
+  {
+    double mr = H.mouth_rate ? H.mouth_rate : H.rate;
+    slip_init(&H.mouth_slip, mr, H.rate, H.mouth_target * mr / H.rate);
+  }
   {
     double vr = H.voice_rate ? H.voice_rate : H.rate;
     slip_init(&H.voice_slip, vr, H.rate, H.voice_target * vr / H.rate);
@@ -754,6 +776,13 @@ static void handle_json(const char *j) {
     if (rate) H.voice_rate = rate;
     if (on && H.voice_rate) q_push(Q_VOICECFG, 0, (float)H.voice_rate);
     q_push(Q_VOICEON, on, 0);
+  } else if (!strcmp(cmd, "mouth")) {
+    /* 4.36: the microphone for Mouthpiece starts or stops */
+    int rate = (int)jnum(j, "rate", 0);
+    int on = (int)jnum(j, "on", 1);
+    if (rate) H.mouth_rate = rate;
+    if (on && H.mouth_rate) q_push(Q_MOUTHCFG, 0, (float)H.mouth_rate);
+    q_push(Q_MOUTHON, on, 0);
   } else if (!strcmp(cmd, "ir")) cmd_ir(j);
   else if (!strcmp(cmd, "nam")) cmd_nam(j);
   else if (!strcmp(cmd, "monitor")) atomic_store(&H.monitor,(int)jnum(j,"on",0));
@@ -782,9 +811,16 @@ static PLAT_THREAD_FN(pump_thread) {
       next_meter = now + 0.05;
       float m[5];
       sh_engine_meters(H.eng, m);
-      char b[300];
-      snprintf(b, sizeof b, "{\"ev\":\"meters\",\"in\":%.5f,\"inPeak\":%.5f,\"out\":%.5f,\"outPeak\":%.5f,\"xruns\":%d,\"songFill\":%.1f,\"songUnderruns\":%d,\"splices\":%d}", m[0], m[1],
+      char b[1400];
+      int bl = snprintf(b, 300, "{\"ev\":\"meters\",\"in\":%.5f,\"inPeak\":%.5f,\"out\":%.5f,\"outPeak\":%.5f,\"xruns\":%d,\"songFill\":%.1f,\"songUnderruns\":%d,\"splices\":%d", m[0], m[1],
                m[2], m[3], atomic_load(&H.xruns), H.rate ? (ring_fill(&H.song_ring) / 2.0 + (double)(H.song_slip.w - H.song_slip.rp)) / H.rate * 1000 : 0, H.song_slip.underruns, H.song_slip.splices);
+      /* 4.36: what the Lab pedals show (Chop Shop's lights, Howlback's meter): [pedal, value] */
+      const float *sh = sh_engine_show(H.eng);
+      int first = 1;
+      for (int k = 0; k < 64 && bl < 1300; k++)
+        if (sh[k] != 0) bl += snprintf(b + bl, sizeof b - bl, "%s[%d,%.4g]", first ? ",\"show\":[" : ",", k, sh[k]), first = 0;
+      if (!first) bl += snprintf(b + bl, sizeof b - bl, "]");
+      snprintf(b + bl, sizeof b - bl, "}");
       send_json(b);
     }
   }
@@ -895,6 +931,7 @@ int main(int argc, char **argv) {
   ring_init(&H.mix_ring,1<<18);
   ring_init(&H.song_ring, 1 << 17);
   ring_init(&H.voice_ring, 1 << 15);
+  ring_init(&H.mouth_ring, 1 << 15);
   H.active = -1;
   plat_thread pump;
   plat_thread_start(&pump, pump_thread, 0);
@@ -937,6 +974,8 @@ int main(int argc, char **argv) {
         ring_write(&H.song_ring, (const float *)payload, len / 4);
       } else if (type == 4 && atomic_load(&H.running)) {
         ring_write(&H.voice_ring, (const float *)payload, len / 4);
+      } else if (type == 6 && atomic_load(&H.running)) {
+        ring_write(&H.mouth_ring, (const float *)payload, len / 4);
       }
       off += 8 + len;
     }

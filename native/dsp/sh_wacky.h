@@ -32,6 +32,9 @@ enum {
   WK_OUROBOROS, WK_PARASITE, WK_RELIQUARY, WK_SEANCE, WK_SEVERED, WK_SHANGO, WK_TEZCATL, WK_VELES, WK_WHOAREYOU, WK_WUKONG,
   /* 4.21: the ten that filled the gaps */
   WK_ANANSI, WK_GLITCHCRAFT, WK_HERMES, WK_ICARUS, WK_MOTHBALL, WK_PHOENIX, WK_RAIJIN, WK_SATURN, WK_SELENE, WK_SUSTAINT,
+  /* 4.36: the talk box, the slicer, the feedback and the rotary speaker (sh_lab5.h);
+     SH_JUNCTION (59, the parallel mixer) comes next, but it lives in the engine */
+  WK_MOUTHPIECE, WK_CHOPSHOP, WK_HOWLBACK, WK_CAROUSEL,
   WK_COUNT
 };
 
@@ -41,7 +44,9 @@ static const char *const WK_KEYS[WK_COUNT] = {
     "Pedal_Annwn", "Pedal_Apoptosis", "Pedal_Bifrost", "Pedal_BluePrince", "Pedal_Claude", "Pedal_DejaVu", "Pedal_Duat", "Pedal_EventHorizon", "Pedal_Fenrir", "Pedal_Inanna",
     "Pedal_Janus", "Pedal_Kitsune", "Pedal_Kukulkan", "Pedal_Long", "Pedal_Maui", "Pedal_Mimic", "Pedal_Molt", "Pedal_Nataraja", "Pedal_Nothing", "Pedal_Olympus",
     "Pedal_Ouroboros", "Pedal_Parasite", "Pedal_Reliquary", "Pedal_Seance", "Pedal_Severed", "Pedal_Shango", "Pedal_Tezcatl", "Pedal_Veles", "Pedal_WhoAreYou", "Pedal_Wukong",
-    "Pedal_Anansi", "Pedal_Glitchcraft", "Pedal_Hermes", "Pedal_Icarus", "Pedal_Mothball", "Pedal_Phoenix", "Pedal_Raijin", "Pedal_Saturn", "Pedal_Selene", "Pedal_Sustaint"};
+    "Pedal_Anansi", "Pedal_Glitchcraft", "Pedal_Hermes", "Pedal_Icarus", "Pedal_Mothball", "Pedal_Phoenix", "Pedal_Raijin", "Pedal_Saturn", "Pedal_Selene", "Pedal_Sustaint",
+    "Pedal_Mouthpiece", "Pedal_ChopShop", "Pedal_Howlback", "Pedal_Carousel"};
+_Static_assert(WK_COUNT == SH_JUNCTION, "the Junction takes the next pedal number");
 
 static const float WK_NOLIVE[SHP_COUNT];
 
@@ -397,6 +402,9 @@ struct wk_c {
   int word, rise, wprev;    /* 4.20: this pedal's live slot (SHP_LABW0 + kind): held bits, and bits pressed this block */
   float lval;               /* 4.20: its live value (SHP_LABV0 + kind) */
   int own;                  /* 4.20: the pedal shapes your own sound too, so Mix 0 doesn't switch it off */
+  int side;                 /* 4.36: the singer's microphone is coming in (Mouthpiece) */
+  float sv;                 /* 4.36: the microphone's sample now */
+  float *show;              /* 4.36: what the pedal shows (lights, a meter): SHP_SHOW0 + its number */
   double sr;
   const float *live;
   float gd, gw, trim, fs;
@@ -410,6 +418,8 @@ static inline int wk_latched(const wk_c *c) { return ((int)c->live[SHP_WK_LATCH]
 static void wk_base(wk_c *c, int kind, const sh_gear *g, double sr, int bass, const float *live, float mixdef) {
   c->kind = kind, c->bass = bass, c->sr = sr;
   c->live = live ? live : WK_NOLIVE;
+  static float noshow;
+  c->show = live ? (float *)live + SHP_SHOW0 + kind : &noshow; /* the engine's own array: it isn't read-only */
   c->fs = bass ? 0.7f : 1.f;
   wk_blend(wk_raw(g, "mix", mixdef * 100) / 100.f, &c->gd, &c->gw);
   c->trim = (float)sh_db2lin(sh_clamp(wk_raw(g, "trim", 0), -18, 6));
@@ -1409,8 +1419,10 @@ static void wacky_proc(sh_block *b, float *L, float *R, int n) {
     c->rise = c->word & ~c->wprev, c->wprev = c->word;
     c->lval = c->live[SHP_LABV0 + c->kind];
   }
+  c->side = b->side != 0;
   for (int i = 0; i < n; i++) {
     float x = R ? 0.5f * (L[i] + R[i]) : L[i];
+    c->sv = b->side ? b->side[i] : 0.f;
     float x0 = b->in0 ? b->in0[i] : x;
     float dry = x;
     float y = c->run(c, x, x0, &dry);
