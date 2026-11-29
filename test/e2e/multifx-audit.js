@@ -103,10 +103,17 @@ module.exports = async ({ page, outDir, check }) => {
   await click(J, '.mx-bank[data-bank="down"]');
   s = await look(J);
   check(s.set === 'F' && s.bank === fb && s.live && s.live.name === names[1], `▼ comes back to the factory banks and plays nothing new (${s.set}${s.bank})`);
-  await click(J, '.mx-sw[data-sw="1"]');
+  await click(J, '.mx-sw[data-sw="5"]');
   await sleep(200);
   s = await look(J);
   check(/empty/.test(s.said) && s.live.name === names[1], `an empty place says so and changes nothing (“${s.said}”)`);
+  const voices = await page.evaluate(async () => {
+    const m = await import('./js/multifx.js');
+    const list = m.factoryList('guitar').filter(Boolean).map((e) => e.name);
+    const bank = m.banksFor('guitar').find((b) => b.name === 'VOICES AND SPIN');
+    return { has: ['Talking guitar', 'Talk box solo', 'Spinning speaker', 'Leslie blues'].every((n) => list.includes(n)), bank: !!bank, talk: m.blockOf({ slot: 'pre', key: 'Pedal_Mouthpiece' }), rot: m.blockOf({ slot: 'post', key: 'Pedal_Carousel' }) };
+  });
+  check(voices.has && voices.bank && voices.talk === 1 && voices.rot === 5, `the talk box and spinning speaker tones are factory presets in a “Voices and spin” bank; talk box is on WAH, rotary on MOD (${JSON.stringify(voices)})`);
 
   // ---- 3. STOMP
   await playF(J, first);

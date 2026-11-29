@@ -59,8 +59,9 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const USER_SLOTS = 50;
 export const PER_BANK = 5;
 
-const STYLE_ORDER = ['Metal', 'Punk', 'Grunge', 'Blues', 'Funk', 'Country', 'Surf', 'Reggae', 'Jazz', 'Ambient', 'Indie', 'Clean', 'Classic rock', 'Rock', 'Lead'];
-const styleOf = (e) => STYLE_ORDER.find((s) => (e.tags || []).includes(s)) || 'Rock';
+const STYLE_ORDER = ['Metal', 'Punk', 'Grunge', 'Blues', 'Funk', 'Country', 'Surf', 'Reggae', 'Jazz', 'Ambient', 'Indie', 'Clean', 'Classic rock', 'Rock', 'Lead', 'Voices and spin'];
+// the talk box and the spinning speaker tones share one bank
+const styleOf = (e) => ((e.tags || []).some((t) => t === 'talk box' || t === 'rotary') ? 'Voices and spin' : STYLE_ORDER.find((s) => (e.tags || []).includes(s)) || 'Rock');
 
 /** The factory presets for guitar or bass, in order (grouped by style). Empty places are left at the end for more. */
 export function factoryList(kind) {
@@ -90,6 +91,8 @@ export function blockOf(g) {
   if (!g || g.key === LOOP_KEY) return -1;
   if (g.slot === 'amp') return 3;
   if (g.slot === 'cab') return 4;
+  if (g.key === 'Pedal_Mouthpiece') return 1; // the talk box sits with the wah: a mouth-shaped filter
+  if (g.key === 'Pedal_Carousel') return 5; // the spinning speaker is a modulation
   const info = gearInfo(g.key) || {};
   if (info.sec === 'echoes') return 6;
   if (info.sec === 'rooms') return 7;
@@ -111,6 +114,8 @@ export function gearAbbr(g) {
   if (b === 0) return /Gate/i.test(key) ? 'GATE' : 'COMP';
   if (b === 6) return 'DLY';
   if (b === 7) return 'REV';
+  if (/Mouthpiece/i.test(key)) return 'TALK';
+  if (/Carousel/i.test(key)) return 'ROTR';
   if (/Wah/i.test(key)) return 'WAH';
   if (/Octav|Pitch/i.test(key)) return 'OCT';
   if (/Chorus/i.test(key)) return 'CHR';

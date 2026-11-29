@@ -1175,7 +1175,6 @@ export class Rig extends EventTarget {
       this.live('labLatch', labLatch(play));
       this._labFollow(play);
       // 4.36: a Mouthpiece in the tone listens to the singer's microphone (talkbox.js, loaded when first needed)
-      this.playing = play;
       if (this._talk || (play.gear || []).some((g) => g && g.key === 'Pedal_Mouthpiece')) (this._talk ||= import('./talkbox.js').then((m) => m.talkbox.bind(this))).then((t) => t.follow());
       const slot = await this._slotFor(play);
       if (this.backend !== backend) return { ok: false, tone, error: 'The sound engine restarted. Try again.' };
