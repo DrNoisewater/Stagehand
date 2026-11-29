@@ -21,8 +21,9 @@ import { state, on, emit, setPage } from './store.js';
 import { h, icon, esc, toast, showMenu, confirmDialog } from './ui.js';
 import { rig, TONES } from './rig.js';
 import { loadGear } from './gearspec.js';
-import { readingBar, tonelib, byId, useTone, saveTone, removeTone, assignSlot, SLOT_GELS, SLOT_COUNT, TYPE_GELS, TYPE_NAMES, knobsOf, orderedGear, shortGearName, gelOf, chainText, songToneLibrary, bySlot, activeSlot, slotKey, slotKeyWords } from './tonelib.js';
+import { readingBar, tonelib, byId, useTone, saveTone, removeTone, assignSlot, SLOT_GELS, SLOT_COUNT, TYPE_GELS, TYPE_NAMES, knobsOf, orderedGear, shortGearName, gelOf, chainText, songToneLibrary, bySlot, activeSlot, slotKey, slotKeyWords, nowPlayingTone } from './tonelib.js';
 import { shiftToggle } from './slotgrid.js';
+import { floorboardPanel } from './floorboard.js';
 import { aboutCard, linkSheet, sheetFold } from './gearabout.js';
 import { chainEl, gearLineup, gearFaceplate, rotaryKnob, fmtKnob, gearSummary, demoButton, stopDemo, gearKnob, labStrip } from './rigui.js';
 import { realAmpStrip, realBadge, getAllRealAmps, batch } from './realamps.js';
@@ -66,6 +67,24 @@ const T = {
 };
 const listCol = h('section.tones-list', { 'aria-label': 'Tone list' });
 const editCol = h('section.tones-edit', { 'aria-label': 'Tone editor' });
+// 4.36: the Floorboard sits at the top of the editor; its knobs edit the tone being played, like the knobs below it
+const drafting = () => !!T.draft && (rig.mode === 'live' || (rig.mode === 'preset' && !!T.draft.id && T.draft.id === rig.toneId));
+const floor = floorboardPanel({
+  tone: () => (drafting() ? T.draft : nowPlayingTone().tone),
+  editable: () => drafting() || (rig.mode === 'preset' && !!byId(rig.toneId) && !dirty()),
+  setKnob: (ampKey, key, v) => {
+    const apply = () => {
+      const g = T.draft.gear.find((x) => x.slot === 'amp' && x.key === ampKey) || T.draft.gear.find((x) => x.slot === 'amp');
+      if (!g) return;
+      g.knobs = { ...(g.knobs || {}), [key]: v };
+      changed();
+    };
+    if (drafting()) return apply();
+    const t = byId(rig.toneId);
+    if (rig.mode === 'preset' && t) select(mineItem(t), { audition: false }).then((ok) => ok && drafting() && apply());
+  },
+  settle: () => state.page === 'tones' && renderEditor(),
+});
 root.append(listCol, editCol);
 
 let DB = {};
@@ -645,7 +664,8 @@ function addMenu(e) {
 }
 
 function renderEditor() {
-  editCol.innerHTML = '';
+  for (const c of [...editCol.childNodes]) if (c !== floor) c.remove(); // the Floorboard stays put (a knob may be mid-turn)
+  if (floor.parentNode !== editCol) editCol.prepend(floor);
   const d = T.draft;
   if (!d) {
     root.classList.remove('simple');
