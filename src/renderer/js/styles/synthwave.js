@@ -150,7 +150,7 @@ float swPalm(vec2 p, float seed) {
   }
   return d;
 }
-vec3 hdSky(HDSky s) {
+vec3 skyProc(HDSky s) {
   vec3 rd = s.rd;
   float y = rd.y;
   float az = atan(rd.x, rd.z);
@@ -262,6 +262,14 @@ vec3 hdSky(HDSky s) {
   // the horizon line glows
   c += vec3(1.0, 0.4, 0.6) * exp(-abs(y) / max(aa * 1.5, 0.0015)) * 0.35;
   return c;
+}
+// 4.36: the backdrop picture (sky-*.webp) is the sky; the procedural one above stays as the fallback
+vec3 hdSky(HDSky s) {
+  vec3 c = skyProc(s);
+  if (uBackOn < 0.5) return c;
+  vec3 p = hdPano(uBack, s.rd, 0.5) * 0.85;
+  p *= 1.0 + 0.05 * uPulse * uFx;
+  return p;
 }
 `;
 
@@ -395,13 +403,13 @@ vec4 hdSprite(HDSprite p) {
 
 export default function build(K) {
   // hits: neon sparks in the note's colour with white-hot heads, and slower glowing motes
-  const sparks = K.emitter({ max: 1600, life: [0.35, 0.8], speed: [3.5, 8.0], up: 1, spread: 2.5, toward: [-2.0, 1.0], accel: [0, -7.5, 0], drag: 1.4, size: [0.075, 0.028], shape: 1, stretch: 0.07, colA: [2.0, 1.9, 2.0], colB: [1, 0.2, 0.8], tintA: 0.55, tintB: 0.85, alpha: 1, jitter: 0.12 });
-  const motes = K.emitter({ max: 500, life: [0.6, 1.2], speed: [0.6, 1.8], up: 1, spread: 2.2, toward: [-0.8, 0.6], accel: [0, 0.8, 0], drag: 1.6, size: [0.13, 0.04], shape: 0, colA: [1.2, 1.2, 1.2], colB: [0.3, 0.8, 1], tintA: 0.8, tintB: 0.5, alpha: 0.8, jitter: 0.2, stagger: 0.08 });
-  const trickle = K.emitter({ max: 400, life: [0.25, 0.5], speed: [1.0, 2.4], up: 1, spread: 2.2, toward: [-1.2, 0.2], accel: [0, -5, 0], drag: 1.3, size: [0.03, 0.012], shape: 1, stretch: 0.04, colA: [1.4, 1.3, 1.5], colB: [1, 0.3, 0.9], tintA: 0.5, tintB: 0.9, alpha: 0.85, jitter: 0.1 });
+  const sparks = K.emitter({ max: 800, life: [0.297, 0.68], speed: [3.5, 8.0], up: 1, spread: 2.5, toward: [-2.0, 1.0], accel: [0, -7.5, 0], drag: 1.4, size: [0.075, 0.028], shape: 1, stretch: 0.07, colA: [2.0, 1.9, 2.0], colB: [1, 0.2, 0.8], tintA: 0.55, tintB: 0.85, alpha: 0.8, jitter: 0.12 });
+  const motes = K.emitter({ max: 250, life: [0.51, 1.02], speed: [0.6, 1.8], up: 1, spread: 2.2, toward: [-0.8, 0.6], accel: [0, 0.8, 0], drag: 1.6, size: [0.13, 0.04], shape: 0, colA: [1.2, 1.2, 1.2], colB: [0.3, 0.8, 1], tintA: 0.8, tintB: 0.5, alpha: 0.64, jitter: 0.2, stagger: 0.08 });
+  const trickle = K.emitter({ max: 200, life: [0.212, 0.425], speed: [1.0, 2.4], up: 1, spread: 2.2, toward: [-1.2, 0.2], accel: [0, -5, 0], drag: 1.3, size: [0.03, 0.012], shape: 1, stretch: 0.04, colA: [1.4, 1.3, 1.5], colB: [1, 0.3, 0.9], tintA: 0.5, tintB: 0.9, alpha: 0.68, jitter: 0.1 });
   let acc = 0;
   return {
     floor: { glsl: FLOOR },
-    sky: { glsl: SKY },
+    sky: { glsl: SKY, textures: { uBack: 'sky-synthwave-drive' } },
     gem: { glsl: GEM },
     tube: { glsl: TUBE },
     trail: { glsl: TRAIL, add: true },
@@ -410,8 +418,8 @@ export default function build(K) {
     chordGlass: ['#14062e', '#2e0c52'],
     onHit(e) {
       const k = e.dead ? 1.2 : 1;
-      sparks.burst(e.x, e.y, e.z - 0.05, e.chord ? 26 : 46, e.rgb, k);
-      motes.burst(e.x, e.y, e.z, e.chord ? 6 : 12, e.rgb, k);
+      sparks.burst(e.x, e.y, e.z - 0.05, e.chord ? 17 : 30, e.rgb, k);
+      motes.burst(e.x, e.y, e.z, e.chord ? 4 : 8, e.rgb, k);
     },
     frame(F) {
       // a held note keeps throwing a few sparks, like a grinder on chrome
@@ -419,7 +427,7 @@ export default function build(K) {
         acc = 0;
         return;
       }
-      acc += F.dt * 18;
+      acc += F.dt * 12;
       const n = Math.floor(acc);
       if (!n) return;
       acc -= n;

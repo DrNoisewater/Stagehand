@@ -102,6 +102,27 @@ The light posts at a hit use the palette's `railHot` (or `postA`) instead of whi
 `:H` on a still (`T:17.3::H`) hits the notes of the last 0.15 s dead on with the clock stopped, so a hit
 looks the same however busy the machine is; add `HWGFX=high` (Auto may pick Low in software rendering).
 
+## Pictures for the surface and the sky (4.36)
+
+A style can use real pictures. They are loaded and sent to the graphics card before the style shows (with the
+programs), mipmapped, anisotropic (8x), repeating; only the style in use keeps them. Files are in
+`src/renderer/art/hwtex/`, WebP, a big and a small copy (Low uses the small one).
+
+```js
+floor: { glsl: FLOOR, textures: { uIce: 'frozen-lake' } },   // frozen-lake-2048.webp / -1024.webp, seamless both ways
+sky:   { glsl: SKY,   textures: { uBack: 'sky-frozen-lake' } } // sky-frozen-lake-4096.webp / -2048.webp
+```
+
+The shader gets `uniform sampler2D uIce; uniform float uIceOn;` (`On` is 0 until the picture is in, so keep the
+procedural look as the fallback). Sample a floor picture in world space, `texture2D(uIce, q / 10.0)` with
+`q = vec2(f.p.x, f.track)`, so it moves with the notes; the number is how many world units one tile covers.
+Keep the floor darker than the notes. A sky picture is a 4096 x 1536 panorama (seamless left to right, horizon
+60% of the way down): `hdPano(uBack, s.rd, off)` returns its colour in a view direction; it covers 120 degrees
+across so it stays sharp, and `off` (0..1) turns it sideways. Each style renames its procedural sky to
+`skyProc` and wraps it in a new `hdSky` that returns the panorama when `uBackOn` is 1.
+Particle tuning (4.36): each emitter's `max` caps how many hit particles live at once; burst counts are in
+`onHit`; ambient drift is the `count` of each `K.field`.
+
 ## Rules
 
 - **Same places, same sizes.** Positions come from the highway; never move a note, string or fret.

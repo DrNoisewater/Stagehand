@@ -61,6 +61,18 @@ vec4 hdFloor(HDFloor f) {
   vec2 q = vec2(f.p.x, f.track);
   float crack, halo, lava;
   vec3 c = basalt(q, f.fw, crack, halo, lava);
+  // 4.36: the basalt picture: its rock, and its orange seams as the lava (they still flow, flare and glow)
+  if (uLavaOn > 0.5) {
+    vec2 tuv = q / 6.5;
+    vec3 tx = texture2D(uLava, tuv).rgb;
+    float seam = smoothstep(0.1, 0.5, tx.r - tx.b);
+    float soft = smoothstep(0.03, 0.3, texture2D(uLava, tuv, 3.5).r - texture2D(uLava, tuv, 3.5).b);
+    float lum = dot(tx, vec3(0.33, 0.45, 0.22));
+    c = vec3(0.075, 0.055, 0.05) * (0.5 + 2.6 * lum) * (1.0 - 0.8 * seam);
+    float live2 = smoothstep(0.22, 0.65, lava);
+    crack = seam * (0.3 + 0.7 * live2);
+    halo = soft * (0.25 + 0.75 * live2);
+  }
   float pulse = 1.0 + 0.12 * uPulse * uFx;
   float t = 0.3 + 0.7 * lava + 0.15 * uHeat;
   // the hits: the cracks flare and the rock round them catches the light
@@ -100,7 +112,7 @@ vec4 hdFloor(HDFloor f) {
 
 const SKY = /* glsl */ `
 ${COMMON}
-vec3 hdSky(HDSky s) {
+vec3 skyProc(HDSky s) {
   vec3 rd = s.rd;
   float y = rd.y;
   vec3 hor = vec3(0.62, 0.15, 0.03);
@@ -146,6 +158,14 @@ vec3 hdSky(HDSky s) {
   // the line where the ground meets the sky glows hottest
   c += hor * exp(-abs(y) * 60.0) * 0.6 * (1.0 + 0.4 * uHeat);
   return c;
+}
+// 4.36: the backdrop picture (sky-*.webp) is the sky; the procedural one above stays as the fallback
+vec3 hdSky(HDSky s) {
+  vec3 c = skyProc(s);
+  if (uBackOn < 0.5) return c;
+  vec3 p = hdPano(uBack, s.rd, 0.5) * 0.8;
+  p *= 1.0 + 0.07 * sin(uTime * 0.9 + s.rd.x * 5.0) * uMotion * (0.5 + 0.5 * uHeat);
+  return p;
 }
 `;
 
@@ -286,21 +306,21 @@ export default function build(K) {
   // hits: white-hot sparks that fly up and fall, embers that rise slowly, a few drops of lava
   // 4.34.1: sparks start hot yellow (not white) with a touch of the string's colour, so a splash reads as
   // fire on that string and never washes out the notes beside it
-  const sparks = K.emitter({ max: 1600, life: [0.4, 0.95], speed: [3.5, 8.0], up: 1, spread: 2.3, toward: [-2.4, 0.6], accel: [0, -9.5, 0], drag: 1.2, size: [0.085, 0.035], shape: 1, stretch: 0.1, colA: [1.7, 1.1, 0.5], tintA: 0.2, colB: [1.0, 0.25, 0.02], tintB: 0.3, alpha: 1, jitter: 0.12 });
+  const sparks = K.emitter({ max: 800, life: [0.34, 0.807], speed: [3.5, 8.0], up: 1, spread: 2.3, toward: [-2.4, 0.6], accel: [0, -9.5, 0], drag: 1.2, size: [0.085, 0.035], shape: 1, stretch: 0.1, colA: [1.7, 1.1, 0.5], tintA: 0.2, colB: [1.0, 0.25, 0.02], tintB: 0.3, alpha: 0.8, jitter: 0.12 });
   // the flare: a hot ring that spreads from the note and is gone in a third of a second (Hit burst)
-  const flare = K.emitter({ max: 120, life: [0.28, 0.34], speed: [0, 0], up: 0, spread: 0, accel: [0, 0, 0], drag: 0, size: [0.12, 0.75], shape: 3, colA: [1, 0.6, 0.18], tintA: 0.35, colB: [0.7, 0.12, 0.01], tintB: 0.2, alpha: 0.55 });
+  const flare = K.emitter({ max: 120, life: [0.238, 0.289], speed: [0, 0], up: 0, spread: 0, accel: [0, 0, 0], drag: 0, size: [0.12, 0.75], shape: 3, colA: [1, 0.6, 0.18], tintA: 0.35, colB: [0.7, 0.12, 0.01], tintB: 0.2, alpha: 0.44 });
   // and a soft glow of the lava behind it, low and wide (only light, never a white disc)
-  const glow = K.emitter({ max: 120, life: [0.22, 0.3], speed: [0, 0], up: 0, spread: 0, accel: [0, 0, 0], drag: 0, size: [0.5, 0.9], shape: 4, colA: [0.9, 0.32, 0.05], tintA: 0.25, colB: [0.4, 0.06, 0], alpha: 0.5 });
-  const embers = K.emitter({ max: 600, life: [1.1, 2.3], speed: [0.3, 1.2], up: 1, spread: 2.0, toward: [-0.6, 0.6], accel: [0, 1.3, 0], drag: 1.1, size: [0.075, 0.03], shape: 0, colA: [1, 0.62, 0.16], colB: [0.6, 0.07, 0], alpha: 0.9, jitter: 0.25, stagger: 0.15 });
-  const drops = K.emitter({ max: 300, life: [0.45, 0.8], speed: [1.6, 3.2], up: 1, spread: 1.8, toward: [-1.2, 0.3], accel: [0, -8, 0], drag: 0.6, size: [0.09, 0.06], shape: 0, colA: [1, 0.82, 0.42], colB: [0.85, 0.18, 0], alpha: 0.95, jitter: 0.08 });
-  const trickle = K.emitter({ max: 400, life: [0.25, 0.55], speed: [1.0, 2.6], up: 1, spread: 2.2, toward: [-1, 0.4], accel: [0, -6, 0], drag: 1.2, size: [0.035, 0.016], shape: 1, stretch: 0.05, colA: [1, 0.9, 0.7], colB: [1, 0.35, 0.03], alpha: 0.9, jitter: 0.1 });
+  const glow = K.emitter({ max: 120, life: [0.187, 0.255], speed: [0, 0], up: 0, spread: 0, accel: [0, 0, 0], drag: 0, size: [0.5, 0.9], shape: 4, colA: [0.9, 0.32, 0.05], tintA: 0.25, colB: [0.4, 0.06, 0], alpha: 0.4 });
+  const embers = K.emitter({ max: 300, life: [0.935, 1.955], speed: [0.3, 1.2], up: 1, spread: 2.0, toward: [-0.6, 0.6], accel: [0, 1.3, 0], drag: 1.1, size: [0.075, 0.03], shape: 0, colA: [1, 0.62, 0.16], colB: [0.6, 0.07, 0], alpha: 0.72, jitter: 0.25, stagger: 0.15 });
+  const drops = K.emitter({ max: 150, life: [0.383, 0.68], speed: [1.6, 3.2], up: 1, spread: 1.8, toward: [-1.2, 0.3], accel: [0, -8, 0], drag: 0.6, size: [0.09, 0.06], shape: 0, colA: [1, 0.82, 0.42], colB: [0.85, 0.18, 0], alpha: 0.76, jitter: 0.08 });
+  const trickle = K.emitter({ max: 200, life: [0.212, 0.468], speed: [1.0, 2.6], up: 1, spread: 2.2, toward: [-1, 0.4], accel: [0, -6, 0], drag: 1.2, size: [0.035, 0.016], shape: 1, stretch: 0.05, colA: [1, 0.9, 0.7], colB: [1, 0.35, 0.03], alpha: 0.72, jitter: 0.1 });
   // all the time: embers drifting up from the lava, and big soft ones far off (more on a streak)
-  K.field({ count: 900, box: [-16, 16, -0.2, 7, -2, 46], vel: [0.12, 0.5, -0.45], size: [0.018, 0.045], colA: '#ffb347', colB: '#ff3a0a', alpha: 0.85, sway: 0.35, heatMore: 0.8 });
-  K.field({ count: 90, box: [-30, 30, 1, 14, 18, 70], vel: [0.2, 0.35, -0.6], size: [0.12, 0.3], colA: '#ff7a2a', colB: '#ff2a05', alpha: 0.13, sway: 0.6 });
+  K.field({ count: 630, box: [-16, 16, -0.2, 7, -2, 46], vel: [0.12, 0.5, -0.45], size: [0.018, 0.045], colA: '#ffb347', colB: '#ff3a0a', alpha: 0.85, sway: 0.35, heatMore: 0.8 });
+  K.field({ count: 63, box: [-30, 30, 1, 14, 18, 70], vel: [0.2, 0.35, -0.6], size: [0.12, 0.3], colA: '#ff7a2a', colB: '#ff2a05', alpha: 0.13, sway: 0.6 });
   let acc = 0;
   return {
-    floor: { glsl: FLOOR },
-    sky: { glsl: SKY },
+    floor: { glsl: FLOOR, textures: { uLava: 'basalt-lava' } },
+    sky: { glsl: SKY, textures: { uBack: 'sky-inferno' } },
     gem: { glsl: GEM },
     tube: { glsl: TUBE },
     trail: { glsl: TRAIL },
@@ -308,11 +328,11 @@ export default function build(K) {
     chordGlass: ['#2a0702', '#3d0e04'],
     onHit(e) {
       const k = e.dead ? 1.25 : 1;
-      sparks.burst(e.x, e.y, e.z - 0.05, e.chord ? 24 : 38, e.rgb, k);
+      sparks.burst(e.x, e.y, e.z - 0.05, e.chord ? 15 : 25, e.rgb, k);
       glow.burst(e.x, e.y, e.z - 0.09, 1, e.rgb, k * (e.chord ? 0.6 : 1));
       if (e.burst) flare.burst(e.x, e.y, e.z - 0.1, 1, e.rgb, k);
-      embers.burst(e.x, e.y, e.z, 10, e.rgb, k);
-      drops.burst(e.x, e.y, e.z - 0.05, e.dead ? 5 : 3, e.rgb, k);
+      embers.burst(e.x, e.y, e.z, 6, e.rgb, k);
+      drops.burst(e.x, e.y, e.z - 0.05, e.dead ? 3 : 2, e.rgb, k);
     },
     frame(F) {
       // a held note keeps throwing a few sparks
@@ -320,7 +340,7 @@ export default function build(K) {
         acc = 0;
         return;
       }
-      acc += F.dt * 22;
+      acc += F.dt * 14;
       const n = Math.floor(acc);
       if (!n) return;
       acc -= n;
