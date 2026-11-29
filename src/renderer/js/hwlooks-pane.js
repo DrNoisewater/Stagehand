@@ -51,7 +51,7 @@ function sw(label, sub, on, onFlip) {
 
 function fold(cls, label, value, open, onToggle, body) {
   const head = h('button.hl-fold-head', { type: 'button', 'aria-expanded': String(!!open) }, h('span.hl-fold-l', { text: label }), h('b', { text: value }), h('span.hl-caret', { 'aria-hidden': 'true', text: open ? '▾' : '▸' }));
-  head.onclick = () => onToggle(!open);
+  head.onclick = () => onToggle(head.getAttribute('aria-expanded') !== 'true'); // 4.35.1: may be updated in place
   body.hidden = !open;
   return h(`div.hl-fold.${cls}`, null, head, body);
 }
@@ -113,7 +113,9 @@ function styleTiles(st, { lines = false } = {}) {
 }
 
 function qualityRow(st, label = 'Graphics quality') {
-  return seg(label, null, PRESET_ROWS, st.gfx.preset, (v) => change((s) => (s.gfx = applyPreset(s.gfx, v))));
+  const row = seg(label, null, PRESET_ROWS, st.gfx.preset, (v) => change((s) => (s.gfx = applyPreset(s.gfx, v))));
+  row.classList.add('hl-quality');
+  return row;
 }
 
 /**
@@ -129,16 +131,46 @@ function backgroundPicker(st, o) {
   grid.append(ownBtn);
   for (const v of VENUES) {
     const th = venueThumb(v);
-    const b = h('button.hw-venue', { type: 'button', title: v.name, 'aria-pressed': String(!own && cur === v.id) }, th ? h('img', { src: th, alt: '' }) : h(v.scene ? `i.fluid.sc-${v.scene}` : v.fluid ? 'i.fluid' : 'i.plain'), h('span', { text: v.name }));
+    const b = h('button.hw-venue', { type: 'button', title: v.name, 'data-v': v.id, 'aria-pressed': String(!own && cur === v.id) }, th ? h('img', { src: th, alt: '' }) : h(v.scene ? `i.fluid.sc-${v.scene}` : v.fluid ? 'i.fluid' : 'i.plain'), h('span', { text: v.name }));
     b.onclick = () => {
       o.pick(v.id);
-      if (own) change((s) => (s.bg = 'venue'));
+      if ((loadLooks().bg || 'own') === 'own') change((s) => (s.bg = 'venue'));
       else o.redraw && o.redraw();
     };
     grid.append(b);
   }
-  const name = own ? 'Style’s own room' : (VENUES.find((x) => x.id === cur) || {}).name || 'Venue';
-  return fold('hl-bg-fold', 'Background', name, o.open(), (v) => o.onFold(v), grid);
+  return fold('hl-bg-fold', 'Background', bgName(own, cur), o.open(), (v) => o.onFold(v), grid);
+}
+const bgName = (own, cur) => (own ? 'Style’s own room' : (VENUES.find((x) => x.id === cur) || {}).name || 'Venue');
+
+/**
+ * 4.35.1: the pullout's blocks brought up to date where they are: a pick only moves the highlight
+ * (rebuilding the whole part on every click re-made every picture in it).
+ */
+function syncDrawer(el, st, o) {
+  const own = (st.bg || 'own') === 'own';
+  const cur = o.venue();
+  const about = el.querySelector(':scope > .hl-row .hl-row-t small');
+  if (about) about.textContent = themeById(st.theme).about;
+  el.querySelectorAll('.hl-styles .hl-style').forEach((b, i) => b.setAttribute('aria-checked', String(!!THEMES[i] && THEMES[i].id === st.theme)));
+  const ownBtn = el.querySelector('.hl-own');
+  if (ownBtn) {
+    ownBtn.setAttribute('aria-pressed', String(own));
+    const img = ownBtn.querySelector('img');
+    const src = styleThumb(st.theme);
+    if (img && img.getAttribute('src') !== src) img.setAttribute('src', src);
+  }
+  el.querySelectorAll('.hw-venue[data-v]').forEach((b) => b.setAttribute('aria-pressed', String(!own && cur === b.dataset.v)));
+  const f = el.querySelector('.hl-bg-fold');
+  if (f) {
+    const open = !!o.bgOpen();
+    const head = f.querySelector('.hl-fold-head');
+    head.setAttribute('aria-expanded', String(open));
+    head.querySelector('b').textContent = bgName(own, cur);
+    head.querySelector('.hl-caret').textContent = open ? '▾' : '▸';
+    f.querySelector('.hl-bgs').hidden = !open;
+  }
+  el.querySelectorAll('.hl-quality .hl-seg button').forEach((b, i) => b.setAttribute('aria-pressed', String(!!PRESET_ROWS[i] && PRESET_ROWS[i][0] === st.gfx.preset)));
 }
 
 /**
@@ -147,8 +179,11 @@ function backgroundPicker(st, o) {
  */
 export function drawerLooks(o) {
   const el = h('div.hl-looks.hl-drawer');
+  let built = false;
   const paint = () => {
     const st = loadLooks();
+    if (built) return syncDrawer(el, st, o);
+    built = true;
     const more = h('button.btn.small.hl-more', { type: 'button', text: 'More highway settings' });
     more.onclick = () => o.more();
     swap(el,

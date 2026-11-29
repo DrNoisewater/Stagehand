@@ -28,7 +28,13 @@ export function createFluid(host, { jam = false } = {}) {
   const self = {
     get ready() {
       const a = look();
-      return !!(a && a.splats);
+      // 4.35.1: and its programs are built (they're built without stopping the app, so this can take a moment)
+      if (!a || !a.splats) return false;
+      try {
+        return !a.compiled || !!a.compiled();
+      } catch (_) {
+        return true;
+      }
     },
     /** True when the picture can't be made here (it was rebuilt a few times and still failed). */
     get failed() {
@@ -37,7 +43,7 @@ export function createFluid(host, { jam = false } = {}) {
     ensure() {
       // 3.13: a picture that never started, or that the graphics card took away, used to
       // stay black until another background was picked; now it's rebuilt (a few tries)
-      if (frame && (broken || (!self.ready && performance.now() - born > 5000))) {
+      if (frame && (broken || (!self.ready && performance.now() - born > 10000))) {
         tries++;
         self.drop(true);
       }
