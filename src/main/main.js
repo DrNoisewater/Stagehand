@@ -32,6 +32,7 @@ const { Covers, imageType } = require('./services/covers');
 const { TabService } = require('./services/tabs');
 const { RigAudio } = require('./services/rigaudio');
 const { ToneStore, ToneIndex } = require('./services/tones');
+const { MultiFxStore } = require('./services/multifx');
 const { Stats, Takes } = require('./services/stats');
 const { Levels } = require('./services/levels');
 const { CareerBackups } = require('./services/profile-backup');
@@ -81,6 +82,7 @@ let songFinder = null; // 4.12: CustomsForge in a Stagehand window
 let covers;
 let tabs;
 let toneStore;
+let multiFxStore;
 let toneIndex;
 let stats;
 let levels; // 4.4: points and levels
@@ -559,7 +561,7 @@ function registerIpc() {
   // Native guitar rig: the page asks for a port, we hand one end to the helper relay.
   ipcMain.on('rig:connect', (e, kind) => {
     const { port1, port2 } = new MessageChannelMain();
-    const k = kind === 'song' || kind === 'voice' ? kind : 'control';
+    const k = kind === 'song' || kind === 'voice' || kind === 'mouth' ? kind : 'control';
     rigAudio.attach(port1, k);
     e.sender.postMessage('rig:port', { kind: k }, [port2]);
   });
@@ -572,6 +574,9 @@ function registerIpc() {
   handle('tones:remove', (id) => toneStore.remove(id));
   handle('tones:setSlot', (id, slot) => toneStore.setSlot(id, slot));
   handle('tones:seed', (list) => toneStore.seed(list));
+  handle('multifx:get', () => multiFxStore.get());
+  handle('multifx:save', (n, preset) => multiFxStore.save(n, preset));
+  handle('multifx:remove', (n) => multiFxStore.remove(n));
   handle('tones:library', () => toneIndex.list(library.data.songs ? Object.values(library.data.songs) : library.snapshot().songs, { onProgress: (p) => send('tones:progress', p) }));
   // Real amp captures (NAM) and TONE3000
   handle('cabs:ensure', id => require('./services/cabinets').ensureCab(path.join(D.captures,'Cabinets'),id,(url,opts)=>net.fetch(url,opts)));
@@ -1340,6 +1345,8 @@ app.whenReady().then(async () => {
   try { glimpseLine = new (require('./services/glimpse-line').GlimpseLine)({ rigAudio, log }); glimpseLine.start(); } catch (e) { log(`Glimpse sound line: ${e.message}`); }
   toneStore = new ToneStore(path.join(D.roaming, 'tones.json'));
   await toneStore.load();
+  multiFxStore = new MultiFxStore(path.join(D.roaming, 'multifx.json'));
+  await multiFxStore.load();
   toneIndex = new ToneIndex({ file: path.join(D.local, 'Cache', 'tone-index.json'), log });
   // 4.5: a backup of your career files once a day, before anything reads (or migrates) them
   careerBackups = new CareerBackups({ dataDir: D.roaming, dir: path.join(D.local, 'Backups', 'Career'), version: app.getVersion(), log });
@@ -1521,7 +1528,7 @@ app.on('before-quit', async (e) => {
     discover.cancelGaps();
     stems.stopAll();
     killTracked();
-    await Promise.all([helperGone, room ? room.close() : null, library.save(), settings.save(), discover.save(), importer.save(), toneStore.flush(), stats.flush(), toneIndex ? toneIndex.flush() : null]);
+    await Promise.all([helperGone, room ? room.close() : null, library.save(), settings.save(), discover.save(), importer.save(), toneStore.flush(), multiFxStore ? multiFxStore.flush() : null, stats.flush(), toneIndex ? toneIndex.flush() : null]);
   } catch (_) {}
   clearTimeout(hard);
   app.quit();

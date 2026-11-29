@@ -17,6 +17,7 @@ import { createTuner } from './tuner.js';
 import { drums, PATTERNS } from './drums.js';
 import { looper } from './looper.js';
 import { guitarStatus } from './shell.js';
+import { multifxPanel } from './multifx.js';
 import { modelLabel } from './realamps.js';
 
 const root = document.getElementById('page-play');
@@ -34,7 +35,9 @@ const dropCard = h('section.card.tint.drop3', { 'aria-label': 'Drop', style: { '
 side.append(tuner.el, dropCard);
 const lower=h('div.jam-workbench',null,drumsCard,loopCard);
 const rigColumn=h('div.jam-rig-column',null,rigCard,lower);
-root.append(noteHost, headHost, slotsHost, h('div.play-grid', null, rigColumn, side));
+// 4.36: the MX-50 multi-effects unit: presets for people who don't build a chain; it plays through the same rig as everything here
+const floor = multifxPanel();
+root.append(noteHost, headHost, slotsHost, floor, h('div.play-grid', null, rigColumn, side));
 
 // --------------------------------------------------------------- helpers --
 function current() {

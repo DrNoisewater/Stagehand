@@ -18,6 +18,7 @@ const { Library } = require('../../src/main/services/library');
 const { TabService } = require('../../src/main/services/tabs');
 const { Settings } = require('../../src/main/services/settings');
 const { ToneStore, ToneIndex } = require('../../src/main/services/tones');
+const { MultiFxStore } = require('../../src/main/services/multifx');
 const { Stats, Takes } = require('../../src/main/services/stats');
 const { Captures } = require('../../src/main/services/captures');
 
@@ -174,6 +175,8 @@ class FakePortMain extends EventEmitter {
   }
   const toneStore = new ToneStore(path.join(tmp, 'tones.json'));
   await toneStore.load();
+  const multiFxStore = new MultiFxStore(path.join(tmp, 'multifx.json'));
+  await multiFxStore.load();
   const toneIndex = new ToneIndex({});
   const stats = new Stats(path.join(tmp, 'stats.json'));
   await stats.load();
@@ -309,6 +312,9 @@ class FakePortMain extends EventEmitter {
     'tones.remove': (id) => toneStore.remove(id),
     'tones.setSlot': (id, n) => toneStore.setSlot(id, n),
     'tones.seed': (l) => toneStore.seed(l),
+    'multifx.get': () => multiFxStore.get(),
+    'multifx.save': (n, p) => multiFxStore.save(n, p),
+    'multifx.remove': (n) => multiFxStore.remove(n),
     'tones.library': async () => {
   if (process.env.SH_SLOW_TONES) {
         // stand in for a big library read for the first time: 1,200 songs over ~12 s
@@ -949,7 +955,7 @@ class FakePortMain extends EventEmitter {
   // slot key
   await page.keyboard.press('Digit4');
   await page.waitForTimeout(600);
-  const on4 = await page.locator('.slot.on .num').textContent().catch(() => '');
+  const on4 = await page.locator('.slots .sg-slot.on .sg-k').first().textContent().catch(() => '');
   check(on4 === '4', `key 4 picks slot 4 (${on4})`);
   // turn a knob on the amp (since 4.6 the knobs are on the piece's panel under the rig: a visible one)
   // a level-up card can land over the rig after picking a slot: close it, as you would ("Rock on")
@@ -1111,7 +1117,7 @@ class FakePortMain extends EventEmitter {
   await page.locator('.find-items .tone-item .ti-main').first().click();
   await page.waitForTimeout(800);
   // 3.13: a picked tone shows the simple view first: what it is, play it, put it on a key
-  check((await page.locator('.tones-edit .ts-keys .ts-key').count()) === 8 && (await page.locator('.tones-edit .knobs3').count()) === 0, 'Tones opens a tone simply: keys 2–9 to put it on, no knobs in the way');
+  check((await page.locator('.tones-edit .ts-keys .ts-key').count()) === 9 && (await page.locator('.tones-edit .knobs3').count()) === 0, 'Tones opens a tone simply: keys 2–9 and 0 to put it on, no knobs in the way');
   await shot('7a-tones-simple');
   await page.locator('.tones-edit button:has-text("Edit tone")').click();
   await page.waitForTimeout(1200);

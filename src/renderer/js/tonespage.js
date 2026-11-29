@@ -18,11 +18,12 @@ import {cabinetFor} from './cabinets.js';
  */
 import { api } from './api.js';
 import { state, on, emit, setPage } from './store.js';
-import { h, icon, esc, toast, showMenu, confirmDialog } from './ui.js';
+import { h, icon, esc, toast, showMenu, confirmDialog, modal } from './ui.js';
 import { rig, TONES } from './rig.js';
 import { loadGear } from './gearspec.js';
-import { readingBar, tonelib, byId, useTone, saveTone, removeTone, assignSlot, SLOT_GELS, SLOT_COUNT, TYPE_GELS, TYPE_NAMES, knobsOf, orderedGear, shortGearName, gelOf, chainText, songToneLibrary, bySlot, activeSlot, slotKey, slotKeyWords } from './tonelib.js';
+import { readingBar, tonelib, byId, useTone, saveTone, removeTone, assignSlot, SLOT_GELS, SLOT_COUNT, TYPE_GELS, TYPE_NAMES, knobsOf, orderedGear, shortGearName, gelOf, chainText, songToneLibrary, bySlot, activeSlot, slotKey, slotKeyWords, nowPlayingTone } from './tonelib.js';
 import { shiftToggle } from './slotgrid.js';
+import { multifxPanel } from './multifx.js';
 import { aboutCard, linkSheet, sheetFold } from './gearabout.js';
 import { chainEl, gearLineup, gearFaceplate, rotaryKnob, fmtKnob, gearSummary, demoButton, stopDemo, gearKnob, labStrip } from './rigui.js';
 import { realAmpStrip, realBadge, getAllRealAmps, batch } from './realamps.js';
@@ -32,6 +33,8 @@ import { groupSongTones, describeTone, CHARACTERS } from './tonesongs.js';
 import { gateControl } from './pedalboard.js';
 import { loopChip, loopFace } from './loopui.js';
 import { LOOP_KEY, LOOP_NAME, hasLoopSwitchGear } from './loopswitch.js';
+import { JUNCTION_KEY, hasJunctionGear } from './junction.js';
+import { pathChip } from './junctionui.js';
 
 const root = document.getElementById('page-tones');
 const load = (k, d) => {
@@ -66,6 +69,8 @@ const T = {
 };
 const listCol = h('section.tones-list', { 'aria-label': 'Tone list' });
 const editCol = h('section.tones-edit', { 'aria-label': 'Tone editor' });
+// 4.36: the MX-50 multi-effects unit sits at the top of the editor
+const floor = multifxPanel();
 root.append(listCol, editCol);
 
 let DB = {};
@@ -302,12 +307,31 @@ function renderList() {
   const scroll = listCol.scrollTop;
   listCol.innerHTML = '';
   const create = h('button.btn.primary.tw-create', { type: 'button', html: `${icon('plus')}<span>Create tone</span>`, title: 'Make a new tone step by step, hearing each choice as you play' });
-  create.onclick = () => import('./tonewizard.js').then((w) => w.openToneWizard());
+  // 4.36: two ways to a sound: build it piece by piece, or pick a preset on the MX-50
+  create.onclick = () => {
+    const build = h('button.btn.primary', { type: 'button', text: 'Build your own', title: 'Make a tone step by step, hearing each choice as you play' });
+    const mx = h('button.btn', { type: 'button', text: 'Use the MX-50', title: 'Presets for any style: pick one and play, then change it or keep it' });
+    const m = modal({
+      title: 'Create a tone',
+      body: h('div.tones-hint', { text: 'Build your own from pedals, an amp and a cabinet, or start from a ready-made sound on the MX-50: about 50 styles to pick from, and 50 places to keep your own.' }),
+      footer: [build, mx],
+    });
+    build.onclick = () => {
+      m.close();
+      import('./tonewizard.js').then((w) => w.openToneWizard());
+    };
+    mx.onclick = () => {
+      m.close();
+      floor.show({ big: true, ready: true });
+    };
+  };
+  const mxBtn = h('button.btn.tw-mx', { type: 'button', html: `<span>MX-50</span>`, title: 'The MX-50 multi-effects unit: presets for any style, pick one and play' });
+  mxBtn.onclick = () => floor.show({ big: true, ready: true });
   const mine = mineItems();
   const onKeys = mine.filter((it) => it.slot).length;
   const count = mine.length ? `${mine.length} ${mine.length === 1 ? 'tone' : 'tones'} of your own · ${onKeys} on keys` : 'No tones of your own yet';
   // 4.25: a page head like Songs and Gear (a big title in capitals, a small count line)
-  listCol.append(h('div.tones-titlebar.tones-head', null, h('div.tones-title', null, h('h1.page-title', { text: 'Tones' }), h('div.sub', { text: count })), create));
+  listCol.append(h('div.tones-titlebar.tones-head', null, h('div.tones-title', null, h('h1.page-title', { text: 'Tones' }), h('div.sub', { text: count })), h('div.tw-actions', null, mxBtn, create)));
 
   // your keys
   listCol.append(h('div.tk-head', null, h('h2.tk-h', { text: 'Your keys' }), h('span.tk-note', { text: 'Press a key while you play to switch' })), keyCards(), gateControl({ compact: true }));
@@ -645,7 +669,8 @@ function addMenu(e) {
 }
 
 function renderEditor() {
-  editCol.innerHTML = '';
+  for (const c of [...editCol.childNodes]) if (c !== floor) c.remove(); // the Floorboard stays put (a knob may be mid-turn)
+  if (floor.parentNode !== editCol) editCol.prepend(floor);
   const d = T.draft;
   if (!d) {
     root.classList.remove('simple');
@@ -758,6 +783,8 @@ function renderAdvanced(d) {
       );
     // 4.35: with a Loop switcher in the tone, say which loop this is in
     if (hasLoopSwitchGear(d) && g.key !== LOOP_KEY) card.append(draftLoopChip(d, g));
+    // 4.36: with a Junction in the tone, say which of its paths this is on
+    if (hasJunctionGear(d) && g.key !== JUNCTION_KEY) card.append(draftPathChip(g));
     const knobs = h('div.knobs3');
     if (g.key === LOOP_KEY) knobs.append(loopFace());
     else for (const k of knobsOf(g)) {
@@ -773,7 +800,7 @@ function renderAdvanced(d) {
     }
     knobs.append(...labStrip(g)); // 4.20: The Lab's footswitches, held to play
     if (!knobs.childNodes.length) knobs.append(h('span', { text: 'No knobs on this one.', style: { color: 'var(--ink-3)' } }));
-    const faceplate = gearFaceplate(g.key, knobs, { bypass: { on: () => !g.bypass, toggle: () => byp.onclick() } });
+    const faceplate = g.key === LOOP_KEY ? null : gearFaceplate(g.key, knobs, { bypass: { on: () => !g.bypass, toggle: () => byp.onclick() } }); // (the Loop switcher's picture is in its face)
     if (faceplate) card.append(faceplate);
     card.append(knobs);
     // 4.22: what it does and what every control does, under the knobs
@@ -802,11 +829,25 @@ function draftLoopChip(d, g) {
   });
 }
 
+function draftPathChip(g) {
+  return pathChip({
+    value: g.path,
+    name: shortGearName(g.key),
+    onPick: (v) => {
+      if (v) g.path = v;
+      else delete g.path;
+      changed();
+      renderEditor();
+    },
+  });
+}
+
 function cabCard(d) {
   const card = h('div.card.tint.te-cab', { style: { '--gel': 'var(--gel-bass)' } });
   card.append(h('div.card-head', null, h('h2', { text: 'Cabinet' })));
   const ci = d.gear.findIndex((g) => g.slot === 'cab');
   if (hasLoopSwitchGear(d) && ci >= 0) card.append(draftLoopChip(d, d.gear[ci]));
+  if (hasJunctionGear(d) && ci >= 0) card.append(draftPathChip(d.gear[ci]));
   const all = cabs();
   if (ci < 0) {
     const add = h('button.btn.soft', { type: 'button', text: '+ Add a cabinet' });

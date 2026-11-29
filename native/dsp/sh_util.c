@@ -82,6 +82,7 @@ static const char *field(const char *s, char *out, int cap, int lower) {
  *   gear <tab> pre|amp|post|cab|rack <tab> Key
  *   k <tab> Knob Name <tab> value <tab> min <tab> max     (applies to the last gear)
  *   gate <tab> dB
+ *   path <tab> 1|2|3     (4.36: the last gear sits on the Junction's path A, B or C)
  */
 int sh_parse_spec(const char *t, sh_spec *o) {
   sh_memset(o, 0, sizeof(*o));
@@ -108,6 +109,9 @@ int sh_parse_spec(const char *t, sh_spec *o) {
         k->hi = (float)parse_num(&t);
         if (k->hi <= k->lo) k->lo = 0, k->hi = 100;
       }
+    } else if (sh_eq(w, "path") && o->ngear) {
+      int p = (int)parse_num(&t);
+      o->g[o->ngear - 1].path = p >= 1 && p <= 3 ? p : 0;
     } else if (sh_eq(w, "gate")) {
       o->gate_db = (float)parse_num(&t);
     }

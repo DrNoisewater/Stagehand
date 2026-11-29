@@ -1090,7 +1090,8 @@ function photoTextures(name) {
   p = { ready: false, w: 16, h: 9, soft: null, lit: null };
   const img = new Image();
   img.decoding = 'async';
-  img.onload = () => {
+  const build = () => {
+    if (p.ready) return;
     const w = img.naturalWidth;
     const h = img.naturalHeight;
     const mk = (cw, ch, filter) => {
@@ -1113,6 +1114,8 @@ function photoTextures(name) {
     p.ready = true;
   };
   img.src = `venues/${name}.jpg`;
+  // 4.35.1: decoded off the page's own time first (drawing an undecoded picture decodes it there and then)
+  img.decode().then(build, () => img.naturalWidth && build());
   PHOTOS.set(name, p);
   return p;
 }
@@ -1262,6 +1265,10 @@ export function createRenderer3D(canvas) {
      * The venue: v = { photo, horizon } or null for plain; vpY where the
      * highway's far end meets the floor (CSS px), shift −1..1 (camera drift).
      */
+    /** True once a venue photo is loaded and prepared (it starts loading on the first ask). */
+    photoReady(name) {
+      return photoTextures(name).ready;
+    },
     setVenue(v, vpY, shift, pulse, heat) {
       const u = back.uniforms;
       u.res.value.set(W, H);

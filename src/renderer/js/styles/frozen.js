@@ -127,6 +127,12 @@ vec4 hdFloor(HDFloor f) {
   vec3 rd = normalize(vec3(f.p.x, 0.0, f.p.y) - cam);
   float crack;
   vec3 c = iceDeep(q, rd, f.fw, crack);
+  // 4.36: the ice picture (deep blue, scratches, cracks, frosty patches) over the deep cracks; it scrolls with the notes
+  if (uIceOn > 0.5) {
+    vec3 tx = texture2D(uIce, q / 10.0).rgb;
+    vec3 tx2 = texture2D(uIce, q / 27.0 + vec2(0.37, 0.61) + rd.xz * 0.05).rgb;
+    c = c * 0.5 + tx * 0.55 + tx2 * 0.12;
+  }
   float inL = f.inLane;
   float edge = f.lane;
   // the sky reflected off the top of the ice (more at a glancing look)
@@ -138,6 +144,35 @@ vec4 hdFloor(HDFloor f) {
   float side = smoothstep(1.0, 6.0, edge);
   float fz = frost(q, side) * (0.25 + 0.75 * side) * (1.0 - inL);
   c = mix(c, vec3(0.42, 0.52, 0.62), fz * 0.55);
+  // 4.36: real ice: a lighter frosted skin over the deep blue, cloudy white patches, fine scratches and
+  // hairline cracks, a soft sheen, frost along the edges of the hand position
+  float pxI = max(f.fw.x, f.fw.y);
+  float procIce = step(uIceOn, 0.5);
+  c = mix(c, vec3(0.13, 0.27, 0.42), 0.24 * (1.0 - 0.5 * inL));
+  float cloud = smoothstep(0.48, 0.86, hdFbm(q * 0.2 + 9.0, 2.0 + uQ * 0.5));
+  c = mix(c, vec3(0.5, 0.64, 0.78), cloud * 0.3 * (1.0 - 0.55 * inL));
+  vec2 sq = vec2(q.x * 0.94 + q.y * 0.34, q.y * 0.94 - q.x * 0.34);
+  float scr = 1.0 - abs(2.0 * hdNoise(sq * vec2(1.3, 15.0)) - 1.0);
+  float scrOn = smoothstep(0.4, 0.7, hdNoise(q * 0.3 + 4.0));
+  float scrVis = 1.0 - smoothstep(0.15, 0.5, pxI * 15.0);
+  c += vec3(0.7, 0.86, 1.0) * smoothstep(0.9, 0.985, scr) * scrOn * scrVis * 0.16 * procIce;
+  if (uQ > 0.5 && procIce > 0.5) {
+    vec2 sq2 = vec2(q.x * 0.5 - q.y * 0.87, q.y * 0.5 + q.x * 0.87);
+    float scr2 = 1.0 - abs(2.0 * hdNoise(sq2 * vec2(1.0, 22.0) + 11.0) - 1.0);
+    float vis2 = 1.0 - smoothstep(0.15, 0.5, pxI * 22.0);
+    c += vec3(0.85, 0.94, 1.0) * smoothstep(0.93, 0.99, scr2) * smoothstep(0.5, 0.75, hdNoise(q * 0.4 + 21.0)) * vis2 * 0.12;
+    vec3 hv = hdVoronoi(q * 0.33 + 3.1);
+    float haa = pxI * 0.33 * 2.0 + 1e-4;
+    float hcore = 1.0 - smoothstep(0.007 - haa, 0.007 + haa, hv.y);
+    hcore *= 1.0 - clamp(haa / 0.007 - 0.7, 0.0, 1.0);
+    float hlive = smoothstep(0.55, 0.7, hdNoise(q * 0.14 + 6.0)) * (0.5 + 0.5 * hv.z);
+    c += vec3(0.8, 0.92, 1.0) * hcore * hlive * 0.4;
+  }
+  vec3 rfs = normalize(rf + vec3(hdNoise(q * 1.4) - 0.5, 0.0, hdNoise(q * 1.4 + 7.0) - 0.5) * 0.1);
+  float mdp = max(dot(rfs, normalize(MOON)), 0.0);
+  c += vec3(0.75, 0.88, 1.0) * (pow(mdp, 48.0) * 0.3 + pow(mdp, 7.0) * 0.05) * (1.0 - 0.4 * inL);
+  float edgeFrost = exp(-abs(edge) * 2.2) * smoothstep(0.35, 0.8, hdNoise(q * 2.0 + vec2(edge * 3.0, 0.0)));
+  c = mix(c, vec3(0.8, 0.9, 1.0), edgeFrost * 0.3);
   // the hits: frost blooms out over the ice round each one, and the ice lights up under it
   float bloom = 0.0;
   float lit = 0.0;
@@ -173,6 +208,8 @@ vec4 hdFloor(HDFloor f) {
   c += vec3(0.25, 0.32, 0.42) * f.z01 * f.z01 * 0.35;
   float a = 1.0;
   if (uOwn < 0.5) a = edge < 50.0 ? max(inL * 0.94, exp(-max(edge, 0.0) * 1.3) * 0.8) : 0.0;
+  // the sides melt into the lake behind, so the picture's edge never shows
+  a *= smoothstep(-6.0, 1.0, f.p.x) * (1.0 - smoothstep(18.0, 30.0, f.p.x));
   return vec4(c, a);
 }
 `;
@@ -199,7 +236,7 @@ float pines(float az, float cellW, float hMax, float seed) {
   }
   return top;
 }
-vec3 hdSky(HDSky s) {
+vec3 skyProc(HDSky s) {
   vec3 rd = s.rd;
   float y = rd.y;
   float az = atan(rd.x, rd.z);
@@ -272,6 +309,14 @@ vec3 hdSky(HDSky s) {
   float mBank = 1.0 - smoothstep(bank - aa, bank + aa, y);
   c = mix(c, vec3(0.38, 0.46, 0.58) * (0.8 + 0.2 * hdNoise(vec2(az * 40.0, 1.0))), mBank);
   return c;
+}
+// 4.36: the backdrop picture (sky-*.webp) is the sky; the procedural one above stays as the fallback
+vec3 hdSky(HDSky s) {
+  vec3 c = skyProc(s);
+  if (uBackOn < 0.5) return c;
+  vec3 p = hdPano(uBack, s.rd, 0.69) * 0.9;
+  p *= 1.0 + 0.05 * sin(uTime * 0.2 + s.rd.x * 3.0) * uMotion * smoothstep(0.0, 0.3, s.rd.y);
+  return p;
 }
 `;
 
@@ -454,18 +499,18 @@ vec4 hdGem(HDGem g) {
 const ICE = [1.4, 1.65, 1.9];
 export default function build(K) {
   // hits: ice shards flying up and falling, glints, a puff of frost
-  const shards = K.emitter({ max: 900, life: [0.45, 0.95], speed: [2.6, 6.2], up: 1, spread: 2.2, toward: [-2.0, 0.6], accel: [0, -10, 0], drag: 1.0, size: [0.11, 0.05], shape: 2, colA: ICE, colB: [0.5, 0.7, 0.9], tintA: 0.35, tintB: 0.6, alpha: 0.95, jitter: 0.12 });
-  const glints = K.emitter({ max: 500, life: [0.5, 1.1], speed: [1.0, 3.2], up: 1, spread: 2.6, toward: [-1, 0.5], accel: [0, -2.5, 0], drag: 1.6, size: [0.04, 0.012], shape: 0, colA: [1.6, 1.8, 2.0], colB: [0.5, 0.75, 1.0], alpha: 1, jitter: 0.15 });
-  const puff = K.emitter({ max: 240, life: [0.7, 1.4], speed: [0.2, 0.7], up: 1, spread: 2.4, toward: [-0.4, 0.3], accel: [0, 0.4, 0], drag: 1.5, size: [0.12, 0.42], shape: 4, colA: [0.55, 0.7, 0.85], colB: [0.2, 0.3, 0.42], tintA: 0.2, alpha: 0.55, jitter: 0.2 });
-  const ring = K.emitter({ max: 64, life: [0.32, 0.4], speed: [0, 0.01], up: 1, spread: 0.1, accel: [0, 0, 0], drag: 0, size: [0.1, 0.75], shape: 3, colA: [1.2, 1.4, 1.6], colB: [0.3, 0.5, 0.8], tintA: 0.3, alpha: 0.8 });
-  const trickle = K.emitter({ max: 300, life: [0.4, 0.8], speed: [0.5, 1.6], up: 1, spread: 2.4, toward: [-0.6, 0.3], accel: [0, -1.5, 0], drag: 1.4, size: [0.035, 0.012], shape: 0, colA: [1.4, 1.6, 1.9], colB: [0.4, 0.6, 0.9], tintB: 0.4, alpha: 0.9, jitter: 0.1 });
+  const shards = K.emitter({ max: 450, life: [0.383, 0.807], speed: [2.6, 6.2], up: 1, spread: 2.2, toward: [-2.0, 0.6], accel: [0, -10, 0], drag: 1.0, size: [0.11, 0.05], shape: 2, colA: ICE, colB: [0.5, 0.7, 0.9], tintA: 0.35, tintB: 0.6, alpha: 0.76, jitter: 0.12 });
+  const glints = K.emitter({ max: 250, life: [0.425, 0.935], speed: [1.0, 3.2], up: 1, spread: 2.6, toward: [-1, 0.5], accel: [0, -2.5, 0], drag: 1.6, size: [0.04, 0.012], shape: 0, colA: [1.6, 1.8, 2.0], colB: [0.5, 0.75, 1.0], alpha: 0.8, jitter: 0.15 });
+  const puff = K.emitter({ max: 120, life: [0.595, 1.19], speed: [0.2, 0.7], up: 1, spread: 2.4, toward: [-0.4, 0.3], accel: [0, 0.4, 0], drag: 1.5, size: [0.12, 0.42], shape: 4, colA: [0.55, 0.7, 0.85], colB: [0.2, 0.3, 0.42], tintA: 0.2, alpha: 0.44, jitter: 0.2 });
+  const ring = K.emitter({ max: 64, life: [0.272, 0.34], speed: [0, 0.01], up: 1, spread: 0.1, accel: [0, 0, 0], drag: 0, size: [0.1, 0.75], shape: 3, colA: [1.2, 1.4, 1.6], colB: [0.3, 0.5, 0.8], tintA: 0.3, alpha: 0.64 });
+  const trickle = K.emitter({ max: 150, life: [0.34, 0.68], speed: [0.5, 1.6], up: 1, spread: 2.4, toward: [-0.6, 0.3], accel: [0, -1.5, 0], drag: 1.4, size: [0.035, 0.012], shape: 0, colA: [1.4, 1.6, 1.9], colB: [0.4, 0.6, 0.9], tintB: 0.4, alpha: 0.72, jitter: 0.1 });
   // snow falling all the time, and a few big soft flakes close to the camera
-  K.field({ count: 1000, box: [-16, 16, -0.2, 8, -2, 46], vel: [0.25, -0.6, -0.5], size: [0.02, 0.05], colA: '#ffffff', colB: '#bfdcff', alpha: 0.75, sway: 0.3, shape: 5 });
-  K.field({ count: 70, box: [-8, 8, 0.4, 5, 0, 10], vel: [0.2, -0.45, -0.3], size: [0.07, 0.14], colA: '#e8f4ff', colB: '#a8c8e8', alpha: 0.22, sway: 0.4, shape: 5 });
+  K.field({ count: 700, box: [-16, 16, -0.2, 8, -2, 46], vel: [0.25, -0.6, -0.5], size: [0.02, 0.05], colA: '#ffffff', colB: '#bfdcff', alpha: 0.75, sway: 0.3, shape: 5 });
+  K.field({ count: 49, box: [-8, 8, 0.4, 5, 0, 10], vel: [0.2, -0.45, -0.3], size: [0.07, 0.14], colA: '#e8f4ff', colB: '#a8c8e8', alpha: 0.22, sway: 0.4, shape: 5 });
   let acc = 0;
   return {
-    floor: { glsl: FLOOR },
-    sky: { glsl: SKY },
+    floor: { glsl: FLOOR, textures: { uIce: 'frozen-lake' } },
+    sky: { glsl: SKY, textures: { uBack: 'sky-frozen-lake' } },
     gem: { glsl: GEM },
     tube: { glsl: TUBE },
     trail: { glsl: TRAIL },
@@ -473,10 +518,10 @@ export default function build(K) {
     chordGlass: ['#0a2232', '#2a5470'],
     onHit(e) {
       const k = e.dead ? 1.2 : 1;
-      shards.burst(e.x, e.y, e.z - 0.05, e.chord ? 22 : 34, e.rgb, k);
-      glints.burst(e.x, e.y, e.z, e.chord ? 14 : 22, e.rgb, k);
+      shards.burst(e.x, e.y, e.z - 0.05, e.chord ? 14 : 22, e.rgb, k);
+      glints.burst(e.x, e.y, e.z, e.chord ? 9 : 14, e.rgb, k);
       ring.burst(e.x, e.y, e.z, 1, e.rgb, k);
-      puff.burst(e.x, e.y - 0.05, e.z, 4, e.rgb, k);
+      puff.burst(e.x, e.y - 0.05, e.z, 3, e.rgb, k);
     },
     frame(F) {
       // a held note keeps shedding a few glittering ice crystals
@@ -484,7 +529,7 @@ export default function build(K) {
         acc = 0;
         return;
       }
-      acc += F.dt * 14;
+      acc += F.dt * 9;
       const n = Math.floor(acc);
       if (!n) return;
       acc -= n;

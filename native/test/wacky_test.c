@@ -35,8 +35,9 @@ typedef struct {
   const char *key;
   int bit;  /* the old fourteen: their bit in SHP_WK_HOLD */
   int word; /* 4.20's thirty: the bits held in their own slot (SHP_LABW0 + kind) */
+  int mic;  /* 4.36: with a made-up singer on the microphone (Mouthpiece) */
 } pedal;
-#define NP 54
+#define NP 59
 static const pedal PEDALS[NP] = {{"Pedal_Quack", 1}, {"Pedal_Croak", 2}, {"Pedal_Caterwaul", 3}, {"Pedal_Blorp", 4}, {"Pedal_Gobble", 5}, {"Pedal_Slug", 6}, {"Pedal_Boing", 7},
                                  {"Pedal_Gremlin", 8}, {"Pedal_Invader", 9}, {"Pedal_Confetti", 10}, {"Pedal_Blender", 11}, {"Pedal_Fossil", 12}, {"Pedal_Charmer", 13}, {"Pedal_Haunt", 14},
                                  {"Pedal_Annwn", -1, 1}, {"Pedal_Apoptosis", -1, 1}, {"Pedal_Bifrost", -1, 1}, {"Pedal_BluePrince", -1, 1}, {"Pedal_Claude", -1, 1},
@@ -46,7 +47,9 @@ static const pedal PEDALS[NP] = {{"Pedal_Quack", 1}, {"Pedal_Croak", 2}, {"Pedal
                                  {"Pedal_Ouroboros", -1, 1}, {"Pedal_Parasite", -1, 1}, {"Pedal_Reliquary", -1, 0}, {"Pedal_Seance", -1, 1}, {"Pedal_Severed", -1, 1},
                                  {"Pedal_Shango", -1, 1}, {"Pedal_Tezcatl", -1, 1}, {"Pedal_Veles", -1, 1}, {"Pedal_WhoAreYou", -1, 0}, {"Pedal_Wukong", -1, 1},
                                  {"Pedal_Anansi", -1, 1}, {"Pedal_Glitchcraft", -1, 0}, {"Pedal_Hermes", -1, 1}, {"Pedal_Icarus", -1, 1}, {"Pedal_Mothball", -1, 1},
-                                 {"Pedal_Phoenix", -1, 1}, {"Pedal_Raijin", -1, 1}, {"Pedal_Saturn", -1, 1}, {"Pedal_Selene", -1, 0}, {"Pedal_Sustaint", -1, 1}};
+                                 {"Pedal_Phoenix", -1, 1}, {"Pedal_Raijin", -1, 1}, {"Pedal_Saturn", -1, 1}, {"Pedal_Selene", -1, 0}, {"Pedal_Sustaint", -1, 1},
+                                 {"Pedal_Mouthpiece", -1, 0}, {"Pedal_Mouthpiece", -1, 0, 1}, {"Pedal_ChopShop", -1, 1}, {"Pedal_Howlback", -1, 1},
+                                 {"Pedal_Carousel", -1, 0}};
 
 /* one pedal (its own defaults, Mix 100) over the whole input in blocks of `bs`; footswitch held from h0 to h1 (samples) */
 static double run(const pedal *p, int bass, int sr, const float *in, float *out, int len, int bs, int h0, int h1, float mixv) {
@@ -66,6 +69,18 @@ static double run(const pedal *p, int bass, int sr, const float *in, float *out,
     printf("FAIL %s did not build\n", p->key);
     exit(1);
   }
+  /* a made-up singer: a 125 Hz buzz through an "ah", opening and closing twice a second */
+  float *mic = 0;
+  if (p->mic) {
+    mic = calloc(len, sizeof(float));
+    double y1 = 0, y2 = 0, w = 2 * M_PI * 900 / sr, r = 0.97;
+    for (int i = 0; i < len; i++) {
+      double src = fmod(i * 125.0 / sr, 1.0) * 2 - 1, open = fmod(i * 2.0 / sr, 1.0) < 0.6 ? 1 : 0;
+      double v = src * (1 - r) + 2 * r * cos(w) * y1 - r * r * y2;
+      y2 = y1, y1 = v;
+      mic[i] = (float)(0.05 * v * open);
+    }
+  }
   clock_t t0 = clock();
   for (int o = 0; o < len; o += bs) {
     int n = len - o < bs ? len - o : bs;
@@ -80,9 +95,12 @@ static double run(const pedal *p, int bass, int sr, const float *in, float *out,
     }
     for (int j = 0; j < n; j++) out[o + j] = in[o + j];
     b.in0 = in + o;
+    b.side = mic ? mic + o : 0;
     b.process(&b, out + o, NULL, n);
   }
-  return (double)(clock() - t0) / CLOCKS_PER_SEC;
+  double secs = (double)(clock() - t0) / CLOCKS_PER_SEC;
+  free(mic);
+  return secs;
 }
 
 int main(void) {
@@ -150,7 +168,7 @@ int main(void) {
         }
         free(in), free(out), free(out2);
       }
-      printf("%-10s %-6s %8.2f %8.2f %8.2f %8.1f\n", p->key + 6, kind, cpu[1], cpu[2], pk, late);
+      printf("%-10s %-6s %8.2f %8.2f %8.2f %8.1f\n", p->mic ? "Mouth+mic" : p->key + 6, kind, cpu[1], cpu[2], pk, late);
     }
   printf(bad ? "%d failed\n" : "all passed\n", bad);
   return bad ? 1 : 0;

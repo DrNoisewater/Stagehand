@@ -4,6 +4,8 @@
  */
 import { h } from './ui.js';
 import { rig } from './rig.js';
+import { gearFaceplate } from './rigui.js';
+import { LOOP_KEY } from './loopswitch.js';
 
 const CHOICES = [['', 'Both', 'Shared: always plays'], ['A', 'A', 'Only plays in loop A'], ['B', 'B', 'Only plays in loop B']];
 
@@ -40,8 +42,11 @@ export function loopFace() {
     rig.toggleLoop();
     paint();
   };
-  const el = h('div.loop-face', null, h('div.loop-leds', null, a, b), stomp, h('small', { text: 'Stomp to jump between loops' }));
-  const on = () => (el.isConnected ? paint() : rig.removeEventListener('loop', on)); // gone from the page: stop listening
+  // 4.36: its picture (the Switchback): the footswitch on it jumps loops, its light is lit on loop B
+  const pic = gearFaceplate(LOOP_KEY, h('div'));
+  if (pic) pic.querySelector('.gear-face-help')?.remove();
+  const el = h('div.loop-face', null, pic, h('div.loop-leds', null, a, b), stomp, h('small', { text: 'Stomp to jump between loops' }));
+  const on = () => (el.isConnected ? paint() : (rig.removeEventListener('loop', on), pic && pic.dispose && pic.dispose())); // gone from the page: stop listening
   rig.addEventListener('loop', on);
   rig.addEventListener('change', on);
   paint();

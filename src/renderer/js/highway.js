@@ -2352,20 +2352,40 @@ export function createHighway(stage) {
     G.vpY = vpY;
     G.vpX = H.tab && G.zF ? R3.project(G.camX || 0, 0, G.zF * 4)[0] : W / 2;
     R3.setHorizon(vpY, G.vpX);
-    R3.setVenue(v && (v.photo || v.fluid) ? v : null, vpY, ((G.camX || 0) - 10) / 14, G.pulse * 0.5, G.heat * 0.5);
-    if (v?.scene && H.open) {
-      dropFluid();
+    // 4.35.1: a new background shows once it's ready (photo loaded, moving picture built); until then the
+    // old one stays. Before, a pick showed a stand-in photo or nothing for a moment, and building the new
+    // one stopped the highway (the user's "flickering and lag when selecting").
+    const shift = ((G.camX || 0) - 10) / 14;
+    const wantId = v ? v.id : 'own';
+    const isScene = (x) => !!(x && x.scene);
+    const isInk = (x) => !!(x && x.fluid && !x.scene);
+    let show = v;
+    if (wantId !== H.bgShown) {
+      let ready = true;
+      if (v?.photo) ready = R3.photoReady(v.photo);
+      else if (isScene(v)) ready = !H.open || visuals.ready(v.scene);
+      else if (isInk(v) && H.open) {
+        fluid.ensure();
+        ready = fluid.ready || fluid.failed;
+      }
+      if (!ready) {
+        const old = H.bgShown === 'own' ? null : VENUES.find((x) => x.id === H.bgShown);
+        show = old || (H.bgShown === 'own' ? null : FALLBACK_VENUE && R3.photoReady(FALLBACK_VENUE.photo) ? FALLBACK_VENUE : { id: '' });
+      }
+    }
+    // the one shown and the one coming are both kept going
+    if (!H.open || !(isScene(show) || isScene(v))) visuals.drop();
+    if (!H.open || !(isInk(show) || isInk(v))) dropFluid();
+    R3.setVenue(show && (show.photo || show.fluid) ? show : null, vpY, shift, G.pulse * 0.5, G.heat * 0.5);
+    H.bgShown = show ? show.id : 'own';
+    if (isScene(show) && H.open) {
       const now = performance.now();
       feat.update(stage.engine, rig, now);
       // if the moving picture can't be drawn right now, the photo shows instead of black
-      if (!visuals.draw(v.scene, feat, now)) R3.setVenue(FALLBACK_VENUE, vpY, ((G.camX || 0) - 10) / 14, G.pulse * 0.5, G.heat * 0.5);
-    } else {
-      visuals.drop();
-      if (v?.fluid && H.open) {
-        driveFluid(t || 0);
-        if (fluid.failed || !fluid.ready) R3.setVenue(FALLBACK_VENUE, vpY, ((G.camX || 0) - 10) / 14, G.pulse * 0.5, G.heat * 0.5);
-      } else dropFluid();
+      if (!visuals.draw(show.scene, feat, now)) R3.setVenue(FALLBACK_VENUE, vpY, shift, G.pulse * 0.5, G.heat * 0.5);
     }
+    if ((isInk(v) || isInk(show)) && H.open) driveFluid(t || 0);
+    if (isInk(show) && H.open && (fluid.failed || !fluid.ready)) R3.setVenue(FALLBACK_VENUE, vpY, shift, G.pulse * 0.5, G.heat * 0.5);
   }
 
   // 4.17: a streak you can see, in gentle steps at 10, 20 and 30 in a row: the fret wires, the rails'

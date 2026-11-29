@@ -88,6 +88,12 @@ vec4 hdFloor(HDFloor f) {
   float ripple;
   vec3 c = sand(q, f.fw, ripple);
   float inL = f.inLane;
+  // 4.36: the sea floor picture (rippled sand and pebbles), darkened to the water's light; it scrolls with the notes
+  if (uSeaOn > 0.5) {
+    vec3 tx = texture2D(uSea, q / 13.0).rgb;
+    vec3 sandC = tx * vec3(0.17, 0.235, 0.25) * (1.0 + 0.25 * ripple);
+    c = mix(c, sandC, 0.9);
+  }
   // your hand position: a smooth slab of wet dark stone over the sand
   float slab = hdFbm(q * vec2(0.35, 0.2) + 4.0, 2.0);
   vec3 stone = mix(vec3(0.03, 0.075, 0.085), vec3(0.05, 0.11, 0.12), slab) * (0.85 + 0.25 * f.cur);
@@ -119,6 +125,8 @@ vec4 hdFloor(HDFloor f) {
   c = water(c, f.p.y);
   float a = 1.0;
   if (uOwn < 0.5) a = edge < 50.0 ? max(inL * 0.94, exp(-max(edge, 0.0) * 1.3) * 0.8) : 0.0;
+  // the sides melt into the water behind, so the floor picture's edge never shows
+  a *= smoothstep(-6.0, 1.0, f.p.x) * (1.0 - smoothstep(18.0, 30.0, f.p.x));
   return vec4(c, a);
 }
 `;
@@ -137,7 +145,7 @@ float kelp(float az, float y, float ak, float hk, float wk, float ph, float aa) 
   float d = abs(az - ak - sway) - w;
   return (1.0 - smoothstep(-aa, aa + wk * 0.6, d)) * (1.0 - smoothstep(0.8, 1.0, u));
 }
-vec3 hdSky(HDSky s) {
+vec3 skyProc(HDSky s) {
   vec3 rd = s.rd;
   float y = rd.y;
   float az = atan(rd.x, rd.z);
@@ -197,6 +205,14 @@ vec3 hdSky(HDSky s) {
   // the water just above the ground glows a little where it meets the distance
   c += hor * exp(-abs(y) * 40.0) * 0.35;
   return c;
+}
+// 4.36: the backdrop picture (sky-*.webp) is the sky; the procedural one above stays as the fallback
+vec3 hdSky(HDSky s) {
+  vec3 c = skyProc(s);
+  if (uBackOn < 0.5) return c;
+  vec3 p = hdPano(uBack, s.rd, 0.5) * 0.85;
+  p *= 1.0 + 0.05 * sin(uTime * 0.35 + s.rd.x * 4.0) * uMotion;
+  return p;
 }
 `;
 
@@ -337,19 +353,19 @@ vec4 hdSprite(HDSprite p) {
 
 export default function build(K) {
   // hits: a puff of bubbles, a few glowing motes in the note's colour, a soft ring of light
-  const bubbles = K.emitter({ max: 900, life: [1.0, 1.9], speed: [0.6, 1.7], up: 1, spread: 2.2, toward: [-0.4, 0.3], accel: [0, 2.6, 0], drag: 2.0, size: [0.03, 0.075], shape: 3, colA: [0.75, 0.95, 1], colB: [0.55, 0.85, 0.95], tintA: 0.25, alpha: 0.9, jitter: 0.16, stagger: 0.18 });
-  const motes = K.emitter({ max: 500, life: [0.6, 1.3], speed: [0.8, 2.2], up: 1, spread: 2.6, toward: [-0.6, 0.5], accel: [0, 0.5, 0], drag: 2.2, size: [0.05, 0.018], shape: 0, colA: null, colB: [0.25, 0.85, 0.9], tintB: 0.4, alpha: 1, jitter: 0.1 });
-  const rings = K.emitter({ max: 64, life: [0.6, 0.75], speed: [0, 0.001], up: 0, spread: 0, size: [0.12, 1.0], shape: 5, colA: null, colB: [0.3, 0.9, 0.95], tintB: 0.6, alpha: 0.45 });
-  const stream = K.emitter({ max: 300, life: [0.8, 1.4], speed: [0.3, 0.8], up: 1, spread: 1.4, toward: [-0.3, 0.2], accel: [0, 2.2, 0], drag: 1.6, size: [0.022, 0.05], shape: 3, colA: [0.75, 0.95, 1], colB: [0.55, 0.85, 0.95], tintA: 0.2, alpha: 0.75, jitter: 0.1 });
+  const bubbles = K.emitter({ max: 450, life: [0.85, 1.615], speed: [0.6, 1.7], up: 1, spread: 2.2, toward: [-0.4, 0.3], accel: [0, 2.6, 0], drag: 2.0, size: [0.024, 0.056], shape: 3, colA: [0.75, 0.95, 1], colB: [0.55, 0.85, 0.95], tintA: 0.25, alpha: 0.72, jitter: 0.16, stagger: 0.18 });
+  const motes = K.emitter({ max: 250, life: [0.51, 1.105], speed: [0.8, 2.2], up: 1, spread: 2.6, toward: [-0.6, 0.5], accel: [0, 0.5, 0], drag: 2.2, size: [0.05, 0.018], shape: 0, colA: null, colB: [0.25, 0.85, 0.9], tintB: 0.4, alpha: 0.8, jitter: 0.1 });
+  const rings = K.emitter({ max: 64, life: [0.51, 0.637], speed: [0, 0.001], up: 0, spread: 0, size: [0.12, 1.0], shape: 5, colA: null, colB: [0.3, 0.9, 0.95], tintB: 0.6, alpha: 0.36 });
+  const stream = K.emitter({ max: 150, life: [0.68, 1.19], speed: [0.3, 0.8], up: 1, spread: 1.4, toward: [-0.3, 0.2], accel: [0, 2.2, 0], drag: 1.6, size: [0.018, 0.038], shape: 3, colA: [0.75, 0.95, 1], colB: [0.55, 0.85, 0.95], tintA: 0.2, alpha: 0.6, jitter: 0.1 });
   // all the time: plankton drifting, bubbles rising on both sides, big soft specks far off
-  K.field({ count: 900, box: [-16, 16, -0.2, 8, -2, 48], vel: [0.06, 0.05, -0.12], size: [0.014, 0.034], colA: '#a8ffe0', colB: '#46d2ff', alpha: 0.5, sway: 0.25, heatMore: 0.6 });
-  K.field({ count: 90, box: [-22, -7, -0.5, 10, 0, 45], vel: [0, 0.9, -0.1], size: [0.035, 0.09], shape: 3, colA: '#d4f4ff', alpha: 0.55, sway: 0.12 });
-  K.field({ count: 90, box: [7, 22, -0.5, 10, 0, 45], vel: [0, 0.85, -0.1], size: [0.035, 0.09], shape: 3, colA: '#d4f4ff', alpha: 0.55, sway: 0.12 });
-  K.field({ count: 110, box: [-30, 30, 1, 14, 18, 70], vel: [0.08, -0.1, -0.3], size: [0.1, 0.24], colA: '#7fe6e0', colB: '#3aa8c8', alpha: 0.1, sway: 0.5 });
+  K.field({ count: 630, box: [-16, 16, -0.2, 8, -2, 48], vel: [0.06, 0.05, -0.12], size: [0.014, 0.034], colA: '#a8ffe0', colB: '#46d2ff', alpha: 0.5, sway: 0.25, heatMore: 0.6 });
+  K.field({ count: 40, box: [-22, -7, -0.5, 10, 0, 45], vel: [0, 0.9, -0.1], size: [0.035, 0.09], shape: 3, colA: '#d4f4ff', alpha: 0.4, sway: 0.12 });
+  K.field({ count: 40, box: [7, 22, -0.5, 10, 0, 45], vel: [0, 0.85, -0.1], size: [0.035, 0.09], shape: 3, colA: '#d4f4ff', alpha: 0.4, sway: 0.12 });
+  K.field({ count: 77, box: [-30, 30, 1, 14, 18, 70], vel: [0.08, -0.1, -0.3], size: [0.1, 0.24], colA: '#7fe6e0', colB: '#3aa8c8', alpha: 0.1, sway: 0.5 });
   let acc = 0;
   return {
-    floor: { glsl: FLOOR },
-    sky: { glsl: SKY },
+    floor: { glsl: FLOOR, textures: { uSea: 'deep-ocean' } },
+    sky: { glsl: SKY, textures: { uBack: 'sky-deep-ocean' } },
     gem: { glsl: GEM },
     tube: { glsl: TUBE },
     trail: { glsl: TRAIL },
@@ -358,8 +374,8 @@ export default function build(K) {
     chordGlass: ['#03222a', '#063844'],
     onHit(e) {
       const k = e.dead ? 1.2 : 1;
-      bubbles.burst(e.x, e.y, e.z - 0.05, e.chord ? 10 : 18, e.rgb, k);
-      motes.burst(e.x, e.y, e.z - 0.05, e.chord ? 8 : 14, e.rgb, k);
+      bubbles.burst(e.x, e.y, e.z - 0.05, e.chord ? 5 : 8, e.rgb, k);
+      motes.burst(e.x, e.y, e.z - 0.05, e.chord ? 5 : 9, e.rgb, k);
       if (e.burst) rings.burst(e.x, e.y, e.z - 0.08, 1, e.rgb, k);
     },
     frame(F) {
@@ -368,7 +384,7 @@ export default function build(K) {
         acc = 0;
         return;
       }
-      acc += F.dt * 9;
+      acc += F.dt * 4.5;
       const n = Math.floor(acc);
       if (!n) return;
       acc -= n;

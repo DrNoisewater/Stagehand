@@ -27,6 +27,8 @@ void *memmove(void *d, const void *s, size_t n) {
 extern unsigned char __heap_base;
 static sh_engine *E;
 float g_in[SH_MAX_BLOCK], g_L[SH_MAX_BLOCK], g_R[SH_MAX_BLOCK], g_meter[5], g_ir[8192];
+float g_mouth[SH_MAX_BLOCK]; /* 4.36: the singer's microphone, for Mouthpiece */
+static int g_mouth_on;
 char g_spec[16384];
 static char g_nam[4u << 20]; /* .nam text for set_nam */
 
@@ -55,5 +57,13 @@ __attribute__((export_name("refresh"))) int refresh(int slot) { return sh_engine
 __attribute__((export_name("select"))) void select_(int slot) { sh_engine_select(E, slot); }
 __attribute__((export_name("selected"))) int selected(void) { return sh_engine_selected(E); }
 __attribute__((export_name("param"))) void param(int id, float v) { sh_engine_param(E, id, v); }
-__attribute__((export_name("process"))) void process(int n) { sh_engine_process(E, g_in, g_L, g_R, n); }
+__attribute__((export_name("buf_mouth"))) float *buf_mouth(void) { return g_mouth; }
+/* 4.36: 1 = a microphone is on and buf_mouth holds its sound for each process call; 0 = none */
+__attribute__((export_name("mouth"))) void mouth(int on) { g_mouth_on = on; }
+/* 4.36: what the Lab pedals show (64 floats, by pedal number) */
+__attribute__((export_name("buf_show"))) const float *buf_show(void) { return sh_engine_show(E); }
+__attribute__((export_name("process"))) void process(int n) {
+  sh_engine_mouth(E, g_mouth_on ? g_mouth : 0);
+  sh_engine_process(E, g_in, g_L, g_R, n);
+}
 __attribute__((export_name("meters"))) void meters(void) { sh_engine_meters(E, g_meter); }

@@ -122,6 +122,11 @@ contextBridge.exposeInMainWorld('stagehand', {
     seed: (list) => call('tones:seed', list),
     library: () => call('tones:library'),
   },
+  multifx: {
+    get: () => call('multifx:get'),
+    save: (n, preset) => call('multifx:save', n, preset),
+    remove: (n) => call('multifx:remove', n),
+  },
   stats: {
     log: (session) => call('stats:log', session),
     summary: (period) => call('stats:summary', period),

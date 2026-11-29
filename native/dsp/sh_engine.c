@@ -72,6 +72,7 @@ struct sh_engine {
   float rm_g[6];
   float rm_ap[2][RM_AP];
   int rm_api[2];
+  const float *mouth; /* 4.36: the singer's microphone for this call, or NULL */
   /* custom IRs per slot */
   float *ir[SH_SLOTS];
   int irlen[SH_SLOTS];
@@ -128,72 +129,201 @@ static int add_block(slot_t *s) {
   return s->nb++;
 }
 
+/* one piece of gear into a block; main: it is on the main chain (the only place a real amp
+   capture or your own cabinet file goes) */
+static int build_gear(sh_engine *e, slot_t *s, const sh_spec *sp, const sh_gear *g, sh_block *b, int main, const float *ir, int irlen,
+                      float *amp_db, int *is_amp, int *is_cab) {
+  double sr = e->sr;
+  sh_arena *a = &s->ar;
+  int want = g->slot, ok;
+  *is_amp = *is_cab = 0;
+  if (want == SLOT_AMP || sh_has(g->key, "EdenWTDI")) {
+    float db = 0;
+    if (want == SLOT_AMP && main && s->nam) ok = namamp_build(b, g, sp, s->nam, s->nam_ref, s->nam_trim, &s->nam_squash, a, sr, &db);
+    else ok = amp_build(b, g, sp, a, sr, &db);
+    if (ok && want == SLOT_AMP) {
+      *is_amp = 1;
+      if (db > *amp_db) *amp_db = db;
+    }
+  } else if (want == SLOT_CAB) {
+    ok = main && ir && irlen > 0 ? cab_build_ir(b, ir, irlen, a) : cab_build(b, g, a, sr, sp->bass);
+    *is_cab = ok;
+  } else {
+    /* the wacky pedals tune themselves for bass */
+    ok = wacky_kind(g->key) ? wacky_build(b, g, a, sr, sp->bass, e->p) : fx_build(b, g, a, sr, want == SLOT_RACK);
+  }
+  return ok;
+}
+
+static int default_cab(sh_engine *e, slot_t *s, const sh_spec *sp, sh_block *b, int main, const float *ir, int irlen) {
+  sh_gear cg;
+  sh_memset(&cg, 0, sizeof cg);
+  const char *ck = sp->bass ? DEFAULT_CAB_BASS : DEFAULT_CAB_GTR;
+  int n = 0;
+  while (ck[n] && n < 63) cg.key[n] = ck[n], n++;
+  return main && ir && irlen > 0 ? cab_build_ir(b, ir, irlen, &s->ar) : cab_build(b, &cg, &s->ar, e->sr, sp->bass);
+}
+
+/* ------------------------------------------------------------ junction --
+ * 4.36: the Junction, a parallel mixer. Gear put on its path A, B or C plays side by side: each
+ * path gets the Junction's input and runs its own gear in order (pedals, amp, more pedals, cab;
+ * an amp with no cab gets the usual speaker), and the Junction mixes the three at their Levels,
+ * with Dry (the input itself) beside them. A path with nothing on it is silent (with nothing on
+ * any path the Junction passes your sound as it is). Its three
+ * footswitches switch a path off and on as you play (a 5 ms fade, nothing rebuilt): bit p of
+ * SHP_LABW0 + SH_JUNCTION is path p switched off. */
+#define JN_MAX 8
+typedef struct {
+  sh_block b[3][JN_MAX];
+  int nb[3];
+  float lvl[3], dry, g[3], gk;
+  float *x, *y[3];
+  const float *live;
+} junction_t;
+
+static void junction_proc(sh_block *b, float *L, float *R, int n) {
+  junction_t *j = (junction_t *)b->st;
+  if (!j->nb[0] && !j->nb[1] && !j->nb[2]) { /* nothing on any path: your sound as it is */
+    if (R) sh_memcpy(R, L, sizeof(float) * n);
+    return;
+  }
+  sh_memcpy(j->x, L, sizeof(float) * n);
+  int off = (int)j->live[SHP_LABW0 + SH_JUNCTION];
+  const float *y[3] = {0, 0, 0};
+  for (int p = 0; p < 3; p++) {
+    if (j->lvl[p] <= 0 || !j->nb[p]) continue;
+    sh_memcpy(j->y[p], j->x, sizeof(float) * n);
+    for (int k = 0; k < j->nb[p]; k++) {
+      sh_block *c = &j->b[p][k];
+      c->in0 = b->in0, c->meas = b->meas, c->fxscale = b->fxscale, c->side = b->side;
+      c->process(c, j->y[p], 0, n);
+    }
+    y[p] = j->y[p];
+  }
+  float t[3];
+  for (int p = 0; p < 3; p++) t[p] = (off >> p) & 1 ? 0.f : j->lvl[p];
+  for (int i = 0; i < n; i++) {
+    float o = j->dry * j->x[i];
+    for (int p = 0; p < 3; p++) {
+      j->g[p] += j->gk * (t[p] - j->g[p]);
+      if (y[p]) o += j->g[p] * y[p][i];
+    }
+    L[i] = o;
+    if (R) R[i] = o;
+  }
+}
+
+static int junction_build(sh_engine *e, slot_t *s, const sh_spec *sp, const sh_gear *jg, sh_block *b, float *amp_db) {
+  sh_arena *a = &s->ar;
+  junction_t *j = (junction_t *)ar_alloc(a, sizeof(junction_t));
+  float *buf = (float *)ar_alloc(a, sizeof(float) * SH_MAX_BLOCK * 4);
+  if (!j || !buf) return 0;
+  j->x = buf;
+  for (int p = 0; p < 3; p++) j->y[p] = buf + SH_MAX_BLOCK * (p + 1);
+  j->live = e->p;
+  static const char *const LV[3] = {"a level", "b level", "c level"};
+  static const float DEF[3] = {100, 100, 100};
+  sh_knob k;
+  for (int p = 0; p < 3; p++) {
+    float v = kn_exact(jg, LV[p], &k) ? k.v : DEF[p];
+    v = (float)sh_clamp(v / 100.0, 0, 1);
+    j->lvl[p] = v * v;
+  }
+  {
+    float v = (float)sh_clamp((kn_exact(jg, "dry", &k) ? k.v : 0) / 100.0, 0, 1);
+    j->dry = v * v;
+  }
+  j->gk = (float)(1 - sh_exp(-1.0 / (0.005 * e->sr)));
+  int off = (int)e->p[SHP_LABW0 + SH_JUNCTION];
+  for (int p = 0; p < 3; p++) j->g[p] = (off >> p) & 1 ? 0.f : j->lvl[p];
+  static const int ORDER[4] = {SLOT_PRE, SLOT_AMP, SLOT_POST, SLOT_CAB};
+  for (int p = 0; p < 3; p++) {
+    int has_amp = 0, has_cab = 0;
+    for (int o = 0; o < 4; o++) {
+      for (int i = 0; i < sp->ngear; i++) {
+        const sh_gear *g = &sp->g[i];
+        if (g == jg || g->path != p + 1 || g->slot != ORDER[o] || j->nb[p] >= JN_MAX) continue;
+        sh_block *c = &j->b[p][j->nb[p]];
+        sh_memset(c, 0, sizeof(*c));
+        int ia, ic;
+        if (!build_gear(e, s, sp, g, c, 0, 0, 0, amp_db, &ia, &ic)) {
+          sh_memset(c, 0, sizeof(*c));
+          continue;
+        }
+        has_amp |= ia, has_cab |= ic;
+        j->nb[p]++;
+      }
+      if (ORDER[o] == SLOT_POST && has_amp && !has_cab && j->nb[p] < JN_MAX) { /* every amp needs a speaker */
+        sh_block *c = &j->b[p][j->nb[p]];
+        sh_memset(c, 0, sizeof(*c));
+        if (default_cab(e, s, sp, c, 0, 0, 0)) j->nb[p]++;
+        else sh_memset(c, 0, sizeof(*c));
+      }
+    }
+  }
+  b->st = j, b->process = junction_proc, b->name = "junction";
+  return !a->failed;
+}
+
 static int build_into(sh_engine *e, slot_t *s, const sh_spec *sp, const float *ir, int irlen) {
   double sr = e->sr;
   sh_arena *a = &s->ar;
   a->used = 0, a->failed = 0;
   s->nb = 0, s->amp = -1, s->cab = -1, s->stereo_from = MAX_BLOCKS, s->amp_name[0] = 0;
   s->bass = sp->bass;
+  /* 4.36: with a Junction in the tone, gear on its paths plays inside it (none: path marks ignored) */
+  const sh_gear *jn = 0;
+  for (int i = 0; i < sp->ngear && !jn; i++)
+    if (sp->g[i].slot != SLOT_RACK && sh_has(sp->g[i].key, "Util_Junction")) jn = &sp->g[i];
+#define ON_PATH(g) (jn && (g) != jn && (g)->path && (g)->slot != SLOT_RACK)
   int has_gate = 0, has_cab = 0, has_amp = 0;
   for (int i = 0; i < sp->ngear; i++) {
     if (sh_has(sp->g[i].key, "NoiseGate")) has_gate = 1;
+    if (ON_PATH(&sp->g[i])) continue;
     if (sp->g[i].slot == SLOT_CAB) has_cab = 1;
     if (sp->g[i].slot == SLOT_AMP) has_amp = 1;
   }
   /* Stagehand's own gate always comes first: it follows the player's noise floor;
      with a gate pedal in the tone it only does that (the pedal sets the rest) */
   int gate_i = add_block(s); /* filled after the amp is known */
-  float amp_db = 0;
+  float amp_db = -1e9f;
   static const int ORDER[5] = {SLOT_PRE, SLOT_AMP, SLOT_POST, SLOT_CAB, SLOT_RACK};
   for (int o = 0; o < 5; o++) {
     int want = ORDER[o];
     for (int i = 0; i < sp->ngear; i++) {
       const sh_gear *g = &sp->g[i];
-      if (g->slot != want) continue;
+      if (g->slot != want || ON_PATH(g)) continue;
       if (want == SLOT_CAB && s->nam && s->nam_full) continue; /* the capture has its own speaker */
       int bi = add_block(s);
       if (bi < 0) break;
       sh_block *b = &s->b[bi];
-      int ok;
-      int stereo = want == SLOT_RACK;
-      if (want == SLOT_AMP || sh_has(g->key, "EdenWTDI")) {
-        float db = 0;
-        if (want == SLOT_AMP && s->nam) ok = namamp_build(b, g, sp, s->nam, s->nam_ref, s->nam_trim, &s->nam_squash, a, sr, &db);
-        else ok = amp_build(b, g, sp, a, sr, &db);
-        if (ok && want == SLOT_AMP) {
-          s->amp = bi, amp_db = db;
-          int n = 0;
-          for (const char *c = b->name; *c && n < 47; c++) s->amp_name[n++] = *c;
-          s->amp_name[n] = 0;
-        }
-      } else if (want == SLOT_CAB) {
-        ok = ir && irlen > 0 ? cab_build_ir(b, ir, irlen, a) : cab_build(b, g, a, sr, sp->bass);
-        if (ok) s->cab = bi;
-      } else {
-        /* the wacky pedals tune themselves for bass */
-        ok = wacky_kind(g->key) ? wacky_build(b, g, a, sr, sp->bass, e->p) : fx_build(b, g, a, sr, stereo);
-      }
+      int ok, ia = 0, ic = 0;
+      if (g == jn) ok = junction_build(e, s, sp, g, b, &amp_db);
+      else ok = build_gear(e, s, sp, g, b, 1, ir, irlen, &amp_db, &ia, &ic);
       if (!ok) {
         s->nb--;
         sh_memset(b, 0, sizeof(*b));
         continue;
       }
-      if (stereo && s->stereo_from == MAX_BLOCKS) s->stereo_from = bi;
+      if (ia) {
+        s->amp = bi;
+        int n = 0;
+        for (const char *c = b->name; *c && n < 47; c++) s->amp_name[n++] = *c;
+        s->amp_name[n] = 0;
+      }
+      if (ic) s->cab = bi;
+      if (want == SLOT_RACK && s->stereo_from == MAX_BLOCKS) s->stereo_from = bi;
     }
     if (want == SLOT_POST && !has_cab && has_amp && !(s->nam && s->nam_full)) { /* every amp needs a speaker */
-      sh_gear cg;
-      sh_memset(&cg, 0, sizeof cg);
-      const char *ck = sp->bass ? DEFAULT_CAB_BASS : DEFAULT_CAB_GTR;
-      int n = 0;
-      while (ck[n] && n < 63) cg.key[n] = ck[n], n++;
       int bi = add_block(s);
       if (bi >= 0) {
-        int ok = ir && irlen > 0 ? cab_build_ir(&s->b[bi], ir, irlen, a) : cab_build(&s->b[bi], &cg, a, sr, sp->bass);
-        if (ok) s->cab = bi;
+        if (default_cab(e, s, sp, &s->b[bi], 1, ir, irlen)) s->cab = bi;
         else s->nb--;
       }
     }
   }
+#undef ON_PATH
+  if (amp_db < -1e8f) amp_db = 0;
   {
     float thr = sp->gate_db ? sp->gate_db : (float)sh_clamp(-80 + 0.55 * amp_db, -80, -54);
     if (has_gate) thr = -200;
@@ -232,11 +362,11 @@ static void test_signal(float *x, int n, double sr, int bass, sh_arena *a) {
   }
 }
 
-static void run_chain(slot_t *s, float *L, float *R, int n, const float *in0) {
+static void run_chain(slot_t *s, float *L, float *R, int n, const float *in0, const float *side) {
   for (int i = 0; i < s->nb; i++) {
     sh_block *b = &s->b[i];
     if (!b->process) continue;
-    b->in0 = in0;
+    b->in0 = in0, b->side = side;
     if (i == s->stereo_from) sh_memcpy(R, L, sizeof(float) * n);
     b->process(b, L, i >= s->stereo_from ? R : 0, n);
   }
@@ -258,7 +388,7 @@ static double low_vs_mid_db(slot_t *s, const float *x, int n, double sr, int bas
   for (int off = 0; off < n; off += 512) {
     int m = n - off < 512 ? n - off : 512;
     sh_memcpy(L, x + off, sizeof(float) * m);
-    run_chain(s, L, R, m, x + off);
+    run_chain(s, L, R, m, x + off, 0);
     for (int i = 0; i < m; i++) {
       float a = bq_run(&il[1], bq_run(&il[0], x[off + i])), b = bq_run(&ol[1], bq_run(&ol[0], L[i]));
       float c = bq_run(&im[1], bq_run(&im[0], x[off + i])), d = bq_run(&om[1], bq_run(&om[0], L[i]));
@@ -308,7 +438,7 @@ int sh_engine_build(sh_engine *e, int si, const char *text) {
   for (int off = 0; off < n; off += 512) {
     int m = n - off < 512 ? n - off : 512;
     sh_memcpy(L, x + off, sizeof(float) * m);
-    run_chain(s, L, R, m, x + off);
+    run_chain(s, L, R, m, x + off, 0);
     for (int i = 0; i < m; i++)
       if (off + i >= skip) acc += (double)L[i] * L[i] + (double)R[i] * R[i], cnt += 2;
   }
@@ -386,7 +516,13 @@ void sh_engine_select(sh_engine *e, int si) {
   e->active = si;
   e->xf = e->prev >= 0 ? e->xf_len : 0;
   if (!e->xf) e->prev = -1;
+  for (int i = 0; i < 64; i++) e->p[SHP_SHOW0 + i] = 0; /* the new tone shows its own */
 }
+
+void sh_engine_mouth(sh_engine *e, const float *mic) {
+  if (e) e->mouth = mic;
+}
+const float *sh_engine_show(const sh_engine *e) { return e ? e->p + SHP_SHOW0 : 0; }
 
 int sh_engine_selected(const sh_engine *e) { return e ? e->active : -1; }
 
@@ -396,7 +532,7 @@ const char *sh_engine_describe(sh_engine *e, int si) {
 }
 
 void sh_engine_param(sh_engine *e, int id, float v) {
-  if (!e || id < 0 || id >= SHP_COUNT) return;
+  if (!e || id < 0 || id >= SHP_SHOW0) return; /* what the pedals show is theirs to write */
   e->p[id] = v;
   if (id == SHP_GATE) { /* 0 = auto, + = stronger (dB), -30 or lower = off */
     e->gate_live[2] = v <= -30 ? 1.f : 0.f;
@@ -604,12 +740,12 @@ void sh_engine_process(sh_engine *e, const float *in, float *outL, float *outR, 
   } else {
     slot_t *s = &e->slot[e->active];
     sh_memcpy(e->bufL, e->inb, sizeof(float) * n);
-    run_chain(s, e->bufL, e->bufR, n, e->inb);
+    run_chain(s, e->bufL, e->bufR, n, e->inb, e->mouth);
     float g = s->out_gain;
     if (e->xf > 0 && e->prev >= 0) {
       slot_t *p = &e->slot[e->prev];
       sh_memcpy(e->pL, e->inb, sizeof(float) * n);
-      run_chain(p, e->pL, e->pR, n, e->inb);
+      run_chain(p, e->pL, e->pR, n, e->inb, e->mouth);
       for (int i = 0; i < n; i++) {
         float t = e->xf > 0 ? (float)e->xf / e->xf_len : 0;
         if (e->xf > 0) e->xf--;

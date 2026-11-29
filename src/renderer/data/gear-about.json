@@ -1165,5 +1165,30 @@
 "try": "Pick one note and hold it: instead of dying away it keeps singing, then blooms into feedback. Hold Eternal and it rings forever.",
 "about": "A relic of endless sustain. Grace holds each note up as it dies, like a bow on the string. Once a note has rung for Vigil seconds it begins to Bloom, swelling into singing feedback with an octave and a fifth glowing above. Halo adds a shimmer of light. On Faith a note dies when you mute it; on Miracle your last note rings on until you play another. Hold Eternal and the note rings forever.",
 "real": ""
+},
+"Pedal_Mouthpiece": {
+"try": "Pick Sing along's microphone, play a chord and mouth words into the microphone: the guitar says them. Keep your mouth still and quiet and the guitar goes muffled, like a talk box with the mouth shut.",
+"about": "A talk box: your guitar, through a little amp set by Gain, is the sound, and your microphone is the mouth. As you mouth words it reads the shape of your mouth and puts it on the guitar, so the guitar talks; your voice itself isn't heard. Tone makes the mouth darker or brighter with more hiss. With no microphone, your picking opens and shuts the mouth.",
+"real": "Heil Talk Box"
+},
+"Pedal_ChopShop": {
+"try": "Play with a song (or tap TAP four times on the beat) and hold a chord: the chord is chopped into the rhythm the lights show. Turn Pattern for a new rhythm and Rate for faster steps.",
+"about": "A rhythmic slicer: eight steps in time with the song, each one open or shut by the Pattern (the lights show it, the step playing now brightest). Rate sets each step from a quarter note down to a thirty-second, with triplets. Depth sets how far each cut goes, from a gentle pulse to silence. Tap the beat on TAP to set your own speed; hold it to go back to the song's.",
+"real": ""
+},
+"Pedal_Howlback": {
+"try": "Hold one note and keep holding it: after Onset it blooms into singing feedback, an octave up at first. Turn Harmonic to change which note it howls on. Light HOLD and it keeps going after you stop.",
+"about": "Feedback on demand, like standing in front of a loud amp: hold a note for Onset and it blooms into a singing tone on your note, an octave up, an octave and a fifth up or two octaves up. Gain sets how strong and gritty it is. A new note breaks it off, and stopping stops it. HOLD keeps the feedback going on its own at a steady level until you press it again.",
+"real": ""
+},
+"Pedal_Carousel": {
+"try": "Hold a chord and flip the toggle to FAST: the swirl speeds up, the bright horn first and the deep drum after it. Flip it back to SLOW and they wind down. Turn Rise up for a slower change.",
+"about": "A rotary speaker cabinet like an organ's: a bright horn and a deep drum, split at 800 Hz, both spinning, so the sound swirls and bends in pitch as they swing past. SLOW and FAST change the speed while you play; Rise sets how long that takes (the light horn is quicker than the heavy drum). Balance sets more drum or more horn.",
+"real": "Leslie 122"
+},
+"Util_Junction": {
+"try": "Put a pedal on path A and another on path B (the Path choice above each piece), then click A and B on the Junction to hear each one alone, or both together side by side.",
+"about": "A parallel mixer: your sound splits into three paths that play side by side and come back together. Any pedal, amp or cabinet can go on path A, B or C; each Level knob sets how loud its path comes back, and Dry adds your sound as it came in. Each footswitch mutes its path while you play.",
+"real": ""
 }
 }
