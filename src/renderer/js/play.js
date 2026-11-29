@@ -17,7 +17,7 @@ import { createTuner } from './tuner.js';
 import { drums, PATTERNS } from './drums.js';
 import { looper } from './looper.js';
 import { guitarStatus } from './shell.js';
-import { floorboardPanel } from './floorboard.js';
+import { multifxPanel } from './multifx.js';
 import { modelLabel } from './realamps.js';
 
 const root = document.getElementById('page-play');
@@ -35,20 +35,8 @@ const dropCard = h('section.card.tint.drop3', { 'aria-label': 'Drop', style: { '
 side.append(tuner.el, dropCard);
 const lower=h('div.jam-workbench',null,drumsCard,loopCard);
 const rigColumn=h('div.jam-rig-column',null,rigCard,lower);
-// 4.36: the Floorboard: its knobs edit the tone here the way the rig card's knobs do (a draft you can Save or Undo)
-const floor = floorboardPanel({
-  tone: () => shownTone(),
-  editable: () => !!shownTone(),
-  setKnob: (ampKey, key, v) => {
-    const d = startDraft();
-    const dg = d.gear.find((g) => g.slot === 'amp' && g.key === ampKey) || d.gear.find((g) => g.slot === 'amp');
-    if (!dg) return;
-    dg.knobs = { ...(dg.knobs || {}), [key]: v };
-    pushLive();
-    if (!rigCard.querySelector('.unsaved .btn, .btn.glow-primary')) renderRigHeadOnly();
-  },
-  settle: () => renderRig(),
-});
+// 4.36: Multi-FX (the MX-50): presets for people who don't build a chain; it plays through the same rig as everything here
+const floor = multifxPanel();
 root.append(noteHost, headHost, slotsHost, floor, h('div.play-grid', null, rigColumn, side));
 
 // --------------------------------------------------------------- helpers --
