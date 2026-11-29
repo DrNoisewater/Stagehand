@@ -60,7 +60,7 @@ for f in sorted(os.listdir(os.path.join(ART, 'full'))):
     t = trims.get(key)
     w, h = (t[4], t[5]) if t else (1000, 1000)
     info = GEAR.get(key) or {}
-    name = info.get('n') or cab_names.get(key) or key
+    name = info.get('n') or cab_names.get(key) or ('Loop switcher' if key == 'Util_LoopSwitch' else key)
     params = {k[0].lower() for k in info.get('k', [])} | {m[0].lower() for m in info.get('m', [])}
     e = {'file': f'full/{key}.avif', 'thumb': f'thumb/{key}.webp', 'name': name, 'width': w, 'height': h, 'knobs': {}}
     o = ovr.get(key, {})
@@ -98,7 +98,8 @@ for f in sorted(os.listdir(os.path.join(ART, 'full'))):
             e['sliders'] = au['sliders']
         # 4.20 (The Lab): selectors' printed positions, horizontal faders, switches and the words
         # beside them, footswitches and their lights, the touch pad, push buttons and a lever
-        for extra in ('stops', 'hsliders', 'switches', 'marks', 'stomps', 'leds', 'pad', 'buttons', 'lever', 'toggles', 'fills', 'hfills', 'unpick'):
+        # (4.36: 'lights', a row of lights the pedal shows: Chop Shop's steps, Howlback's meter)
+        for extra in ('stops', 'hsliders', 'switches', 'marks', 'stomps', 'leds', 'pad', 'buttons', 'lever', 'toggles', 'fills', 'hfills', 'unpick', 'lights'):
             if au.get(extra):
                 e[extra] = au[extra]
     if e.get('how') not in ('hand', 'audit'):

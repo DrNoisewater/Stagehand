@@ -340,6 +340,12 @@ html[data-decoration='reduced'] .rr-ititle h3::after { display:none; }
 .gear-face .gear-led { position:absolute; width:3.2%; aspect-ratio:1; transform:translate(-50%,-50%); border-radius:50%; pointer-events:none; opacity:0; transition:opacity .08s;
   background:radial-gradient(closest-side,#fffbe8,#ffe7a0cc 35%,#ffb84d55 65%,transparent); mix-blend-mode:screen; box-shadow:0 0 12px 4px #ffcf6a55; z-index:1; }
 .gear-face .gear-led.lit { opacity:1; }
+/* 4.36: lights printed lit on the picture are darkened while off */
+.gear-face .gear-led.printed:not(.lit) { opacity:1; background:radial-gradient(closest-side,#120a06f2,#120a06c0 55%,transparent); mix-blend-mode:multiply; box-shadow:none; }
+/* 4.36: a row of lights the pedal shows (Chop Shop's steps, Howlback's meter): dark when off */
+.gear-face .gear-light { position:absolute; transform:translate(-50%,-50%); pointer-events:none; z-index:1; border-radius:2px; background:#140b05d9; mix-blend-mode:multiply; transition:background .05s; }
+.gear-face .gear-light.dim { background:#140b0566; }
+.gear-face .gear-light.lit { background:radial-gradient(closest-side,#fffbe8,#ffd27acc 50%,#ffb84d66); mix-blend-mode:screen; box-shadow:0 0 10px 3px #ffbf5a66; }
 /* the touch pad */
 .gear-face .gear-pad { position:absolute; cursor:crosshair; touch-action:none; z-index:2; border-radius:3px; }
 .gear-face .gear-pad:hover { box-shadow:inset 0 0 0 1.5px #c9f7b866; }
@@ -460,6 +466,9 @@ html[data-decoration='reduced'] .rr-ititle h3::after { display:none; }
 .loop-stomp { width:84px; height:84px; border-radius:50%; border:3px solid #7d828c; background:radial-gradient(circle at 35% 30%,#e3e5ea,#9ea3ad 60%,#6c717b); cursor:pointer; box-shadow:0 4px 8px rgba(0,0,0,.5); }
 .loop-stomp:active { transform:translateY(2px); box-shadow:0 1px 3px rgba(0,0,0,.5); }
 .loop-face small { color:var(--ink-3,#a99); font-size:11.5px; }
+.loop-face .gear-faceplate { width:min(230px,100%); margin:0; }
+.lab-info { display:block; flex-basis:100%; font-size:12px; color:var(--ink-3,#a99); margin:2px 0; }
+.lab-info[data-talk="mic"] { color:var(--ink-2,#cbb); }
 .rb-loopbadge { position:absolute; top:-6px; right:-6px; z-index:3; width:20px; height:20px; border-radius:50%; display:grid; place-items:center; font-size:11px; font-weight:800; color:#14151a; background:#ff5a3d; box-shadow:0 1px 4px rgba(0,0,0,.5); }
 .rb-loopbadge.B { background:#4ad2ff; }
 .rr-loopface { display:flex; gap:22px; align-items:center; flex-wrap:wrap; }

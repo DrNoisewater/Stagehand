@@ -100,11 +100,17 @@ const WACKY = [
   { key: 'Pedal_Saturn', name: 'Saturn', what: 'A ring modulator: clangs, bells and robots', where: 'pre', group: 'wacky', knobs: [['Orbit', 'Orbit'], ['Wobble', 'Wobble'], ['Tilt', 'Tilt'], ['Mix', 'Mix'], ['Low/High', 'Low/High'], ['Trim', 'Trim']], start: {} },
   { key: 'Pedal_Selene', name: 'Selene', what: 'Your sound pumping to the beat', where: 'pre', group: 'wacky', knobs: [['Depth', 'Depth'], ['Shape', 'Shape'], ['Swing', 'Swing'], ['Rate', 'Rate'], ['Mix', 'Mix'], ['Trim', 'Trim']], start: {} },
   { key: 'Pedal_Sustaint', name: 'Reliquary', what: 'Endless sustain that blooms into feedback', where: 'pre', group: 'wacky', knobs: [['Grace', 'Grace'], ['Bloom', 'Bloom'], ['Halo', 'Halo'], ['Vigil', 'Vigil'], ['Faith/Miracle', 'Faith/Miracle'], ['Mix', 'Mix'], ['Trim', 'Trim']], start: {} },
+  // 4.36: a talk box, a rhythm chopper, feedback on demand and a spinning speaker
+  { key: 'Pedal_Mouthpiece', name: 'Mouthpiece', what: 'A talk box: your microphone makes the guitar talk', where: 'pre', group: 'wacky', knobs: [['Volume', 'Volume'], ['Tone', 'Tone'], ['Gain', 'Gain'], ['Mix', 'Mix'], ['Trim', 'Trim']], start: {} },
+  { key: 'Pedal_ChopShop', name: 'Chop Shop', what: 'Chops your playing in time with the song', where: 'post', group: 'wacky', knobs: [['Pattern', 'Pattern'], ['Rate', 'Rate'], ['Depth', 'Depth'], ['Trim', 'Trim']], start: {} },
+  { key: 'Pedal_Howlback', name: 'Howlback', what: 'Held notes bloom into amp feedback', where: 'pre', group: 'wacky', knobs: [['Gain', 'Gain'], ['Onset', 'Onset'], ['Harmonic', 'Harmonic'], ['Trim', 'Trim']], start: {} },
+  { key: 'Pedal_Carousel', name: 'Carousel', what: 'A spinning speaker cabinet, slow or fast', where: 'post', group: 'wacky', knobs: [['Rise', 'Rise'], ['Balance', 'Balance'], ['Slow/Fast', 'Slow/Fast'], ['Mix', 'Mix'], ['Trim', 'Trim']], start: {} },
 ];
 
 export const PEDALS = {
   guitar: [
     { key: 'Util_LoopSwitch', name: 'Loop switcher', what: 'Two loops, one footswitch: build two sounds on one board and jump between them.', where: 'pre', group: 'util', knobs: [], start: {} },
+    { key: 'Util_Junction', name: 'Junction', what: 'Three paths side by side: put pedals on A, B or C and blend them.', where: 'pre', group: 'util', knobs: [['A Level', 'A Level'], ['B Level', 'B Level'], ['C Level', 'C Level'], ['Dry', 'Dry']], start: {} },
     { key: 'Pedal_SuperDrive', name: 'Tube drive', what: 'Pushes the mids and tightens a big amp. The metal secret.', where: 'pre', group: 'drive', knobs: [['Gain', 'Drive'], ['Tone', 'Tone']], start: { Gain: 10, Tone: 60 } },
     { key: 'Pedal_LineDrive', name: 'Clean boost', what: 'Hits the amp harder without changing its sound', where: 'pre', group: 'drive', knobs: [['Gain', 'Boost'], ['Tone', 'Tone']], start: { Gain: 40, Tone: 50 } },
     { key: 'Pedal_MarshallGuvnorPlus', name: 'British drive', what: 'A Marshall in a box', where: 'pre', group: 'drive', knobs: [['Gain', 'Gain'], ['Bass', 'Bass'], ['Mid', 'Mid'], ['Treble', 'Treble']], start: { Gain: 45, Bass: 50, Mid: 60, Treble: 55 } },
@@ -127,6 +133,7 @@ export const PEDALS = {
   ],
   bass: [
     { key: 'Util_LoopSwitch', name: 'Loop switcher', what: 'Two loops, one footswitch: build two sounds on one board and jump between them.', where: 'pre', group: 'util', knobs: [], start: {} },
+    { key: 'Util_Junction', name: 'Junction', what: 'Three paths side by side: put pedals on A, B or C and blend them.', where: 'pre', group: 'util', knobs: [['A Level', 'A Level'], ['B Level', 'B Level'], ['C Level', 'C Level'], ['Dry', 'Dry']], start: {} },
     { key: 'Bass_Pedal_BassOverdrive', name: 'Bass drive', what: 'Grit, blended with your clean low end', where: 'pre', group: 'drive', knobs: [['Gain', 'Drive'], ['Tone', 'Tone'], ['Blend', 'Blend']], start: { Gain: 35, Tone: 45, Blend: 45, Filter: 75 } },
     { key: 'Bass_Pedal_BassDistortion', name: 'Bass distortion', what: 'Heavy and aggressive', where: 'pre', group: 'drive', knobs: [['Gain', 'Gain'], ['Tone', 'Tone']], start: { Gain: 55, Tone: 35, Filter: 50 } },
     { key: 'Bass_Pedal_BassFuzz', name: 'Bass fuzz', what: 'Fat, buzzing fuzz', where: 'pre', group: 'drive', knobs: [['Gain', 'Fuzz'], ['Tone', 'Tone']], start: { Gain: 60, Tone: 25, Filter: 75 } },
@@ -290,11 +297,14 @@ export function buildTone(W) {
   const board = (W.board || []).filter((p) => p && p.key);
   // 4.35: with a Loop switcher on the board, each piece may sit in loop A or B (loopswitch.js)
   const loops = board.some((p) => p.key === 'Util_LoopSwitch');
-  const lp = (v) => (loops && (v === 'A' || v === 'B') ? { loop: v } : {});
-  for (const p of board) if (p.where !== 'post') gear.push({ ...G('pre', p.key, { ...p.knobs }, o++), ...(p.off ? { bypass: true } : {}), ...lp(p.loop) });
+  const lp0 = (v) => (loops && (v === 'A' || v === 'B') ? { loop: v } : {});
+  // 4.36: with a Junction on the board, a pedal may sit on its path A, B or C (junction.js)
+  const paths = board.some((p) => p.key === 'Util_Junction');
+  const lp = (v, path) => ({ ...lp0(v), ...(paths && ['A', 'B', 'C'].includes(path) ? { path } : {}) });
+  for (const p of board) if (p.where !== 'post') gear.push({ ...G('pre', p.key, { ...p.knobs }, o++), ...(p.off ? { bypass: true } : {}), ...lp(p.loop, p.path) });
   gear.push({ ...G('amp', amp.key, knobs, o++), ...lp(W.ampLoop) });
   gear.push({ ...G('cab', amp.cab, {}, o++), ...lp(W.cabLoop) });
-  for (const p of board) if (p.where === 'post') gear.push({ ...G('post', p.key, { ...p.knobs }, o++), ...(p.off ? { bypass: true } : {}), ...lp(p.loop) });
+  for (const p of board) if (p.where === 'post') gear.push({ ...G('post', p.key, { ...p.knobs }, o++), ...(p.off ? { bypass: true } : {}), ...lp(p.loop, p.path) });
   if (W.reverb > 0.02) gear.push(G('rack', 'Rack_StudioPlate', { Decay: 45, Diffusion: 80, Mix: Math.round(5 + W.reverb * 55), Tone: 55 }, o++));
   return {
     name: W.name || 'My tone',

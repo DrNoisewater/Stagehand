@@ -32,6 +32,8 @@ import { groupSongTones, describeTone, CHARACTERS } from './tonesongs.js';
 import { gateControl } from './pedalboard.js';
 import { loopChip, loopFace } from './loopui.js';
 import { LOOP_KEY, LOOP_NAME, hasLoopSwitchGear } from './loopswitch.js';
+import { JUNCTION_KEY, hasJunctionGear } from './junction.js';
+import { pathChip } from './junctionui.js';
 
 const root = document.getElementById('page-tones');
 const load = (k, d) => {
@@ -758,6 +760,8 @@ function renderAdvanced(d) {
       );
     // 4.35: with a Loop switcher in the tone, say which loop this is in
     if (hasLoopSwitchGear(d) && g.key !== LOOP_KEY) card.append(draftLoopChip(d, g));
+    // 4.36: with a Junction in the tone, say which of its paths this is on
+    if (hasJunctionGear(d) && g.key !== JUNCTION_KEY) card.append(draftPathChip(g));
     const knobs = h('div.knobs3');
     if (g.key === LOOP_KEY) knobs.append(loopFace());
     else for (const k of knobsOf(g)) {
@@ -773,7 +777,7 @@ function renderAdvanced(d) {
     }
     knobs.append(...labStrip(g)); // 4.20: The Lab's footswitches, held to play
     if (!knobs.childNodes.length) knobs.append(h('span', { text: 'No knobs on this one.', style: { color: 'var(--ink-3)' } }));
-    const faceplate = gearFaceplate(g.key, knobs, { bypass: { on: () => !g.bypass, toggle: () => byp.onclick() } });
+    const faceplate = g.key === LOOP_KEY ? null : gearFaceplate(g.key, knobs, { bypass: { on: () => !g.bypass, toggle: () => byp.onclick() } }); // (the Loop switcher's picture is in its face)
     if (faceplate) card.append(faceplate);
     card.append(knobs);
     // 4.22: what it does and what every control does, under the knobs
@@ -802,11 +806,25 @@ function draftLoopChip(d, g) {
   });
 }
 
+function draftPathChip(g) {
+  return pathChip({
+    value: g.path,
+    name: shortGearName(g.key),
+    onPick: (v) => {
+      if (v) g.path = v;
+      else delete g.path;
+      changed();
+      renderEditor();
+    },
+  });
+}
+
 function cabCard(d) {
   const card = h('div.card.tint.te-cab', { style: { '--gel': 'var(--gel-bass)' } });
   card.append(h('div.card-head', null, h('h2', { text: 'Cabinet' })));
   const ci = d.gear.findIndex((g) => g.slot === 'cab');
   if (hasLoopSwitchGear(d) && ci >= 0) card.append(draftLoopChip(d, d.gear[ci]));
+  if (hasJunctionGear(d) && ci >= 0) card.append(draftPathChip(d.gear[ci]));
   const all = cabs();
   if (ci < 0) {
     const add = h('button.btn.soft', { type: 'button', text: '+ Add a cabinet' });

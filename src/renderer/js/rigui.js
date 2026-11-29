@@ -8,7 +8,10 @@ import { h, esc, icon, toast, modal } from './ui.js';
 import { rig } from './rig.js';
 import { engine } from './stage.js';
 import { TYPE_GELS, TYPE_NAMES, orderedGear, knobsOf, momentsOf, shortGearName } from './tonelib.js';
-import { holdable, labHeld, labLever, labLeverAt, footMode, setFootMode } from './lablive.js';
+import { holdable, labHeld, labLit, labLever, labLeverAt, footMode, setFootMode } from './lablive.js';
+import { LOOP_KEY } from './loopswitch.js';
+import { labLights } from './labshow.js';
+import { talkbox } from './talkbox.js';
 import { renderTone, demoRiff } from './render.js';
 import { resolveCapture } from './captures.js';
 import { knobDrag, showKnobGuide } from './knobdrag.js';
@@ -353,6 +356,15 @@ export function labStrip(g) {
     }
     out.push(b);
   }
+  // 4.36: Mouthpiece says where its mouth is coming from (the microphone, or your picking)
+  if (g.key === 'Pedal_Mouthpiece') {
+    const info = h('small.lab-info', { 'data-talk': talkbox.state });
+    const say = () => (info.textContent = talkbox.words(), info.setAttribute('data-talk', talkbox.state));
+    say();
+    talkbox.addEventListener('change', say);
+    info._dispose = () => talkbox.removeEventListener('change', say);
+    out.push(info);
+  }
   // 4.26: footswitches click on and off; players who'd rather hold one down can say so here
   if (out.some((b) => b.getAttribute('data-type') === 'hold' || b.getAttribute('data-type') === 'lever')) {
     const mode = h('button.btn.small.rmode', { type: 'button' });
@@ -429,6 +441,12 @@ const LAB_MOMENT_HELP = {
   'Pedal_Raijin|roll': 'hold it and the snare rolls in time while your note rings',
   'Pedal_Saturn|eclipse': 'hold it and the ring locks onto your own note, so it rings in tune',
   'Pedal_Sustaint|eternal': 'hold it and the note you are playing rings forever',
+  // 4.36
+  'Pedal_ChopShop|tap': 'tap it on the beat to set the speed (it starts the pattern on your tap); hold it for a second to go back to the song',
+  'Pedal_Howlback|hold': 'light it and the feedback starts now and keeps going on its own, even after you stop; press again to let it go',
+  'Util_Junction|a': 'click to mute path A or bring it back (the light is lit while A plays)',
+  'Util_Junction|b': 'click to mute path B or bring it back (the light is lit while B plays)',
+  'Util_Junction|c': 'click to mute path C or bring it back (the light is lit while C plays)',
 };
 export function labHelp(key, m) {
   const old = LAB_MOMENT_HELP[`${key}|${m.name.toLowerCase()}`] || LAB_HOLD_HELP[key];
@@ -444,6 +462,8 @@ export function labHelp(key, m) {
  * Unmapped controls remain in the labeled control row; no fake physical knob.
  * The supplied controls own audio, draft, save and undo semantics.
  * 4.20: bypass = { on: () => boolean, toggle() } puts the pedal's own on/off footswitch to work. */
+// 4.36: pictures whose lights are printed lit (they are darkened while off)
+const PRINTED_LIT = new Set(['Pedal_Mouthpiece', 'Pedal_ChopShop', 'Pedal_Howlback', 'Pedal_Carousel', 'Util_LoopSwitch', 'Util_Junction']);
 export function gearFaceplate(key, controls, { enlarged = false, bypass = null } = {}) {
   const item = gearPhotoInfo(key);
   if (!item) return null;
@@ -772,7 +792,7 @@ export function gearFaceplate(key, controls, { enlarged = false, bypass = null }
   const holdOf = (n) => [...controls.querySelectorAll('.rhold')].find((b) => b.getAttribute('data-moment') === n);
   const leds = {};
   for (const [n, [x, y]] of Object.entries(item.leds || {})) {
-    leds[n] = h('span.gear-led', { 'aria-hidden': 'true', style: { left: `${x}%`, top: `${y}%` } });
+    leds[n] = h(`span.gear-led${PRINTED_LIT.has(key) ? '.printed' : ''}`, { 'aria-hidden': 'true', style: { left: `${x}%`, top: `${y}%` } });
     face.append(leds[n]);
   }
   for (const [n, pos] of Object.entries(item.stomps || {})) {
@@ -794,17 +814,46 @@ export function gearFaceplate(key, controls, { enlarged = false, bypass = null }
       count++;
       continue;
     }
+    if (key === LOOP_KEY && n === 'switch') {
+      // 4.36: the Loop switcher's footswitch jumps between the loops; its light is lit on loop B
+      const b = h(`button.gear-stomp${rect ? '.rect' : ''}`, { type: 'button', style });
+      const tag = leds.b ? h('span.gear-swtag', { 'aria-hidden': 'true', style: { left: leds.b.style.left, top: `calc(${leds.b.style.top} - 4%)` } }) : null;
+      const paint = () => {
+        const s = rig.hasLoopSwitch() ? rig.loopSide() : 'A';
+        leds.b?.classList.toggle('lit', s === 'B');
+        if (tag) tag.textContent = s;
+        b.setAttribute('aria-pressed', String(s === 'B'));
+        b.setAttribute('aria-label', `Loop switcher: loop ${s} is playing. Stomp to jump to loop ${s === 'A' ? 'B' : 'A'}.`);
+        b.title = `Loop ${s} is playing (the light is lit on loop B). Stomp to jump to loop ${s === 'A' ? 'B' : 'A'}.`;
+      };
+      b.onclick = () => rig.toggleLoop().then(paint, paint);
+      rig.addEventListener('loop', paint);
+      rig.addEventListener('change', paint);
+      cleanup.push(() => (rig.removeEventListener('loop', paint), rig.removeEventListener('change', paint)));
+      paint();
+      face.append(b);
+      if (tag) face.append(tag);
+      count++;
+      continue;
+    }
     const hold = holdOf(n);
     if (!hold) continue;
     const bit = Number(hold.getAttribute('data-bit')) || 0, type = hold.getAttribute('data-type') || 'hold';
     const b = h(`button.gear-stomp.momentary${rect ? '.rect' : ''}${pos[5] === 'button' ? '.btnface' : ''}`, { type: 'button', style, 'aria-label': hold.textContent.trim(), title: hold.title });
     const stop = holdable(b, key, bit, type);
-    const lit = () => leds[n]?.classList.toggle('lit', labHeld(key, bit));
+    const lit = () => leds[n]?.classList.toggle('lit', labLit(key, bit));
     rig.addEventListener('lab', lit);
     cleanup.push(stop, () => rig.removeEventListener('lab', lit));
     lit();
     face.append(b);
     count++;
+  }
+  // 4.36: lights the pedal shows while you play (Chop Shop's steps, Howlback's meter)
+  if (item.lights) {
+    const pat = originals.pattern;
+    const ls = labLights(key, item.lights, () => (pat ? Number(pat.getAttribute('aria-valuenow')) : 0));
+    face.append(...ls.cells);
+    cleanup.push(ls.dispose);
   }
   // a spring-loaded lever (Boing's Bend): pull it down as far as you like; it springs back
   for (const [n, [x, top, bottom, w]] of Object.entries(item.lever || {})) {

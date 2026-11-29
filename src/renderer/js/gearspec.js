@@ -7,6 +7,7 @@
  * knob names (Gain) to values. Missing knobs take Rocksmith's defaults.
  */
 import { LOOP_KEY, LOOP_INFO, loopView } from './loopswitch.js';
+import { junctionView, pathNumber } from './junction.js';
 
 let DB = null;
 let loading = null;
@@ -47,6 +48,7 @@ const clean = (s) => String(s).replace(/[\t\n\r]/g, ' ');
 /** The text the engine reads (see native/dsp/sh_util.c). */
 export function toSpec(tone, side = 'A') {
   tone = loopView(tone, side); // the Loop switcher and the loop that isn't playing never reach the engine
+  tone = junctionView(tone); // 4.36: gear on a Junction's paths only with a Junction that is on
   const lines = [`kind\t${tone.kind === 'bass' ? 'bass' : 'guitar'}`];
   const gear = [...(tone.gear || [])].sort((a, b) => (ORDER[a.slot] ?? 9) - (ORDER[b.slot] ?? 9) || (a.order || 0) - (b.order || 0));
   for (const g of gear) {
@@ -74,6 +76,7 @@ export function toSpec(tone, side = 'A') {
         lines.push(`k\t${clean(name)}\t${Number(v)}\t0\t100`);
       }
     }
+    if (pathNumber(g)) lines.push(`path\t${pathNumber(g)}`); // 4.36: on the Junction's path A, B or C
   }
   if (tone.gate) lines.push(`gate\t${Number(tone.gate)}`);
   return lines.join('\n') + '\n';
@@ -108,7 +111,9 @@ export const LAB_BITS = { Pedal_Quack: 1, Pedal_Croak: 2, Pedal_Caterwaul: 3, Pe
  * bit each, and one live value: a lever or a control that changes while you play). The engine's
  * slots are 15 + n and 79 + n (SHP_LABW0, SHP_LABV0 in native/dsp/sh_engine.h). */
 export const LAB_KINDS = Object.fromEntries(
-  ['Annwn', 'Apoptosis', 'Bifrost', 'BluePrince', 'Claude', 'DejaVu', 'Duat', 'EventHorizon', 'Fenrir', 'Inanna', 'Janus', 'Kitsune', 'Kukulkan', 'Long', 'Maui', 'Mimic', 'Molt', 'Nataraja', 'Nothing', 'Olympus', 'Ouroboros', 'Parasite', 'Reliquary', 'Seance', 'Severed', 'Shango', 'Tezcatl', 'Veles', 'WhoAreYou', 'Wukong', 'Anansi', 'Glitchcraft', 'Hermes', 'Icarus', 'Mothball', 'Phoenix', 'Raijin', 'Saturn', 'Selene', 'Sustaint'].map((n, i) => [`Pedal_${n}`, 15 + i]));
+  ['Annwn', 'Apoptosis', 'Bifrost', 'BluePrince', 'Claude', 'DejaVu', 'Duat', 'EventHorizon', 'Fenrir', 'Inanna', 'Janus', 'Kitsune', 'Kukulkan', 'Long', 'Maui', 'Mimic', 'Molt', 'Nataraja', 'Nothing', 'Olympus', 'Ouroboros', 'Parasite', 'Reliquary', 'Seance', 'Severed', 'Shango', 'Tezcatl', 'Veles', 'WhoAreYou', 'Wukong', 'Anansi', 'Glitchcraft', 'Hermes', 'Icarus', 'Mothball', 'Phoenix', 'Raijin', 'Saturn', 'Selene', 'Sustaint', 'Mouthpiece', 'ChopShop', 'Howlback', 'Carousel'].map((n, i) => [`Pedal_${n}`, 15 + i]));
+// 4.36: the Junction's three footswitches (path A, B, C off) use the slot after the Lab's
+LAB_KINDS.Util_Junction = 59;
 export const LAB_WORD0 = 15;
 export const LAB_VAL0 = 79;
 

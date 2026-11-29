@@ -16,6 +16,8 @@ import { gearInfo } from './gearspec.js';
 import { LAB_SECTIONS } from './gearbench.js';
 import { loopChip, loopFace } from './loopui.js';
 import { LOOP_KEY } from './loopswitch.js';
+import { JUNCTION_KEY } from './junction.js';
+import { pathChip } from './junctionui.js';
 
 const GROUPS = [
   ['util', 'Switching'],
@@ -59,7 +61,7 @@ export function pedalBoard({ kind, board, ampKey, onChange, loops = {}, onLoops 
     let about = '';
     if (p.key === LOOP_KEY) {
       knobs.append(loopFace()); // 4.35: the A/B box: a footswitch and two lights
-    } else if (info.group === 'wacky') {
+    } else if (info.group === 'wacky' || p.key === JUNCTION_KEY) {
       // 4.20: The Lab's pedals: every control with its own units, switch names and footswitches
       for (const k of knobsOf({ key: p.key, knobs: p.knobs })) {
         knobs.append(gearKnob(k, { gel: 'var(--tungsten)', onInput: (v) => { p.knobs = { ...p.knobs, [k.name]: v }; set(board, false); } }));
@@ -96,7 +98,7 @@ export function pedalBoard({ kind, board, ampKey, onChange, loops = {}, onLoops 
         })
       );
     }
-    const faceplate = p.key === LOOP_KEY ? null : gearFaceplate(p.key, knobs, { bypass: { on: () => !p.off, toggle: () => led.onclick() } });
+    const faceplate = p.key === LOOP_KEY ? null : gearFaceplate(p.key, knobs, { bypass: { on: () => !p.off, toggle: () => led.onclick() } }); // (the Loop switcher's picture is in its face)
     // 4.35: with a Loop switcher on the board, each pedal says which loop it is in
     const loopBar = p.key !== LOOP_KEY && board.some((x) => x.key === LOOP_KEY) ? loopChip({ value: p.loop, name: info.name, onPick: (v) => set(board.map((x, j) => (j === i ? { ...x, loop: v || undefined } : x))) }) : null;
     c.append(
@@ -104,6 +106,8 @@ export function pedalBoard({ kind, board, ampKey, onChange, loops = {}, onLoops 
       faceplate,
       knobs,
       loopBar,
+      // 4.36: with a Junction on the board, each pedal says which of its paths it is on
+      p.key !== JUNCTION_KEY && board.some((x) => x.key === JUNCTION_KEY) ? pathChip({ value: p.path, name: info.name, onPick: (v) => set(board.map((x, j) => (j === i ? { ...x, path: v || undefined } : x))) }) : null,
       about,
       h('div.pb-tools', null, led, h('span.grow'), left, right, del)
     );
