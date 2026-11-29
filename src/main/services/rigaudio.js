@@ -185,11 +185,11 @@ class RigAudio extends EventEmitter {
     port.on('message', (e) => {
       const m = e.data;
       if (!m) return;
-      if (kind === 'song' || kind === 'voice') {
+      if (kind === 'song' || kind === 'voice' || kind === 'mouth') {
         if (m.t === kind && m.d) {
           const d = m.d;
           const f = d instanceof Float32Array ? d : ArrayBuffer.isView(d) ? new Float32Array(d.buffer, d.byteOffset, d.byteLength >> 2) : d instanceof ArrayBuffer ? new Float32Array(d) : Array.isArray(d) ? Float32Array.from(d) : null;
-          if (f && f.length) this.sendSong(f, kind === 'voice' ? 4 : 2);
+          if (f && f.length) this.sendSong(f, kind === 'voice' ? 4 : kind === 'mouth' ? 6 : 2); // 6: the microphone as it is, for Mouthpiece
         }
         return;
       }

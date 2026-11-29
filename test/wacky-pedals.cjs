@@ -1,4 +1,4 @@
-// 4.20/4.21: the fifty-four pedals in The Lab through the shipped engine (rig-dsp.wasm), on made-up
+// 4.20/4.21/4.36: the fifty-eight pedals in The Lab through the shipped engine (rig-dsp.wasm), on made-up
 // guitar and bass playing. Each pedal's own checks come from its brief (docs/lab-pedals.md);
 // every pedal also: guitar and bass at 44.1/48/96 kHz, silence stays silent, Mix 0 is the
 // input untouched, sane levels and peaks, footswitches pressed and let go.
@@ -25,7 +25,7 @@ const LAB = Object.keys(G).filter((k) => G[k].c === 'The Lab');
 const BIT = { Pedal_Quack: 1, Pedal_Croak: 2, Pedal_Caterwaul: 3, Pedal_Blorp: 4, Pedal_Gobble: 5, Pedal_Slug: 6, Pedal_Boing: 7, Pedal_Gremlin: 8, Pedal_Invader: 9, Pedal_Confetti: 10, Pedal_Blender: 11, Pedal_Fossil: 12, Pedal_Charmer: 13, Pedal_Haunt: 14 };
 const SHP = { hold: 11, lever: 12, latch: 13, tempo: 14 };
 // the thirty that followed: each has its own live slot (footswitch bits) and live value
-const KIND = Object.fromEntries(['Annwn', 'Apoptosis', 'Bifrost', 'BluePrince', 'Claude', 'DejaVu', 'Duat', 'EventHorizon', 'Fenrir', 'Inanna', 'Janus', 'Kitsune', 'Kukulkan', 'Long', 'Maui', 'Mimic', 'Molt', 'Nataraja', 'Nothing', 'Olympus', 'Ouroboros', 'Parasite', 'Reliquary', 'Seance', 'Severed', 'Shango', 'Tezcatl', 'Veles', 'WhoAreYou', 'Wukong', 'Anansi', 'Glitchcraft', 'Hermes', 'Icarus', 'Mothball', 'Phoenix', 'Raijin', 'Saturn', 'Selene', 'Sustaint'].map((n, i) => [`Pedal_${n}`, 15 + i]));
+const KIND = Object.fromEntries(['Annwn', 'Apoptosis', 'Bifrost', 'BluePrince', 'Claude', 'DejaVu', 'Duat', 'EventHorizon', 'Fenrir', 'Inanna', 'Janus', 'Kitsune', 'Kukulkan', 'Long', 'Maui', 'Mimic', 'Molt', 'Nataraja', 'Nothing', 'Olympus', 'Ouroboros', 'Parasite', 'Reliquary', 'Seance', 'Severed', 'Shango', 'Tezcatl', 'Veles', 'WhoAreYou', 'Wukong', 'Anansi', 'Glitchcraft', 'Hermes', 'Icarus', 'Mothball', 'Phoenix', 'Raijin', 'Saturn', 'Selene', 'Sustaint', 'Mouthpiece', 'ChopShop', 'Howlback', 'Carousel'].map((n, i) => [`Pedal_${n}`, 15 + i]));
 const WORD0 = 15, VAL0 = 79;
 const word = (key, bits) => x.param(WORD0 + KIND[key], bits);
 const lval = (key, v) => x.param(VAL0 + KIND[key], v);
@@ -54,15 +54,16 @@ const spec = (key, knobs = {}, kind = 'guitar') => {
   return s;
 };
 /** at(t, block) is called before each block (t in seconds) to press switches; returns the output */
-const render = (key, knobs, input, { kind = 'guitar', sr = 48000, block = 128, at, live = {} } = {}) => {
+const render = (key, knobs, input, { kind = 'guitar', sr = 48000, block = 128, at, live = {}, mic, extra = '', show } = {}) => {
   if (!x.init(sr)) throw new Error('init');
   for (const id of Object.values(SHP)) x.param(id, 0);
   SHP_ALL();
   for (const [k, v] of Object.entries(live)) x.param(SHP[k] ?? Number(k), v);
-  const s = Buffer.from(spec(key, knobs, kind) + '\0');
+  const s = Buffer.from(spec(key, knobs, kind) + extra + '\0');
   new Uint8Array(x.memory.buffer, x.buf_spec(), s.length).set(s);
   if (!x.build(0)) throw new Error('build ' + key);
   x.select(0);
+  x.mouth(mic ? 1 : 0); // 4.36: the talk box's microphone line
   const y = new Float32Array(input.length);
   for (let o = 0; o < input.length; o += block) {
     const m = Math.min(block, input.length - o);
@@ -71,8 +72,13 @@ const render = (key, knobs, input, { kind = 'guitar', sr = 48000, block = 128, a
     const out = new Float32Array(x.memory.buffer, x.buf_l(), block);
     inp.fill(0);
     inp.set(input.subarray(o, o + m));
+    if (mic) {
+      const mb = new Float32Array(x.memory.buffer, x.buf_mouth(), block);
+      mb.fill(0), mb.set(mic.subarray(o, o + m));
+    }
     x.process(m);
     y.set(out.subarray(0, m), o);
+    if (show) show(o / sr, new Float32Array(x.memory.buffer, x.buf_show(), 64));
   }
   return y;
 };
@@ -273,7 +279,7 @@ const wav = (name, y, sr) => {
 const want = (k) => !only.length || only.some((o) => k.toLowerCase().includes(o.toLowerCase()));
 
 // ------------------------------------------------------------------ every pedal --
-ok(LAB.length === 54, `The Lab has 54 pedals (${LAB.length})`);
+ok(LAB.length === 58, `The Lab has 58 pedals (${LAB.length})`);
 for (const key of LAB) {
   if (!want(key) || process.env.OWN_ONLY) continue;
   const name = G[key].n;
@@ -318,7 +324,8 @@ for (const key of LAB) {
   const inp = riff(GTR, sr);
   for (const [n, , lo, hi, , o] of G[key].k) {
     if (o && o.live) continue;
-    const opts = { sr, at: (t) => press(key, t > 0.6 && t < 3.0, t) };
+    // (Carousel: flipped to FAST at 1 s, so Rise has a speed change to time)
+    const opts = { sr, at: (t) => { press(key, t > 0.6 && t < 3.0, t); if (key === 'Pedal_Carousel') lval(key, t > 1 ? 1 : 0); } };
     // the controls that only work in a mode: test them in it
     const loose = { 'Pedal_Charmer Min/Maj': -40, 'Pedal_Apoptosis Air': -40, 'Pedal_Sustaint Bloom': -40 }; // checked on their own below (Air: the highs of a guitar are small)
     const base = { Pedal_Slug: { Tail: { 'Single/Flow': 0 } }, Pedal_Blorp: { Orbit: { 'Talk/Auto': 1 } }, Pedal_Charmer: { 'Min/Maj': { Drone: 100 }, Shift: { Drone: 100 } }, Pedal_Gobble: { Rate: { 'Auto/Hold': 0 } }, Pedal_Invader: { Sync: { Speed: 3 } }, Pedal_Sustaint: { Bloom: { Vigil: 0.2, Grace: 100 } } }[key]?.[n] || {};
@@ -944,6 +951,221 @@ if (want('Sustaint')) {
   ok(rms(mir, ...seg(2.5, 3.5)) > 0.005 && rms(fai, ...seg(2.5, 3.5)) < 1e-4, 'Reliquary: on Miracle the last note rings on; on Faith it stops');
   const bl = render('Pedal_Sustaint', { Grace: 60, Bloom: 100, Halo: 0, Vigil: 0.5 }, saw(110, 3, sr, 0.1));
   ok(centroid(bl, ...seg(2.3, 2.9), sr) > 1.2 * centroid(bl, ...seg(0.1, 0.4), sr), 'Reliquary: a long note blooms into bright feedback after the vigil');
+}
+
+// ------------------------------ 4.36: Mouthpiece, Chop Shop, Howlback, Carousel, Junction --
+{
+  const sr = 48000;
+  const seg = (s, e) => [Math.round(s * sr), Math.round(e * sr)];
+  const amp = (y, a, b, hz) => { // a partial's size, absolute
+    let c = 0, s = 0;
+    for (let i = a; i < b; i++) (c += y[i] * Math.cos((2 * Math.PI * hz * i) / sr)), (s += y[i] * Math.sin((2 * Math.PI * hz * i) / sr));
+    return (2 * Math.hypot(c, s)) / (b - a);
+  };
+  const env = (y, w = 24) => { const e = []; for (let i = 0; i + w <= y.length; i += w) e.push(rms(y, i, i + w)); return e; }; // 0.5 ms hops
+  const rises = (y, frac = 0.5) => { const e = env(y), top = Math.max(...e), r = []; for (let i = 1; i < e.length; i++) if (e[i - 1] < top * frac && e[i] >= top * frac) r.push(i * 0.0005); return r; };
+  const gl = (key, knobs = {}, path = 0) => {
+    let s = `gear\tpre\t${key}\n`;
+    for (const [n, , lo, hi, d, o] of G[key].k) if (!(o && o.live)) s += `k\t${n}\t${n in knobs ? knobs[n] : d}\t${lo}\t${hi}\n`;
+    return s + (path ? `path\t${path}\n` : '');
+  };
+  const sine = (hz, secs, a = 0.1) => Float32Array.from({ length: Math.round(secs * sr) }, (_, i) => a * Math.sin((2 * Math.PI * hz * i) / sr));
+
+  if (want('Mouthpiece')) {
+    // a made-up singer: a 125 Hz buzz through three formant filters (ah: 730/1090/2440, ee: 270/2290/3010)
+    const voice = (secs, vowel, a = 0.1, f0 = 125) => {
+      const y = new Float32Array(Math.round(secs * sr)), st = [0, 0, 0].map(() => ({ x1: 0, x2: 0, y1: 0, y2: 0 }));
+      let ph = 0;
+      for (let i = 0; i < y.length; i++) {
+        const F = vowel(i / sr);
+        if (!F) continue;
+        ph += f0 / sr;
+        if (ph >= 1) ph -= 1;
+        let out = 0;
+        F.forEach((f, k) => {
+          const q = f / [80, 100, 140][k], w = (2 * Math.PI * f) / sr, al = Math.sin(w) / (2 * q), a0 = 1 + al, s = st[k];
+          const src = 1 - 2 * ph;
+          const o = (al / a0) * (src - s.x2) + ((2 * Math.cos(w)) / a0) * s.y1 - ((1 - al) / a0) * s.y2;
+          (s.x2 = s.x1), (s.x1 = src), (s.y2 = s.y1), (s.y1 = o), (out += o * [1, 0.7, 0.4][k]);
+        });
+        y[i] = a * out;
+      }
+      return y;
+    };
+    // a band's level over time (1 ms steps)
+    const track = (y, hz, q = 6) => {
+      const w = (2 * Math.PI * hz) / sr, al = Math.sin(w) / (2 * q), a0 = 1 + al, b0 = al / a0, a1 = (-2 * Math.cos(w)) / a0, a2 = (1 - al) / a0, k = 1 - Math.exp(-1 / (0.002 * sr));
+      let x1 = 0, x2 = 0, y1 = 0, y2 = 0, e = 0;
+      const out = [];
+      for (let i = 0; i < y.length; i++) {
+        const o = b0 * y[i] - b0 * x2 - a1 * y1 - a2 * y2;
+        (x2 = x1), (x1 = y[i]), (y2 = y1), (y1 = o), (e += k * (o * o - e));
+        if (i % 48 === 0) out.push(db(Math.sqrt(e)));
+      }
+      return out;
+    };
+    const avg = (s, a, b) => s.slice(a, b).reduce((p, v) => p + v, 0) / (b - a);
+    const chord = (secs, roots, a = 0.05) => Float32Array.from({ length: Math.round(secs * sr) }, (_, i) => roots.reduce((s, f) => s + a * (2 * (((i * f) / sr) % 1) - 1), 0));
+    const AH = [730, 1090, 2440], EE = [270, 2290, 3010];
+    const v = voice(2, (t) => (t < 0.3 ? null : t < 1.0 ? AH : t < 1.7 ? EE : null));
+    // ee-ness: up at 2290 and 300, down at 1090 and 730
+    const score = (z) => { const a = track(z, 2290), b = track(z, 1090), c = track(z, 300), d = track(z, 730); return a.map((_, i) => a[i] - b[i] + c[i] - d[i]); };
+    const cross = (s, lo, hi, from, f) => { for (let i = from; i < s.length; i++) if ((s[i] - lo) / (hi - lo) >= f) return i - from; return 999; };
+    const hiLo = (z, a, b) => avg(track(z, 2500, 2), a * 1000, b * 1000) - avg(track(z, 200, 2), a * 1000, b * 1000);
+    for (const [kind, roots] of [['guitar', [82.4, 123.5, 164.8, 207.7, 246.9, 329.6]], ['bass', [41.2, 61.7, 82.4, 110]]]) {
+      const g = chord(2, roots);
+      const y = render('Pedal_Mouthpiece', {}, g, { kind, mic: v });
+      wav(`Mouthpiece-${kind}-mic-ah-ee`, y, sr);
+      const so = score(y), sv = score(v);
+      const oA = avg(so, 700, 990), oE = avg(so, 1300, 1690), vA = avg(sv, 700, 990), vE = avg(sv, 1300, 1690);
+      ok(oE - oA > 10, `Mouthpiece ${kind}: the voice's ah then ee comes out of the guitar (the ee bands up ${(oE - oA).toFixed(0)} dB; in the voice ${(vE - vA).toFixed(0)} dB)`);
+      const lagO = cross(so, oA, oE, 1000, 0.5), lagV = cross(sv, vA, vE, 1000, 0.5);
+      ok(lagO - lagV <= 10, `Mouthpiece ${kind}: the guitar's mouth follows the voice within 10 ms (${lagO} ms; the voice itself ${lagV} ms)`);
+      const shut = hiLo(y, 0.05, 0.25), open = hiLo(y, 0.7, 0.99);
+      ok(shut < open - 8 && rms(y, ...seg(0.05, 0.25)) < rms(y, ...seg(0.5, 0.99)), `Mouthpiece ${kind}: microphone silent, mouth shut: the guitar is muffled (highs ${(open - shut).toFixed(0)} dB down) and quieter`);
+      const alone = render('Pedal_Mouthpiece', {}, new Float32Array(g.length), { kind, mic: v });
+      ok(peak(alone) < 1e-4, `Mouthpiece ${kind}: the voice alone, no guitar: silence (${db(peak(alone)).toFixed(0)} dB); the microphone itself is never heard`);
+    }
+    const g = chord(2, [82.4, 123.5, 164.8, 207.7, 246.9, 329.6]);
+    const dark = render('Pedal_Mouthpiece', { Tone: 0 }, g, { mic: v }), brite = render('Pedal_Mouthpiece', { Tone: 10 }, g, { mic: v });
+    ok(hiLo(brite, 0.5, 1.6) > hiLo(dark, 0.5, 1.6) + 4, `Mouthpiece: Tone up is brighter (${(hiLo(brite, 0.5, 1.6) - hiLo(dark, 0.5, 1.6)).toFixed(0)} dB more highs)`);
+    const soft = render('Pedal_Mouthpiece', { Volume: 2 }, g, { mic: v }), loud = render('Pedal_Mouthpiece', { Volume: 8 }, g, { mic: v });
+    ok(db(rms(loud, ...seg(0.5, 1.6))) - db(rms(soft, ...seg(0.5, 1.6))) > 6, `Mouthpiece: Volume turns the talking guitar up (${(db(rms(loud, ...seg(0.5, 1.6))) - db(rms(soft, ...seg(0.5, 1.6)))).toFixed(0)} dB from 2 to 8)`);
+    const m0 = render('Pedal_Mouthpiece', { Mix: 0 }, g, { mic: v }), dry = render(null, {}, g);
+    ok(m0.every((s, i) => Math.abs(s - dry[i]) < 1e-6), 'Mouthpiece: Mix 0 with the microphone on is your sound untouched');
+    // no microphone: the picking moves the mouth
+    const pick = render('Pedal_Mouthpiece', { Tone: 0 }, riff(GTR, sr));
+    wav('Mouthpiece-guitar-picked-mouth', pick, sr);
+    ok(finite(pick) && rms(pick) > 1e-3, 'Mouthpiece: with no microphone it still plays (the picked mouth)');
+  }
+
+  if (want('ChopShop')) {
+    for (const [kind, hz] of [['guitar', 1000], ['bass', 1000]]) { // (a high tone, so the level reads to the half millisecond)
+      for (const bpm of [120, 97]) {
+        // pattern 2 (every other step), 1/16: each lit step opens on the song's grid
+        const y = render('Pedal_ChopShop', { Pattern: 1, Rate: 3 }, sine(hz, 2), { kind, live: { [SHP.tempo]: bpm } });
+        const S = 60 / bpm / 4, r = rises(y).filter((t) => t > 0.05);
+        const err = r.map((t) => (t - Math.round(t / (2 * S)) * 2 * S) * 1000);
+        const worst = Math.max(...err.map(Math.abs));
+        ok(r.length > 5 && worst <= 1, `Chop Shop ${kind} ${bpm} bpm: every cut lands on the beat grid within 1 ms (${worst.toFixed(2)} ms, ${r.length} steps)`);
+        const dryStep = maxStep(render(null, {}, sine(hz, 0.2), { kind }), 0, 9600);
+        ok(maxStep(y, 0, y.length) < 1.2 * dryStep, `Chop Shop ${kind} ${bpm} bpm: no clicks at the cuts (the steepest step ${(maxStep(y, 0, y.length) / dryStep).toFixed(2)}x the tone's own)`);
+      }
+    }
+    wav('ChopShop-guitar-120bpm-1-16', render('Pedal_ChopShop', { Pattern: 2, Rate: 3 }, riff(GTR, sr), { live: { [SHP.tempo]: 120 } }), sr);
+    const inp = riff(GTR, sr);
+    const d0 = render('Pedal_ChopShop', { Depth: 0, Pattern: 1 }, inp, { live: { [SHP.tempo]: 120 } }), dry = render(null, {}, inp);
+    ok(d0.every((s, i) => Math.abs(s - dry[i]) < 1e-6), 'Chop Shop: Depth 0 is your sound untouched');
+    // TAP every 0.4 s (150 bpm) with the song at 120: quarter steps, every other one lit, open every 0.8 s
+    const tapAt = [0.2, 0.6, 1.0, 1.4];
+    const tapped = (t, longFrom = 99) => word('Pedal_ChopShop', tapAt.some((p) => t >= p && t < p + 0.05) || t >= longFrom ? B(0) : 0);
+    const y = render('Pedal_ChopShop', { Pattern: 1, Rate: 0 }, sine(1000, 4), { live: { [SHP.tempo]: 120 }, at: (t) => tapped(t) });
+    const r = rises(y).filter((t) => t > 1.35), gaps = r.slice(1).map((t, i) => t - r[i]);
+    ok(gaps.length >= 2 && gaps.every((g) => Math.abs(g - 0.8) < 0.002), `Chop Shop: TAP sets the speed (steps ${gaps.map((g) => g.toFixed(3)).join(', ')} s apart, 0.8 wanted; the song alone is 1.0)`);
+    ok(r.length && Math.abs(r[0] - 1.4) < 0.003, `Chop Shop: the pattern starts again on the last tap (${r[0] && r[0].toFixed(3)} s)`);
+    const back = render('Pedal_ChopShop', { Pattern: 1, Rate: 0 }, sine(1000, 7), { live: { [SHP.tempo]: 120 }, at: (t) => tapped(t, 2.0) });
+    const r2 = rises(back).filter((t) => t > 3.2), g2 = r2.slice(1).map((t, i) => t - r2[i]);
+    ok(g2.length >= 2 && g2.every((g) => Math.abs(g - 1.0) < 0.002), `Chop Shop: holding TAP goes back to the song's tempo (${g2.map((g) => g.toFixed(3)).join(', ')} s apart)`);
+    // a new song tempo also ends the tapped one
+    const nt = render('Pedal_ChopShop', { Pattern: 1, Rate: 0 }, sine(1000, 7), { live: { [SHP.tempo]: 120 }, at: (t) => { tapped(t); x.param(SHP.tempo, t >= 2.5 ? 100 : 120); } });
+    const r3 = rises(nt).filter((t) => t > 3.4), g3 = r3.slice(1).map((t, i) => t - r3[i]);
+    ok(g3.length >= 2 && g3.every((g) => Math.abs(g - 1.2) < 0.002), `Chop Shop: the song changing tempo takes over from the tap (${g3.map((g) => g.toFixed(3)).join(', ')} s apart, 1.2 wanted)`);
+    // the light bar: the step playing now goes 1 to 8, the pattern alongside
+    const seen = new Set();
+    render('Pedal_ChopShop', { Pattern: 3, Rate: 3 }, sine(1000, 1.2), { live: { [SHP.tempo]: 120 }, show: (t, sh) => sh[KIND.Pedal_ChopShop] > 0 && seen.add(sh[KIND.Pedal_ChopShop]) });
+    const steps = [...new Set([...seen].map((s) => (Math.round(s) % 16) - 1))].sort(), pats = new Set([...seen].map((s) => Math.floor(s / 16)));
+    ok(steps.length === 8 && pats.size === 1 && [...pats][0] === 0x77, `Chop Shop: the lights show the pattern and all eight steps in turn (${steps.join(',')}; pattern ${[...pats].join(',')})`);
+  }
+
+  if (want('Howlback')) {
+    for (const [kind, f0] of [['guitar', 110], ['bass', 55]]) {
+      const plain = sine(f0, 3, 0.15);
+      // pitch: the wanted harmonic is the one that grows (the root: the note itself grows)
+      for (const [h, mult, nm] of [[0, 1, 'on the note'], [1, 2, 'an octave up'], [2, 3, 'an octave and a fifth up'], [3, 4, 'two octaves up']]) {
+        const y = render('Pedal_Howlback', { Harmonic: h, Onset: 0.3, Gain: 8 }, plain, { kind });
+        if (kind === 'guitar' && h === 1) wav('Howlback-guitar-octave', y, sr);
+        const lv = (m) => db(amp(y, ...seg(2, 2.8), f0 * m) + 1e-9);
+        const mine = lv(mult), others = [2, 3, 4].filter((m) => m !== mult).map(lv);
+        const grown = mult === 1 ? lv(1) - db(amp(plain, ...seg(2, 2.8), f0)) > 3 : mine > lv(1) - 6;
+        ok(grown && others.every((o) => o < mine - 6), `Howlback ${kind}: Harmonic ${G.Pedal_Howlback.k[2][5].labels[h]} blooms ${nm} (${(f0 * mult).toFixed(0)} Hz at ${mine.toFixed(0)} dB, other harmonics ${others.map((o) => o.toFixed(0)).join('/')} dB)`);
+      }
+      // onset: nothing before Onset, the bloom after it
+      for (const on of [0.5, 1.5]) {
+        const y = render('Pedal_Howlback', { Harmonic: 1, Onset: on }, plain, { kind });
+        const lv = (t) => db(amp(y, ...seg(t, t + 0.05), 2 * f0) + 1e-9);
+        let start = 0;
+        for (let t = 0.05; t < 2.9; t += 0.01) if (lv(t) > lv(2.8) - 6) { start = t; break; }
+        ok(lv(on * 0.6) < lv(2.8) - 20 && start > on && start < on + 0.5, `Howlback ${kind}: Onset ${on} s: it blooms once the note is held ${on} s (at ${start.toFixed(2)} s, ${(lv(2.8) - lv(on * 0.6)).toFixed(0)} dB up)`);
+      }
+      // it stops with the note
+      const y = render('Pedal_Howlback', { Harmonic: 1, Onset: 0.5, Gain: 10 }, cat(sine(f0, 2, 0.15), quiet(1, sr)), { kind });
+      ok(db(rms(y, ...seg(2.2, 2.3))) < -40 && db(rms(y, ...seg(2.5, 3))) < -80, `Howlback ${kind}: stop the note and the howl stops (${db(rms(y, ...seg(2.2, 2.3))).toFixed(0)} dB at +0.2 s)`);
+      // HOLD: lit, it keeps going after the note stops, at a steady level that never climbs
+      const held = render('Pedal_Howlback', { Harmonic: 1, Onset: 5, Gain: 10 }, cat(sine(f0, 1, 0.15), quiet(8, sr)), { kind, at: (t) => word('Pedal_Howlback', t > 0.5 ? B(0) : 0) });
+      if (kind === 'guitar') wav('Howlback-guitar-hold', held, sr);
+      const l3 = db(rms(held, ...seg(3, 4))), l8 = db(rms(held, ...seg(8, 9)));
+      ok(l3 > -30 && Math.abs(l8 - l3) < 3 && peak(held) < 1.2, `Howlback ${kind}: HOLD keeps it going after you stop, steady (${l3.toFixed(1)} then ${l8.toFixed(1)} dB, peak ${peak(held).toFixed(2)}): it never runs away`);
+      const off = render('Pedal_Howlback', { Harmonic: 1, Onset: 5, Gain: 10 }, cat(sine(f0, 1, 0.15), quiet(3, sr)), { kind, at: (t) => word('Pedal_Howlback', t > 0.5 && t < 2 ? B(0) : 0) });
+      ok(db(rms(off, ...seg(3, 4))) < -60, `Howlback ${kind}: HOLD let go: it dies away`);
+    }
+  }
+
+  if (want('Carousel')) {
+    const amRate = (y, a, b) => { // the strongest wobble in the level, 0.3 to 9 times a second
+      const e = env(y, 48).slice(a * 1000, b * 1000), m = e.reduce((p, v) => p + v, 0) / e.length;
+      let best = 0, bf = 0;
+      for (let f = 0.3; f < 9; f += 0.01) {
+        let c = 0, d = 0;
+        for (let i = 0; i < e.length; i++) (c += (e[i] - m) * Math.cos((2 * Math.PI * f * i) / 1000)), (d += (e[i] - m) * Math.sin((2 * Math.PI * f * i) / 1000));
+        if (Math.hypot(c, d) > best) (best = Math.hypot(c, d)), (bf = f);
+      }
+      return bf;
+    };
+    const SPD = VAL0 + KIND.Pedal_Carousel;
+    for (const [bal, hz, nm, slow, fast] of [[100, 3000, 'horn', 0.8, 6.7], [0, 150, 'drum', 0.7, 5.8]]) {
+      const s = amRate(render('Pedal_Carousel', { Balance: bal }, sine(hz, 9)), 1, 9);
+      const f = amRate(render('Pedal_Carousel', { Balance: bal }, sine(hz, 6), { live: { [SPD]: 1 } }), 3, 6);
+      ok(Math.abs(s / slow - 1) < 0.05 && Math.abs(f / fast - 1) < 0.05, `Carousel: the ${nm} turns ${s.toFixed(2)} times a second on SLOW (${slow} wanted) and ${f.toFixed(2)} on FAST (${fast})`);
+    }
+    // Rise: flipped to FAST at 1 s; the light horn gets there before the heavy drum
+    const reach = (bal, hz, rise, top) => {
+      const y = render('Pedal_Carousel', { Balance: bal, Rise: rise }, sine(hz, 11), { at: (t) => lval('Pedal_Carousel', t >= 1 ? 1 : 0) });
+      for (let t = 1.5; t < 10.5; t += 0.25) if (amRate(y, t - 0.5, t + 0.5) > 0.85 * top) return t - 1;
+      return 99;
+    };
+    const h4 = reach(100, 3000, 4, 6.7), d4 = reach(0, 150, 4, 5.8), h1 = reach(100, 3000, 0.5, 6.7);
+    ok(h4 < d4 && h1 < h4 && d4 < 9, `Carousel: Rise 4 s: the horn is up to speed in about ${h4.toFixed(1)} s, the drum in ${d4.toFixed(1)} s; Rise 0.5 s: the horn in ${h1.toFixed(1)} s`);
+    const lvl = (bal, hz) => db(rms(render('Pedal_Carousel', { Balance: bal, Mix: 100 }, sine(hz, 2)), ...seg(1, 2)));
+    ok(lvl(100, 3000) - lvl(100, 100) > 20 && lvl(0, 100) - lvl(0, 3000) > 10, `Carousel: split at 800 Hz: the horn alone has the highs (3 kHz ${lvl(100, 3000).toFixed(0)} dB, 100 Hz ${lvl(100, 100).toFixed(0)} dB), the drum the lows (100 Hz ${lvl(0, 100).toFixed(0)}, 3 kHz ${lvl(0, 3000).toFixed(0)})`);
+    wav('Carousel-guitar-slow-to-fast', render('Pedal_Carousel', {}, riff(GTR, sr), { at: (t) => lval('Pedal_Carousel', t >= 2 ? 1 : 0) }), sr);
+  }
+
+  if (want('Junction')) {
+    const inp = sine(375, 1.5), dry = render(null, {}, inp); // (375 Hz: 128 samples a wave, so the level reads steady)
+    const MUTE = WORD0 + 59;
+    // path A: chopped (every other 1/16); path B: a Chop Shop at Depth 0 (your sound)
+    const paths = gl('Pedal_ChopShop', { Pattern: 1, Rate: 3 }, 1) + gl('Pedal_ChopShop', { Depth: 0 }, 2);
+    const j = (lv = {}, opts = {}) => render('Util_Junction', lv, inp, { extra: paths, live: { [SHP.tempo]: 120 }, ...opts });
+    const chopped = (y) => { const e = env(y, 128).slice(200, 560); return Math.min(...e) / Math.max(...e); };
+    const L = (y) => db(rms(y, ...seg(0.5, 1.5)));
+    for (const kind of ['guitar', 'bass']) {
+      const empty = render('Util_Junction', {}, inp, { kind });
+      ok(Math.abs(L(empty) - L(render(null, {}, inp, { kind }))) < 0.5, `Junction ${kind}: with nothing on its paths it passes your sound (${L(empty).toFixed(1)} dB)`);
+    }
+    const both = j(), aOnly = j({ 'B Level': 0 }), bOnly = j({ 'A Level': 0 });
+    ok(chopped(aOnly) < 0.05 && chopped(bOnly) > 0.9 && chopped(both) > 0.3 && chopped(both) < 0.7, `Junction: A and B play side by side (A alone chopped ${chopped(aOnly).toFixed(2)}, B alone steady ${chopped(bOnly).toFixed(2)}, both ${chopped(both).toFixed(2)})`);
+    ok(L(j({ 'A Level': 0, 'B Level': 0 })) < -100, 'Junction: every Level down, Dry 0: silence');
+    ok(Math.abs(L(j({ 'A Level': 0, 'B Level': 0, Dry: 100 })) - L(dry)) < 0.5, 'Junction: Dry 100 alone is your sound');
+    ok(chopped(j({}, { live: { [SHP.tempo]: 120, [MUTE]: B(1) } })) < 0.05, 'Junction: footswitch B mutes path B (only the chopped A left)');
+    ok(L(j({}, { live: { [SHP.tempo]: 120, [MUTE]: B(0, 1) } })) < -100, 'Junction: A and B muted: silence');
+    const live = j({}, { at: (t) => x.param(MUTE, t >= 0.75 ? B(0) : 0) });
+    const tail = live.subarray(...seg(0.8, 1.5));
+    const e = env(tail, 128);
+    ok(Math.min(...e) / Math.max(...e) > 0.9 && maxStep(live, ...seg(0.7, 0.85)) <= 1.01 * maxStep(bOnly, ...seg(0.7, 0.85)), 'Junction: muting a path while it plays is smooth (no click)');
+    // gear on the main line after the Junction still plays, on everything
+    const after = render('Util_Junction', { 'B Level': 0 }, inp, { extra: paths + gl('Pedal_ChopShop', { Pattern: 0, Depth: 0, Trim: -12 }), live: { [SHP.tempo]: 120 } });
+    ok(Math.abs(L(after) - (L(aOnly) - 12)) < 0.5, `Junction: gear after it on the main line still plays (${(L(after) - L(aOnly)).toFixed(1)} dB, -12 wanted)`);
+  }
 }
 
 // ------------------------------------- switching tones starts each one fresh (4.21) --

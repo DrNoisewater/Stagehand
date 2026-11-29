@@ -7,6 +7,12 @@ class StagehandRigDsp extends AudioWorkletProcessor {
     super();
     this.x = null;
     this.q = 0;
+    // 4.36: the singer's microphone for Mouthpiece (never played: it only shapes the guitar)
+    this.mp = null;
+    this.mring = new Float32Array(8192);
+    this.mw = 0;
+    this.mr = 0;
+    this.mstep = 1;
     this.port.onmessage = (e) => this.onMessage(e.data);
   }
 
@@ -18,6 +24,8 @@ class StagehandRigDsp extends AudioWorkletProcessor {
       this.L = new Float32Array(b, this.x.buf_l(), MAXN);
       this.R = new Float32Array(b, this.x.buf_r(), MAXN);
       this.M = new Float32Array(b, this.x.buf_meter(), 5);
+      this.MB = this.x.buf_mouth ? new Float32Array(b, this.x.buf_mouth(), MAXN) : null;
+      this.SH = this.x.buf_show ? new Float32Array(b, this.x.buf_show(), 64) : null;
     }
   }
 
@@ -49,6 +57,14 @@ class StagehandRigDsp extends AudioWorkletProcessor {
         // 4.21: a stored tone put back to its just-built state (nothing left ringing or held)
         const ok = x.refresh ? x.refresh(m.slot) : 0;
         this.port.postMessage({ type: 'refreshed', slot: m.slot, ok: !!ok, id: m.id });
+      } else if (m.type === 'mouth') {
+        // 4.36: a port the microphone's sound comes in on (stereo, interleaved), or null to stop
+        if (this.mp) this.mp.close();
+        this.mp = m.port || null;
+        this.mw = this.mr = 0;
+        this.mstep = m.rate ? m.rate / sampleRate : 1;
+        if (this.mp) this.mp.onmessage = (e) => this.mouthIn(e.data);
+        if (x.mouth) x.mouth(this.mp ? 1 : 0);
       } else if (m.type === 'select') x.select(m.slot);
       else if (m.type === 'param') x.param(m.id, m.v);
       else if (m.type === 'nam') {
@@ -80,6 +96,33 @@ class StagehandRigDsp extends AudioWorkletProcessor {
     }
   }
 
+  /** 4.36: the microphone's sound (its left side) into a short ring. */
+  mouthIn(m) {
+    const d = m && m.d;
+    if (!d || !d.length) return;
+    const r = this.mring;
+    for (let i = 0; i < d.length; i += 2) r[this.mw++ & 8191] = d[i];
+  }
+
+  /** 4.36: n samples of the microphone at the engine's rate, kept as close to now as it can
+   * (about two of its chunks behind; it catches up or waits a little when the two clocks drift). */
+  mouthOut(n) {
+    const r = this.mring, out = this.MB;
+    const have = this.mw - this.mr;
+    const want = 384 * this.mstep;
+    if (have > 4096 || have < 0) this.mr = this.mw - want; // far behind (or reset): jump to now
+    const st = this.mstep * (have > want * 2 ? 1.01 : have < want / 2 ? 0.99 : 1);
+    for (let i = 0; i < n; i++) {
+      if (this.mr + 1 >= this.mw) {
+        out[i] = 0;
+        continue;
+      }
+      const k = Math.floor(this.mr), f = this.mr - k;
+      out[i] = r[k & 8191] * (1 - f) + r[(k + 1) & 8191] * f;
+      this.mr += st;
+    }
+  }
+
   process(inputs, outputs) {
     const out = outputs[0];
     if (!this.x) return true;
@@ -88,13 +131,14 @@ class StagehandRigDsp extends AudioWorkletProcessor {
     const n = out[0].length;
     if (inp) this.inb.set(inp);
     else this.inb.fill(0, 0, n);
+    if (this.mp && this.MB) this.mouthOut(n);
     this.x.process(n);
     out[0].set(this.L.subarray(0, n));
     if (out[1]) out[1].set(this.R.subarray(0, n));
     if (++this.q >= 18) {
       this.q = 0;
       this.x.meters();
-      this.port.postMessage({ type: 'meters', m: Array.from(this.M) });
+      this.port.postMessage({ type: 'meters', m: Array.from(this.M), show: this.SH ? Array.from(this.SH) : null });
     }
     return true;
   }

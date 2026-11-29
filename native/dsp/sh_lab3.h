@@ -437,6 +437,7 @@ static wk_c *wu_build(const sh_gear *g, sh_arena *a, double sr, int bass, const 
 }
 
 #include "sh_lab4.h"
+#include "sh_lab5.h"
 
 /* ------------------------------------------------------------ lab_build -- */
 static wk_c *lab_build(int kind, const sh_gear *g, sh_arena *a, double sr, int bass, const float *live) {
@@ -480,6 +481,10 @@ static wk_c *lab_build(int kind, const sh_gear *g, sh_arena *a, double sr, int b
     case WK_SATURN: return saturn_build(g, a, sr, bass, live);
     case WK_SELENE: return selene_build(g, a, sr, bass, live);
     case WK_SUSTAINT: return sustaint_build(g, a, sr, bass, live);
+    case WK_MOUTHPIECE: return mouth_build(g, a, sr, bass, live);
+    case WK_CHOPSHOP: return chop_build(g, a, sr, bass, live);
+    case WK_HOWLBACK: return howl_build(g, a, sr, bass, live);
+    case WK_CAROUSEL: return carou_build(g, a, sr, bass, live);
     default: return 0;
   }
 }

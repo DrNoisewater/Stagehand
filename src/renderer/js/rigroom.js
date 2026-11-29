@@ -33,6 +33,8 @@ import { FAMOUS, GENRES, famousTone, searchFamous } from './famous-tones.js';
 import { playBuild, playSave } from './rigbuild.js';
 import { loopChip, loopFace } from './loopui.js';
 import { LOOP_KEY, hasLoopSwitchGear } from './loopswitch.js';
+import { JUNCTION_KEY, hasJunctionGear } from './junction.js';
+import { pathChip } from './junctionui.js';
 
 const MAX = { pre: 6, post: 6, rack: 4 };
 let open = null;
@@ -440,6 +442,8 @@ export async function openRig({ tone = null, kind = null, add = null, onSaved = 
     head.append(title, h('span.grow'));
     // 4.35: with a Loop switcher on the board, every piece says which loop it is in
     if (hasLoopSwitchGear(R.t) && g.key !== LOOP_KEY) head.append(loopChip({ value: g.loop, name: gearName(g.key), onPick: (v) => change(() => (v ? (g.loop = v) : delete g.loop)) }));
+    // 4.36: with a Junction on the board, every piece says which of its paths it is on
+    if (hasJunctionGear(R.t) && g.key !== JUNCTION_KEY) head.append(pathChip({ value: g.path, name: gearName(g.key), onPick: (v) => change(() => (v ? (g.path = v) : delete g.path)) }));
     if (g.slot !== 'amp' && g.slot !== 'cab') {
       const onoff = h(`button.btn.small.rr-onoff${g.bypass ? '' : '.on'}`, { type: 'button', 'aria-pressed': String(!g.bypass), html: `<span class="rr-led"></span><span>${g.bypass ? 'Off' : 'On'}</span>`, title: 'Stomp it on or off' });
       onoff.onclick = () => toggle(R.sel);

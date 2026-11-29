@@ -561,7 +561,7 @@ function registerIpc() {
   // Native guitar rig: the page asks for a port, we hand one end to the helper relay.
   ipcMain.on('rig:connect', (e, kind) => {
     const { port1, port2 } = new MessageChannelMain();
-    const k = kind === 'song' || kind === 'voice' ? kind : 'control';
+    const k = kind === 'song' || kind === 'voice' || kind === 'mouth' ? kind : 'control';
     rigAudio.attach(port1, k);
     e.sender.postMessage('rig:port', { kind: k }, [port2]);
   });

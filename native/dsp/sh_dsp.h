@@ -32,6 +32,7 @@ enum { SLOT_PRE, SLOT_AMP, SLOT_POST, SLOT_CAB, SLOT_RACK };
 
 typedef struct {
   int slot;
+  int path; /* 4.36: 1..3 = on the Junction's path A, B or C; 0 = the main chain */
   char key[64];
   int nk;
   sh_knob k[SH_MAX_KNOBS];
@@ -166,6 +167,7 @@ struct sh_block {
   void (*user)(sh_block *b, float gain, float bass, float mid, float treble); /* user knobs (amps) */
   const float *in0; /* 4.20: the clean input to the whole chain for this call (same n), for pitch tracking */
   int meas;         /* 4.20: 1 while the engine measures the tone's loudness (wacky pedals play dry) */
+  const float *side; /* 4.36: the singer's microphone for this call (same n), or NULL */
 };
 
 /* builders: return 0 on failure (unknown gear is skipped) */
