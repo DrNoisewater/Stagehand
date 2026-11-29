@@ -15,7 +15,7 @@
 .fb-hit:focus-visible { outline: 2px solid #98cfee; outline-offset: 2px; }
 .fb-sw:active, .fb-bank:active { background: radial-gradient(circle, rgba(0, 0, 0, .55) 55%, rgba(0, 0, 0, 0) 72%); }
 .fb-knob { cursor: ns-resize; }
-.fb-knob.dim { cursor: default; }
+.fb-knob.dim { cursor: default; background: radial-gradient(circle, rgba(8, 8, 10, .62) 58%, rgba(8, 8, 10, 0) 72%); }
 .fb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .fb-track { fill: none; stroke: #5f6b78; stroke-width: 4; stroke-linecap: round; }
 .fb-val { fill: none; stroke: #98cfee; stroke-width: 5; stroke-linecap: round; filter: drop-shadow(0 0 4px rgba(120, 190, 255, .8)); }
