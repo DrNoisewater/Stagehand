@@ -35,7 +35,7 @@ const dropCard = h('section.card.tint.drop3', { 'aria-label': 'Drop', style: { '
 side.append(tuner.el, dropCard);
 const lower=h('div.jam-workbench',null,drumsCard,loopCard);
 const rigColumn=h('div.jam-rig-column',null,rigCard,lower);
-// 4.36: Multi-FX (the MX-50): presets for people who don't build a chain; it plays through the same rig as everything here
+// 4.36: the MX-50 multi-effects unit: presets for people who don't build a chain; it plays through the same rig as everything here
 const floor = multifxPanel();
 root.append(noteHost, headHost, slotsHost, floor, h('div.play-grid', null, rigColumn, side));
 

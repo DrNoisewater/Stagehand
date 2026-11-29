@@ -72,8 +72,8 @@ module.exports = async ({ page, outDir, check }) => {
 
   await goto('play');
   check(await page.evaluate(() => !!(window.__rig && window.__rig.on)), 'the rig is running (pretend guitar)');
-  check((await page.locator(`${J} .mx`).count()) === 1 && (await page.locator(`${J} .mxp-head`).getAttribute('aria-expanded')) === 'true', 'Jam has a Multi-FX panel, open');
-  check(/Multi-FX/i.test(await page.locator(`${J} .mxp-title`).textContent()) && /pick one and play/.test(await page.locator(`${J} .mxp-hint`).textContent()), 'the panel head says Multi-FX and “Presets for any style · pick one and play”');
+  check((await page.locator(`${J} .mx`).count()) === 1 && (await page.locator(`${J} .mxp-head`).getAttribute('aria-expanded')) === 'true', 'Jam has an MX-50 panel, open');
+  check(/MX-50 multi-effects/.test(await page.locator(`${J} .mxp-title`).textContent()) && /pick one and play/.test(await page.locator(`${J} .mxp-hint`).textContent()), 'the panel head says “MX-50 multi-effects” and “Presets for any style · pick one and play”');
   const w = await page.locator(`${J} .mx`).evaluate((e) => Math.round(e.getBoundingClientRect().width));
   check(w <= 900 && w > 300, `it fits (${w}px wide)`);
 
@@ -247,7 +247,7 @@ module.exports = async ({ page, outDir, check }) => {
 
   // ---- Tones page has it too, with the MX-50 button and the Create choice
   await goto('tones');
-  check((await page.locator(`${T} .mx`).count()) === 1, 'Tones has the Multi-FX panel too');
+  check((await page.locator(`${T} .mx`).count()) === 1, 'Tones has the MX-50 panel too');
   check((await page.locator('#page-tones .tw-mx').count()) === 1, 'Tones has an MX-50 button');
   await page.locator(`${T} .mxp-head`).click();
   await sleep(150);
@@ -258,9 +258,47 @@ module.exports = async ({ page, outDir, check }) => {
   await sleep(300);
   const choice = await page.locator('.modal footer .btn').allTextContents();
   check(choice.includes('Build your own') && choice.includes('Use the MX-50'), `Create tone asks: ${choice.join(' / ')}`);
+  await page.screenshot({ path: path.join(outDir, 'mfx-create-choice.png') });
   await page.locator('.modal footer .btn:has-text("Use the MX-50")').click();
-  await sleep(400);
+  await sleep(900);
+  const big = await page.evaluate(() => {
+    const p = document.querySelector('#page-tones .mxp');
+    const col = document.querySelector('#page-tones .tones-edit');
+    const a = document.activeElement;
+    return { big: p.classList.contains('mxp-big'), w: Math.round(p.getBoundingClientRect().width), colw: Math.round(col.getBoundingClientRect().width), focus: a && a.dataset && a.dataset.sw, open: p.querySelector('.mxp-head').getAttribute('aria-expanded'), inView: p.getBoundingClientRect().top >= 0 && p.getBoundingClientRect().top < innerHeight };
+  });
+  check(big.big && big.open === 'true' && big.w >= big.colw - 60 && big.inView, `“Use the MX-50” opens it large and in view (${big.w}px of ${big.colw}px)`);
+  check(big.focus === '1', 'and switch 1 has the focus');
+  const st0 = await look(T);
+  check(st0.set === 'F' && st0.bank === 1, 'showing the first factory bank');
+  await page.keyboard.press('Enter');
+  await settle();
+  const st1 = await look(T);
+  check(st1.src === 'F01' && st1.live && st1.live.name === names[0], `Enter on the focused switch plays F01 “${names[0]}” at once`);
   await shot('tones', T);
+  await page.screenshot({ path: path.join(outDir, 'mfx-tones-big.png') });
+  // Save as a tone
+  await page.locator(`${T} .mxp-save`).click();
+  await sleep(300);
+  await page.locator('.modal input').fill('Audit MX tone');
+  await page.locator('.modal select').selectOption({ index: 3 });
+  await page.screenshot({ path: path.join(outDir, 'mfx-save-as-tone.png') });
+  await page.locator('.modal footer .btn.primary').click();
+  await sleep(700);
+  const made = await page.evaluate(async () => {
+    const lib = await import('./js/tonelib.js');
+    const t = lib.tonelib.list.find((x) => x.name === 'Audit MX tone');
+    return t ? { slot: t.slot, gear: t.gear.length } : null;
+  });
+  check(made && made.slot === 4 && made.gear >= 2, `“Save as a tone” puts it in Your tones, on key slot ${made && made.slot}`);
+  // a long name never runs off the screen
+  await page.evaluate(() => {
+    const r = window.__rig;
+    r.setLiveTone({ ...r.liveTone, name: 'A very long tone name that goes on and on and on and on', mfx: { src: 'U50', after: 'In the style of a very long description that also goes on past the edge of the screen for sure', edited: true } });
+  });
+  await settle();
+  await shot('tones-long', T);
+  await page.screenshot({ path: path.join(outDir, 'mfx-tones-page.png') });
   await page.screenshot({ path: path.join(outDir, 'mfx-tones-page.png') });
   const clash = await page.evaluate(() => {
     const e = document.querySelector('#page-tones .tones-edit');
@@ -283,6 +321,30 @@ module.exports = async ({ page, outDir, check }) => {
   await shot('jam-bass', J);
   await page.evaluate(() => window.__rig.setInstrumentPref('guitar'));
   await sleep(300);
+
+  // ---- pictures at two real window sizes: Jam, Tones, the Create choice
+  for (const [vw, vh] of [[1366, 768], [1920, 1080]]) {
+    await page.setViewportSize({ width: vw, height: vh });
+    await goto('play');
+    await toBank(J, 'F', 2);
+    await click(J, '.mx-sw[data-sw="3"]');
+    await settle();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({ path: path.join(outDir, `mfx-${vw}-jam.png`) });
+    await shot(`${vw}-jam-unit`, J);
+    await goto('tones');
+    await page.locator('#page-tones .tw-mx').click();
+    await sleep(800);
+    await page.screenshot({ path: path.join(outDir, `mfx-${vw}-tones.png`) });
+    await shot(`${vw}-tones-unit`, T);
+    await page.locator('#page-tones .tw-create').click();
+    await sleep(400);
+    await page.screenshot({ path: path.join(outDir, `mfx-${vw}-create.png`) });
+    await page.keyboard.press('Escape');
+    await sleep(250);
+  }
+  await page.setViewportSize({ width: 1500, height: 1000 });
+  await goto('play');
 
   // ---- fold, narrow
   await page.locator(`${J} .mxp-head`).click();

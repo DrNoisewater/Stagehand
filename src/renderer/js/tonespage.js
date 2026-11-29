@@ -67,7 +67,7 @@ const T = {
 };
 const listCol = h('section.tones-list', { 'aria-label': 'Tone list' });
 const editCol = h('section.tones-edit', { 'aria-label': 'Tone editor' });
-// 4.36: Multi-FX (the MX-50) sits at the top of the editor
+// 4.36: the MX-50 multi-effects unit sits at the top of the editor
 const floor = multifxPanel();
 root.append(listCol, editCol);
 
@@ -305,13 +305,13 @@ function renderList() {
   const scroll = listCol.scrollTop;
   listCol.innerHTML = '';
   const create = h('button.btn.primary.tw-create', { type: 'button', html: `${icon('plus')}<span>Create tone</span>`, title: 'Make a new tone step by step, hearing each choice as you play' });
-  // 4.36: two ways to a sound: build it piece by piece, or pick a preset on the MX-50 (Multi-FX)
+  // 4.36: two ways to a sound: build it piece by piece, or pick a preset on the MX-50
   create.onclick = () => {
     const build = h('button.btn.primary', { type: 'button', text: 'Build your own', title: 'Make a tone step by step, hearing each choice as you play' });
     const mx = h('button.btn', { type: 'button', text: 'Use the MX-50', title: 'Presets for any style: pick one and play, then change it or keep it' });
     const m = modal({
       title: 'Create a tone',
-      body: h('div.tones-hint', { text: 'Build your own from pedals, an amp and a cabinet, or start from a ready-made preset on the MX-50 (about 50 styles and 50 places for your own).' }),
+      body: h('div.tones-hint', { text: 'Build your own from pedals, an amp and a cabinet, or start from a ready-made sound on the MX-50: about 50 styles to pick from, and 50 places to keep your own.' }),
       footer: [build, mx],
     });
     build.onclick = () => {
@@ -320,11 +320,11 @@ function renderList() {
     };
     mx.onclick = () => {
       m.close();
-      floor.show();
+      floor.show({ big: true, ready: true });
     };
   };
-  const mxBtn = h('button.btn.tw-mx', { type: 'button', html: `<span>MX-50</span>`, title: 'Multi-FX: presets for any style, pick one and play' });
-  mxBtn.onclick = () => floor.show();
+  const mxBtn = h('button.btn.tw-mx', { type: 'button', html: `<span>MX-50</span>`, title: 'The MX-50 multi-effects unit: presets for any style, pick one and play' });
+  mxBtn.onclick = () => floor.show({ big: true, ready: true });
   const mine = mineItems();
   const onKeys = mine.filter((it) => it.slot).length;
   const count = mine.length ? `${mine.length} ${mine.length === 1 ? 'tone' : 'tones'} of your own · ${onKeys} on keys` : 'No tones of your own yet';

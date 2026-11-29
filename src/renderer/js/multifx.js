@@ -17,11 +17,11 @@
  * ALL the places on the picture are in the one table MX below (the picture is art/multifx.avif):
  * a new picture only needs that table measured again.
  */
-import { h, icon, toneToast } from './ui.js';
+import { h, icon, toneToast, toast, modal } from './ui.js';
 import { api } from './api.js';
 import { rig } from './rig.js';
 import { on, emit } from './store.js';
-import { nowPlayingTone, orderedGear, knobsOf, saveTone, assignSlot, useTone, bySlot, slotKey, slotKeyWords, SLOT_COUNT } from './tonelib.js';
+import { nowPlayingTone, orderedGear, knobsOf, saveTone, assignSlot, useTone, bySlot, activeSlot, slotKeyWords, SLOT_COUNT } from './tonelib.js';
 import { gearInfo, gearName } from './gearspec.js';
 import { knobDrag } from './knobdrag.js';
 import { fmtKnob } from './rigui.js';
@@ -30,6 +30,7 @@ import { LOOP_KEY } from './loopswitch.js';
 
 const KEY = 'stagehand.multifx';
 const POS = 'stagehand.multifx.pos';
+const USED = 'stagehand.multifx.used';
 
 // ------------------------------------------------- where things are --
 // positions on the picture, in its own pixels (2000 × 1000). Measured from the picture; measure again for a new one.
@@ -205,6 +206,26 @@ function loadUser() {
     .catch(() => {});
 }
 
+// has the player picked a preset on the unit before? (until then the screen says how to start)
+let used = null;
+const usedBefore = () => {
+  if (used === null) {
+    try {
+      used = localStorage.getItem(USED) === '1';
+    } catch (_) {
+      used = false;
+    }
+  }
+  return used;
+};
+const markUsed = () => {
+  if (usedBefore()) return;
+  used = true;
+  try {
+    localStorage.setItem(USED, '1');
+  } catch (_) {}
+};
+
 const kindNow = () => (rig.instrument === 'bass' ? 'bass' : 'guitar');
 const isMine = () => rig.mode === 'live' && !!rig.liveTone && !!rig.liveTone.mfx;
 /** The tone the unit shows and edits: the edit not yet sent, our own live tone, or whatever is playing. */
@@ -243,7 +264,7 @@ function edit(fn) {
   const m = curMfx();
   fn(t);
   t.mfx = { ...(m || { src: '', after: '' }), edited: true };
-  t.fromLabel = 'Multi-FX (changed, not stored)';
+  t.fromLabel = 'MX-50 (changed, not stored)';
   t.gel = '#98cfee';
   pend = t;
   sendSoon();
@@ -268,7 +289,7 @@ const arc = (cx, cy, r, a0, a1) => {
 
 export function multifx() {
   loadUser();
-  const el = h('div.mx', { role: 'group', 'aria-label': 'Multi-FX, the Stagehand MX-50' });
+  const el = h('div.mx', { role: 'group', 'aria-label': 'Stagehand MX-50 multi-effects' });
   const svg = se('svg', { class: 'mx-svg', viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' });
   const defs = se('defs');
   defs.innerHTML = `<radialGradient id="mxled"><stop offset="0" stop-color="#fff3e8"/><stop offset=".22" stop-color="#ff7a5c"/><stop offset=".6" stop-color="#ff2a1c"/><stop offset="1" stop-color="#b3120f"/></radialGradient>
@@ -327,17 +348,17 @@ export function multifx() {
     return b;
   };
   const sw = MX.sw.x.map((x, i) => hit('mx-sw', x, MX.sw.y, MX.sw.size, MX.sw.size, `Footswitch ${i + 1}`, () => press(i), { 'data-sw': String(i + 1) }));
-  hit('mx-bank', MX.bank.x, MX.bank.up, MX.bank.size, MX.bank.size, 'Bank up', () => bankKey(1), { 'data-bank': 'up' });
-  hit('mx-bank', MX.bank.x, MX.bank.down, MX.bank.size, MX.bank.size, 'Bank down', () => bankKey(-1), { 'data-bank': 'down' });
-  const mxBtn = MX.matrix.x.map((x, i) => hit('mx-fx', x, MX.matrix.y, MX.matrix.w, MX.matrix.h, `${BLOCKS[i]}: ${BLOCK_WORDS[i]}`, () => pickBlock(i), { 'data-fx': BLOCKS[i] }));
+  hit('mx-bank', MX.bank.x, MX.bank.up, MX.bank.size, MX.bank.size, 'Bank up: the next five presets (then press a switch to play one) · Page Up', () => bankKey(1), { 'data-bank': 'up' });
+  hit('mx-bank', MX.bank.x, MX.bank.down, MX.bank.size, MX.bank.size, 'Bank down: the five before (then press a switch to play one) · Page Down', () => bankKey(-1), { 'data-bank': 'down' });
+  const mxBtn = MX.matrix.x.map((x, i) => hit('mx-fx', x, MX.matrix.y, MX.matrix.w, MX.matrix.h, `${BLOCK_WORDS[i]}: shows its controls on the knobs (adds one if the sound has none). The light says it is on.`, () => pickBlock(i), { 'data-fx': BLOCKS[i] }));
   const B = MX.btn;
   const small = (name, c, label, fn) => hit('mx-btn', c[0], c[1], B.w, B.h, label, fn, { 'data-btn': name });
-  small('edit', B.edit, 'Edit: open an effect’s controls (press again to close)', editKey);
-  small('store', B.store, 'Store: keep this sound in one of your 50 presets, or on a tone key', storeKey);
-  small('tap', B.tap, 'Tap: tap the beat to set the delay time', tapKey);
-  const modeBtn = small('mode', B.mode, 'Mode: PRESET (the switches pick sounds) or STOMP (the switches turn effects on and off)', modeKey);
-  small('left', B.left, 'Previous', () => arrowKey(-1));
-  small('right', B.right, 'Next', () => arrowKey(1));
+  small('edit', B.edit, 'Edit: show an effect’s controls on the knobs (press again to go back to the amp)', editKey);
+  small('store', B.store, 'Store: keep this sound as one of your 50 presets, or on a tone key', storeKey);
+  small('tap', B.tap, 'Tap: tap the beat twice or more to set the delay time', tapKey);
+  const modeBtn = small('mode', B.mode, 'Mode: PRESET (the switches pick sounds) or STOMP (the switches turn the first five effects on and off)', modeKey);
+  small('left', B.left, 'Previous effect (◀)', () => arrowKey(-1));
+  small('right', B.right, 'Next effect (▶)', () => arrowKey(1));
   const kn = MX.knob.x.map((x, i) => {
     const b = h('button.mx-hit.mx-knob', { type: 'button', role: 'slider', style: place(x, MX.knob.y, MX.knob.size), 'data-knob': String(i + 1) });
     wireKnob(b, i);
@@ -388,12 +409,13 @@ export function multifx() {
     if (!p) return note(set === 'F' ? `F${pad2(n)} is empty: more factory presets are coming.` : `U${pad2(n)} is empty. Make a sound, then press STORE.`);
     const tone = p.make();
     tone.mfx = { src: p.src, after: p.after, edited: false };
-    tone.fromLabel = `Multi-FX ${p.src}`;
+    tone.fromLabel = `MX-50 ${p.src}`;
     tone.gel = '#98cfee';
     pend = null;
     clearTimeout(pendTimer);
     screen = null;
     taps = [];
+    markUsed();
     pendT = performance.now();
     toneToast(p.src, p.name, rig.setLiveTone(tone));
     redraw();
@@ -557,7 +579,7 @@ export function multifx() {
       if (s.to === 'U') {
         const saved = await api.multifx.save(s.n, { name, kind: t.kind, gear: orderedGear(t), cabId: t.cabId || null, ir: t.ir || null, autoCab: t.autoCab !== false, capture: t.capture || null });
         USER[String(s.n)] = saved;
-        const again = { ...cloneTone(t), name, mfx: { src: `U${pad2(s.n)}`, after: 'Your own preset', edited: false }, fromLabel: `Multi-FX U${pad2(s.n)}`, gel: '#98cfee' };
+        const again = { ...cloneTone(t), name, mfx: { src: `U${pad2(s.n)}`, after: 'Your own preset', edited: false }, fromLabel: `MX-50 U${pad2(s.n)}`, gel: '#98cfee' };
         pos = { set: 'U', bank: Math.ceil(s.n / PER_BANK) };
         savePos();
         pend = null;
@@ -813,10 +835,11 @@ export function multifx() {
     let knobRow = true;
 
     const name = curName() || 'Tone';
-    const tag = m && m.src ? m.src : rig.mode === 'song' ? 'SONG' : rig.mode === 'live' ? 'LIVE' : 'SAVED';
+    const slotNow = activeSlot();
+    const tag = m && m.src ? m.src : rig.mode === 'song' ? 'SONG' : rig.mode === 'live' ? 'LIVE' : slotNow ? `P${pad2(slotNow)}` : 'TONE';
     const head = (boxText, title) => {
-      box(18, 8, 120, 42, boxText, 36);
-      text(title, 160, 44, 40, 1, 'left', 640);
+      box(18, 6, 120, 42, boxText, 36);
+      text(title, 160, 42, 42, 1, 'left', 590);
     };
     const s = screen;
 
@@ -873,15 +896,15 @@ export function multifx() {
       // right: PRESET or STOMP, and EDITED
       let right = LCD.w - 18;
       if (m && m.edited) {
-        box(right - 150, 10, 150, 38, 'EDITED', 28);
+        box(right - 150, 8, 150, 38, 'EDITED', 28);
         right -= 164;
       }
-      text(mode === 'stomp' ? 'STOMP' : 'PRESET', right, 44, 26, 0.75, 'right');
+      text(mode === 'stomp' ? 'STOMP' : 'PRESET', right, 42, 28, 0.8, 'right');
       if (sel !== null) {
         const ps = t ? piecesOf(t, sel) : [];
         const g = ps[sub];
-        text(`${BLOCKS[sel]}  ${g ? gearName(g.key) : '—'}${ps.length > 1 ? `  (${sub + 1} of ${ps.length})` : ''}${g && g.bypass ? '  OFF' : ''}`, 18, 92, 30, 1, 'left', 1010);
-        if (g && !knobs.some(Boolean)) text('no controls', 18, 128, 22, 0.6);
+        text(`${BLOCKS[sel]}  ${g ? gearName(g.key) : '—'}${ps.length > 1 ? `  (${sub + 1} of ${ps.length})` : ''}${g && g.bypass ? '  OFF' : ''}`, 18, 82, 31, 1, 'left', 1010);
+        if (g && !knobs.some(Boolean)) text('no controls', 18, 130, 26, 0.6);
         said = `${name}. ${BLOCKS[sel]}: ${g ? gearName(g.key) : 'none'}`;
       } else if (mode === 'stomp') {
         const pcs = t ? stompPieces(t) : [];
@@ -889,18 +912,24 @@ export function multifx() {
           const g = pcs[i];
           const x = 18 + i * 202;
           if (!g) {
-            text('–', x, 92, 30, 0.3);
+            text('–', x, 82, 31, 0.3);
             continue;
           }
-          const f = fit(`${gearAbbr(g)}`, 130, 30, 18);
-          text(f.t, x, 92, f.px, g.bypass ? 0.35 : 1);
-          text(g.bypass ? 'off' : 'ON', x + 134, 92, 22, g.bypass ? 0.35 : 0.9);
+          const f = fit(`${gearAbbr(g)}`, 100, 31, 18);
+          text(f.t, x, 82, f.px, g.bypass ? 0.35 : 1);
+          text(g.bypass ? 'off' : 'ON', x + 104, 82, 26, g.bypass ? 0.35 : 0.95);
         }
         said = `${name}. Stomp: ${pcs.map((g) => `${gearAbbr(g)} ${g.bypass ? 'off' : 'on'}`).join(', ')}`;
       } else {
-        const line = m && m.after ? m.after : t ? (rig.mode === 'song' ? 'The song’s own tone. Pick a preset to start.' : 'Not a Multi-FX preset: turn a knob to change it.') : 'Pick a preset with a footswitch.';
-        text(line, 18, 92, 28, 0.95, 'left', 1010);
-        said = `${tag === 'SONG' || tag === 'LIVE' || tag === 'SAVED' ? '' : `${tag} `}${name}. ${line}${m && m.edited ? ' Edited.' : ''}`;
+        let line;
+        if (m && m.after) line = m.after;
+        else if (!usedBefore()) line = 'Pick a sound: press 1–5 · BANK for more styles';
+        else if (!t) line = 'Pick a sound: press 1–5 · BANK for more styles';
+        else if (rig.mode === 'song') line = 'The song’s own tone · press 1–5 to play a preset';
+        else if (rig.mode === 'live') line = 'Trying a tone · turn a knob to change it';
+        else line = 'Your tone · turn a knob to change it';
+        text(line, 18, 82, 31, 0.95, 'left', 1010);
+        said = `${/^[FU]\d+$/.test(tag) || /^P\d+$/.test(tag) ? `${tag} ` : ''}${name}. ${line}${m && m.edited ? ' Edited.' : ''}`;
       }
     }
 
@@ -910,17 +939,19 @@ export function multifx() {
         const kk = knobs[i] && knobs[i].k;
         const nm = sel === null ? AMP_FIVE[i][0] : kk ? kk.name : '';
         if (!nm) continue;
-        const w = 214;
+        const w = 220;
         c.globalAlpha = kk ? 1 : 0.3;
-        const f = fit(nm.toUpperCase(), w, 23, 13);
+        const f = fit(nm.toUpperCase(), w, 27, 16);
         c.fillStyle = TEXT;
         c.font = font(f.px);
         c.textAlign = 'center';
-        c.fillText(f.t, kx(i), 124);
+        // keep the text inside the glass: the outer columns slide in a little
+        const inside = (t) => Math.min(Math.max(kx(i), 14 + c.measureText(t).width / 2), MX.lcd.w - 14 - c.measureText(t).width / 2);
+        c.fillText(f.t, inside(f.t), 114);
         if (kk) {
-          const v = fit(knobText(kk, kk.value), w, 29, 14);
+          const v = fit(knobText(kk, kk.value), w, 40, 20);
           c.font = font(v.px);
-          c.fillText(v.t, kx(i), 151);
+          c.fillText(v.t, inside(v.t), 150);
         }
         c.globalAlpha = 1;
         c.textAlign = 'left';
@@ -931,7 +962,7 @@ export function multifx() {
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.globalCompositeOperation = 'destination-out';
     const g = Math.max(2, Math.round(3 * sc));
-    c.fillStyle = 'rgba(0,0,0,0.45)';
+    c.fillStyle = 'rgba(0,0,0,0.28)';
     for (let x = g - 1; x < pw; x += g) c.fillRect(x, 0, 1, ph);
     for (let y = g - 1; y < ph; y += g) c.fillRect(0, y, pw, 1);
     c.globalCompositeOperation = 'source-over';
@@ -940,7 +971,7 @@ export function multifx() {
     mm.setTransform(1, 0, 0, 1, 0, 0);
     mm.clearRect(0, 0, pw, ph);
     mm.shadowColor = 'rgba(200,240,255,0.7)';
-    mm.shadowBlur = 6 * sc;
+    mm.shadowBlur = 3 * sc;
     mm.drawImage(lay, 0, 0);
     mm.shadowBlur = 0;
     if (said !== say.textContent) say.textContent = said;
@@ -953,7 +984,32 @@ export function multifx() {
   on('tones', redraw);
   on('multifx', redraw);
   if (typeof ResizeObserver === 'function') new ResizeObserver(redraw).observe(el);
+  // the keyboard: Tab to a button and press Enter or Space; Page Up and Page Down change bank; Escape goes back
+  el.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'PageUp') bankKey(1);
+    else if (e.key === 'PageDown') bankKey(-1);
+    else if (e.key === 'Escape' && (screen || sel !== null)) {
+      screen = null;
+      sel = null;
+      redraw();
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  });
   el.redraw = redraw;
+  /** Shows the first factory bank and puts the focus on switch 1, so one click or Enter plays a sound. */
+  el.ready = () => {
+    const f = banks()[0];
+    pos = { set: f.set, bank: f.n };
+    savePos();
+    mode = 'preset';
+    sel = null;
+    screen = null;
+    redraw();
+    sw[0].focus({ preventScroll: true });
+  };
+  el.canSave = () => !!curTone();
   el.state = () => {
     const m = curMfx();
     return { set: pos.set, bank: pos.bank, mode, sel, screen: screen && screen.kind, src: m ? m.src : '', edited: !!(m && m.edited), kind: kind(), text: lcd.dataset.text || '' };
@@ -977,32 +1033,89 @@ const remember = (open) => {
   } catch (_) {}
 };
 
+/** Keeps what you hear in Your tones (and, if you like, on a tone key): a small box asks for the name. */
+function saveAsTone() {
+  const t = curTone();
+  if (!t) return;
+  const input = h('input.input', { type: 'text', maxlength: '80', 'aria-label': 'Name' });
+  input.value = String(curName() || 'My tone').slice(0, 80);
+  const pick = h('select', { 'aria-label': 'Put it on a key' });
+  pick.append(h('option', { value: '', text: 'No key: just keep it in Your tones' }));
+  for (let n = 2; n <= SLOT_COUNT; n++) {
+    const there = bySlot(n);
+    pick.append(h('option', { value: String(n), text: `Key ${slotKeyWords(n)}${there ? ` (now ${there.name})` : ' (empty)'}` }));
+  }
+  const cancel = h('button.btn', { type: 'button', text: 'Cancel' });
+  const go = h('button.btn.primary', { type: 'button', text: 'Save as a tone' });
+  const m = modal({
+    title: 'Save as a tone',
+    body: h('div.mx-save', null, h('label', null, h('span', { text: 'Name' }), input), h('label', null, h('span', { text: 'Put it on a key (optional)' }), pick)),
+    footer: [cancel, go],
+  });
+  cancel.onclick = () => m.close();
+  go.onclick = async () => {
+    go.disabled = true;
+    try {
+      const made = await saveTone({ name: input.value.trim() || 'My tone', kind: t.kind, gear: orderedGear(t).map((g) => ({ ...g, knobs: { ...(g.knobs || {}) } })), slot: null, from: null, ir: t.ir || null, autoCab: t.autoCab !== false, capture: t.capture || null, cabId: t.cabId || null });
+      if (pick.value) await assignSlot(made.id, Number(pick.value));
+      pend = null;
+      useTone(made.id);
+      emit('tones');
+      m.close();
+      toast({ title: pick.value ? `Saved as a tone, on key ${slotKeyWords(Number(pick.value))}` : 'Saved in Your tones' });
+    } catch (e) {
+      go.disabled = false;
+      toast({ title: 'Not saved', message: (e && e.message) || 'Something went wrong.', kind: 'bad' });
+    }
+  };
+  input.select();
+}
+
+const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 /** The unit as a collapsible panel (remembered open or closed, shared by Jam and Tones). */
 export function multifxPanel() {
   const board = multifx();
   const head = h('button.mxp-head', { type: 'button', 'aria-expanded': 'true' });
   const body = h('div.mxp-body', null, board);
-  const root = h('section.mxp', { 'aria-label': 'Multi-FX' }, head, body);
+  const save = h('button.btn.mxp-save', { type: 'button', text: 'Save as a tone', title: 'Keep this sound in Your tones (and put it on a key if you like)' });
+  save.onclick = saveAsTone;
+  const foot = h('div.mxp-foot', null, save, h('span.mxp-note', { text: 'STORE keeps it as one of the 50 presets on the unit. Save as a tone keeps it with your own tones.' }));
+  const root = h('section.mxp', { 'aria-label': 'MX-50 multi-effects' }, head, body, foot);
   const set = (open) => {
     head.setAttribute('aria-expanded', String(open));
-    head.innerHTML = `<span class="mxp-chev">${icon(open ? 'chevron' : 'chevronRight')}</span><span class="mxp-title">Multi-FX</span><span class="mxp-hint">Presets for any style · pick one and play</span>`;
+    head.innerHTML = `<span class="mxp-chev">${icon(open ? 'chevron' : 'chevronRight')}</span><span class="mxp-title">MX-50 multi-effects</span><span class="mxp-hint">Presets for any style · pick one and play</span>`;
     body.hidden = !open;
+    foot.hidden = !open;
+    if (!open) root.classList.remove('mxp-big');
     if (open) requestAnimationFrame(() => board.redraw());
   };
+  const sync = () => {
+    save.disabled = !board.canSave();
+  };
+  rig.addEventListener('change', sync);
+  on('tones', sync);
   head.onclick = () => {
     const open = head.getAttribute('aria-expanded') !== 'true';
     remember(open);
     for (const p of panels) p.set(open);
   };
-  /** Opens the panel (and scrolls to it): used by the MX-50 button and the Create tone choice. */
-  root.show = () => {
+  /** Opens the panel: big = the full width of the page, ready = the first factory bank with a switch in focus. */
+  root.show = ({ big = false, ready = false } = {}) => {
     remember(true);
     for (const p of panels) p.set(true);
-    root.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    root.classList.toggle('mxp-big', big);
+    sync();
+    requestAnimationFrame(() => {
+      board.redraw();
+      if (ready) board.ready();
+      root.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
+    });
   };
   root.set = set;
   root.board = board;
   panels.add(root);
   set(isOpen());
+  sync();
   return root;
 }

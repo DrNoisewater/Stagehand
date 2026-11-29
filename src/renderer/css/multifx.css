@@ -1,6 +1,13 @@
 /* 4.36: Multi-FX, the Stagehand MX-50 (js/multifx.js): a multi-effects unit on Jam and Tones. The picture is
    art/multifx.avif (2000 x 1000); the screen, the lights, the knob rings and the clicks sit over it in the same proportions. */
 .mxp { display: flex; flex-direction: column; gap: 8px; flex: none; width: 100%; max-width: 900px; align-self: center; }
+.mxp.mxp-big { max-width: none; align-self: stretch; }
+.mxp-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.mxp-foot[hidden] { display: none; }
+.mxp-note { color: var(--ink-3, #8f8676); font-size: 12px; min-width: 0; }
+.mx-save { display: flex; flex-direction: column; gap: 12px; min-width: min(360px, 80vw); }
+.mx-save label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.mx-save input, .mx-save select { font: inherit; padding: 6px 8px; }
 .mxp-head { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 4px 10px 4px 6px; border: 1px solid var(--rule, #30383d); border-radius: 10px; background: rgba(255, 255, 255, .03); color: var(--ink-2, #bdb19b); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .mxp-head:hover { background: rgba(255, 255, 255, .06); }
 .mxp-chev { display: inline-flex; width: 20px; height: 20px; }
@@ -11,11 +18,17 @@
 .mxp-body[hidden] { display: none; }
 .mx { position: relative; width: 100%; aspect-ratio: 2000 / 1000; background: #0c0c0d url("../art/multifx.avif") center / 100% 100% no-repeat; border-radius: 1.2%; box-shadow: 0 14px 34px rgba(0, 0, 0, .45); user-select: none; -webkit-user-select: none; }
 .mx-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.mx-lcd { position: absolute; pointer-events: none; background: rgba(4, 10, 70, .38); }
+.mx-lcd { position: absolute; pointer-events: none; background: rgba(8, 18, 62, .5); }
 .mx-hit { position: absolute; padding: 0; margin: 0; border: 0; border-radius: 12%; background: transparent; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; }
 .mx-hit:focus-visible { outline: 2px solid #98cfee; outline-offset: 2px; }
 .mx-sw, .mx-bank { border-radius: 50%; }
-.mx-sw:active, .mx-bank:active, .mx-fx:active, .mx-btn:active { background: rgba(255, 255, 255, .16); }
+.mx-hit:hover { background: rgba(255, 255, 255, .07); }
+.mx-sw:hover, .mx-bank:hover { background: radial-gradient(circle, rgba(255, 255, 255, .1) 55%, rgba(255, 255, 255, 0) 72%); }
+.mx-sw:active, .mx-bank:active { background: radial-gradient(circle, rgba(0, 0, 0, .55) 55%, rgba(0, 0, 0, 0) 72%); }
+.mx-fx:active, .mx-btn:active { background: rgba(0, 0, 0, .5); box-shadow: inset 0 2px 6px rgba(0, 0, 0, .6); }
+.mx-led, .mx-glow, .mx-sel { transition: opacity .14s ease-out; }
+.mx-knob:hover { background: radial-gradient(circle, rgba(255, 255, 255, .06) 58%, rgba(255, 255, 255, 0) 72%); }
+@media (prefers-reduced-motion: reduce) { .mx-led, .mx-glow, .mx-sel { transition: none; } }
 .mx-knob { border-radius: 50%; cursor: ns-resize; }
 .mx-knob.dim { cursor: default; background: radial-gradient(circle, rgba(8, 8, 10, .62) 58%, rgba(8, 8, 10, 0) 72%); }
 .mx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
