@@ -955,7 +955,7 @@ class FakePortMain extends EventEmitter {
   // slot key
   await page.keyboard.press('Digit4');
   await page.waitForTimeout(600);
-  const on4 = await page.locator('.slot.on .num').textContent().catch(() => '');
+  const on4 = await page.locator('.slots .sg-slot.on .sg-k').first().textContent().catch(() => '');
   check(on4 === '4', `key 4 picks slot 4 (${on4})`);
   // turn a knob on the amp (since 4.6 the knobs are on the piece's panel under the rig: a visible one)
   // a level-up card can land over the rig after picking a slot: close it, as you would ("Rock on")
@@ -1117,7 +1117,7 @@ class FakePortMain extends EventEmitter {
   await page.locator('.find-items .tone-item .ti-main').first().click();
   await page.waitForTimeout(800);
   // 3.13: a picked tone shows the simple view first: what it is, play it, put it on a key
-  check((await page.locator('.tones-edit .ts-keys .ts-key').count()) === 8 && (await page.locator('.tones-edit .knobs3').count()) === 0, 'Tones opens a tone simply: keys 2–9 to put it on, no knobs in the way');
+  check((await page.locator('.tones-edit .ts-keys .ts-key').count()) === 9 && (await page.locator('.tones-edit .knobs3').count()) === 0, 'Tones opens a tone simply: keys 2–9 and 0 to put it on, no knobs in the way');
   await shot('7a-tones-simple');
   await page.locator('.tones-edit button:has-text("Edit tone")').click();
   await page.waitForTimeout(1200);
