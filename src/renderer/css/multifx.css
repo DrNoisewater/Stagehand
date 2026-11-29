@@ -1,0 +1,26 @@
+/* 4.36: Multi-FX, the Stagehand MX-50 (js/multifx.js): a multi-effects unit on Jam and Tones. The picture is
+   art/multifx.avif (2000 x 1000); the screen, the lights, the knob rings and the clicks sit over it in the same proportions. */
+.mxp { display: flex; flex-direction: column; gap: 8px; flex: none; width: 100%; max-width: 900px; align-self: center; }
+.mxp-head { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 4px 10px 4px 6px; border: 1px solid var(--rule, #30383d); border-radius: 10px; background: rgba(255, 255, 255, .03); color: var(--ink-2, #bdb19b); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.mxp-head:hover { background: rgba(255, 255, 255, .06); }
+.mxp-chev { display: inline-flex; width: 20px; height: 20px; }
+.mxp-chev svg { width: 100%; height: 100%; }
+.mxp-title { font-weight: 700; letter-spacing: .06em; text-transform: uppercase; font-size: 12px; color: var(--ink, #e6dfcf); }
+.mxp-hint { color: var(--ink-3, #8f8676); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tw-actions { display: flex; gap: 8px; flex: none; align-items: center; }
+.mxp-body[hidden] { display: none; }
+.mx { position: relative; width: 100%; aspect-ratio: 2000 / 1000; background: #0c0c0d url("../art/multifx.avif") center / 100% 100% no-repeat; border-radius: 1.2%; box-shadow: 0 14px 34px rgba(0, 0, 0, .45); user-select: none; -webkit-user-select: none; }
+.mx-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.mx-lcd { position: absolute; pointer-events: none; background: rgba(4, 10, 70, .38); }
+.mx-hit { position: absolute; padding: 0; margin: 0; border: 0; border-radius: 12%; background: transparent; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; }
+.mx-hit:focus-visible { outline: 2px solid #98cfee; outline-offset: 2px; }
+.mx-sw, .mx-bank { border-radius: 50%; }
+.mx-sw:active, .mx-bank:active, .mx-fx:active, .mx-btn:active { background: rgba(255, 255, 255, .16); }
+.mx-knob { border-radius: 50%; cursor: ns-resize; }
+.mx-knob.dim { cursor: default; background: radial-gradient(circle, rgba(8, 8, 10, .62) 58%, rgba(8, 8, 10, 0) 72%); }
+.mx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.mx-track { fill: none; stroke: #5f6b78; stroke-width: 4; stroke-linecap: round; }
+.mx-val { fill: none; stroke: #98cfee; stroke-width: 5; stroke-linecap: round; filter: drop-shadow(0 0 4px rgba(120, 190, 255, .8)); }
+.mx-dot { fill: #e6f5ff; filter: drop-shadow(0 0 4px rgba(120, 190, 255, .9)); }
+.mx-sel { fill: none; stroke: #98cfee; stroke-width: 3; }
+.mx-banknum { fill: #98cfee; font: 700 54px "Consolas", "DejaVu Sans Mono", monospace; filter: drop-shadow(0 0 6px rgba(120, 190, 255, .7)); }

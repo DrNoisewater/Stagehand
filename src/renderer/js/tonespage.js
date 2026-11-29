@@ -18,12 +18,12 @@ import {cabinetFor} from './cabinets.js';
  */
 import { api } from './api.js';
 import { state, on, emit, setPage } from './store.js';
-import { h, icon, esc, toast, showMenu, confirmDialog } from './ui.js';
+import { h, icon, esc, toast, showMenu, confirmDialog, modal } from './ui.js';
 import { rig, TONES } from './rig.js';
 import { loadGear } from './gearspec.js';
 import { readingBar, tonelib, byId, useTone, saveTone, removeTone, assignSlot, SLOT_GELS, SLOT_COUNT, TYPE_GELS, TYPE_NAMES, knobsOf, orderedGear, shortGearName, gelOf, chainText, songToneLibrary, bySlot, activeSlot, slotKey, slotKeyWords, nowPlayingTone } from './tonelib.js';
 import { shiftToggle } from './slotgrid.js';
-import { floorboardPanel } from './floorboard.js';
+import { multifxPanel } from './multifx.js';
 import { aboutCard, linkSheet, sheetFold } from './gearabout.js';
 import { chainEl, gearLineup, gearFaceplate, rotaryKnob, fmtKnob, gearSummary, demoButton, stopDemo, gearKnob, labStrip } from './rigui.js';
 import { realAmpStrip, realBadge, getAllRealAmps, batch } from './realamps.js';
@@ -67,24 +67,8 @@ const T = {
 };
 const listCol = h('section.tones-list', { 'aria-label': 'Tone list' });
 const editCol = h('section.tones-edit', { 'aria-label': 'Tone editor' });
-// 4.36: the Floorboard sits at the top of the editor; its knobs edit the tone being played, like the knobs below it
-const drafting = () => !!T.draft && (rig.mode === 'live' || (rig.mode === 'preset' && !!T.draft.id && T.draft.id === rig.toneId));
-const floor = floorboardPanel({
-  tone: () => (drafting() ? T.draft : nowPlayingTone().tone),
-  editable: () => drafting() || (rig.mode === 'preset' && !!byId(rig.toneId) && !dirty()),
-  setKnob: (ampKey, key, v) => {
-    const apply = () => {
-      const g = T.draft.gear.find((x) => x.slot === 'amp' && x.key === ampKey) || T.draft.gear.find((x) => x.slot === 'amp');
-      if (!g) return;
-      g.knobs = { ...(g.knobs || {}), [key]: v };
-      changed();
-    };
-    if (drafting()) return apply();
-    const t = byId(rig.toneId);
-    if (rig.mode === 'preset' && t) select(mineItem(t), { audition: false }).then((ok) => ok && drafting() && apply());
-  },
-  settle: () => state.page === 'tones' && renderEditor(),
-});
+// 4.36: Multi-FX (the MX-50) sits at the top of the editor
+const floor = multifxPanel();
 root.append(listCol, editCol);
 
 let DB = {};
@@ -321,12 +305,31 @@ function renderList() {
   const scroll = listCol.scrollTop;
   listCol.innerHTML = '';
   const create = h('button.btn.primary.tw-create', { type: 'button', html: `${icon('plus')}<span>Create tone</span>`, title: 'Make a new tone step by step, hearing each choice as you play' });
-  create.onclick = () => import('./tonewizard.js').then((w) => w.openToneWizard());
+  // 4.36: two ways to a sound: build it piece by piece, or pick a preset on the MX-50 (Multi-FX)
+  create.onclick = () => {
+    const build = h('button.btn.primary', { type: 'button', text: 'Build your own', title: 'Make a tone step by step, hearing each choice as you play' });
+    const mx = h('button.btn', { type: 'button', text: 'Use the MX-50', title: 'Presets for any style: pick one and play, then change it or keep it' });
+    const m = modal({
+      title: 'Create a tone',
+      body: h('div.tones-hint', { text: 'Build your own from pedals, an amp and a cabinet, or start from a ready-made preset on the MX-50 (about 50 styles and 50 places for your own).' }),
+      footer: [build, mx],
+    });
+    build.onclick = () => {
+      m.close();
+      import('./tonewizard.js').then((w) => w.openToneWizard());
+    };
+    mx.onclick = () => {
+      m.close();
+      floor.show();
+    };
+  };
+  const mxBtn = h('button.btn.tw-mx', { type: 'button', html: `<span>MX-50</span>`, title: 'Multi-FX: presets for any style, pick one and play' });
+  mxBtn.onclick = () => floor.show();
   const mine = mineItems();
   const onKeys = mine.filter((it) => it.slot).length;
   const count = mine.length ? `${mine.length} ${mine.length === 1 ? 'tone' : 'tones'} of your own · ${onKeys} on keys` : 'No tones of your own yet';
   // 4.25: a page head like Songs and Gear (a big title in capitals, a small count line)
-  listCol.append(h('div.tones-titlebar.tones-head', null, h('div.tones-title', null, h('h1.page-title', { text: 'Tones' }), h('div.sub', { text: count })), create));
+  listCol.append(h('div.tones-titlebar.tones-head', null, h('div.tones-title', null, h('h1.page-title', { text: 'Tones' }), h('div.sub', { text: count })), h('div.tw-actions', null, mxBtn, create)));
 
   // your keys
   listCol.append(h('div.tk-head', null, h('h2.tk-h', { text: 'Your keys' }), h('span.tk-note', { text: 'Press a key while you play to switch' })), keyCards(), gateControl({ compact: true }));
