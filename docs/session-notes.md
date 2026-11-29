@@ -181,3 +181,16 @@ Done: `slotgrid.js` (shared two-row slot grid: Jam, tone menu, Tones page, Now p
 
 Status: all done (flicker fix, the Tone line in Sound & settings, HANDOFF, 4.35.0). Waiting on the user: try on the PC.
 
+
+## 4.36 (in progress, 2026-11-28): menu lag, five new pedals, calmer HD styles
+
+Asked (video + pedal pack): flicker and lag when picking things in the highway's side menu; new pedals Mouthpiece (talk box), Chop Shop (slicer), Howlback (feedback), Carousel (rotary), Junction (parallel mixer), and a photo for the loop switcher (Switchback); "make sure these pedals actually function"; HD styles' effects a hair too much (Deep Ocean bubbles), Frozen Lake's highway more like ice; ChatGPT can make textures.
+
+Video: notes stop ~330 ms at ~49.4 s when a background (venue → Liquid chrome) is picked.
+
+Helpers (each in its own worktree): Lag hunter (Opus), Style tuner (Sonnet, styles/*.js only), Pedal builder (Opus, native + gear files).
+Held back: the DigiTech RP500 panel in the pack carries another company's name and logo (same rule as the seven skipped Lab pedals): ask the user.
+- User answered: Mouthpiece uses the microphone (Sing along's mic) as a real talk box; pick-driven mouth only without a mic. Sent the Frozen Lake ice and Deep Ocean sand textures (Style tuner now adds texture support in hdstyle.js) and a STAGEHAND-branded floorboard picture instead of the RP500: Floorboard builder (Sonnet) makes a tone-slot floor unit (4 banks × 5, live LCD, 5 amp knobs) on Jam and Tones.
+- 2026-11-29: user asked for the Floorboard to become a real multi-effects unit, the **MX-50** (their picture, `scratchpad/assets3`): factory banks = the 55 Famous tones by style, 50 user presets, Preset/Stomp modes, effect row COMP·WAH·DRIVE·AMP·CAB·MOD·DELAY·REVERB with EDIT, STORE, TAP; and Create tone first asks "Build your own" or "Use the MX-50"; highest polish. Only Jam and Tones.
+- Merged so far: Lag hunter (background switches: no freeze/flash; BGSWITCH=1 check), the first Floorboard.
+- Paused (usage) mid-task; unfinished work saved on branches `claude/elegant-mccarthy-6700ci-wip-pedals`, `-wip-hd-styles`, `-wip-multifx` (not checked). Pedal builder had the engine side of all five pedals committed and was wiring the pages; Style tuner had textures/backdrops in and was running STUTTER/npm test; MX-50 builder was writing the preset store.
