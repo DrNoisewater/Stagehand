@@ -505,24 +505,46 @@ export function createVisuals(host, { highway = false } = {}) {
     const s = gl.createShader(type);
     gl.shaderSource(s, src);
     gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || 'shader');
     return s;
   }
-  function program(name, fsrc, vsrc = VERT) {
+  // 4.35.1: a program is started (begin) and only asked about once it's built (done). Asking earlier
+  // makes the page wait for the build: a new moving background stopped the highway for 0.1-0.3 s.
+  function begin(name, fsrc, vsrc = VERT) {
     if (progs[name]) return progs[name];
     const p = gl.createProgram();
-    gl.attachShader(p, compile(gl.VERTEX_SHADER, vsrc));
-    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fsrc));
+    const vs = compile(gl.VERTEX_SHADER, vsrc);
+    const fs = compile(gl.FRAGMENT_SHADER, fsrc);
+    gl.attachShader(p, vs);
+    gl.attachShader(p, fs);
     gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'link');
+    progs[name] = { p, u: null, vs, fs };
+    return progs[name];
+  }
+  function done(pr) {
+    if (pr.u) return pr;
+    const p = pr.p;
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      const log = gl.getShaderInfoLog(pr.fs) || gl.getShaderInfoLog(pr.vs) || gl.getProgramInfoLog(p);
+      throw new Error(log || 'link');
+    }
     const u = {};
     const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
     for (let i = 0; i < n; i++) {
       const info = gl.getActiveUniform(p, i);
       u[info.name.replace(/\[0\]$/, '')] = gl.getUniformLocation(p, info.name);
     }
-    progs[name] = { p, u };
-    return progs[name];
+    pr.u = u;
+    return pr;
+  }
+  function program(name, fsrc, vsrc = VERT) {
+    return done(begin(name, fsrc, vsrc));
+  }
+  /** Every program scene `id` draws with: [name, fragment, vertex?]. */
+  function needs(id) {
+    if (HQ.has(id)) return [[`hq-${id}`, () => hqSource(id, HEAD)], ['hq-down', GLOW_DOWN], ['hq-blur', GLOW_BLUR], ['hq-finish', FINISH_HQ]];
+    const fin = ['finish', FINISH];
+    if (id === 'swarm' && floatOK) return [['swarm-step', SWARM_STEP], ['swarm-fade', SWARM_FADE], ['swarm-dots', SWARM_FRAG, SWARM_VERT], fin];
+    return [[['mandala', 'valhalla', 'strings'].includes(id) ? id : 'nebula', { mandala: MANDALA, valhalla: VALHALLA, strings: STRINGS }[id] || NEBULA], fin];
   }
   function texture(w, h, internal, format, type, filter = gl.LINEAR) {
     const t = gl.createTexture();
@@ -775,7 +797,7 @@ export function createVisuals(host, { highway = false } = {}) {
     const calm = calmNow();
     hqEase(F, dt, calm);
     // the scene, into its own picture, reading its last frame
-    const pr = program(`hq-${id}`, hqSource(id, HEAD));
+    const pr = progs[`hq-${id}`] ? done(progs[`hq-${id}`]) : program(`hq-${id}`, hqSource(id, HEAD));
     const next = S.fb[1 - S.cur];
     gl.bindFramebuffer(gl.FRAMEBUFFER, next.f);
     gl.viewport(0, 0, S.w, S.h);
@@ -834,6 +856,37 @@ export function createVisuals(host, { highway = false } = {}) {
     },
     get failed() {
       return failed;
+    },
+    /**
+     * 4.35.1: starts building scene `id`'s programs and says whether they're built, without making the
+     * page wait (KHR_parallel_shader_compile; without it, one program a call, so the wait is split up).
+     * The caller keeps showing the old background until this is true. True also when the picture
+     * can't be made (draw then says so).
+     */
+    ready(id) {
+      if (failed || lost) return true;
+      try {
+        if (!gl) init();
+        const par = gl.getExtension('KHR_parallel_shader_compile');
+        const start = ([name, f, v]) => begin(name, typeof f === 'function' ? (progs[name] ? '' : f()) : f, v);
+        if (par) {
+          const todo = needs(id).map(start).filter((pr) => !pr.u);
+          if (!todo.every((pr) => gl.getProgramParameter(pr.p, par.COMPLETION_STATUS_KHR))) return false;
+          todo.forEach(done);
+          return true;
+        }
+        // no parallel builds: one program a frame, so the wait comes in smaller pieces
+        const next = needs(id).find(([name]) => !(progs[name] && progs[name].u));
+        if (!next) return true;
+        if (!progs[next[0]]) {
+          start(next);
+          return false;
+        }
+        done(progs[next[0]]);
+        return !needs(id).some(([name]) => !(progs[name] && progs[name].u));
+      } catch (e) {
+        return true; // draw() meets the same trouble and handles it
+      }
     },
     /** Draws one frame of scene `id` from features F. */
     draw(id, F, now = performance.now()) {

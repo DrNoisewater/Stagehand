@@ -520,9 +520,9 @@ async function flickerRun(page, out, scene, t, hits) {
   await new Promise((r) => srv.listen(PORT, r));
   const out = process.argv[2];
   fs.mkdirSync(out, { recursive: true });
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined, args: ['--single-process', '--no-zygote', '--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined, args: ['--single-process', '--no-zygote', '--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', ...(process.env.BGSWITCH && process.env.BGSWITCH_PARALLEL !== '0' ? ['--enable-angle-features=enableParallelCompileAndLink'] : [])] });
   const page = await browser.newPage({ viewport: { width: Number(process.env.VW || (process.env.GFXCHECK ? 1280 : 1920)), height: Number(process.env.VH || (process.env.GFXCHECK ? 720 : 1080)) }, ...(process.env.VIDEO ? { recordVideo: { dir: out, size: { width: 1280, height: 720 } } } : {}) });
-  if (process.env.STUTTER) await page.addInitScript(STUTTER_INIT);
+  if (process.env.STUTTER || process.env.BGSWITCH_GL) await page.addInitScript(STUTTER_INIT); // BGSWITCH_GL=1: BGSWITCH lists the slow graphics calls after each click
   page.on('pageerror', (e) => console.log('PAGEERR', e.message, (e.stack || '').split('\n').slice(1, 3).join(' ')));
   page.on('console', (m) => m.type() === 'error' && console.log('CONSOLE', m.text()));
   for (const spec of process.argv.slice(3)) {
@@ -1411,6 +1411,105 @@ async function flickerRun(page, out, scene, t, hits) {
       const ok = steady && r.tiles >= 6 && r.imgsOk && r.picked === 'synthwave' && r.bg === 'own' && r.fps === 0;
       if (!ok) throw new Error('highway menu: ' + JSON.stringify(r));
       console.log('PASS the highway menu stays put; style pictures, a style and the style’s own room picked, no frame rate switch there');
+    }
+    // BGSWITCH=1 (4.35.1): click backgrounds and styles in Sound & settings while the song plays, as the user
+    // did in their video (Light tunnel, Liquid chrome, Sunset drive, Fluid, Mandala, a photo, ...). Each frame
+    // records which background is on screen (H.bgShown). Fails when
+    //   - a frame shows something that is neither the old background nor the new one (a stand-in photo,
+    //     or nothing at all: the user's "flicker"), or the new one never comes (BGSWITCH_WAIT, 20 s);
+    //   - a frame after a click waits longer than twice the normal frame plus BGSWITCH_SLACK ms (default 60).
+    //     The normal frame is the slower median of the second before the click and the second after the new
+    //     background is up (so a slower background is not counted as a hitch). On the user's PC a missed
+    //     frame or two is not seen; their video froze 90-330 ms, i.e. far past 2x + 60 ms of a 16 ms frame.
+    //     The software graphics card here builds shaders 10-50x slower than a real one, so a freeze on the
+    //     PC is a much longer one here: anything the click still does on the page's own time shows.
+    // Chromium is started with parallel shader builds (KHR_parallel_shader_compile), as Chrome has on Windows;
+    // BGSWITCH_PARALLEL=0 leaves them out (then Fluid and Liquid chrome still wait here: one big build each).
+    //   BGSWITCH=1 VW=960 VH=540 PLAYWRIGHT=playwright node test/hwlook/shoot.js <outDir> A:2:p
+    // Writes <out>/bgswitch.json. ~2 min; run it alone (frame times). BGSWITCH_STEPS=bg:Fluid,style:Classic,...
+    // picks the clicks.
+    if (process.env.BGSWITCH) {
+      const slack = Number(process.env.BGSWITCH_SLACK || 60);
+      const waitMax = Number(process.env.BGSWITCH_WAIT || 20000);
+      await page.evaluate(() => {
+        const H = document.querySelector('.highway').__hw;
+        const st = (window.__bgs = { f: [] });
+        const eng = window.__stage.engine;
+        eng.play();
+        const tick = (ts) => {
+          if (eng.position > eng.duration - 3) eng.position = 2; // the made-up song goes round
+          st.f.push([ts, H.bgShown === undefined ? '?' : H.bgShown]);
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+        if (document.querySelector('.hw-dock.collapsed')) document.querySelector('.hw-set-btn').click();
+      });
+      await page.waitForTimeout(500);
+      await page.evaluate(() => { const f = document.querySelector('.hl-drawer .hl-bg-fold'); if (f && f.querySelector('.hl-fold-head').getAttribute('aria-expanded') !== 'true') f.querySelector('.hl-fold-head').click(); });
+      await page.waitForTimeout(300);
+      await page.evaluate(() => { window.__bgsTile = document.querySelector('.hl-drawer .hw-venue[data-v]'); });
+      const steps = (process.env.BGSWITCH_STEPS || 'bg:Light tunnel,bg:Liquid chrome,bg:Sunset drive,bg:Fluid,bg:Mandala,bg:Jazz club,bg:Light tunnel,style:Neon Crystal,bg:Northern lights,style:Synthwave Drive,bg:Opera house,bg:Liquid chrome,style:Classic,bg:Plain').split(',');
+      const ids = await page.evaluate(async () => Object.fromEntries((await import('/js/venues.js')).VENUES.map((v) => [v.name, v.id])));
+      const rows = [];
+      let fails = 0;
+      let prev = await page.evaluate(() => document.querySelector('.highway').__hw.bgShown);
+      for (const step of steps) {
+        const [kind, name] = step.split(':');
+        const want = kind === 'bg' ? ids[name] : null;
+        const t0 = await page.evaluate(([kind, name]) => {
+          const sel = kind === 'bg' ? `.hl-drawer .hw-venue[title="${name}"]` : '.hl-drawer .hl-style';
+          const el = kind === 'bg' ? document.querySelector(sel) : [...document.querySelectorAll(sel)].find((b) => b.textContent.trim().startsWith(name));
+          if (!el) return null;
+          const t = performance.now();
+          el.click();
+          return t;
+        }, [kind, name]);
+        if (t0 == null) { console.log(`FAIL no ${kind} tile "${name}" in Sound & settings`); fails++; continue; }
+        let tUp = null;
+        if (want) {
+          const until = Date.now() + waitMax;
+          while (Date.now() < until) {
+            tUp = await page.evaluate(([t0, want]) => { const x = window.__bgs.f.find((f) => f[0] > t0 && f[1] === want); return x ? x[0] : null; }, [t0, want]);
+            if (tUp) break;
+            await page.waitForTimeout(150);
+          }
+        }
+        // the second after the new background is up (or after the click, for a style) is the new normal
+        await page.waitForFunction((t) => performance.now() > t, (tUp || t0) + 2200, { timeout: 30000 });
+        const r = await page.evaluate(([t0, tUp, prev, want]) => {
+          const F = window.__bgs.f;
+          const med = (a) => { const s = a.slice().sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
+          const gapsIn = (a, b) => { const g = []; for (let i = 1; i < F.length; i++) if (F[i][0] > a && F[i][0] <= b) g.push(F[i][0] - F[i - 1][0]); return g; };
+          const end = (tUp || t0) + 1000;
+          const before = med(gapsIn(t0 - 1000, t0));
+          const after = med(gapsIn(end, end + 1000));
+          const worst = Math.max(0, ...gapsIn(t0, end));
+          const odd = [...new Set(F.filter((f) => f[0] > t0 && f[0] <= (tUp || end)).map((f) => f[1]).filter((s) => s !== prev && s !== want))];
+          const slowGl = window.__st ? window.__st.gl.filter((g) => g.at > t0 && g.at <= end && g.ms > 15).map((g) => `${Math.round(g.at - t0)}ms ${g.name} ${Math.round(g.ms)}`) : undefined;
+          return { before: Math.round(before), after: Math.round(after), worst: Math.round(worst), up: tUp ? Math.round(tUp - t0) : null, odd, slowGl };
+        }, [t0, tUp, prev, want]);
+        const limit = Math.round(2 * Math.max(r.before, r.after) + slack);
+        const bad = [];
+        if (r.worst > limit) bad.push(`a frame waited ${r.worst} ms (limit ${limit})`);
+        if (want && !r.up) bad.push('the new background never showed');
+        if (want && r.odd.length) bad.push(`showed ${r.odd.map((s) => s || 'nothing').join(', ')} in between`);
+        rows.push({ step, from: prev, ...r, limit, ok: !bad.length });
+        console.log(`${bad.length ? 'FAIL' : 'ok  '} ${step.padEnd(22)} up after ${r.up ?? '-'} ms, worst frame ${r.worst} ms (normal ${r.before}/${r.after}, limit ${limit})${bad.length ? ': ' + bad.join('; ') : ''}`);
+        if (r.slowGl && r.slowGl.length) console.log('       slow graphics calls:', r.slowGl.slice(0, 8).join(' | '));
+        if (bad.length) fails++;
+        if (want) prev = want;
+      }
+      // the menu is brought up to date where it is (4.35.1): the same tiles, the last pick lit, its name on the fold
+      const menu = await page.evaluate(() => {
+        const on = [...document.querySelectorAll('.hl-drawer .hw-venue[aria-pressed="true"]')].map((b) => b.title);
+        return { same: !!window.__bgsTile && window.__bgsTile.isConnected, on, fold: document.querySelector('.hl-drawer .hl-bg-fold .hl-fold-head b').textContent };
+      });
+      const lastBg = steps.filter((x) => x.startsWith('bg:')).pop().slice(3);
+      if (!menu.same || menu.on.join() !== lastBg || menu.fold !== lastBg) { console.log(`FAIL the background tiles were rebuilt or show the wrong pick: ${JSON.stringify(menu)}`); fails++; }
+      fs.writeFileSync(path.join(out, 'bgswitch.json'), JSON.stringify(rows, null, 1));
+      if (fails) { console.log(`FAIL ${fails} of ${steps.length} clicks froze the highway or flashed another picture`); process.exitCode = 1; }
+      else console.log(`PASS ${steps.length} clicks on backgrounds and styles: no frame held up, nothing else shown in between`);
+      continue;
     }
     // 4.34: a style's sparks from the last hit are just born (unseen), and a frame here takes so long that
     // older ones have burnt out: stop the clock, let the hits land, make the sparks 0.25 s older, draw again
