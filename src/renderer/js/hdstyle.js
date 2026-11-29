@@ -110,8 +110,9 @@ void main() {
   vW = vec3(w.x, w.y, -w.z);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
-const FLOOR_FS = (glsl) => /* glsl */ `
+const FLOOR_FS = (glsl, texKeys = []) => /* glsl */ `
 ${LIB}
+${texKeys.map((k) => `uniform sampler2D ${k};\nuniform float ${k}On;`).join('\n')}
 #define MAXL 8
 #define MAXB 40
 uniform vec4 uLanes[MAXL]; // za, zb, xa, xb of each hand position on the highway
@@ -172,8 +173,21 @@ void main() {
 const SKY_VS = /* glsl */ `
 varying vec2 vNdc;
 void main() { vNdc = position.xy; gl_Position = vec4(position.xy, 0.999, 1.0); }`;
-const SKY_FS = (glsl) => /* glsl */ `
+const SKY_FS = (glsl, texKeys = []) => /* glsl */ `
 ${LIB}
+${texKeys.map((k) => `uniform sampler2D ${k};\nuniform float ${k}On;`).join('\n')}
+// 4.36: a panorama backdrop (art/hwtex/sky-<name>-*.webp, 4096 x 1536, seamless left to right, the horizon 60%
+// of the way down) in the direction rd. It covers 120 degrees across, so it stays sharp; off turns it sideways
+// (0..1). The slope of the picture's coordinates is taken the same on both sides of the wrap, so no seam shows.
+vec3 hdPano(sampler2D t, vec3 rd, float off) {
+  float u = off + atan(rd.x, rd.z) * 0.47746483;
+  float v = 0.6 - asin(clamp(rd.y, -1.0, 1.0)) * 1.2732395;
+  vec2 uv = vec2(u, v);
+  vec2 uv2 = vec2(fract(u + 0.5), v);
+  vec2 dx = dFdx(uv), dy = dFdy(uv), dx2 = dFdx(uv2), dy2 = dFdy(uv2);
+  if (dot(dx2, dx2) + dot(dy2, dy2) < dot(dx, dx) + dot(dy, dy)) { dx = dx2; dy = dy2; }
+  return textureGrad(t, uv, dx, dy).rgb;
+}
 uniform mat4 uInvVP;
 uniform vec2 uRes;    // CSS pixels
 uniform float uVp;    // the horizon (CSS px from the top)
@@ -723,9 +737,17 @@ export function createHD(R3, { ratio }) {
     return mesh;
   };
 
+  /** A picture the style asks for: its sampler and its On switch (0 until the picture is in). */
+  function pic(parts, key, stem) {
+    const t = new THREE.Texture();
+    parts.tex.push({ key, stem, tex: t });
+    parts.texU[key + 'On'] = { value: 0 };
+    return { value: t };
+  }
+
   /** Builds a style's meshes and materials (not shown yet). */
   function build(id, buildFn) {
-    const parts = { id, meshes: [], emitters: [], fields: [] };
+    const parts = { id, meshes: [], emitters: [], fields: [], tex: [], texU: {} };
     const K = {
       THREE,
       LIB,
@@ -747,7 +769,13 @@ export function createHD(R3, { ratio }) {
     const def = buildFn(K) || {};
     parts.def = def;
     if (def.floor) {
-      const m = mat(FLOOR_VS, FLOOR_FS(def.floor.glsl), { ...floorU, ...(def.floor.uniforms || {}) }, {});
+      // 4.36: floor.textures = { uName: 'file-stem' }: art/hwtex/<stem>-2048.webp (-1024 at Low), seamless, repeating;
+      // the shader gets `uniform sampler2D uName; uniform float uNameOn;` (On is 0 until the picture is in)
+      const texKeys = Object.keys(def.floor.textures || {});
+      const texU = {};
+      for (const k of texKeys) texU[k] = pic(parts, k, def.floor.textures[k]);
+      Object.assign(parts.texU, texU);
+      const m = mat(FLOOR_VS, FLOOR_FS(def.floor.glsl, texKeys), { ...floorU, ...parts.texU, ...(def.floor.uniforms || {}) }, {});
       const g = new THREE.PlaneGeometry(1, 1);
       g.rotateX(-Math.PI / 2); // lying flat: x across, z (three's) ahead is negative
       parts.floor = addMesh(g, m, 0);
@@ -755,7 +783,10 @@ export function createHD(R3, { ratio }) {
       parts.meshes.push(parts.floor);
     }
     if (def.sky) {
-      const m = mat(SKY_VS, SKY_FS(def.sky.glsl), { ...skyU, ...(def.sky.uniforms || {}) }, { depthTest: false });
+      const skyKeys = Object.keys(def.sky.textures || {});
+      const skyTex = {};
+      for (const k of skyKeys) skyTex[k] = pic(parts, k, def.sky.textures[k]);
+      const m = mat(SKY_VS, SKY_FS(def.sky.glsl, skyKeys), { ...skyU, ...skyTex, ...parts.texU, ...(def.sky.uniforms || {}) }, { depthTest: false });
       m.transparent = false;
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
@@ -932,6 +963,37 @@ export function createHD(R3, { ratio }) {
     return STYLES[id];
   }
 
+  /** 4.36: the style's pictures, loaded and sent to the graphics card before it shows (nothing is uploaded mid-song). */
+  async function loadTextures(parts) {
+    const low = U.uQ.value < 1;
+    const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 1);
+    await Promise.all(
+      parts.tex.map(async (t) => {
+        try {
+          const size = t.stem.startsWith('sky-') ? (low ? 2048 : 4096) : low ? 1024 : 2048;
+          const img = new Image();
+          img.decoding = 'async';
+          img.src = new URL(`../art/hwtex/${t.stem}-${size}.webp`, import.meta.url).href;
+          await img.decode();
+          const tx = t.tex;
+          tx.image = img;
+          tx.wrapS = THREE.RepeatWrapping;
+          tx.wrapT = t.stem.startsWith('sky-') ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+          tx.generateMipmaps = true;
+          tx.minFilter = THREE.LinearMipmapLinearFilter;
+          tx.magFilter = THREE.LinearFilter;
+          tx.anisotropy = aniso;
+          tx.flipY = false;
+          tx.needsUpdate = true;
+          if (renderer.initTexture) renderer.initTexture(tx);
+          parts.texU[t.key + 'On'].value = 1;
+        } catch (err) {
+          console.error('HD style: picture', t.stem, err);
+        }
+      }),
+    );
+  }
+
   /** Every program compiled before the style shows (in the background where the graphics driver can). */
   async function warm(parts) {
     // on a scene of their own, so nothing half-ready is ever drawn
@@ -959,6 +1021,7 @@ export function createHD(R3, { ratio }) {
       m.geometry.dispose();
       m.material.dispose();
     }
+    for (const t of p.tex || []) t.tex.dispose();
   }
 
   const E = {
@@ -994,6 +1057,8 @@ export function createHD(R3, { ratio }) {
           if (ticket !== loading) return;
           if (typeof fn !== 'function') throw new Error('not a style');
           const parts = build(want, fn);
+          await loadTextures(parts);
+          if (ticket !== loading) return drop(parts);
           await warm(parts);
           if (ticket !== loading) return drop(parts);
           drop(cur);
