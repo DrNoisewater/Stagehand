@@ -9,8 +9,8 @@
  * cabinet, pedals in order, rough knob positions), then mapped onto the closest gear Stagehand
  * has. Rocksmith's made-up amps stand in where the real one is missing (AMTW-26 for a blackface
  * Fender, AT-120 for an AC30, Cali-38 for a Mesa Mark, HG-180 for a 5150…). Sounds we can't do
- * justice to (a real rotating speaker as the main sound, a Whammy dive, reverse reverb, a
- * Talk Box) were left out. They are starting points built from descriptions, not measured
+ * justice to (a Whammy dive, reverse reverb) were left out. 4.36: the Mouthpiece (a talk box
+ * your microphone shapes) and the Carousel (a spinning speaker) made those sounds possible. They are starting points built from descriptions, not measured
  * against the records: the ear has the last word.
  *
  * Plain data, no page code, so tests can read it (test/famous-tones.test.mjs).
@@ -398,6 +398,71 @@ export const FAMOUS = [
     cabFile: '4x12_straight',
     pre: [['Pedal_Distortion', { Gain: 72, Tone: 42 }], ['Pedal_VintageChorus', { Rate: 1.2, Mix: 45, Depth: 75 }, true]],
     post: [],
+    rack: [],
+  },
+  // ------------------------------------------------- 4.36: talk box and spinning speaker --
+  {
+    id: 'talkbox-prayer',
+    name: 'Talking guitar',
+    after: 'Like the talk box riff on Livin\u2019 on a Prayer',
+    kind: 'guitar',
+    tags: ['Rock', 'Classic rock', 'talk box'],
+    words: 'bon jovi richie sambora livin on a prayer talk box talkbox wah wah mouth microphone heil',
+    pickup: 'Bridge humbucker',
+    why: 'A talk box on a driven British amp: mouth the words into your microphone and the guitar says them.',
+    amp: ['Amp_MarshallPlexi', { 'Loudness 1': 66, 'Loudness 2': 40, Bass: 48, Mid: 66, Treble: 60, Presence: 50 }],
+    cab: 'Cab_Marshall1960AX_57_Cone',
+    cabFile: '4x12_slant',
+    pre: [['Pedal_Mouthpiece', { Volume: 6, Tone: 6, Gain: 5, Mix: 100 }]],
+    post: [],
+    rack: [['Rack_StudioChamber', { Decay: 35, Diffusion: 70, Mix: 14, Tone: 55 }]],
+  },
+  {
+    id: 'talkbox-frampton',
+    name: 'Talk box solo',
+    after: 'In the style of Peter Frampton\u2019s talk box solos',
+    kind: 'guitar',
+    tags: ['Classic rock', 'Lead', 'talk box'],
+    words: 'peter frampton do you feel like we do show me the way joe walsh rocky mountain way talk box talkbox',
+    pickup: 'Neck humbucker',
+    why: 'A cleaner amp so every vowel comes through: the talk box does the singing, a little echo after it.',
+    amp: ['Amp_AT120', { Gain: 38, Bass: 42, Mid: 60, Treble: 58 }],
+    cab: 'Cab_TW112C_57_Cone',
+    cabFile: '1x12_open',
+    pre: [['Pedal_Mouthpiece', { Volume: 6, Tone: 5, Gain: 3, Mix: 100 }]],
+    post: [['Pedal_AnalogueDelay', { Time: 360, Feedback: 22, Mix: 18 }]],
+    rack: [],
+  },
+  {
+    id: 'badge-leslie',
+    name: 'Spinning speaker',
+    after: 'Like the bridge of Badge',
+    kind: 'guitar',
+    tags: ['Classic rock', 'Clean', 'rotary'],
+    words: 'cream eric clapton george harrison badge leslie rotary rotating speaker organ swirl',
+    pickup: 'Neck single coil',
+    why: 'A clean amp through a spinning speaker on its slow speed: the chords swirl and shimmer.',
+    amp: ['Amp_TW26', { Gain: 30, Bass: 45, Mid: 55, Treble: 58, Presence: 50 }],
+    cab: 'Cab_TW112C_57_Cone',
+    cabFile: '1x12_open',
+    pre: [],
+    post: [['Pedal_Carousel', { Rise: 2.5, Balance: 55, Mix: 100 }]],
+    rack: [],
+  },
+  {
+    id: 'leslie-blues',
+    name: 'Leslie blues',
+    after: 'In the style of Stevie Ray Vaughan on Cold Shot',
+    kind: 'guitar',
+    tags: ['Blues', 'rotary'],
+    words: 'stevie ray vaughan srv cold shot vibratone leslie rotary rotating speaker texas',
+    pickup: 'Neck single coil, heavy strings',
+    why: 'A warm, nearly clean Fender with the spinning speaker turning; flip it to FAST for the big moments.',
+    amp: ['Amp_TW26', { Gain: 48, Bass: 50, Mid: 60, Treble: 55, Presence: 45 }],
+    cab: 'Cab_TW112C_57_Cone',
+    cabFile: '1x12_open',
+    pre: [],
+    post: [['Pedal_Carousel', { Rise: 1.5, Balance: 70, Mix: 85 }]],
     rack: [],
   },
   // ----------------------------------------------------------------------------- blues --

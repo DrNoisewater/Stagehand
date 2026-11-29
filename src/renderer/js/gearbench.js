@@ -44,8 +44,8 @@ export const GEAR_CATS = [
   { id: 'filter', label: 'Wah & filter', hint: 'Wahs, auto-wahs, envelope filters' },
   { id: 'dynamics', label: 'Comp, gate & EQ', hint: 'Compressors, limiters, gates, EQs' },
   { id: 'pitch', label: 'Pitch & octave', hint: 'Octavers, pitch shifters, harmonizers' },
-  { id: 'wacky', label: 'The Lab', hint: 'Fifty-four strange pedals: voices, monsters, pitch, echoes, freezes, strange rooms, lo-fi and rhythms' },
-  { id: 'util', label: 'Switching', hint: 'The Loop switcher: two loops, one footswitch' },
+  { id: 'wacky', label: 'The Lab', hint: 'Fifty-eight strange pedals: voices, monsters, pitch, echoes, freezes, strange rooms, lo-fi and rhythms' },
+  { id: 'util', label: 'Switching', hint: 'The Loop switcher (two loops, one footswitch) and the Junction (three paths side by side)' },
   { id: 'rack', label: 'Rack units', hint: 'Studio effects after the cabinet' },
 ];
 
@@ -90,7 +90,7 @@ export function gearItems(db) {
     let cat;
     if (g.t === 'amp') cat = bass ? 'bassamps' : 'amps';
     else if (g.t === 'rack') cat = 'rack';
-    else cat = { Distortion: 'drive', Modulation: 'mod', Tremolo: 'mod', Delay: 'delay', Reverb: 'reverb', Filter: 'filter', Dynamics: 'dynamics', Pitch: 'pitch', 'The Lab': 'wacky' }[g.c] || 'drive';
+    else cat = { Distortion: 'drive', Modulation: 'mod', Tremolo: 'mod', Delay: 'delay', Reverb: 'reverb', Filter: 'filter', Dynamics: 'dynamics', Pitch: 'pitch', 'The Lab': 'wacky', Utility: 'util' }[g.c] || 'drive';
     // 4.20: The Lab's echoes and rooms go after the amp, like any echo or reverb
     const slot = g.t === 'amp' ? 'amp' : g.t === 'rack' ? 'rack' : g.sec === 'echoes' || g.sec === 'rooms' ? 'post' : defaultSlot(g.c);
     out.push({ key, t: g.t, slot, cat, bass, any: !!g.a, name: g.n, sub: g.c, ...(g.sec ? { lsec: g.sec } : {}) });

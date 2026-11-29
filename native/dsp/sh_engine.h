@@ -57,12 +57,24 @@ enum {
      LABV: one live value (a lever, or a control that moves while you play, such as Blue Prince's room) */
   SHP_LABW0,
   SHP_LABV0 = SHP_LABW0 + 64,
-  SHP_COUNT = SHP_LABV0 + 64
+  /* 4.36: what each Lab pedal shows while it plays (Chop Shop's step, Howlback's level), by its
+     number; written by the pedals, read with sh_engine_show (never set from outside) */
+  SHP_SHOW0 = SHP_LABV0 + 64,
+  SHP_COUNT = SHP_SHOW0 + 64
 };
+/* 4.36: the Junction (the parallel mixer) uses the live slot after the last Lab pedal:
+   SHP_LABW0 + SH_JUNCTION, a bit per path (A, B, C) that is switched off */
+#define SH_JUNCTION 59
 void sh_engine_param(sh_engine *e, int id, float v);
 
 /* in: mono input. outL/outR: stereo output. n <= SH_MAX_BLOCK */
 void sh_engine_process(sh_engine *e, const float *in, float *outL, float *outR, int n);
+
+/* 4.36: the singer's microphone for the next sh_engine_process call (n samples at the engine's
+   rate), or NULL when none is on. Mouthpiece shapes the guitar with it; it is never heard itself. */
+void sh_engine_mouth(sh_engine *e, const float *mic);
+/* 4.36: what the Lab pedals show (64 values, by pedal number; see SHP_SHOW0) */
+const float *sh_engine_show(const sh_engine *e);
 
 /* meters since last read: in rms, in peak, out rms, out peak, gate open (0/1) */
 void sh_engine_meters(sh_engine *e, float out[5]);

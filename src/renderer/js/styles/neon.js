@@ -193,7 +193,7 @@ vec4 hdFloor(HDFloor f) {
 
 const SKY = /* glsl */ `
 ${COMMON}
-vec3 hdSky(HDSky s) {
+vec3 skyProc(HDSky s) {
   vec3 rd = s.rd;
   float y = rd.y;
   if (y < -0.0005) {
@@ -211,6 +211,14 @@ vec3 hdSky(HDSky s) {
     return mix(c, NC_HOR * 1.2, 1.0 - exp(-max(0.0, gp.z - uZFar) * 0.015));
   }
   return ncEnv(rd, 1.0);
+}
+// 4.36: the backdrop picture (sky-*.webp) is the sky; the procedural one above stays as the fallback
+vec3 hdSky(HDSky s) {
+  vec3 c = skyProc(s);
+  if (uBackOn < 0.5) return c;
+  vec3 p = hdPano(uBack, s.rd, 0.5) * 0.85;
+  p *= 1.0 + 0.05 * uPulse * uFx;
+  return p;
 }
 `;
 
@@ -363,17 +371,17 @@ vec4 hdSprite(HDSprite p) {
 
 export default function build(K) {
   // hits: crisp shards of light that fly out and slow, small sparks, a ring of light where it landed
-  const shards = K.emitter({ max: 900, life: [0.3, 0.6], speed: [4.0, 9.0], up: 1, spread: 2.7, toward: [-2.2, 1.0], accel: [0, -3.5, 0], drag: 2.6, size: [0.06, 0.016], shape: 1, stretch: 0.07, colA: [1.7, 1.8, 2.0], colB: null, tintA: 0.3, tintB: 0, alpha: 1, jitter: 0.08 });
-  const motes = K.emitter({ max: 500, life: [0.6, 1.3], speed: [0.4, 1.6], up: 1, spread: 2.4, toward: [-0.8, 0.5], accel: [0, 0.9, 0], drag: 1.6, size: [0.06, 0.018], shape: 0, colA: null, colB: [0.3, 0.8, 1.0], tintA: 0, tintB: 0.4, alpha: 0.85, jitter: 0.2, stagger: 0.1 });
-  const flash = K.emitter({ max: 64, life: [0.2, 0.28], speed: [0, 0], up: 0, spread: 0, toward: [0, 0], accel: [0, 0, 0], drag: 0, size: [0.12, 0.75], shape: 3, colA: [1.3, 1.5, 1.7], colB: null, tintA: 0.4, tintB: 0, alpha: 0.9 });
-  const trickle = K.emitter({ max: 300, life: [0.35, 0.7], speed: [0.6, 1.8], up: 1, spread: 2.0, toward: [-1, 0.3], accel: [0, 1.2, 0], drag: 1.8, size: [0.035, 0.01], shape: 0, colA: null, colB: [0.6, 0.9, 1.0], tintB: 0.3, alpha: 0.8, jitter: 0.1 });
+  const shards = K.emitter({ max: 450, life: [0.255, 0.51], speed: [4.0, 9.0], up: 1, spread: 2.7, toward: [-2.2, 1.0], accel: [0, -3.5, 0], drag: 2.6, size: [0.06, 0.016], shape: 1, stretch: 0.07, colA: [1.7, 1.8, 2.0], colB: null, tintA: 0.3, tintB: 0, alpha: 0.8, jitter: 0.08 });
+  const motes = K.emitter({ max: 250, life: [0.51, 1.105], speed: [0.4, 1.6], up: 1, spread: 2.4, toward: [-0.8, 0.5], accel: [0, 0.9, 0], drag: 1.6, size: [0.06, 0.018], shape: 0, colA: null, colB: [0.3, 0.8, 1.0], tintA: 0, tintB: 0.4, alpha: 0.68, jitter: 0.2, stagger: 0.1 });
+  const flash = K.emitter({ max: 64, life: [0.17, 0.238], speed: [0, 0], up: 0, spread: 0, toward: [0, 0], accel: [0, 0, 0], drag: 0, size: [0.12, 0.75], shape: 3, colA: [1.3, 1.5, 1.7], colB: null, tintA: 0.4, tintB: 0, alpha: 0.72 });
+  const trickle = K.emitter({ max: 150, life: [0.297, 0.595], speed: [0.6, 1.8], up: 1, spread: 2.0, toward: [-1, 0.3], accel: [0, 1.2, 0], drag: 1.8, size: [0.035, 0.01], shape: 0, colA: null, colB: [0.6, 0.9, 1.0], tintB: 0.3, alpha: 0.64, jitter: 0.1 });
   // all the time: fine dust catching the light, and big soft lights far off in the haze
-  K.field({ count: 500, box: [-14, 14, -0.2, 6, -2, 46], vel: [0.05, 0.1, -0.3], size: [0.012, 0.03], colA: '#7fe8ff', colB: '#6a7dff', alpha: 0.45, sway: 0.25 });
-  K.field({ count: 50, box: [-32, 32, 2, 16, 26, 76], vel: [0.1, 0.04, -0.4], size: [0.25, 0.6], colA: '#2f86ff', colB: '#7a5cff', alpha: 0.07, sway: 0.5 });
+  K.field({ count: 350, box: [-14, 14, -0.2, 6, -2, 46], vel: [0.05, 0.1, -0.3], size: [0.012, 0.03], colA: '#7fe8ff', colB: '#6a7dff', alpha: 0.45, sway: 0.25 });
+  K.field({ count: 35, box: [-32, 32, 2, 16, 26, 76], vel: [0.1, 0.04, -0.4], size: [0.25, 0.6], colA: '#2f86ff', colB: '#7a5cff', alpha: 0.07, sway: 0.5 });
   let acc = 0;
   return {
     floor: { glsl: FLOOR },
-    sky: { glsl: SKY },
+    sky: { glsl: SKY, textures: { uBack: 'sky-neon-crystal' } },
     gem: { glsl: GEM },
     tube: { glsl: TUBE },
     trail: { glsl: TRAIL, add: true },
@@ -382,8 +390,8 @@ export default function build(K) {
     chordGlass: ['#03101c', '#0a2236'],
     onHit(e) {
       const k = e.dead ? 1.2 : 1;
-      shards.burst(e.x, e.y, e.z - 0.05, e.chord ? 16 : 28, e.rgb, k);
-      motes.burst(e.x, e.y, e.z, 10, e.rgb, k);
+      shards.burst(e.x, e.y, e.z - 0.05, e.chord ? 10 : 18, e.rgb, k);
+      motes.burst(e.x, e.y, e.z, 6, e.rgb, k);
       if (e.burst) flash.burst(e.x, e.y, e.z - 0.06, 1, e.rgb, k);
     },
     frame(F) {
@@ -392,7 +400,7 @@ export default function build(K) {
         acc = 0;
         return;
       }
-      acc += F.dt * 14;
+      acc += F.dt * 9;
       const n = Math.floor(acc);
       if (!n) return;
       acc -= n;

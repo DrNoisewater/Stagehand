@@ -1,4 +1,4 @@
-# The Lab: forty-four pedals
+# The Lab: fifty-eight pedals
 
 The Lab is the group of strange pedals (it was called Wacky in 4.19, with four pedals; fourteen in
 4.19.0; forty-four in 4.20.0). Every pedal works off the playing itself: no recordings and no song
@@ -19,13 +19,13 @@ The Lab is shelved in seven little sections (`sec` on each pedal in `gear2014.js
 
 | Section | Pedals |
 |---|---|
-| Voices and mouths | Quack, Croak, Gobble, Blorp, Caterwaul, Who Are You, Mimic |
+| Voices and mouths | Quack, Croak, Gobble, Blorp, Caterwaul, Who Are You, Mimic, Mouthpiece |
 | Synths and monsters | Gremlin, Invader, Parasite, Fenrir, Olympus, Wukong |
 | Pitch and harmony | Boing, Charmer, Haunt, Veles, Long, Kukulkan |
 | Echoes and loops | Confetti, Ouroboros, Molt, Event Horizon, Janus, Kitsune, Shango, Seance, Deja Vu |
-| Freezes, slices and slowdowns | Fossil, Blender, Apoptosis, Annwn, Maui |
+| Freezes, slices and slowdowns | Fossil, Blender, Apoptosis, Annwn, Maui, Howlback |
 | Rooms and skies | Reliquary, Bifrost, Blue Prince, Duat, Inanna, Tezcatl |
-| Rhythm and shape | Slug, Claude, Nataraja, Severed, Nothing |
+| Rhythm and shape | Slug, Claude, Nataraja, Severed, Nothing, Chop Shop, Carousel |
 
 ## The first fourteen (4.19.0)
 
@@ -90,6 +90,31 @@ until pressed again). Every one has Trim beside the picture; Mix too where it me
 | Who Are You | Size and Smoke mushrooms, Wonder slider, Grow/Shrink, WHO? (on) | Vowels that wander and notes that sink (Grow) or float up (Shrink) as you hold them. |
 | Wukong | Ruyi staff (lever), five clone buttons, Defiance, Cloud, Earth/Heaven/Havoc, AWAKEN (on), UPROAR (held) | Raised pitch, octave fuzz and up to five delayed clones in other voices; Uproar brings them all in. |
 
+## Four more and the Junction (4.36)
+
+The sound is in `native/dsp/sh_lab5.h` (pedal numbers 55–58 in `LAB_KINDS`; the Junction is 59).
+Each has Trim; Mouthpiece and Carousel have Mix (how much effect).
+
+| Pedal | Controls | What it does |
+|---|---|---|
+| Mouthpiece | Volume, Tone, Gain, ON footswitch | A talk box. The guitar, after Gain's little driver, is the sound; the singer's microphone (the one picked for Sing along) shapes it: a 20-band follower reads the mouth's shape from the voice (about 5 ms) and puts it on the guitar. The microphone itself is never heard; a silent microphone is a shut mouth (muffled, quieter). Tone: darker or brighter with more hiss on the S sounds. With no microphone, the picking moves the mouth (oo-wah-ow), and the info line under the pedal says so. |
+| Chop Shop | Pattern (8), Rate (1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32), Depth, ON and TAP | Chops the sound in time with the song (`SHP_TEMPO`). Eight lights show the pattern dimly and the step playing now brightly. TAP sets the speed from your taps and starts the pattern on the last tap, until the song's tempo changes or TAP is held a second. Each cut fades over about 1 ms (no clicks). |
+| Howlback | Gain, Onset (0.1–5 s), Harmonic (ROOT, OCT, OCT+5, 2 OCT), HOLD | Hold a note for Onset and it blooms into feedback on that harmonic: the string's note through a narrow filter, held at a steady level (your playing level times Gain) and folded up. A new pick breaks it; stop the note and it stops within 0.2 s. HOLD lit: the feedback now, kept going after you stop, at a fixed level. Eight lights show how strong it is. |
+| Carousel | Rise, Balance, SLOW/FAST toggle (live), BYPASS | A rotary speaker: horn and drum split at 800 Hz, the horn turning 0.8 or 6.7 times a second, the drum 0.7 or 5.8, each louder facing you and bending in pitch as it swings (Doppler). Rise: how long the drum takes to change speed; the horn takes about a third of that. The toggle is a live value (`SHP_LABV0 + 58`), so flipping it never rebuilds. |
+| Junction | A, B and C Level, Dry, a footswitch per path | A parallel mixer. Any gear can be put on path A, B or C (the "Path" chip on the Gear page, Create a tone and the pedal board; `path` in the tone, `path\t1..3` in the spec after the gear's knobs). The engine builds the three paths as their own small chains and mixes them back at the Junction's place in the chain, with Dry beside them. Each footswitch mutes its path while you play (`SHP_LABW0 + 59`, a bit per path; the light is lit while the path plays), with a short fade. A Junction switched off passes your sound and its paths' gear isn't heard; with no Junction the path marks are ignored. It sits in Switching beside the Loop switcher, and the two work together. |
+
+The Loop switcher also got its own picture (4.36): its footswitch flips A and B, its light is lit on B.
+
+The microphone path: `talkbox.js` opens the microphone through `mic.js` (`mic.start('mouth')`) while
+the tone playing has a Mouthpiece switched on, and a small tap (`worklets/mouth-tap-worklet.js`)
+sends it to the engine: to the Windows helper as its own audio line (frame type 6, `{"cmd":"mouth"}`),
+or to the WebAssembly engine over a message port (`buf_mouth`, `mouth(on)`), resampled to the
+engine's rate with a small buffer. In the engine it reaches the pedal as `sh_block.side`.
+
+What a pedal shows on its picture (Chop Shop's step, Howlback's meter) comes back from the engine
+in 64 show values (`SHP_SHOW0`, `sh_engine_show`, the meters' `show` pairs); `labshow.js` lights the
+cells listed under `lights` in `audit.json`.
+
 ## Measured (native/build/wacky_test, Mix 100, 48 kHz)
 
 How late the sound of a pick comes through, and the share of one core (desktop, 48 and 96 kHz):
@@ -108,7 +133,11 @@ At the default Mix your own sound carries the attack for the synths and the shif
 
 The thirty that followed: most take 0.1–3% of a core at 48 kHz (up to 6% at 96 kHz). The heaviest
 are Duat (6% / 18%, four reverbs and two octave shifters), Wukong (5% / 14%), Reliquary (4% / 13%),
-Veles (4% / 16%) and Bifrost (3% / 11%), in line with Haunt. Annwn (about 0.5 s), Janus (the past
+Veles (4% / 16%) and Bifrost (3% / 11%), in line with Haunt.
+4.36: Mouthpiece 1.2–1.3% / 1.8–1.9% (with the microphone 1.9–2.5% / 2.4–3.0%), Chop Shop under
+0.1%, Howlback 1.8–2.0% / 3.5–3.7%, Carousel 1.6–1.7% / 3.2–3.4%. Mouthpiece and Carousel come
+through 1–3 ms late; Howlback adds on top (0 ms); Chop Shop's late figure (about 20 ms) is the
+pick landing in a shut step, by design. Annwn (about 0.5 s), Janus (the past
 face) and Bifrost/Reliquary (the reverb's wait) come late by nature; the rest within 0–11 ms.
 
 ## Live controls
@@ -168,6 +197,11 @@ the pedal.
 - `native/build/wacky_test` after `bash native/build.sh`: block sizes 16 and 1024, DC, peaks, CPU, delay.
 - `node test/gear-controls.test.mjs` (in `npm test`): selectors, faders, switches and buttons on the picture.
 - `SH_AUDIT=test/e2e/wacky-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir>`:
-  all forty-four on the real page, writes `lab-*.png`.
+  all the Lab's pedals on the real page, writes `lab-*.png`.
+- 4.36: `OWN_ONLY=1 node test/wacky-pedals.cjs Mouthpiece ChopShop Howlback Carousel Junction`: a
+  made-up voice saying ah then ee on the microphone (the guitar's formants follow within 10 ms, a
+  silent microphone muffles, the voice alone is silence), cuts on the beat grid within 1 ms, tap
+  and its end, Depth 0, the howl's harmonics, onset, stop and HOLD, the rotor speeds, Rise and the
+  800 Hz split, the Junction's paths, levels, Dry and mutes.
 - 4.20.0: `PLAY` in `wacky-pedals.cjs` says how each of the thirty is played in the shared checks
   (which footswitches are down when); each has its own checks at the end of the file.

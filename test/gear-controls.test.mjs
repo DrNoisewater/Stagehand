@@ -24,7 +24,7 @@ const source=readFileSync(new URL('../src/renderer/js/rigui.js',import.meta.url)
 const a=source.indexOf('export function rotaryKnob('),b=source.indexOf('/** The signal chain:');
 const ctx={h,CustomEvent:Custom,MouseEvent:Event,gearPhotoInfo,modal:()=>{},knobDrag,showKnobGuide:()=>{},
   // 4.20: The Lab's footswitches talk to the rig; here nothing is listening
-  rig:{lab:{labHold:0,labLever:0},addEventListener(){},removeEventListener(){}},holdable:()=>()=>{},labHeld:()=>false,labLever:()=>{},momentsOf:()=>[],esc:(x)=>x,CSS:{escape:(x)=>x}};
+  rig:{lab:{labHold:0,labLever:0},addEventListener(){},removeEventListener(){}},holdable:()=>()=>{},labHeld:()=>false,labLit:()=>false,labLights:()=>({cells:[],dispose(){}}),LOOP_KEY:'Util_LoopSwitch',labLever:()=>{},momentsOf:()=>[],esc:(x)=>x,CSS:{escape:(x)=>x}};
 vm.createContext(ctx);vm.runInContext(source.slice(a,b).replaceAll('export function','function')+';this.controls={rotaryKnob,gearFaceplate};',ctx);
 const {rotaryKnob,gearFaceplate}=ctx.controls;
 const fmtOf=(labels)=>(v)=>labels[Math.round(v)];

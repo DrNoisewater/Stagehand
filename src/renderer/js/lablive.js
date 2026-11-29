@@ -23,6 +23,13 @@ export function labPress(key, on, bit = 0) {
   if (next !== now) rig.live('labHold', next);
 }
 
+/** 4.36: switches whose light is lit when the switch is out (the Junction: a path plays until its
+ * footswitch mutes it). */
+const LIT_WHEN_OUT = new Set(['Util_Junction']);
+export function labLit(key, bit = 0) {
+  return LIT_WHEN_OUT.has(key) ? !labHeld(key, bit) : labHeld(key, bit);
+}
+
 export function labHeld(key, bit = 0) {
   if (key in LAB_KINDS) return !!((rig.labWords[LAB_KINDS[key]] | 0) & (1 << bit));
   return !!LAB_BITS[key] && !!(rig.lab.labHold & (1 << LAB_BITS[key]));
@@ -144,7 +151,7 @@ export function latchable(el, key, bit = 0) {
   const click = (e) => (e.preventDefault(), flip());
   el.addEventListener('click', click);
   const paint = () => {
-    const on = labHeld(key, bit);
+    const on = labLit(key, bit);
     el.classList.toggle('held', on);
     el.classList.toggle('latched', on);
     el.setAttribute('aria-pressed', String(on));
