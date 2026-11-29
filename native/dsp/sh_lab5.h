@@ -249,7 +249,7 @@ typedef struct {
   wk_trk trk;
   wk_onset on;
   svf_t res;
-  float ms, msa, gain, A, drv, bl, bup, bhold, bdn, f, fk, rms, ra, lv, seed;
+  float ms, msa, gain, A, drv, bl, bup, bhold, bdn, f, fk, rms, ra, lv, seed, pk, pkd;
   int mult, t, onset_n, cnt;
 } howl_t;
 
@@ -260,6 +260,10 @@ static float howl_run(wk_c *c, float x, float in0, float *dry) {
   float lv = wk_level(&s->ms, s->msa, x);
   int hold = lab_on(c, 0);
   int sounding = lv > 0.0025f;
+  /* how loud you play: up at once, down slowly (held while HOLD is lit), so the howl sits at
+     your playing level, like an amp's feedback, whatever the input */
+  if (lv > s->pk) s->pk = lv;
+  else if (!hold) s->pk += s->pkd * (lv - s->pk);
   if (wk_onset_run(&s->on, x)) s->t = 0, s->bl *= hold ? 1.f : 0.f; /* a new pick breaks it off */
   if (sounding) s->t++;
   else s->t = 0;
@@ -292,7 +296,7 @@ static float howl_run(wk_c *c, float x, float in0, float *dry) {
     default: v = u;
   }
   v = lab_sat(v, s->drv);
-  float y = s->bl * s->A * v;
+  float y = s->bl * s->A * s->pk * v;
   *c->show = s->bl * s->gain;
   return y;
 }
@@ -303,7 +307,7 @@ static wk_c *howl_build(const sh_gear *g, sh_arena *a, double sr, int bass, cons
   wk_base(&s->c, WK_HOWLBACK, g, sr, bass, live, 1.f);
   s->c.add = 1; /* on top of your playing */
   s->gain = (float)sh_clamp(wk_raw(g, "gain", 6) / 10.0, 0, 1);
-  s->A = 0.28f * s->gain;
+  s->A = 1.6f * s->gain; /* times your playing level */
   s->drv = 1.f + 2.5f * s->gain;
   static const int M[4] = {1, 2, 3, 4};
   s->mult = M[wk_sw(g, "harmonic", 1, 4)];
@@ -313,6 +317,7 @@ static wk_c *howl_build(const sh_gear *g, sh_arena *a, double sr, int bass, cons
   s->msa = wk_k(sr, 0.012); /* quick, so a stopped note stops it within about a tenth of a second */
   s->bup = wk_k(sr, 0.25), s->bhold = wk_k(sr, 0.08), s->bdn = wk_k(sr, 0.03);
   s->fk = wk_k(sr, 0.02);
+  s->pkd = wk_k(sr, 3.0);
   s->ra = wk_k(sr, 0.004);
   s->c.run = howl_run;
   return &s->c;

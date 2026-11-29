@@ -529,7 +529,7 @@ static void send_started(void) {
   json_str(in, sizeof in, s->in_name);
   json_str(out, sizeof out, s->out_name);
   snprintf(b, sizeof b,
-           "{\"ev\":\"started\",\"rate\":%d,\"inRate\":%d,\"inPeriod\":%d,\"outPeriod\":%d,\"latencyMs\":%.2f,\"songLatencyMs\":%.2f,\"inName\":%s,\"outName\":%s,\"mode\":\"%s\",\"backend\":\"%s\",\"voice\":1}",
+           "{\"ev\":\"started\",\"rate\":%d,\"inRate\":%d,\"inPeriod\":%d,\"outPeriod\":%d,\"latencyMs\":%.2f,\"songLatencyMs\":%.2f,\"inName\":%s,\"outName\":%s,\"mode\":\"%s\",\"backend\":\"%s\",\"voice\":1,\"mouth\":1}",
            H.rate, H.in_rate, H.in_period, H.out_period, guitar, song, in, out, s->mode, io_backend_name());
   send_json(b);
 }

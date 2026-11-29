@@ -280,6 +280,19 @@ class NativeBackend {
     if (this.port && this.running) this._cmd({ cmd: 'voice', rate: rate || 0, on: on ? 1 : 0 });
   }
 
+  /** 4.36: the singer's microphone, as it is, for Mouthpiece starts (at this rate) or stops. */
+  mouth(rate, on) {
+    if (this.port && this.running) this._cmd({ cmd: 'mouth', rate: rate || 0, on: on ? 1 : 0 });
+  }
+
+  /** 4.36: what a Lab pedal shows now (Chop Shop's lights, Howlback's meter), by pedal number. */
+  show(n) {
+    const s = this.meters && this.meters.show;
+    if (!s) return 0;
+    for (const [k, v] of s) if (k === n) return v;
+    return 0;
+  }
+
   samples(buf) {
     const n = buf.length;
     const r = this.ring;
@@ -362,7 +375,7 @@ class WebBackend {
         if (m.type === 'ready') {
           clearTimeout(t);
           resolve();
-        } else if (m.type === 'meters') this.meters = m.m;
+        } else if (m.type === 'meters') (this.meters = m.m), (this.shows = m.show || null);
         else if (m.type === 'built' || m.type === 'refreshed') {
           const p = this.pending.get(m.id);
           if (p) this.pending.delete(m.id), p(m.ok);
@@ -477,6 +490,16 @@ class WebBackend {
     const m = this.meters;
     return { input: m[0], output: m[2], clip: m[1] > 0.98, inPeak: m[1] };
   }
+
+  /** 4.36: what a Lab pedal shows now, by pedal number. */
+  show(n) {
+    return (this.shows && this.shows[n]) || 0;
+  }
+
+  /** 4.36: the singer's microphone for Mouthpiece: a port its sound comes in on (null: off). */
+  mouth(port, rate) {
+    if (this.node) this.node.port.postMessage({ type: 'mouth', port, rate: rate || 0 }, port ? [port] : []);
+  }
 }
 
 // ======================================================================== rig
@@ -560,6 +583,33 @@ export class Rig extends EventTarget {
     }
     b.voice(rate, true);
     return { port, backend: b, close: () => (this.backend === b ? b.voice(0, false) : null) };
+  }
+
+  /** 4.36: a line for the singer's microphone, as it is, into the sound engine, for Mouthpiece (the
+   * engine never plays it: it only shapes the guitar). { port, close } or null. The WebAssembly
+   * engine gets a port straight into its sound thread; the Windows engine gets the sound by pipe. */
+  async mouthLine(rate) {
+    const b = this.backend;
+    if (!this.on || !b) return null;
+    if (this.kind === 'native') {
+      if (!b.running || !b.info || !b.info.mouth) return null;
+      const port = await portFrom('mouth').catch(() => null);
+      if (!port || this.backend !== b) {
+        if (port) port.close();
+        return null;
+      }
+      b.mouth(rate, true);
+      return { port, close: () => (this.backend === b ? b.mouth(0, false) : null) };
+    }
+    if (!b.node) return null;
+    const ch = new MessageChannel();
+    b.mouth(ch.port2, rate);
+    return { port: ch.port1, close: () => (this.backend === b ? b.mouth(null, 0) : null) };
+  }
+
+  /** 4.36: what a Lab pedal shows now (Chop Shop's lit step, Howlback's meter); 0 when nothing. */
+  labShow(n) {
+    return this.on && this.backend && this.backend.show ? this.backend.show(n) : 0;
   }
 
   /** Final stereo instrument, before song/drum/loop mixing. */
@@ -1124,6 +1174,9 @@ export class Rig extends EventTarget {
       }
       this.live('labLatch', labLatch(play));
       this._labFollow(play);
+      // 4.36: a Mouthpiece in the tone listens to the singer's microphone (talkbox.js, loaded when first needed)
+      this.playing = play;
+      if (this._talk || (play.gear || []).some((g) => g && g.key === 'Pedal_Mouthpiece')) (this._talk ||= import('./talkbox.js').then((m) => m.talkbox.bind(this))).then((t) => t.follow());
       const slot = await this._slotFor(play);
       if (this.backend !== backend) return { ok: false, tone, error: 'The sound engine restarted. Try again.' };
       if (slot < 0) return { ok: false, tone, error: `${tone.name || 'That tone'} couldn’t be built.` };
