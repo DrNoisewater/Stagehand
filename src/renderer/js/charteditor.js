@@ -158,6 +158,17 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
   // ---- the audio: your take, the chart, what you played over; one track
   const audio = new Audio();
   audio.preservesPitch = true;
+  audio.crossOrigin = 'anonymous';
+  // through the same output as the song (Stagehand's sound path), never Windows' default:
+  // in the fastest sound mode the sound engine has the speakers to itself
+  let route = null;
+  stage.engine
+    .extraOut()
+    .then(({ ctx, node }) => {
+      route = ctx.createMediaElementSource(audio);
+      route.connect(node);
+    })
+    .catch((e) => console.warn('edit screen: playing through the default output', e));
   let rate = 48000;
   let take = null; // { L, R } on the screen's timeline
   let back = null;
@@ -633,6 +644,7 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
       }
       cancelAnimationFrame(raf);
       audio.pause();
+      if (route) route.disconnect();
       previewOn = false;
       stage.endPreview();
       if (url) URL.revokeObjectURL(url);

@@ -156,9 +156,11 @@ export function takeCard({ kind = 'guitar', title = 'Your take', song = '', L, R
   draw();
 
   // ---- listening back (the take as you heard it, with a playhead)
-  let ac = null;
   let src = null;
   let raf = 0;
+  // Listen goes through Stagehand's sound path (the song's output), never Windows' default
+  let t0 = 0;
+  let out = null;
   function stopListen() {
     cancelAnimationFrame(raf);
     head.hidden = true;
@@ -166,29 +168,31 @@ export function takeCard({ kind = 'guitar', title = 'Your take', song = '', L, R
       try {
         src.stop();
       } catch (_) {}
+      src.disconnect();
     }
     src = null;
-    if (ac) ac.close().catch(() => {});
-    ac = null;
     listen.innerHTML = `${icon('play')}<span>Listen</span>`;
   }
-  listen.onclick = () => {
+  listen.onclick = async () => {
     if (src) return stopListen();
     if (!aL) return;
-    ac = new AudioContext({ sampleRate: rate });
+    const { engine } = await import('./stage.js');
+    out = await engine.extraOut();
+    const ac = out.ctx;
     const buf = ac.createBuffer(2, aL.length, rate);
     buf.copyToChannel(aL, 0);
     buf.copyToChannel(aR || aL, 1);
     src = ac.createBufferSource();
     src.buffer = buf;
-    src.connect(ac.destination);
-    const t0 = ac.currentTime;
-    src.onended = () => stopListen();
+    src.connect(out.node);
+    t0 = ac.currentTime;
+    const me = src;
+    src.onended = () => src === me && stopListen();
     src.start();
     head.hidden = false;
     listen.innerHTML = `${icon('stop')}<span>Stop</span>`;
     const tick = () => {
-      if (!ac) return;
+      if (!src) return;
       const x = ((ac.currentTime - t0) / dur) * W;
       head.style.transform = `translateX(${x}px)`;
       // keep the playhead in view
