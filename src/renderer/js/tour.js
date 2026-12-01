@@ -95,7 +95,7 @@ export function endTour({ quiet = false } = {}) {
 }
 // sent away with the × on his bubble: the tour's over
 function onSentAway() {
-  if (T && !T.moving) endTour({ quiet: true });
+  if (T) endTour({ quiet: true });
 }
 
 export async function startTour() {

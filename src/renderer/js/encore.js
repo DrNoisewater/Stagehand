@@ -12,7 +12,7 @@
  *   level(): 'often' | 'big' (only the big moments) | 'never', set in Settings › Display.
  * He never shows while a song plays.
  */
-import { h, icon } from './ui.js';
+import { h, icon, esc } from './ui.js';
 import { engine } from './stage.js';
 
 const SRC_W = 967;
@@ -673,9 +673,8 @@ export function coachHello(target, minutes, start) {
   const day = `stagehand.encoreCoach.${new Date().toDateString()}`;
   try {
     if (localStorage.getItem(day)) return;
-    localStorage.setItem(day, '1');
   } catch (_) {}
-  show({
+  const shown = show({
     near: target,
     aim: target,
     size: 0.8,
@@ -683,28 +682,35 @@ export function coachHello(target, minutes, start) {
     text: `Tonight: <em>${minutes} minutes</em>. Start with number one.`,
     options: [{ label: 'Let’s go', cheer: true, go: start }, { label: 'Later', alt: true }],
   });
+  // marked only once he's really said it (he waits while a window is open, a song plays…)
+  if (shown)
+    try {
+      localStorage.setItem(day, '1');
+    } catch (_) {}
 }
 
 /**
  * The score card: how it went, the section that got away, and a button to loop it.
  * Often: after every scored song; big moments only: a new best or a mastered song.
  */
-export function afterSong({ card, acc, prev, notes, weakest, onRepeat }) {
+export function afterSong({ card, acc, prev, notes, weakest, onRepeat, speed = 1 }) {
   const lv = level();
   if (lv === 'never' || !card || notes < 30 || touring) return;
   const pct = Math.round(acc * 100);
-  const best = prev === null || prev === undefined ? notes >= 20 : acc > prev + 0.005;
-  const mastered = acc >= 0.9 && (prev === null || prev === undefined || prev < 0.9);
+  // a best and mastering only count at full speed (as the Coach and Songs count them)
+  const full = speed >= 0.999;
+  const best = full && (prev === null || prev === undefined ? notes >= 20 : acc > prev + 0.005);
+  const mastered = full && acc >= 0.9 && (prev === null || prev === undefined || prev < 0.9);
   if (lv === 'big' && !best && !mastered) return;
   const w = weakest && weakest.acc < 0.9 ? weakest : null;
-  const bar = w ? [...card.querySelectorAll('.hw-card-bar')].find((b) => (b.title || '').startsWith(`${w.label}:`)) : null;
+  const bar = w ? [...card.querySelectorAll('.hw-card-bar')].find((b) => (b.title || '').startsWith(`${esc(w.label)}:`)) : null;
   let text;
   let mood = 'calm';
-  if (mastered) (text = `<em>${pct}%!</em> That’s mastered.${w ? ` Only <em>${w.label}</em> got away.` : ''}`), (mood = 'great');
-  else if (best && prev !== null && prev !== undefined) (text = `<em>${pct}%</em>, your best yet.${w ? ` <em>${w.label}</em> is next.` : ''}`), (mood = 'great');
-  else if (acc < 0.6) (text = w ? `Rough one. <em>${w.label}</em> bit back. Loop it slower?` : 'Rough one. Again?'), (mood = 'low');
-  else text = w ? `<em>${pct}%</em>. <em>${w.label}</em> is costing you.` : `<em>${pct}%</em>. Clean all the way.`;
-  const options = w ? [{ label: `Loop ${w.label}`, cheer: mood !== 'low', go: onRepeat }, { label: 'Not now', alt: true }] : [{ label: 'Nice', alt: true }];
+  if (mastered) (text = `<em>${pct}%!</em> That’s mastered.${w ? ` Only <em>${esc(w.label)}</em> got away.` : ''}`), (mood = 'great');
+  else if (best && prev !== null && prev !== undefined) (text = `<em>${pct}%</em>, your best yet.${w ? ` <em>${esc(w.label)}</em> is next.` : ''}`), (mood = 'great');
+  else if (acc < 0.6) (text = w ? `Rough one. <em>${esc(w.label)}</em> bit back. Loop it slower?` : 'Rough one. Again?'), (mood = 'low');
+  else text = w ? `<em>${pct}%</em>. <em>${esc(w.label)}</em> is costing you.` : `<em>${pct}%</em>. Clean all the way.`;
+  const options = w ? [{ label: `Loop ${esc(w.label)}`, cheer: mood !== 'low', go: onRepeat }, { label: 'Not now', alt: true }] : [{ label: 'Nice', alt: true }];
   const acts = mastered ? ['bow', 'conduct'] : mood === 'great' ? ['fistpump'] : mood === 'low' ? ['shrug'] : ['nod'];
   setTimeout(() => !card.hidden && show({ near: card, aim: bar || card, text, options, mood, size: 0.85, acts }), 500);
 }
@@ -736,7 +742,7 @@ export function settingsSection() {
  * Now and then, when a page opens, he turns up somewhere on it like a picture come to life:
  * at an edge or in a corner, sometimes only a shadow with glowing eyes, with a line and a move,
  * then he's gone. Only on "After every song", not with Less decoration, never while playing,
- * at most once every 6 minutes. Click him for more.
+ * at most once every 3 minutes. Click him for more.
  */
 const SAYINGS = {
   songs: [['Pick one. Any one. Not that one. Kidding.', 'conduct'], ['Every legend started with a song like this.', 'nod'], ['Double-click. I dare you.', 'beckon'], ['So many songs. So little calluses.', 'laugh']],
@@ -848,16 +854,17 @@ export function home() {
 }
 
 /** Something to say from home (a small moment), or, if he isn't home, from a corner. */
+/** True when he says it (he keeps quiet while a song plays, a window is open, the guide or the tour runs). */
 export function moment({ text, acts = ['nod'], options = [], mood = 'calm', hold = 5200 } = {}) {
-  if (level() === 'never' || engine.playing || guideOpen() || touring || windowOpen()) return;
+  if (level() === 'never' || engine.playing || guideOpen() || touring || windowOpen()) return false;
   if (E && E.s.docked && E.p > 0.5) {
     E.s.mood = mood;
     E.acts = acts.filter((n) => ACTS[n]);
     E.act = null;
     say(text, options, options.length ? 0 : hold);
-    return;
+    return true;
   }
-  show({ peek: 'corner', size: 0.7, text, acts, options, mood, hold: options.length ? 0 : hold });
+  return !!show({ peek: 'corner', size: 0.7, text, acts, options, mood, hold: options.length ? 0 : hold });
 }
 
 /** Clicked at home: what shall we do? */
@@ -888,10 +895,13 @@ export function welcome() {
   const day = `stagehand.encoreHello.${new Date().toDateString()}`;
   try {
     if (localStorage.getItem(day)) return;
-    localStorage.setItem(day, '1');
   } catch (_) {}
   const h = new Date().getHours();
   const hi = h < 5 ? 'Late one, huh?' : h < 12 ? 'Morning. Coffee, then riffs.' : h < 18 ? 'Afternoon. Let’s make some noise.' : 'Evening. The stage is yours.';
   const go = (page) => import('./store.js').then((st) => st.setPage(page));
-  moment({ text: hi, acts: ['wave'], options: [{ label: 'Today’s practice', go: () => go('coach') }, { label: 'Just jam', alt: true, go: () => go('play') }] });
+  const shown = moment({ text: hi, acts: ['wave'], options: [{ label: 'Today’s practice', go: () => go('coach') }, { label: 'Just jam', alt: true, go: () => go('play') }] });
+  if (shown)
+    try {
+      localStorage.setItem(day, '1');
+    } catch (_) {}
 }

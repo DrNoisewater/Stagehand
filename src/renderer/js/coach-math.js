@@ -112,9 +112,11 @@ export function likeness(seed, cand, part, tags, level) {
     s += 4 * c;
     if (c > 0.45 && !why.length) why.push('same style');
   }
-  if (seed.tuning && seed.tuning === cand.tuning) {
+  // the tuning of the part you play (bass has its own)
+  const tun = (x) => (part === 'bass' ? x.bassTuning || x.tuning : x.tuning);
+  if (tun(seed) && tun(seed) === tun(cand)) {
     s += 0.8;
-    if (!/^E Standard/i.test(cand.tuning || '')) why.push(cand.tuning);
+    if (!/^E Standard/i.test(tun(cand) || '')) why.push(tun(cand));
   }
   if (seed.tempo > 0 && cand.tempo > 0) s += Math.max(0, 1 - Math.abs(seed.tempo - cand.tempo) / 40);
   if (seed.year && cand.year) {

@@ -27,6 +27,22 @@ Put the new release at the top of "Latest releases": a heading line, then **Aske
 files touched), **Checked**, **Not done / open**, **Ask the user**. Aim for 10–15 lines, not a page. Keep only the two
 newest releases here: move the older one to the top of `docs/HISTORY.md` (under its header) in the same commit.
 
+## Next session (the user, 2026-12-01): a chart editor, and parts made from stems
+
+The user wants these built to a very high standard: take the time, test properly. Start a fresh session from `main` once 4.37.0 is merged.
+
+**1. Chart editor.** Fix wrong notes, add a missing solo, or chart a song by playing it in.
+- The part format to edit is the one the highway already plays (`sng.js` `toTab` / `xmlarr.js`; a hand-built example is `lessons.js` `lessonChart`): `notes` (t, s, f, sus, techniques, `bends`, `slideTo`), `chords` + `chordEvents`, `anchors`, `sections`, `beats`.
+- Edits must never touch the song file: keep them beside it (a new main service, e.g. `charts/<songKey>-<part>.json`, backed up like `careerBackups`) and lay them over the part when `tab:load` (`main.js` ~981) loads it.
+- Editing on the Tab view (`tab.js`) or a piano-roll over the waveform; snap to `beats`; Play from here; Undo. "Play it in": record with the rig and turn detected notes (`detect.js`, don't retune it) into notes on the grid.
+
+**2. Parts made from stems.** For songs missing Lead, Rhythm or Bass (`store.js` `missingParts`, the crossed-out buttons in `playmodes.js`).
+- The stems exist already (Demucs `htdemucs_6s`: guitar, bass…; `engine/stagehand_stems.py`). Reading pitch off a stem is done for vocals in `vocal-melody.js`, and `piano-arrange.js` writes a part from the song's own parts: follow their approach.
+- Needs a polyphonic transcriber for guitar (chords); bass is mostly one note at a time. Choose the method first (a model in the Python engine vs. JS), with a plan for frets and strings (lowest reachable position, hand-position anchors).
+- Generated parts are marked as such, open in the chart editor for fixing, and get an entry in Encore's `FEATURES`.
+
+**Open from 4.37.0 (the user hasn't tried any of it yet):** how the bends look, the Coach, Encore, the App tour, Lessons (real scoring with a guitar, and how strictly bends are judged), and the lessons' backing sound.
+
 ## Latest releases
 
 ### 4.37.0 — Coach page, Encore the shadow maestro, clearer bends and vibrato on the highway (2026-12-01; nothing tried on the user's PC)

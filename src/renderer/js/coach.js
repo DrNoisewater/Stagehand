@@ -410,6 +410,10 @@ function jumpIn() {
   return box;
 }
 
-on('page', () => state.page === 'coach' && load());
+on('page', () => {
+  if (state.page !== 'coach') return;
+  C.asked = false; // each visit asks again for any artist styles still missing
+  load();
+});
 on('stats', () => state.page === 'coach' && load());
 on('library', () => state.page === 'coach' && C.data && render());

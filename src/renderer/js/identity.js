@@ -72,6 +72,7 @@ const PAGE_NOTES = {
 roadshowMoods.coach = ['Coach', 'ONE MORE CLEAN PASS', 'Your songs, your weak spots, your next favourite.'];
 operaLines.coach = [['THE PRIVATE LESSON', 'Ten good minutes beat an hour of noodling.'], ['THE SHORT LIST', 'The songs you nearly have, and the bits that stop you.']];
 mythologyLines.coach = [['THE ORACLE OF PRACTICE', 'It has seen your bridge. It knows.'], ['THE QUEST LOG', 'Slay the hard bit. Then slay the next song.']];
+operaLines.coach.push(...mythologyLines.coach); // (the others were copied in above)
 PAGE_NOTES.coach = PAGE_NOTES.progress;
 const noteFile = (n) => (ART.find((a) => a.id === `scrap-${n}`) || {}).file;
 // the marks on the flyer, the tape that holds it up, and what else is stuck on the wall

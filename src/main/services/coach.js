@@ -111,25 +111,37 @@ class ArtistTags {
 
   async _run() {
     this.running = true;
+    clearTimeout(this._retry);
     while (this.queue.length && this.done < this.max) {
       const name = this.queue.shift();
       const k = normArtist(name);
       if (this.data[k]) continue;
+      let json;
       try {
-        const q = encodeURIComponent(`artist:"${String(name).replace(/"/g, '')}"`);
-        const json = await this.mb.get(`${BASE}/artist?query=${q}&limit=5&fmt=json`);
-        const list = (json && Array.isArray(json.artists) ? json.artists : []);
+        const q = encodeURIComponent(`artist:"${String(name).replace(/[\\"]/g, ' ').trim()}"`);
+        json = await this.mb.get(`${BASE}/artist?query=${q}&limit=5&fmt=json`);
+      } catch (err) {
+        const msg = String((err && err.message) || err);
+        if (/answered \d+/.test(msg)) {
+          // MusicBrainz said no to this one name: skip it (remembered, so it isn't asked again)
+          this.data[k] = { name, tags: [], at: Date.now(), failed: true };
+          this.saveSoon();
+        } else {
+          // offline or busy: put it back and try again in a few minutes
+          this.log(`artist styles: ${msg}`);
+          this.queue.unshift(name);
+          this._retry = setTimeout(() => this._run(), 5 * 60 * 1000);
+          break;
+        }
+      }
+      if (json) {
+        const list = Array.isArray(json.artists) ? json.artists : [];
         const hit = list.find((a) => normArtist(a.name) === k) || (list[0] && Number(list[0].score) >= 95 ? list[0] : null);
         const tags = hit && Array.isArray(hit.tags) ? hit.tags.filter((t) => t && t.name && (t.count || 0) > 0).sort((a, b) => b.count - a.count).slice(0, 8) : [];
         const top = tags.length ? tags[0].count : 1;
         this.data[k] = { name, tags: tags.map((t) => [String(t.name).toLowerCase(), Math.round((t.count / top) * 100) / 100]), at: Date.now() };
         this.done++;
         this.saveSoon();
-      } catch (err) {
-        // offline or busy: try the rest another time
-        this.log(`artist styles: ${err.message}`);
-        this.queue.unshift(name);
-        break;
       }
       // leave room for anything you ask MusicBrainz for yourself (Discover)
       await new Promise((r) => setTimeout(r, 1500));
@@ -137,8 +149,9 @@ class ArtistTags {
     this.running = false;
   }
 
+  /** How many artists are still to learn while it's learning (0 when it has stopped or is waiting to retry). */
   pending() {
-    return this.queue.length;
+    return this.running ? this.queue.length : 0;
   }
 }
 

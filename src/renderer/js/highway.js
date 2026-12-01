@@ -688,7 +688,7 @@ export function createHighway(stage) {
     card.append(againButton());
     card.hidden = false;
     // 4.37: Encore says how it went and offers to loop the section that got away
-    import('./encore.js').then((enc) => enc.afterSong({ card, acc: b.acc, prev, notes: b.notes, weakest: b.weakest, onRepeat: () => b.weakest && repeat(b.weakest) })).catch(() => {});
+    import('./encore.js').then((enc) => enc.afterSong({ card, acc: b.acc, prev, notes: b.notes, weakest: b.weakest, speed: stage.engine.speed || 1, onRepeat: () => b.weakest && repeat(b.weakest) })).catch(() => {});
   }
   function repeat(s) {
     hideCard();
@@ -1956,7 +1956,7 @@ export function createHighway(stage) {
       listen(H.clock);
 
       // your timing nudge: positive shows notes later (they reach the neck later)
-      const vis = visualTime(H.vclock, H.training ? 0 : prefs.offsetMs, eng.speed); // the timing check measures from 0
+      const vis = visualTime(H.vclock, H.training && !H.training.lesson ? 0 : prefs.offsetMs, eng.speed); // the timing check measures from 0; a lesson plays like a song
       H.vis = vis; // lyrics follow the same timing as the notes
       if (H.judge) H.judge.setPace(eng.speed);
       if (H.judge && eng.playing && prefs.detect && rig.on && !aside()) H.judge.tick(H.clock - (((rig.latencyMs || 20) / 1000 + 0.03) * eng.speed));
