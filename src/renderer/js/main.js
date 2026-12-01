@@ -128,6 +128,9 @@ api.app
 
 actions.register({ stage, inspector, dialogs });
 
+// 4.37: Encore says hello and shows what's new, once per update, when the app has settled
+setTimeout(() => import('./encore.js').then((enc) => enc.news()).catch(() => {}), 4000);
+
 // 4.1.6: the search box (suggestions, Tab to finish, recent searches) lives in searchbox.js
 document.getElementById('btn-settings').onclick = () => dialogs.settings();
 

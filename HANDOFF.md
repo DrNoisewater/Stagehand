@@ -28,7 +28,7 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 
 ## Latest releases
 
-### 4.37.0 — Coach page, clearer bends and vibrato on the highway (2026-12-01; nothing tried on the user's PC)
+### 4.37.0 — Coach page, Encore the shadow maestro, clearer bends and vibrato on the highway (2026-12-01; nothing tried on the user's PC)
 
 **Asked:** a coach; better suggestions of songs like the ones mastered or nearly mastered, and styles to try; a quick way into a song's section or riff. Bends on the highway: unclear how far, and a held bend turned into a "2D squiggle" (vibrato? bend up and down? whammy?).
 
@@ -36,11 +36,13 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 - Highway (`highway.js` `buildTrail`/`buildBendGauge`, `highway-classic.js`): the ribbon's height is only the bend now (vibrato used to dip it a whole half step ×2 and lean it sideways: the squiggle). Vibrato is a smooth white wave inside the ribbon (also on HD styles). A ladder on the note: a rung per half step up to a gold bar, amount on top. Held-on parts say "hold ↑full", "↓ let down", "〰 vibrato". The neck gauge has rungs and the amount. Amounts round to the nearest quarter step (charts give 1.97 for full). Rocksmith charts never use the whammy bar; vibrato is the fretting hand.
 - Coach (new page under Progress; `coach.js`, `coach-math.js`, `css/coach.css`, `services/coach.js`, `actions.practiseSection`; page wiring in `shell.js`, `sidebar.js`, `identity*.js`, `index.html`, `v3.css`, `main.js`, `preload.js`, icon `target` in `ui.js`): Today (warm up, two fix-its, run your closest song, something new), Fix these spots (sections costing most notes, loop at 60–90% with the speed trainer), Nearly there (best vs the 90% line, section strip in your colours), Play next (Because you mastered…, likeness by artist, style, tuning, tempo, year and how busy the part is), Your styles / Try some…, Jump in (any song → section → loop). Styles are MusicBrainz artist tags, learned in the background (one artist per 1.5 s, max 400 per start) into `artist-tags.json`.
 
-**Checked:** `node test/coach.test.mjs` (new, in `npm test`), `node test/performance.test.mjs`. No pictures taken.
+- Encore (`encore.js`, `css/encore.css`, `art/encore/*.webp`: the user's character, made with ChatGPT, cut into tail/body/arm/hair/face/eyes, each turning on its joint): swirls in from shadow (dark vortex → black silhouette with only eye, grin and earring glowing → colour), floats, blinks, points at what he means, one-line bubble with choices, spins back into smoke. Shows: after a scored song (`highway.js` `showCard`, loops the weakest section), once per update on the Coach menu item (`main.js` → `news()`), once a day on the Coach page (`coachHello`). Never while a song plays. Settings › Display › Encore: After every song / Just the big moments / Never (localStorage `stagehand.encore`).
+
+**Checked:** a Chromium picture strip and clip of Encore's entrance and exit (harness with a stand-in player); `node test/coach.test.mjs` (new, in `npm test`), `node test/performance.test.mjs`. No pictures taken.
 
 **Not done / open:** whether the Coach's picks feel right with a real library; no Chromium picture of the page yet.
 
-**Ask the user:** do bends now read clearly (amount and vibrato)? Do the Coach's picks and fix-its make sense?
+**Ask the user:** how does Encore feel (speed of the swirl, how often)? More drawings (open mouth, thumbs-up, facepalm, playing) would let him act more. Do bends now read clearly (amount and vibrato)? Do the Coach's picks and fix-its make sense?
 
 ### 4.36.0 — Five new pedals, the MX-50 multi-effects unit, calmer HD styles, no lag picking backgrounds (2026-11-29; nothing tried on the user's PC)
 

@@ -544,6 +544,7 @@ export function createHighway(stage) {
   const bandCls = (a) => (a >= 0.9 ? 'g' : a >= 0.7 ? 'y' : a >= 0.5 ? 'o' : 'r');
   function hideCard() {
     card.hidden = true;
+    import('./encore.js').then((enc) => enc.hide()).catch(() => {});
   }
   // 4.12: how the singing went, when Sing was on: a line on the card, or a card of its own
   // when the guitar wasn't being scored
@@ -685,6 +686,8 @@ export function createHighway(stage) {
     }
     card.append(againButton());
     card.hidden = false;
+    // 4.37: Encore says how it went and offers to loop the section that got away
+    import('./encore.js').then((enc) => enc.afterSong({ card, acc: b.acc, prev, notes: b.notes, weakest: b.weakest, onRepeat: () => b.weakest && repeat(b.weakest) })).catch(() => {});
   }
   function repeat(s) {
     hideCard();

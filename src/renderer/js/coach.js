@@ -67,6 +67,7 @@ function render() {
   const songs = [...state.songs.values()];
   C.plan = buildCoach({ songs, runs: C.data.runs, tags: C.data.tags, sectionLabel, part: C.part });
   const P = C.plan;
+  queueMicrotask(() => hello(P));
   root.replaceChildren(
     h('div.co-wrap', null,
       head(P),
@@ -77,6 +78,15 @@ function render() {
       block('Jump in', 'Any song, any section, any speed.', jumpIn()),
     ),
   );
+}
+
+/** 4.37: Encore, once a day: the plan, pointing at it. */
+function hello(P) {
+  const row = root.querySelector('.co-today');
+  const first = row && row.querySelector('.co-step');
+  if (!first || !P.today.length) return;
+  const mins = P.today.reduce((a, s) => a + s.minutes, 0);
+  setTimeout(() => state.page === 'coach' && import('./encore.js').then((enc) => enc.coachHello(row, mins, () => first.click())), 700);
 }
 
 function head(P) {

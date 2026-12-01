@@ -1,0 +1,35 @@
+/* 4.37: Encore, the shadow maestro (js/encore.js). Above the highway (200), with menus and toasts (300). */
+.enc-fx { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 299; }
+.enc { position: fixed; z-index: 300; pointer-events: none; will-change: transform, opacity, filter; transform-origin: 50% 60%; }
+.enc::before { content: ""; position: absolute; inset: -10% -5% 0; background: radial-gradient(closest-side at 55% 45%, rgba(255,150,50,calc(.22 * var(--lit-halo, 1))), rgba(255,120,40,.05) 60%, transparent); animation: enc-halo 3.2s ease-in-out infinite; }
+@keyframes enc-halo { 50% { opacity: .6; transform: scale(.96); } }
+.enc-flip { position: absolute; inset: 0; }
+.enc-rig { position: absolute; left: 0; top: 0; width: 967px; height: 877px; transform-origin: 0 0; --lit: 1; --eyes: 0; }
+.enc-rig .enc-part, .enc-rig .enc-img { position: absolute; left: 0; top: 0; width: 967px; height: 877px; user-select: none; -webkit-user-drag: none; }
+.enc-rig .enc-img { filter: brightness(var(--lit)); }
+.enc-rig .enc-tailimg { filter: url(#enc-wisp) brightness(var(--lit)); }
+.enc-rig .enc-hairimg { filter: url(#enc-hair) brightness(var(--lit)); }
+/* in the dark, only his eye, grin and earring glow */
+.enc-rig .enc-eyes { filter: drop-shadow(0 0 10px #ffb547) drop-shadow(0 0 22px #ff8a2a); opacity: var(--eyes); }
+.enc-arm { transform-origin: 390px 440px; }
+.enc-head { transform-origin: 530px 335px; }
+.enc-lid { position: absolute; left: 526px; top: 189px; width: 22px; height: 22px; border-radius: 50%; background: #1b130b; transform: scaleY(0); transform-origin: 50% 0; }
+.enc.glow .enc-rig { filter: drop-shadow(0 0 14px rgba(255,170,60,.55)); }
+
+.enc-bubble { position: fixed; z-index: 301; max-width: 300px; padding: 14px 30px 12px 16px; border-radius: 16px; background: #f3e7cf; color: #1a130c; box-shadow: 0 10px 30px rgba(0,0,0,.5), 0 0 0 2px #1a130c; font-weight: 650; font-size: 15px; line-height: 1.35;
+  opacity: 0; transform: scale(.6); transition: opacity .2s, transform .25s cubic-bezier(.3,1.6,.5,1); pointer-events: none; }
+.enc-bubble.show { opacity: 1; transform: scale(1); pointer-events: auto; }
+.enc-bubble::after { content: ""; position: absolute; bottom: -12px; right: 34px; width: 22px; height: 22px; background: #f3e7cf; box-shadow: 2px 2px 0 #1a130c; transform: rotate(45deg); }
+.enc-bubble.right::after { right: auto; left: 34px; }
+.enc-text { min-height: 1.35em; }
+.enc-text em { font-style: normal; color: #c25b00; }
+.enc-x { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: #7a6a55; cursor: pointer; }
+.enc-x svg { width: 13px; height: 13px; }
+.enc-x:hover { background: rgba(0,0,0,.08); color: #1a130c; }
+.enc-opts { display: flex; gap: 6px; flex-wrap: wrap; }
+.enc-opts:not(:empty) { margin-top: 10px; }
+.enc-opts button { font: inherit; font-size: 13px; font-weight: 750; padding: 7px 12px; border-radius: 999px; border: 2px solid #1a130c; background: #1a130c; color: #f3e7cf; cursor: pointer; opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .2s, background .15s; }
+.enc-opts button.alt { background: transparent; color: #1a130c; }
+.enc-opts button.in { opacity: 1; transform: none; }
+.enc-opts button:hover { background: #c25b00; border-color: #c25b00; color: #fff; }
+@media (prefers-reduced-motion: reduce) { .enc-bubble, .enc-opts button { transition: none; } .enc::before { animation: none; } }
