@@ -111,6 +111,11 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
   const zoomOut = h('button.btn.small.ghost.icon-only', { type: 'button', 'aria-label': 'Zoom out', text: '−' });
   const saveBtn = h('button.btn.primary', { type: 'button', html: `${icon('check')}<span>Save</span>`, title: 'Save (Ctrl+S)' });
   const closeBtn = h('button.btn.ghost', { type: 'button', text: 'Close' });
+  const exportBtn = h('button.btn.small.ghost', { type: 'button', html: `${icon('external')}<span>Export for Rocksmith</span>`, title: 'Make a Rocksmith song of it (with DLC Builder)' });
+  exportBtn.onclick = async () => {
+    if (dirty) await saveBtn.onclick();
+    (await import('./rsexport.js')).exportForRocksmith(songId, partId);
+  };
   const count = h('span.ced-count');
   const canvas = h('canvas.ced-canvas');
   const head = h('div.ced-playhead', { 'aria-hidden': 'true' });
@@ -119,7 +124,7 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
   const hint = h('div.ced-hint', { text: 'Drag a note to move it · drag up or down for another string · ↑↓ a fret · type a fret number · drag its end to ring longer · double-click to add · Delete · C: it’s right · drag across the waveform to loop · Space plays' });
   const status = h('div.ced-status', { role: 'status', text: 'Getting your take ready…' });
   root.append(
-    h('div.ced-top', null, title, h('span.grow'), count, undoBtn, closeBtn, saveBtn),
+    h('div.ced-top', null, title, h('span.grow'), count, undoBtn, exportBtn, closeBtn, saveBtn),
     h('div.ced-bar', null, playBtn, hearSeg, backBtn, speedSeg, vols, h('span.grow'), zoomOut, zoomIn),
     scroller,
     h('div.ced-bar.ced-tools', null, prevBtn, nextBtn, checkBtn, delBtn, h('span.grow'), status),

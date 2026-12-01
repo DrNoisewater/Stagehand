@@ -39,6 +39,7 @@ const { CareerBackups } = require('./services/profile-backup');
 const { lifetime } = require('./services/lifetime');
 const { Captures } = require('./services/captures');
 const { Parts, RIFFS } = require('./services/parts');
+const { RsExport, findWwise } = require('./services/rsexport');
 // Your Jam riffs play like songs: 'riff:<id>' (what you jammed over) or 'riff:<id>:learn' (with your recording)
 const riffOf = (id) => {
   const m = /^riff:([a-z0-9-]{6,40})(:learn)?$/.exec(String(id || ''));
@@ -782,6 +783,14 @@ function registerIpc() {
   handle('parts:remove', (songId, id) => parts.remove(songId, id));
   handle('parts:saveAudio', (songId, id, variant, bytes) => parts.saveAudio(songId, id, variant, bytes));
   handle('parts:rename', (songId, id, name) => parts.rename(songId, id, name));
+  // Export for Rocksmith: what DLC Builder builds a song from (services/rsexport.js)
+  handle('export:rocksmith', async (songId, partId) => {
+    const r = await dialog.showOpenDialog(win, { title: 'Where should the export go?', buttonLabel: 'Export here', properties: ['openDirectory', 'createDirectory'] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    const ex = new RsExport({ parts, RIFFS, library, tabs, audio, art, log });
+    return ex.write(songId, partId, r.filePaths[0]);
+  });
+  handle('export:wwise', () => findWwise());
   handle('takes:save', (t) => takes.save(t));
   handle('takes:remove', async (id) => {
     const r = await takes.remove(id);

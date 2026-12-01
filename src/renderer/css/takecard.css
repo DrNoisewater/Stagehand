@@ -88,3 +88,15 @@ body:has(.ced) .modal-backdrop { z-index: 310; }
 .ced-status { color: var(--ink-3); }
 .ced-hint { color: var(--ink-3); font-size: 12px; text-align: center; }
 .tkc-passes { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; color: var(--ink-3); font-size: 12px; }
+/* Export for Rocksmith: the steps card (js/rsexport.js) */
+.rxp { position: relative; }
+.rxp .cameo.rx-cameo { position: absolute; right: 0; top: -8px; --size: 92px; pointer-events: none; }
+.rx-lead { margin: 0 110px 14px 0; color: var(--ink-2); }
+.rx-step { display: grid; grid-template-columns: 30px 1fr; gap: 10px; padding: 10px 0; border-top: 1px dashed rgba(255, 255, 255, .1); }
+.rx-step b { color: var(--ink); }
+.rx-step p { margin: 3px 0 0; color: var(--ink-3); font-size: 13px; word-break: break-word; }
+.rx-num { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: rgba(255, 255, 255, .08); color: var(--ink); font-weight: 800; }
+.rx-done .rx-num { background: var(--ok); color: #0c1a12; }
+.rx-num .i { width: 14px; height: 14px; }
+.rx-acts { display: flex; gap: 6px; margin-top: 8px; }
+.rx-note { color: var(--ink-3); font-size: 12px; margin: 10px 0 0; }

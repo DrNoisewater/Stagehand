@@ -197,6 +197,7 @@ export function riffList({ empty = 'No riffs yet. In Jam, press Record riff and 
         const r = more.getBoundingClientRect();
         showMenu(r.right, r.bottom + 4, [
           { label: 'Rename', icon: 'edit', onClick: rename },
+          { label: 'Export for Rocksmith…', icon: 'external', onClick: () => import('./rsexport.js').then((m) => m.exportForRocksmith(RIFFS, p.id)) },
           {
             label: 'Delete',
             icon: 'trash',
