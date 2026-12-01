@@ -210,5 +210,19 @@
   ],
   "event-sync-good": [
     "stained-glass-sacred-tempo"
+  ],
+  "event-take-bass": [
+    "skeleton-bassist",
+    "kraken-bassist",
+    "levitating-bass-monk",
+    "valkyrie-bassist",
+    "stained-glass-bass-saint"
+  ],
+  "event-take-guitar": [
+    "sacred-riff-manuscript",
+    "rock-hieroglyphs",
+    "whammy-wizard",
+    "angel-guitar",
+    "guitar-peacock"
   ]
 }

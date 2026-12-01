@@ -8,6 +8,7 @@ import { api } from './api.js';
 import { rig } from './rig.js';
 import { emit } from './store.js';
 import { toast } from './ui.js';
+import { takeCard } from './takecard.js';
 import { songTimeMap, TRANSCRIBE_VERSION } from './transcribe.js';
 import { buildTab, openStrings } from './tabfit.js';
 
@@ -145,35 +146,30 @@ export async function chartPart(songId, id, { pcm = null, rate = null } = {}) {
   return part;
 }
 
-/** Stop → save → chart, with a toast that says what happened and what to do next. */
-export async function finishTake(args, { onPlay } = {}) {
-  let part;
-  try {
-    part = await keepTake(args);
-  } catch (err) {
-    toast({ title: 'Couldn’t keep the recording for a part', message: err.message, kind: 'err' });
-    return;
-  }
-  if (!part) return;
-  const run = async () => {
+/**
+ * Stop → the take card straight away (your waveform), the recording kept, then charted.
+ * Returns the card, so the caller can hand it the take as you heard it (card.setAudio).
+ */
+export function finishTake(args, { onPlay } = {}) {
+  const card = takeCard({ kind: args.ctx.kind, title: `Your ${args.ctx.kind === 'bass' ? 'bass' : 'guitar'} take`, song: args.ctx.title, L: args.di, rate: args.rate, seconds: args.di.length / args.rate });
+  (async () => {
+    let part;
     try {
-      const done = await chartPart(part.songId, part.id, { pcm: args.di, rate: args.rate });
-      const n = done.tab.notes.length;
-      const c = done.tab.chordEvents.length;
-      const unsure = done.tab.notes.filter((x) => x.unsure).length + done.tab.chordEvents.filter((x) => x.unsure).length;
-      if (!n && !c) {
-        toast({ title: 'No notes heard', message: 'The recording is kept. Was your guitar plugged in and turned up?', kind: 'info' });
-        return;
-      }
-      toast({
-        title: `${done.name}: ${[n ? `${n} note${n === 1 ? '' : 's'}` : '', c ? `${c} chord${c === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ')}`,
-        message: unsure ? `${unsure} to check.` : 'Ready to play.',
-        kind: 'ok',
-        actions: onPlay ? [{ label: 'Play my part', onClick: () => onPlay(done) }] : [],
-      });
+      part = await keepTake(args);
     } catch (err) {
-      toast({ title: 'Couldn’t chart the take', message: `${err.message} The recording is kept.`, kind: 'err', actions: [{ label: 'Try again', onClick: run }] });
+      card.failed(`${err.message}.`, null);
+      toast({ title: 'Couldn’t keep the recording for a part', message: err.message, kind: 'err' });
+      return;
     }
-  };
-  await run();
+    if (!part) return card.close();
+    const run = async () => {
+      try {
+        card.done(await chartPart(part.songId, part.id, { pcm: args.di, rate: args.rate }), { onPlay });
+      } catch (err) {
+        card.failed(err.message, run);
+      }
+    };
+    await run();
+  })();
+  return card;
 }

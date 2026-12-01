@@ -3685,7 +3685,11 @@ export function createHighway(stage) {
     const partsKey = JSON.stringify([t && t.id, aside(), instrument(), H.parts.map((p) => [p.id, p.name, p.type])]);
     if (changed('parts', partsKey)) parts.innerHTML = '';
     for (const p of parts.firstChild ? [] : H.parts) {
-      const b = h('button.hw-chip', { type: 'button', 'aria-pressed': String(!!(t && t.id === p.id) && !aside()), text: p.name, title: `Play the ${String(p.name).toLowerCase()} part on your ${p.type === 'bass' ? 'bass' : 'guitar'}` });
+      const b = h('button.hw-chip', { type: 'button', 'aria-pressed': String(!!(t && t.id === p.id) && !aside()), text: p.name, title: p.mine ? `${p.name}: charted from your own take` : `Play the ${String(p.name).toLowerCase()} part on your ${p.type === 'bass' ? 'bass' : 'guitar'}` });
+      if (p.mine) {
+        b.dataset.mine = '';
+        b.innerHTML = `${icon('record')}<span>${esc(p.name)}</span>`; // your own part: a red record mark
+      }
       b.dataset.id = p.id;
       b.onclick = () => playAs('guitar', p.id);
       parts.append(b);
