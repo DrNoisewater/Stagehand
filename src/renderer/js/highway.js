@@ -1753,16 +1753,16 @@ export function createHighway(stage) {
     while (H.landNext < T.length && T[H.landNext].t <= t) {
       const tg = T[H.landNext++];
       // the backgrounds see every note land, in its string's colour
-      if (stage.engine.playing && t - tg.t < 0.2) for (const n of tg.notes) if (!n.mute && !n.linked) feat.note(n.s, n.f, false);
+      if ((H.preview ? H.preview.engine.playing : stage.engine.playing) && t - tg.t < 0.2) for (const n of tg.notes) if (!n.mute && !n.linked) feat.note(n.s, n.f, false);
       // Watch: each note lands as a hit (the same light as playing it), unscored
-      if (prefs.watch && stage.engine.playing && t - tg.t < 0.2 && !tg.linked) {
+      if ((prefs.watch || H.preview) && (H.preview ? H.preview.engine.playing : stage.engine.playing) && t - tg.t < 0.2 && !tg.linked) {
         const now = performance.now();
         for (const n of tg.notes) if (!n.mute) feat.note(n.s, n.f, true);
         H.hits.push({ id: tg.id, at: now, chord: isChord(tg), until: tg.t + (tg.sus || 0), offset: 0 });
         for (const nt of tg.notes) H.bursts.push({ s: nt.s, f: nt.f, at: now, until: tg.t + (tg.sus || 0) });
         continue;
       }
-      if ((!scoring || tg.unsure) && stage.engine.playing && t - tg.t < 0.2) {
+      if ((!scoring || tg.unsure) && (H.preview ? H.preview.engine.playing : stage.engine.playing) && t - tg.t < 0.2) {
         const now = performance.now();
         H.lands.push({ id: tg.id, at: now, until: tg.t + (tg.sus || 0) });
       }
@@ -1776,8 +1776,8 @@ export function createHighway(stage) {
   function resize() {
     dpr = Math.min(2, window.devicePixelRatio || 1);
     // 4.23: the highway's own box (smaller than the window when the TV safe area is on)
-    W = (document.documentElement.dataset.safe && root.clientWidth) || window.innerWidth;
-    HH = (document.documentElement.dataset.safe && root.clientHeight) || window.innerHeight;
+    W = ((document.documentElement.dataset.safe || H.preview) && root.clientWidth) || window.innerWidth;
+    HH = ((document.documentElement.dataset.safe || H.preview) && root.clientHeight) || window.innerHeight;
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(HH * dpr);
     canvas.style.width = `${W}px`;
@@ -1878,7 +1878,7 @@ export function createHighway(stage) {
       // fast notes judder. The picture runs on its own smooth clock that
       // advances with real time and is pulled gently onto the song clock
       // (no drift, no added delay); a seek, pause or loop snaps it at once.
-      const eng = stage.engine;
+      const eng = H.preview ? H.preview.engine : stage.engine; // previewing for the edit screen: its clock
       const raw = eng.position;
       H.clock = raw; // scoring keeps the exact song clock
       const realDt = Math.min(0.25, (now - (H.lastNow || now)) / 1000);
@@ -3893,6 +3893,63 @@ export function createHighway(stage) {
     open,
     close,
     timingCheck,
+    /**
+     * The edit screen's preview: this highway, your look and venue, drawing `tab` in a box
+     * (the .hw-preview rule places it) on the edit screen's clock: engine = { position, playing,
+     * speed } read every frame. Notes light as played; nothing is scored. endPreview() puts
+     * the highway back as it was (it reloads its song when next opened).
+     */
+    preview(song, tab, engine) {
+      H.wasOpen = H.open && !H.preview ? H.song : null;
+      if (H.open && !H.preview) cancelAnimationFrame(H.raf);
+      H.preview = { engine };
+      root.classList.add('hw-preview');
+      H.song = song;
+      H.tab = tab;
+      H.parts = [];
+      H.targets = buildTargets(tab);
+      H.judge = null;
+      H.hits = [];
+      H.bursts = [];
+      H.lands = [];
+      H.landNext = undefined;
+      if (!H.decorVenue || venueLock(H.decorVenue)) H.decorVenue = VENUE_ALIAS[prefs.venue] || prefs.venue || 'warehouse';
+      if (venueLock(H.decorVenue)) H.decorVenue = 'warehouse';
+      H.open = true;
+      root.hidden = false;
+      H.cam.ready = false;
+      resize();
+      H.last = performance.now();
+      H.vclock = NaN;
+      loop();
+    },
+    previewTab(tab) {
+      if (!H.preview) return;
+      H.tab = tab;
+      H.targets = buildTargets(tab);
+      H.landNext = undefined;
+    },
+    previewResize() {
+      if (H.preview) (resize(), (H.cam.ready = false));
+    },
+    endPreview() {
+      if (!H.preview) return;
+      H.preview = null;
+      root.classList.remove('hw-preview');
+      cancelAnimationFrame(H.raf);
+      H.raf = 0;
+      H.open = false;
+      root.hidden = true;
+      // forget the preview's chart: opening the highway reads the song again
+      H.loadToken = (H.loadToken || 0) + 1;
+      H.song = null;
+      H.tab = null;
+      H.targets = [];
+      H.judge = null;
+      const back = H.wasOpen;
+      H.wasOpen = null;
+      if (back) open(back);
+    },
     /** Your own part (Play my part): the highway on that part, read fresh so a new part is there. */
     async openPart(song, partId) {
       await open(song);

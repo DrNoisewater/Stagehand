@@ -1547,6 +1547,14 @@ export async function openPart(partId, at = null) {
   if (at !== null) seek(Math.max(0, at));
   return highway.openPart(S.song, partId);
 }
+/** The edit screen's highway preview (highway.js preview mode): the real highway in a box, on the editor's clock. */
+export function previewHighway(song, tab, clock) {
+  makeHighway();
+  highway.preview(song, tab, clock);
+}
+export const previewTab = (tab) => highway && highway.previewTab(tab);
+export const previewResize = () => highway && highway.previewResize();
+export const endPreview = () => highway && highway.endPreview();
 /** The timing check from anywhere (the guide): on the highway, back where you were after. */
 export function openTimingCheck() {
   makeHighway();

@@ -22,7 +22,7 @@ import { buildTab } from './tabfit.js';
 import { parseWav } from './audio-engine.js';
 import { wav16 } from './groove.js';
 import { edit, flatten, soundsOf, synth } from './editmodel.js';
-import { createPreview } from './hwpreview.js';
+import * as stage from './stage.js';
 
 const STRING = ['#ff4b55', '#ffcf3a', '#3da5ff', '#ff9a3c', '#45d07c', '#b67dff'];
 const RIFFS = '__riffs__';
@@ -123,10 +123,19 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
   const stageEl = h('div.ced-stage', null, canvas, head);
   const scroller = h('div.ced-scroll', null, stageEl);
   // the highway preview: the chart as it will come at you, live while you edit
-  const hwCanvas = h('canvas.ced-hwcanvas', { 'aria-hidden': 'true' });
-  const hwWrap = h('div.ced-hw', null, hwCanvas, h('span.ced-hwlabel', { text: 'On the highway' }));
-  const preview = createPreview(hwCanvas);
+  const hwWrap = h('div.ced-hw', null, h('span.ced-hwlabel', { text: 'On the highway' }));
   let ptab = null;
+  let previewOn = false;
+  // the real highway (your look, your venue) sits exactly over this box
+  const placePreview = () => {
+    const r = hwWrap.getBoundingClientRect();
+    const de = document.documentElement.style;
+    de.setProperty('--hwp-top', `${r.top}px`);
+    de.setProperty('--hwp-left', `${r.left}px`);
+    de.setProperty('--hwp-w', `${r.width}px`);
+    de.setProperty('--hwp-h', `${r.height}px`);
+    if (previewOn) stage.previewResize();
+  };
   const hint = h('div.ced-hint', { text: 'Drag a note to move it · drag up or down for another string · ↑↓ a fret · type a fret number · drag its end to ring longer · double-click to add · Delete · C: it’s right · drag across the waveform to loop · Space plays' });
   const status = h('div.ced-status', { role: 'status', text: 'Getting your take ready…' });
   root.append(
@@ -302,6 +311,8 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
   function draw(drag = null) {
     flat = flatten(events, o);
     ptab = buildTab({ ...part, events, physical: part.take.physical, drop: part.take.drop, length: part.take.backing.length });
+    ptab.mine = true;
+    if (previewOn) stage.previewTab(ptab);
     const w = W();
     ctx.clearRect(0, 0, w, H);
     // the ruler: bars (numbered) and beats from the chart
@@ -589,10 +600,7 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
     const t = audio.currentTime + A;
     if (loop && !audio.paused && t >= loop[1]) audio.currentTime = loop[0] - A;
     head.style.transform = `translateX(${xOf(t)}px)`;
-    if (ptab) {
-      const unsureAt = new Set(events.filter((e) => e.unsure && e.keep !== false).map((e) => Math.round(e.t * 1000) / 1000));
-      preview.draw(ptab, t, { lanes, unsureAt, selT: sel && events[sel.ev] ? Math.round(events[sel.ev].t * 1000) / 1000 : null });
-    }
+
     if (!audio.paused && !loop) {
       const x = xOf(t);
       if (x > scroller.scrollLeft + scroller.clientWidth - 60) scroller.scrollLeft = x - 80;
@@ -625,12 +633,27 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
       }
       cancelAnimationFrame(raf);
       audio.pause();
+      previewOn = false;
+      stage.endPreview();
       if (url) URL.revokeObjectURL(url);
       root.remove();
       resolve({ saved: !dirty });
     };
     layout();
-    const onResize = () => (root.isConnected ? layout() : window.removeEventListener('resize', onResize));
+    placePreview();
+    stage.previewHighway({ id: `preview:${partId}`, title: part.name, artist: '', length: A + span, arrangements: [] }, ptab, {
+      get position() {
+        return audio.currentTime + A;
+      },
+      get playing() {
+        return !audio.paused;
+      },
+      get speed() {
+        return hear.speed;
+      },
+    });
+    previewOn = true;
+    const onResize = () => (root.isConnected ? (layout(), placePreview()) : window.removeEventListener('resize', onResize));
     window.addEventListener('resize', onResize);
     loadAudio();
   });
