@@ -1541,6 +1541,20 @@ export function openHighway() {
   makeHighway();
   return highway.open(S.song);
 }
+/** Your own part on the highway (Play my part), from `at` seconds. */
+export async function openPart(partId, at = null) {
+  makeHighway();
+  if (at !== null) seek(Math.max(0, at));
+  return highway.openPart(S.song, partId);
+}
+/** The edit screen's highway preview (highway.js preview mode): the real highway in a box, on the editor's clock. */
+export function previewHighway(song, tab, clock) {
+  makeHighway();
+  highway.preview(song, tab, clock);
+}
+export const previewTab = (tab) => highway && highway.previewTab(tab);
+export const previewResize = () => highway && highway.previewResize();
+export const endPreview = () => highway && highway.endPreview();
 /** 4.37: a lesson ({ lesson, level, demo }, lessons.js) on the highway. */
 export function openLesson(spec) {
   makeHighway();

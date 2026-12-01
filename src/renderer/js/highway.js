@@ -78,6 +78,8 @@ function load() {
   }
 }
 const prefs = load();
+/** Scoring is on: the switch (Practice without a score) and Watch (every note lights, nothing scored). */
+const scoreOn = () => prefs.detect && !prefs.watch;
 let artStorage;
 try { artStorage = localStorage; } catch (_) {}
 const venueRotation = new VenueRotation({ storage: artStorage });
@@ -157,6 +159,10 @@ export function createHighway(stage) {
   const titleBox = h('div.hw-title');
   const parts = h('div.hw-parts');
   const playAlong = h('button.hw-chip', { type: 'button' });
+  // Watch: sit back with the song; every note lights up as if played, nothing is scored
+  // your own part or riff on screen: fix its chart (charteditor.js), and the highway picks up the changes
+  const editBtn = h('button.hw-chip', { type: 'button', title: 'Check and fix this chart', html: `${icon('edit')}<span>Edit chart</span>`, hidden: true });
+  const watchBtn = h('button.hw-chip', { type: 'button', title: 'Watch: every note lights up as it’s played, nothing is scored', html: `${icon('eye')}<span>Watch</span>` });
   // Stagehand 3: the whole song plays; take your part out in the Mix panel instead.
   playAlong.style.display = 'none';
   // your guitar: one pill, a mute button and the tone (with REAL when a real amp plays)
@@ -198,7 +204,7 @@ export function createHighway(stage) {
   const rep = stage.repeat || createRepeat({ engine: stage.engine, setLoop: (l) => stage.setLoop(l), getLoop: () => (stage.getLoop ? stage.getLoop() : null) });
   speedChip.onclick = () => openSpeedPopover(speedChip, { engine: stage.engine, repeat: rep });
   const transport = h('div.hw-transport', null, playBtn, time, speedChip);
-  top.append(back, goBtn, titleBox, transport, h('span.grow'), score, h('span.grow'), views, parts, playAlong, rigBox);
+  top.append(back, goBtn, titleBox, transport, h('span.grow'), score, h('span.grow'), views, parts, editBtn, watchBtn, playAlong, rigBox);
   const msg = h('div.hw-msg', { hidden: true });
   // what the song is doing when it isn't playing yet: loading, waiting for stems, or failed (with a way out)
   const statusBox = h('div.hw-status', { hidden: true, role: 'status' });
@@ -296,7 +302,7 @@ export function createHighway(stage) {
       // back to the guitar: its score starts again from here, and now is the time to say it needs tuning
       if (H.judge) {
         H.judge.rewind(stage.engine.position);
-        H.judge.next = lower(H.targets, stage.engine.position - H.judge.early);
+        H.judge.next = lower(H.judge.targets, stage.engine.position - H.judge.early);
         H.judge.events = []; H.judge.frames = []; H.judge.onsets = [];
       }
       if (H.tab && H.song && !H.training) checkTuning({ ...H.tab, type: instrument() === 'bass' ? 'bass' : H.tab.type }, H.song, { engine: stage.engine });
@@ -340,7 +346,7 @@ export function createHighway(stage) {
   root.__openSync = () => openSync(); // for tests
   H.openSync = () => openSync();
   // practice.js logs your sessions (Progress) from the highway's own score while it's open
-  window.__shHighway = { open: () => H.open, judge: () => (prefs.detect && rig.on && !aside() ? H.judge : null), songId: () => H.song && H.song.id, part: () => (H.tab ? (H.tab.type === 'combo' ? 'lead' : H.tab.type) : null), tab: () => H.tab, targets: () => H.targets, leave: () => leave(),
+  window.__shHighway = { open: () => H.open, judge: () => (scoreOn() && rig.on && !aside() ? H.judge : null), songId: () => H.song && H.song.id, part: () => (H.tab ? (H.tab.type === 'combo' ? 'lead' : H.tab.type) : null), tab: () => H.tab, targets: () => H.targets, leave: () => leave(),
     // 4.16: for the Quest companion's highway (the same venue, string order, and whether the neck stepped aside)
     venue: () => H.decorVenue || VENUE_ALIAS[prefs.venue] || prefs.venue || 'warehouse', lowTop: () => prefs.lowTop !== false, aside: () => !!aside() };
   const extras = createPerformanceTools({root,top,stage,H,rig});
@@ -400,6 +406,21 @@ export function createHighway(stage) {
     stage.showView && stage.showView(v);
   }
   playBtn.onclick = () => stage.toggle();
+  editBtn.onclick = async () => {
+    if (!H.tab || !H.tab.mine) return;
+    if (stage.engine.playing) stage.toggle();
+    const songId = /^riff:/.test(H.song.id) ? '__riffs__' : H.song.id;
+    const { openEditor } = await import('./charteditor.js');
+    await openEditor({ songId, partId: H.tab.partId, onSaved: () => loadSong(H.song, H.tab.id).then(() => (H.cam.ready = false)) });
+  };
+  watchBtn.onclick = () => {
+    prefs.watch = !prefs.watch;
+    save();
+    resetJudge();
+    applyPlayAlong();
+    renderControls();
+    toast({ title: prefs.watch ? 'Watching' : 'Playing', message: prefs.watch ? 'Every note lights up as it’s played. Nothing is scored.' : 'Back to scoring what you play.', kind: 'info' });
+  };
   playAlong.onclick = () => {
     if (!stage.stems().length) return toast({ title: 'Split stems first', message: 'Play along takes your part out of the song, which needs the song’s stems.', kind: 'info' });
     prefs.playAlong = !(prefs.playAlong ?? true);
@@ -629,7 +650,7 @@ export function createHighway(stage) {
     if (!H.tab) return;
     const vs = sing.result();
     const ks = keys.result();
-    const b = H.judge && prefs.detect && rig.on && !aside() ? breakdown(H.tab, H.targets, H.judge) : null;
+    const b = H.judge && scoreOn() && rig.on && !aside() ? breakdown(H.tab, H.targets, H.judge) : null;
     if (!b || !b.notes) {
       if (ks) showKeysCard(ks, vs);
       else if (vs) showSingCard(vs);
@@ -737,7 +758,7 @@ export function createHighway(stage) {
   // highway with your guitar plugged in, it introduces itself (twice at most, never once done)
   let syncAskedNow = false; // once each time Stagehand is opened, not song after song
   function maybeFirstSync() {
-    if (syncAskedNow || !syncBox.hidden || H.training || trainSnap || prefs.syncChecked || (prefs.syncAsked || 0) >= 2 || !rig.on || !(prefs.detect !== false)) return;
+    if (syncAskedNow || !syncBox.hidden || H.training || trainSnap || prefs.syncChecked || (prefs.syncAsked || 0) >= 2 || !rig.on || prefs.watch || !(prefs.detect !== false)) return;
     if (prefs.offsetMs) return setPref('syncChecked', true); // done before 4.1.6
     syncAskedNow = true;
     setPref('syncAsked', (prefs.syncAsked || 0) + 1);
@@ -856,7 +877,7 @@ export function createHighway(stage) {
     }
     if (token !== trainToken) return;
     // the song you had leaves the player for now (it comes back after)
-    if (!trainSnap) trainSnap = { song: H.song, parts: H.parts, tab: H.tab, lyricLines: H.lyricLines, speed: eng.speed || 1, detect: prefs.detect, player: stage.borrowPlayer ? stage.borrowPlayer() : null };
+    if (!trainSnap) trainSnap = { song: H.song, parts: H.parts, tab: H.tab, lyricLines: H.lyricLines, speed: eng.speed || 1, detect: prefs.detect, watch: prefs.watch, player: stage.borrowPlayer ? stage.borrowPlayer() : null };
     if ((eng.speed || 1) !== 1) eng.setSpeed(1);
     await eng.reset(audio.wav.sampleRate, audio.wav.frames);
     if (token !== trainToken) return;
@@ -866,6 +887,7 @@ export function createHighway(stage) {
     H.training = { tab, kind, notes, picks: [], end: notes[notes.length - 1] + 1.4, lesson: spec };
     H.syncPlay = { notes, played: H.training.picks }; // tests
     prefs.detect = !(spec && spec.demo); // scored, whatever the switch says (put back after); a lesson's Watch it isn't
+    prefs.watch = false;
     H.song = spec ? { id: `__lesson-${spec.lesson.id}`, title: spec.lesson.title, artist: 'Stagehand lesson' } : TRAINING_SONG;
     H.parts = [];
     H.tab = tab;
@@ -954,6 +976,7 @@ export function createHighway(stage) {
     const eng = stage.engine;
     if (eng.playing) eng.pause();
     prefs.detect = s.detect;
+    prefs.watch = s.watch;
     if (s.detect !== true) save();
     H.song = s.song;
     H.parts = s.parts || [];
@@ -1679,6 +1702,11 @@ export function createHighway(stage) {
         prev = x;
       } else if (x.notes.length === 1) prev = null;
     }
+    // your own parts and riffs: a spot Stagehand wasn't sure of isn't scored until you've checked it
+    if (tab.mine) {
+      const unsureAt = new Set((tab.chordEvents || []).filter((c) => c.unsure).map((c) => c.t));
+      for (const x of t) if (x.notes.some((n) => n.unsure) || (x.notes.length > 1 && unsureAt.has(x.t))) x.unsure = true;
+    }
     H.sustainEnds = sustainIndex(t);
     linkChains(t); // a picked note's gem shows the bends and vibrato of the notes held on from it
     return t;
@@ -1753,7 +1781,7 @@ export function createHighway(stage) {
   }
 
   function applyPlayAlong() {
-    const on = H.open && (prefs.playAlong ?? true) && stage.stems().length > 0 && H.tab;
+    const on = H.open && !prefs.watch && (prefs.playAlong ?? true) && stage.stems().length > 0 && H.tab; // watching: hear the whole song
     stage.engine.setPlayAlong(on ? instrument() : null);
     if (on) stage.setMode('stems');
   }
@@ -1772,11 +1800,12 @@ export function createHighway(stage) {
   // ------------------------------------------------------------ scoring --
   const analyzer = { an: null, on: null, buf: new Float32Array(8192) };
   function resetJudge() {
-    H.judge = H.targets.length ? new Judge(H.targets) : null;
+    const scored = H.targets.filter((x) => !x.unsure);
+    H.judge = scored.length ? new Judge(scored) : null;
     practiceCheckpoint();
     if (H.judge) {
       H.judge.reset(stage.engine.position);
-      H.judge.next = lower(H.targets, stage.engine.position - H.judge.early);
+      H.judge.next = lower(H.judge.targets, stage.engine.position - H.judge.early);
     }
     analyzer.an = new Analyzer(rig.sampleRate);
     analyzer.on = new OnsetTracker();
@@ -1787,7 +1816,7 @@ export function createHighway(stage) {
   }
 
   function listen(songT) {
-    if (!H.judge || !prefs.detect || !rig.on || !stage.engine.playing || aside()) return;
+    if (!H.judge || !scoreOn() || !rig.on || !stage.engine.playing || aside()) return;
     const buf = rig.samples(analyzer.buf);
     if (!buf) return;
     if (!analyzer.an || analyzer.an.sr !== rig.sampleRate) analyzer.an = new Analyzer(rig.sampleRate);
@@ -1802,15 +1831,23 @@ export function createHighway(stage) {
 
   /** Newly judged notes light up (or don't); with no scoring, notes still land with a soft flash. */
   function processEvents(t) {
-    const scoring = H.judge && prefs.detect && rig.on;
+    const scoring = H.judge && scoreOn() && rig.on;
     if (scoring) for (const e of H.judge.events.splice(0)) onJudged(e);
     const T = H.targets;
     if (H.landNext === undefined || H.landNext > T.length || (H.landNext > 0 && T[H.landNext - 1].t > t + 0.05)) H.landNext = lower(T, t);
     while (H.landNext < T.length && T[H.landNext].t <= t) {
       const tg = T[H.landNext++];
       // the backgrounds see every note land, in its string's colour
-      if (stage.engine.playing && t - tg.t < 0.2) for (const n of tg.notes) if (!n.mute && !n.linked) feat.note(n.s, n.f, false);
-      if (!scoring && stage.engine.playing && t - tg.t < 0.2) {
+      if ((H.preview ? H.preview.engine.playing : stage.engine.playing) && t - tg.t < 0.2) for (const n of tg.notes) if (!n.mute && !n.linked) feat.note(n.s, n.f, false);
+      // Watch: each note lands as a hit (the same light as playing it), unscored
+      if ((prefs.watch || H.preview) && (H.preview ? H.preview.engine.playing : stage.engine.playing) && t - tg.t < 0.2 && !tg.linked) {
+        const now = performance.now();
+        for (const n of tg.notes) if (!n.mute) feat.note(n.s, n.f, true);
+        H.hits.push({ id: tg.id, at: now, chord: isChord(tg), until: tg.t + (tg.sus || 0), offset: 0 });
+        for (const nt of tg.notes) H.bursts.push({ s: nt.s, f: nt.f, at: now, until: tg.t + (tg.sus || 0) });
+        continue;
+      }
+      if ((!scoring || tg.unsure) && (H.preview ? H.preview.engine.playing : stage.engine.playing) && t - tg.t < 0.2) {
         const now = performance.now();
         H.lands.push({ id: tg.id, at: now, until: tg.t + (tg.sus || 0) });
       }
@@ -1824,8 +1861,8 @@ export function createHighway(stage) {
   function resize() {
     dpr = Math.min(2, window.devicePixelRatio || 1);
     // 4.23: the highway's own box (smaller than the window when the TV safe area is on)
-    W = (document.documentElement.dataset.safe && root.clientWidth) || window.innerWidth;
-    HH = (document.documentElement.dataset.safe && root.clientHeight) || window.innerHeight;
+    W = ((document.documentElement.dataset.safe || H.preview) && root.clientWidth) || window.innerWidth;
+    HH = ((document.documentElement.dataset.safe || H.preview) && root.clientHeight) || window.innerHeight;
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(HH * dpr);
     canvas.style.width = `${W}px`;
@@ -1926,7 +1963,7 @@ export function createHighway(stage) {
       // fast notes judder. The picture runs on its own smooth clock that
       // advances with real time and is pulled gently onto the song clock
       // (no drift, no added delay); a seek, pause or loop snaps it at once.
-      const eng = stage.engine;
+      const eng = H.preview ? H.preview.engine : stage.engine; // previewing for the edit screen: its clock
       const raw = eng.position;
       H.clock = raw; // scoring keeps the exact song clock
       const realDt = Math.min(0.25, (now - (H.lastNow || now)) / 1000);
@@ -1943,7 +1980,7 @@ export function createHighway(stage) {
       if (Number.isFinite(H.lastClock) && (raw < H.lastClock - 0.05 || raw - H.lastClock > 0.5)) {
         if (H.judge) {
           H.judge.rewind(raw);
-          H.judge.next = lower(H.targets, raw - H.judge.early);
+          H.judge.next = lower(H.judge.targets, raw - H.judge.early);
           H.judge.events = []; H.judge.frames = []; H.judge.onsets = [];
         }
         if (H.watch) H.watch.reset();
@@ -1959,7 +1996,7 @@ export function createHighway(stage) {
       const vis = visualTime(H.vclock, H.training && !H.training.lesson ? 0 : prefs.offsetMs, eng.speed); // the timing check measures from 0; a lesson plays like a song
       H.vis = vis; // lyrics follow the same timing as the notes
       if (H.judge) H.judge.setPace(eng.speed);
-      if (H.judge && eng.playing && prefs.detect && rig.on && !aside()) H.judge.tick(H.clock - (((rig.latencyMs || 20) / 1000 + 0.03) * eng.speed));
+      if (H.judge && eng.playing && scoreOn() && rig.on && !aside()) H.judge.tick(H.clock - (((rig.latencyMs || 20) / 1000 + 0.03) * eng.speed));
       processEvents(vis);
       followTone(H.clock);
       applyScale();
@@ -2403,7 +2440,7 @@ export function createHighway(stage) {
       fire.draw(ctx);
       H.fireOn = G.heat > 0.01;
     }
-    const streak = H.forceStreak ?? (H.judge && prefs.detect && rig.on ? H.judge.streak : 0);
+    const streak = H.forceStreak ?? (H.judge && scoreOn() && rig.on ? H.judge.streak : 0);
     if (streak >= 8) {
       const hot = G.heat;
       const fs = Math.round(Math.min(40, HH * 0.04) * (1 + 0.08 * G.pulse));
@@ -2425,7 +2462,7 @@ export function createHighway(stage) {
     return Math.exp(-k * (B[i].m >= 0 ? 5 : 7)) * (B[i].m >= 0 ? 1 : 0.65);
   }
   function drawBackdrop(t) {
-    const streak = H.forceStreak ?? (H.judge && prefs.detect && rig.on ? H.judge.streak : 0);
+    const streak = H.forceStreak ?? (H.judge && scoreOn() && rig.on ? H.judge.streak : 0);
     const want = Math.max(0, Math.min(1, (streak - 8) / 32));
     H.heat = (H.heat || 0) + (want - (H.heat || 0)) * (want < (H.heat || 0) ? 0.08 : 0.03);
     G.heat = prefs.fx ? H.heat : 0;
@@ -2476,7 +2513,7 @@ export function createHighway(stage) {
   // 4.17: a streak you can see, in gentle steps at 10, 20 and 30 in a row: the fret wires, the rails'
   // glow and the sparks warm a little more at each. G.tierW goes 0..1 and eases (no jumps, no pulsing).
   function streakLook(dt) {
-    const streak = prefs.fx ? H.forceStreak ?? (H.judge && prefs.detect && rig.on ? H.judge.streak : 0) : 0;
+    const streak = prefs.fx ? H.forceStreak ?? (H.judge && scoreOn() && rig.on ? H.judge.streak : 0) : 0;
     const want = streak >= 30 ? 1 : streak >= 20 ? 0.66 : streak >= 10 ? 0.33 : 0;
     const cur = H.tierW || 0;
     H.tierW = cur + (want - cur) * Math.min(1, (dt || 0.016) * (want < cur ? 4 : 1.5));
@@ -2951,7 +2988,7 @@ export function createHighway(stage) {
   // charts often give a full bend as 1.97 or 2.03: name it by the nearest quarter step
   const bendLabel = (b0) => { const b = Math.round(b0 * 2) / 2; return ({ 0.5: '¼', 1: '½', 1.5: '¾', 2: 'full', 2.5: '1¼', 3: '1½', 3.5: '1¾', 4: '2' })[b] || `${b / 2}`; };
   const maxBend = (nt) => (nt.bends && nt.bends.length ? Math.max(...nt.bends.map((p) => p.step)) : nt.bend || 0);
-  const judged = (tg) => (H.judge && prefs.detect && rig.on ? H.judge.state.get(tg.id) : null);
+  const judged = (tg) => (H.judge && scoreOn() && rig.on ? H.judge.state.get(tg.id) : null);
   const isChord = (tg) => tg.kind === 'chord' || (tg.kind === 'mute' && tg.notes.length > 1);
 
   function buildNotes(t, a) {
@@ -3683,10 +3720,10 @@ export function createHighway(stage) {
     const partKey = H.tab ? (H.tab.type === 'combo' ? 'lead' : H.tab.type) : null;
     const best = bestRec && partKey ? bestRec[partKey] : undefined;
     const bestHtml = best !== undefined ? `<b class="hw-best">${Math.round(best * 100)}%</b><span>best</span>` : '';
-    if (H.judge && prefs.detect && rig.on) {
+    if (H.judge && scoreOn() && rig.on) {
       const acc = H.judge.accuracy;
       setScore(`<b>${acc === null ? '–' : Math.round(acc * 100) + '%'}</b><span>accuracy</span>${bestHtml}<b>${H.judge.streak}</b><span>streak</span><b>${H.judge.hits}/${H.judge.judged}</b><span>notes</span>`);
-    } else if (prefs.detect && !rig.on) {
+    } else if (scoreOn() && !rig.on) {
       setScore('<span>Turn on <b>Your guitar</b> to see how you’re playing</span>');
     } else setScore('');
   }
@@ -3770,12 +3807,18 @@ export function createHighway(stage) {
     const partsKey = JSON.stringify([t && t.id, aside(), instrument(), H.parts.map((p) => [p.id, p.name, p.type])]);
     if (changed('parts', partsKey)) parts.innerHTML = '';
     for (const p of parts.firstChild ? [] : H.parts) {
-      const b = h('button.hw-chip', { type: 'button', 'aria-pressed': String(!!(t && t.id === p.id) && !aside()), text: p.name, title: `Play the ${String(p.name).toLowerCase()} part on your ${p.type === 'bass' ? 'bass' : 'guitar'}` });
+      const b = h('button.hw-chip', { type: 'button', 'aria-pressed': String(!!(t && t.id === p.id) && !aside()), text: p.name, title: p.mine ? `${p.name}: charted from your own take` : `Play the ${String(p.name).toLowerCase()} part on your ${p.type === 'bass' ? 'bass' : 'guitar'}` });
+      if (p.mine) {
+        b.dataset.mine = '';
+        b.innerHTML = `${icon('record')}<span>${esc(p.name)}</span>`; // your own part: a red record mark
+      }
       b.dataset.id = p.id;
       b.onclick = () => playAs('guitar', p.id);
       parts.append(b);
     }
     const hasStems = stage.stems().length > 0;
+    watchBtn.setAttribute('aria-pressed', String(!!prefs.watch));
+    editBtn.hidden = !(t && t.mine && t.partId);
     const pa = hasStems && (prefs.playAlong ?? true);
     playAlong.setAttribute('aria-pressed', String(pa));
     playAlong.textContent = hasStems ? (pa ? `Play along · ${instrument()} muted` : 'Play along') : 'Play along · needs stems';
@@ -3957,6 +4000,68 @@ export function createHighway(stage) {
     open,
     close,
     timingCheck,
+    /**
+     * The edit screen's preview: this highway, your look and venue, drawing `tab` in a box
+     * (the .hw-preview rule places it) on the edit screen's clock: engine = { position, playing,
+     * speed } read every frame. Notes light as played; nothing is scored. endPreview() puts
+     * the highway back as it was (it reloads its song when next opened).
+     */
+    preview(song, tab, engine) {
+      H.wasOpen = H.open && !H.preview ? H.song : null;
+      if (H.open && !H.preview) cancelAnimationFrame(H.raf);
+      H.preview = { engine };
+      root.classList.add('hw-preview');
+      H.song = song;
+      H.tab = tab;
+      H.parts = [];
+      H.targets = buildTargets(tab);
+      H.judge = null;
+      H.hits = [];
+      H.bursts = [];
+      H.lands = [];
+      H.landNext = undefined;
+      if (!H.decorVenue || venueLock(H.decorVenue)) H.decorVenue = VENUE_ALIAS[prefs.venue] || prefs.venue || 'warehouse';
+      if (venueLock(H.decorVenue)) H.decorVenue = 'warehouse';
+      H.open = true;
+      root.hidden = false;
+      H.cam.ready = false;
+      resize();
+      H.last = performance.now();
+      H.vclock = NaN;
+      loop();
+    },
+    previewTab(tab) {
+      if (!H.preview) return;
+      H.tab = tab;
+      H.targets = buildTargets(tab);
+      H.landNext = undefined;
+    },
+    previewResize() {
+      if (H.preview) (resize(), (H.cam.ready = false));
+    },
+    endPreview() {
+      if (!H.preview) return;
+      H.preview = null;
+      root.classList.remove('hw-preview');
+      cancelAnimationFrame(H.raf);
+      H.raf = 0;
+      H.open = false;
+      root.hidden = true;
+      // forget the preview's chart: opening the highway reads the song again
+      H.loadToken = (H.loadToken || 0) + 1;
+      H.song = null;
+      H.tab = null;
+      H.targets = [];
+      H.judge = null;
+      const back = H.wasOpen;
+      H.wasOpen = null;
+      if (back) open(back);
+    },
+    /** Your own part (Play my part): the highway on that part, read fresh so a new part is there. */
+    async openPart(song, partId) {
+      await open(song);
+      if (!(H.tab && H.tab.id === partId)) await switchTo('part', partId);
+    },
     lesson,
     get isOpen() {
       return H.open;

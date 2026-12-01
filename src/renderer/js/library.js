@@ -109,7 +109,30 @@ function playAsPicked(id) {
   if (playAsPick === 'guitar') return actions.playAlong(id);
   return runMode(id, playAsPick);
 }
-tools.append(playAsSeg, partFilter, layoutSeg, moreBtn);
+// My riffs: your riffs from Jam, a shelf of their own above the songs (never mixed in)
+const riffsBtn = h('button.chip', { type: 'button', html: `${icon('record')}<span>My riffs</span>`, title: 'Your riffs from Jam' });
+const riffShelf = h('section.rf-shelf', { hidden: true, 'aria-label': 'My riffs' });
+const riffsOpen = () => {
+  try {
+    return localStorage.getItem('stagehand.riffShelf') === '1';
+  } catch (_) {
+    return false;
+  }
+};
+async function showRiffs(open) {
+  riffShelf.hidden = !open;
+  riffsBtn.setAttribute('aria-pressed', String(open));
+  try {
+    localStorage.setItem('stagehand.riffShelf', open ? '1' : '0');
+  } catch (_) {}
+  if (open && !riffShelf.firstChild) {
+    const { riffList } = await import('./riffs.js');
+    riffShelf.append(h('h3.rf-title', { text: 'My riffs' }), riffList({ empty: 'No riffs yet. Open Jam (J), press Record riff (R) and play something.' }));
+  }
+}
+riffsBtn.onclick = () => showRiffs(riffShelf.hidden);
+if (riffsOpen()) showRiffs(true);
+tools.append(riffsBtn, playAsSeg, partFilter, layoutSeg, moreBtn);
 head.append(titleEl, tools);
 
 const table = h('div.table');
@@ -120,7 +143,7 @@ const gridEl = h('div.grid');
 scroller.append(rowsEl, gridEl);
 const emptyEl = h('div.empty', { hidden: true });
 table.append(thead, scroller, emptyEl);
-root.append(head, table);
+root.append(head, riffShelf, table);
 
 function buildHead() {
   thead.innerHTML = '';

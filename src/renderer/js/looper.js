@@ -16,19 +16,24 @@ import { toast } from './ui.js';
 
 /** Collects the dry guitar while it runs. */
 export class DiRecorder {
-  constructor() {
+  /** clock: () => [song seconds, speed, playing] for the timing marks (default: the song player). */
+  constructor({ clock = null } = {}) {
+    this.clock = clock;
     this.chunks = [];
     this.n = 0;
     this.on = false;
+    this.marks = []; // [samples so far, song time, speed, playing] as each piece arrives (your own parts)
     this.fn = (d) => {
       if (!this.on) return;
       this.chunks.push(d.slice ? d.slice() : new Float32Array(d));
       this.n += d.length;
+      this.marks.push([this.n, ...(this.clock ? this.clock() : [engine.position, engine.speed || 1, !!engine.playing])]);
     };
   }
   start() {
     this.chunks = [];
     this.n = 0;
+    this.marks = [];
     this.on = true;
     rig.addInputTap(this.fn);
   }

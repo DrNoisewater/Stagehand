@@ -580,7 +580,30 @@ const PANES = {
     row('Decoded audio', 'Playable copies of song audio. Rebuilt quickly when needed.', info.audio, 'audio');
     row('Album art', 'Cover images converted for display.', info.art, 'art');
     row('Backups', 'Copies of songs from before you edited them.', info.backups, null);
-    row('Stem engine', 'Python, PyTorch and the Demucs model.', info.engine, null);
+    row('Your own parts', 'Your recorded takes and the charts made from them. Delete one from its song.', info.parts || 0, null);
+    // Add-ons: every optional download, with Get and Delete (extras.js)
+    const { EXTRAS, removeExtra } = await import('./extras.js');
+    el.append(h('h3', { text: 'Add-ons', style: { margin: '18px 0 6px', fontSize: '13px', color: 'var(--ink-2)' } }));
+    for (const x of EXTRAS) {
+      const st = await x.status().catch(() => ({ installed: false }));
+      const ctl = [h('span', { class: `status-pill ${st.installed ? 'ok' : 'warn'}`, text: st.installed ? 'Installed' : 'Not installed' })];
+      if (st.installed) {
+        ctl.push(h('span', { text: fmtBytes(info[x.sizeKey] || 0), style: { color: 'var(--ink-2)', fontVariantNumeric: 'tabular-nums' } }));
+        const del = h('button.btn.small.ghost', { type: 'button', text: 'Delete' });
+        del.onclick = async () => {
+          if (await removeExtra(x.id)) PANES.storage((el.innerHTML = '', el));
+        };
+        ctl.push(del);
+      } else {
+        const get = h('button.btn.small.primary', { type: 'button', text: `Get · ${x.size}` });
+        get.onclick = async () => {
+          await x.get();
+          PANES.storage((el.innerHTML = '', el));
+        };
+        ctl.push(get);
+      }
+      el.append(setting(x.title, x.what, ...ctl));
+    }
     const lim = h('select.input', { 'aria-label': 'Decoded audio limit' });
     for (const n of [2, 4, 8, 16]) lim.append(h('option', { value: String(n), text: `${n} GB`, selected: s.cache.audioLimitGB === n ? true : null }));
     lim.onchange = () => saveSettings({ cache: { audioLimitGB: Number(lim.value) } });

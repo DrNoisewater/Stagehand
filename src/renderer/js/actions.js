@@ -427,6 +427,17 @@ export function songMenu(x, y, ids) {
       ? { label: 'Split stems again', icon: 'split', onClick: () => requestStems(ids, { force: true }) }
       : { label: one ? 'Split stems' : `Split stems for ${songs.length} songs`, icon: 'split', onClick: () => requestStems(ids) },
     stemsReady ? { label: 'Delete stems', icon: 'trash', onClick: () => deleteStems(one) } : null,
+    // a part the song doesn't have, charted from its stems (stempart.js)
+    one
+      ? {
+          label: 'Chart a part from the stems',
+          icon: 'record',
+          submenu: ['guitar', 'bass'].map((k) => {
+            const has = (one.arrangements || []).some((a) => (k === 'bass' ? a.type === 'bass' : ['lead', 'rhythm', 'combo'].includes(a.type)));
+            return { label: k === 'bass' ? 'Bass' : 'Guitar', sub: has ? 'The song has one' : 'Missing from this song', onClick: () => import('./stempart.js').then((m) => m.chartFromStems(one, k)) };
+          }),
+        }
+      : null,
     '-',
     one ? { label: 'Show in Explorer', icon: 'external', onClick: () => api.shell.showItem(one.path) } : null,
     one ? { label: 'Restore a backup…', icon: 'restore', onClick: () => dialogsApi && dialogsApi.backups(one) } : null,

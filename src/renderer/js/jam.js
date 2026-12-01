@@ -15,6 +15,7 @@ import { api } from './api.js';
 import { h, icon, esc, isTyping, toast, instrumentTag } from './ui.js';
 import { rig } from './rig.js';
 import { drums } from './drums.js';
+import * as riffs from './riffs.js';
 import { createFluid, guitarInk, ambient, hueRGB } from './fluidbg.js';
 
 const J = { open: false, raf: 0, last: 0, t: 0, beat: -1, ink: null, quietAt: 0 };
@@ -23,7 +24,9 @@ const root = h('div.jam', { hidden: true, role: 'dialog', 'aria-label': 'Jam' })
 const back = h('button.jam-back', { type: 'button', title: 'Back (Esc)', html: `${icon('chevronLeft')}<span>Back</span>` });
 const tone = h('div.jam-tone');
 const drumBtn = h('button.jam-chip', { type: 'button', title: 'Drums on or off (Space)' });
-const top = h('div.jam-top', null, back, h('span.jam-title', { text: 'Jam' }), h('span.grow'), tone, drumBtn);
+// Record riff: what you play becomes a riff with its own highway (riffs.js); R starts and stops it
+const riffBtn = h('button.jam-chip.jam-riff', { type: 'button', title: 'Record a riff (R): it’s charted and kept in My riffs' });
+const top = h('div.jam-top', null, back, h('span.jam-title', { text: 'Jam' }), h('span.grow'), tone, riffBtn, drumBtn);
 const backing=h('button.jam-chip',{text:'Play over song · Off',title:'Use the loaded song’s stems as your backing band'});
 const choose=h('button.jam-chip',{text:'Choose song',title:'Choose a song from your library, then return to Jam'});
 const part=h('select.input',{'aria-label':'Your part'},h('option',{value:'guitar',text:'Mute guitar'}),h('option',{value:'bass',text:'Mute bass'}));
@@ -79,6 +82,24 @@ const visuals = createVisuals(root);
 const ink = createFluidDriver({ guitar: false }); // Jam's own guitar ink (fluidbg.js) paints your playing
 
 back.onclick = () => closeJam();
+riffBtn.onclick = () => {
+  if (!riffs.recording() && backingSong) return toast({ title: 'Turn off Play over song first', message: 'A riff is just you (with the drums if they’re on). To add a part to a song, use Record take in Now playing.', kind: 'info' });
+  riffs.toggleRiff();
+};
+function renderRiffBtn() {
+  const on = riffs.recording();
+  riffBtn.setAttribute('aria-pressed', String(on));
+  if (!on) {
+    riffBtn.innerHTML = `<span class="np-recdot jam-riff-idle"></span><span>Record riff</span>`;
+    return;
+  }
+  if (!riffBtn.querySelector('.np-recmeter')) riffBtn.innerHTML = `<span class="np-recdot"></span><span class="np-rectime"></span><span class="np-recmeter"><b></b></span><span>Stop</span>`;
+  const sec = riffs.recSeconds();
+  riffBtn.querySelector('.np-rectime').textContent = `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+  riffBtn.querySelector('.np-recmeter').style.setProperty('--lv', String(riffs.recLevel()));
+}
+on('riff-rec', () => renderRiffBtn());
+renderRiffBtn();
 drumBtn.onclick = () => (drums.on ? drums.stop() : drums.start());
 
 function renderHud() {
@@ -200,6 +221,10 @@ document.addEventListener(
       closeJam();
       e.preventDefault();
       e.stopPropagation();
+    } else if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.altKey && !e.metaKey && !isTyping()) {
+      riffBtn.click();
+      e.preventDefault();
+      e.stopPropagation();
     } else if (e.code === 'Space') {
       drumBtn.click();
       e.preventDefault();
@@ -228,4 +253,17 @@ export const recordControl=h('button.jam-chip',{text:'Record video'});controls.a
 // 4.3: your recordings are backstage (My clips)
 export const recordingsControl=h('button.jam-chip',{text:'My clips',title:'Your recordings, backstage: play, show, rename, delete'});controls.append(recordingsControl);
 recordingsControl.onclick=()=>import('./greenroom.js').then((r)=>r.openGreenRoom({tab:'mine'}));
+// My riffs: your riffs from Jam, ready to play on their own highway
+const riffsControl = h('button.jam-chip', { type: 'button', html: `${icon('record')}<span>My riffs</span>`, title: 'Your riffs: play them on their own highway' });
+controls.append(riffsControl);
+riffsControl.onclick = () => {
+  if (!drawer.hidden && drawer.dataset.tool === 'riffs') return closeDrawer();
+  closeDrawer();
+  const close = h('button.btn.soft.small', { text: 'Close' });
+  close.onclick = closeDrawer;
+  drawer.dataset.tool = 'riffs';
+  drawer.replaceChildren(close, h('h3.rf-title', { text: 'My riffs' }), riffs.riffList());
+  drawer.hidden = false;
+};
+
 recordControl.onclick=async()=>{const record=recordControl;clip??=createClipRecorder({rig,engine:stage.engine,title:()=>'Jam Session',about:()=>({part:'jam'})});record.disabled=true;try{if(clip.active){record.textContent='Exporting…';await clip.stop();record.textContent='Record video';}else{await clip.start();record.textContent='Save video';}}catch(e){record.textContent='Record video';toast({title:'Recording',message:e.message,kind:'err'});}finally{record.disabled=false;}};

@@ -12,6 +12,7 @@ import * as stage from './stage.js';
 import { practice } from './practice.js';
 import { drums } from './drums.js';
 import { DiRecorder, saveTake } from './looper.js';
+import { takeContext, finishTake } from './takepart.js';
 import { renderTone } from './render.js';
 import { songToneChoice, saveToneChoice } from './tab.js';
 import { slotGrid } from './slotgrid.js';
@@ -109,20 +110,33 @@ engine.addEventListener('speed', () => {
   if (N.tab === 'riff') renderPanel();
 });
 
-const rec = { r: null, t0: 0, timer: null };
+const rec = { r: null, t0: 0, timer: null, ctx: null };
 function renderRec() {
   const onr = !!rec.r;
   recBtn.setAttribute('aria-pressed', String(onr));
   recBtn.classList.toggle('rec', onr);
-  recBtn.innerHTML = onr ? `${icon('stop')}<span>Stop · ${Math.floor(rec.r.seconds)} s</span>` : `<span class="dot" style="--gel: var(--danger)"></span><span>Record take</span>`;
+  if (!onr) {
+    recBtn.innerHTML = `<span class="dot" style="--gel: var(--danger)"></span><span>Record take</span>`;
+    return;
+  }
+  // recording: a blinking light, the time, and how loud your instrument is coming in
+  if (!recBtn.querySelector('.np-recmeter')) recBtn.innerHTML = `<span class="np-recdot"></span><span class="np-rectime"></span><span class="np-recmeter" title="Your instrument coming in"><b></b></span><span>Stop</span>`;
+  const sec = rec.r.seconds;
+  recBtn.querySelector('.np-rectime').textContent = `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+  const last = rec.r.chunks[rec.r.chunks.length - 1];
+  let e = 0;
+  if (last) for (let i = 0; i < last.length; i++) e += last[i] * last[i];
+  const db = last && last.length ? 20 * Math.log10(Math.sqrt(e / last.length) + 1e-9) : -90;
+  recBtn.querySelector('.np-recmeter').style.setProperty('--lv', String(Math.max(0, Math.min(1, (db + 60) / 54))));
 }
 recBtn.onclick = async () => {
   if (!rec.r) {
     if (!rig.on) return toast({ title: 'Plug in your guitar first', message: 'Record take records what you play.', kind: 'info' });
     rec.r = new DiRecorder();
+    rec.ctx = takeContext(song(), practice.tab); // your tuning and the song, for your own part
     rec.r.start();
     rec.t0 = engine.position;
-    rec.timer = setInterval(renderRec, 500);
+    rec.timer = setInterval(renderRec, 90);
     if (!engine.playing) stage.toggle();
     renderRec();
     return;
@@ -134,13 +148,23 @@ recBtn.onclick = async () => {
   renderRec();
   const rate = rig.sampleRate || 48000;
   if (di.length < rate) return toast({ title: 'Too short to keep', message: 'Record at least a second.', kind: 'info' });
+  // your own part: the dry recording is kept now, then charted
+  const card = !rec.ctx.songId ? null : finishTake({ di: di.slice(), rate, marks: r.marks, ctx: rec.ctx }, {
+    onPlay: (part) => {
+      const cur = song();
+      if (!cur || cur.id !== part.songId) return toast({ title: 'Open the song first', message: `${part.name} is with ${part.take.backing.title}.`, kind: 'info' });
+      const first = part.tab.notes[0];
+      stage.openPart(`mine:${part.id}`, first ? first.t - 2 : null);
+    },
+  });
   try {
     const { L, R: Rr } = await renderTone(rig.tone, di, rate, { ...rig.knobs, volume: Math.max(0.35, rig.knobs.volume ?? 0.7) });
+    if (card) card.setAudio(L, Rr); // Listen on the take card plays it as you heard it
     const s = song();
     const sec = s && (s.sections || []).find((x) => rec.t0 >= x.start && rec.t0 < x.end);
     await saveTake({ name: s ? `${s.title}${sec ? ` · ${sec.label}` : ''}${Math.abs(engine.speed - 1) > 0.001 ? ` at ${Math.round(engine.speed * 100)}%` : ''}` : 'Take', songId: s ? s.id : null, L, R: Rr, rate });
     emit('takes');
-    toast({ title: 'Take saved', message: 'Listen back in Progress.', kind: 'ok', actions: [{ label: 'Open Progress', onClick: () => setPage('progress') }] });
+    if (!card) toast({ title: 'Take saved', message: 'Listen back in Progress.', kind: 'ok', actions: [{ label: 'Listen', onClick: () => setPage('progress') }] });
   } catch (err) {
     toast({ title: 'Couldn’t save the take', message: err.message, kind: 'err' });
   }

@@ -166,6 +166,19 @@ contextBridge.exposeInMainWorld('stagehand', {
     finish: (id, meta) => call('clips:finish', id, meta),
     cancel: (id) => call('clips:cancel', id),
   },
+  exporter: {
+    rocksmith: (songId, partId) => call('export:rocksmith', songId, partId),
+    wwise: () => call('export:wwise'),
+  },
+  parts: {
+    save: (part, pcm) => call('parts:save', part, pcm),
+    get: (songId, id) => call('parts:get', songId, id),
+    list: (songId) => call('parts:list', songId),
+    audio: (songId, id) => call('parts:audio', songId, id),
+    remove: (songId, id) => call('parts:remove', songId, id),
+    saveAudio: (songId, id, variant, bytes) => call('parts:saveAudio', songId, id, variant, bytes),
+    rename: (songId, id, name) => call('parts:rename', songId, id, name),
+  },
   takes: {
     list: () => call('takes:list'),
     save: (take) => call('takes:save', take),
