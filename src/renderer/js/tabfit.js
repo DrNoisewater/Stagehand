@@ -186,6 +186,16 @@ export function anchorsFor(notes, length) {
  * (song time), length, beats, sections, edits }. Notes left out on purpose
  * (keep false) or out of range aren't charted.
  */
+const KEYS = ['E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B', 'C', 'C♯', 'D', 'E♭'];
+/** A tuning's everyday name from its offsets: E Standard, E♭ Standard, Drop D…, else Custom tuning. */
+export function tuningName(tun, kind = 'guitar') {
+  const t = Array.from({ length: kind === 'bass' ? 4 : 6 }, (_, i) => Number(tun[i]) || 0);
+  const key = (n) => KEYS[((n % 12) + 12) % 12];
+  if (t.every((x) => x === t[0])) return `${key(t[0])} Standard`;
+  if (t[0] === t[1] - 2 && t.slice(1).every((x) => x === t[1])) return `Drop ${key(t[0])}`; // the low string a whole step down
+  return 'Custom tuning';
+}
+
 export function buildTab(part) {
   const kind = part.kind === 'bass' ? 'bass' : 'guitar';
   const evs = part.events.filter((e) => e.keep !== false && (e.midi != null || e.chord)).sort((a, b) => a.t - b.t);
@@ -238,6 +248,7 @@ export function buildTab(part) {
     type: kind === 'bass' ? 'bass' : part.type || 'lead',
     strings: kind === 'bass' ? 4 : 6,
     tuning: chartTuning(part.physical, part.drop),
+    tuningName: tuningName(chartTuning(part.physical, part.drop), kind),
     capo: part.capo || 0,
     length,
     beats: part.beats || [],

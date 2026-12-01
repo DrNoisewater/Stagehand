@@ -41,7 +41,7 @@ function peaks(L, R, cols) {
   return out;
 }
 
-export function takeCard({ kind = 'guitar', title = 'Your take', song = '', L, R, rate = 48000, seconds }) {
+export function takeCard({ kind = 'guitar', title = 'Your take', song = '', L, R, rate = 48000, seconds, riff = false }) {
   const bass = kind === 'bass';
   const lanes = bass ? 4 : 6;
   const dur = seconds || (L ? L.length / rate : 1);
@@ -66,7 +66,7 @@ export function takeCard({ kind = 'guitar', title = 'Your take', song = '', L, R
   const body = h('div.tkc', null,
     crew || '',
     h('div.tkc-head', null,
-      h('span.tkc-kind', { html: `${icon('record')}<span>${bass ? 'Bass take' : 'Guitar take'}</span>` }),
+      h('span.tkc-kind', { html: `${icon('record')}<span>${bass ? 'Bass' : 'Guitar'} ${riff ? 'riff' : 'take'}</span>` }),
       h('b.tkc-title', { text: title }),
       h('span.tkc-sub', { text: [song, fmt(dur)].filter(Boolean).join(' · ') })
     ),
@@ -80,8 +80,8 @@ export function takeCard({ kind = 'guitar', title = 'Your take', song = '', L, R
   let aR = null;
   const listen = h('button.btn', { type: 'button', html: `${icon('play')}<span>Listen</span>`, disabled: true, title: 'Your take, as you heard it' });
   const closeBtn = h('button.btn.ghost', { type: 'button', text: 'Close' });
-  const play = h('button.btn.primary', { type: 'button', html: `${icon('play')}<span>Play my part</span>`, disabled: true });
-  const m = modal({ title: 'Take saved', body, footer: [listen, closeBtn, play], wide: true, onClose: () => stopListen() });
+  const play = h('button.btn.primary', { type: 'button', html: `${icon('play')}<span>${riff ? 'Play my riff' : 'Play my part'}</span>`, disabled: true });
+  const m = modal({ title: riff ? 'Riff saved' : 'Take saved', body, footer: [listen, closeBtn, play], wide: true, onClose: () => stopListen() });
   closeBtn.onclick = () => m.close();
 
   // ---- drawing: as wide as the card, or wider (it scrolls) for a long take

@@ -67,6 +67,7 @@ class Parts {
 
   _file(songId, id, ext) {
     if (!/^[a-z0-9-]{6,40}$/.test(String(id))) throw new Error('Unknown part');
+    if (!/^(json|wav|play\.wav|learn\.wav)$/.test(ext)) throw new Error('Unknown file');
     return path.join(this._songDir(songId), `${id}.${ext}`);
   }
 
@@ -115,7 +116,7 @@ class Parts {
     for (const n of names.filter((x) => x.endsWith('.json'))) {
       try {
         const p = JSON.parse(await fsp.readFile(path.join(this._songDir(songId), n), 'utf8'));
-        out.push({ id: p.id, name: p.name, type: p.type, kind: p.kind, created: p.created, saved: p.saved, status: p.status, notes: p.tab ? p.tab.notes.length : 0, unsure: p.tab ? p.tab.notes.filter((x) => x.unsure).length : 0, takeId: p.takeId || null });
+        out.push({ id: p.id, name: p.name, type: p.type, kind: p.kind, created: p.created, saved: p.saved, status: p.status, notes: p.tab ? p.tab.notes.length : 0, chords: p.tab ? p.tab.chordEvents.length : 0, unsure: p.tab ? p.tab.notes.filter((x) => x.unsure).length + p.tab.chordEvents.filter((x) => x.unsure).length : 0, takeId: p.takeId || null, seconds: p.take ? p.take.seconds : 0, backing: p.riff || null, length: p.tab ? p.tab.length : 0, chordNames: p.tab ? [...new Set(p.tab.chordEvents.map((c) => (p.tab.chords[c.chord] || {}).name).filter(Boolean))].slice(0, 6) : [] });
       } catch (e) {
         this.log(`Parts: ${n} unreadable: ${e.message}`);
       }
@@ -139,8 +140,48 @@ class Parts {
   }
 
   async remove(songId, id) {
-    for (const ext of ['json', 'wav']) await fsp.rm(this._file(songId, id, ext), { force: true });
+    for (const ext of ['json', 'wav', 'play.wav', 'learn.wav']) await fsp.rm(this._file(songId, id, ext), { force: true });
+  }
+
+  /** A riff's playable audio (16-bit stereo WAV): 'play' (what you jammed over) or 'learn' (with your recording). */
+  async saveAudio(songId, id, variant, bytes) {
+    if (!['play', 'learn'].includes(variant)) throw new Error('Unknown audio');
+    const file = this._file(songId, id, `${variant}.wav`);
+    await fsp.writeFile(file + '.tmp', Buffer.from(bytes.buffer || bytes, bytes.byteOffset || 0, bytes.byteLength));
+    await fsp.rename(file + '.tmp', file);
+  }
+
+  audioPath(songId, id, variant) {
+    if (!['play', 'learn'].includes(variant)) return null;
+    return this._file(songId, id, `${variant}.wav`);
+  }
+
+  /** What the player needs to open a riff's audio. */
+  async audioInfo(songId, id, variant) {
+    const file = this.audioPath(songId, id, variant);
+    const fd = await fsp.open(file, 'r');
+    try {
+      const head = Buffer.alloc(44);
+      await fd.read(head, 0, 44, 0);
+      const channels = head.readUInt16LE(22);
+      const sampleRate = head.readUInt32LE(24);
+      const frames = head.readUInt32LE(40) / (2 * channels);
+      return { url: `stagehand://riff/${id}/${variant}.wav`, sampleRate, channels, frames, duration: frames / sampleRate, bits: 16 };
+    } finally {
+      await fd.close();
+    }
+  }
+
+  async rename(songId, id, name) {
+    const p = await this.get(songId, id);
+    p.name = String(name || '').trim().slice(0, 80) || p.name;
+    if (p.tab) p.tab.name = p.name;
+    await this.save(p);
+    return p.name;
   }
 }
 
-module.exports = { Parts, wav, unwav };
+/** Riffs from Jam are kept as your own parts under this name (no song). */
+const RIFFS = '__riffs__';
+
+module.exports = { Parts, wav, unwav, RIFFS };

@@ -67,6 +67,12 @@ wav16(songWav, 48000, 2, 48000 * SECS, (i) => {
   const tone = 0.15 * Math.sin((2 * Math.PI * 220 * i) / 48000) * (0.6 + 0.4 * Math.sin(i / 9000));
   return Math.max(-0.95, Math.min(0.95, lv * (tone + kick + snare)));
 });
+const { Parts, RIFFS } = require('../../src/main/services/parts');
+const partsStore = new Parts(path.join(tmp, 'Parts'));
+const riffOf = (id) => {
+  const m = /^riff:([a-z0-9-]{6,40})(:learn)?$/.exec(String(id || ''));
+  return m ? { id: m[1], variant: m[2] ? 'learn' : 'play' } : null;
+};
 const guitarWav = path.join(tmp, 'guitar.wav');
 wav16(guitarWav, 48000, 1, 48000 * 2, (i) => 0.25 * Math.exp(-(i % 48000) / 12000) * Math.sin((2 * Math.PI * 110 * i) / 48000));
 
@@ -82,7 +88,8 @@ const server = http.createServer(async (req, res) => {
     res.setHeader('content-type','text/javascript'); return res.end(fs.readFileSync(path.join(__dirname,'identity-preload.js')));
   }
   const u = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-  const file = u === '/song.wav' ? songWav : u.startsWith('/before/') ? path.join(ROOT, '../evidence/before-source', u.slice(8)) : path.join(ROOT, u === '/' ? '/src/renderer/index.html' : u);
+  const rm = /^\/riff\/([a-z0-9-]{6,40})\/(play|learn)\.wav$/.exec(u);
+  const file = rm ? partsStore.audioPath(RIFFS, rm[1], rm[2]) : u === '/song.wav' ? songWav : u.startsWith('/before/') ? path.join(ROOT, '../evidence/before-source', u.slice(8)) : path.join(ROOT, u === '/' ? '/src/renderer/index.html' : u);
   fs.readFile(file, (err, data) => {
     if (err) return res.writeHead(404).end();
     res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' });
@@ -274,14 +281,17 @@ class FakePortMain extends EventEmitter {
       return s;
     },
     'audio.prepare': async (id) => {
+      const r = riffOf(id);
+      if (r) return { ...(await partsStore.audioInfo(RIFFS, r.id, r.variant)), url: `/riff/${r.id}/${r.variant}.wav` };
       await later(audioDelay.get(id));
       if (audioFail.has(id)) throw new Error('Could not decode the song audio: test failure');
       return { key: 'song', url: '/song.wav', sampleRate: 48000, channels: 2, frames: 48000 * SECS, duration: SECS, bits: 16 };
     },
     'audio.preview': async () => ({ url: '/song.wav', duration: SECS, start: 0, length: Number(process.env.SH_PREVIEW_SECS) || 8 }),
-    'tab.list': (id) => tabs.list(song(id)),
-    'tab.vocals': (id) => tabs.vocals(song(id)),
+    'tab.list': async (id) => (riffOf(id) ? (await partsStore.arrangements(RIFFS)).filter((a) => a.id === `mine:${riffOf(id).id}`).map((a) => ({ ...a, bonus: false })) : tabs.list(song(id))),
+    'tab.vocals': (id) => (riffOf(id) ? null : tabs.vocals(song(id))),
     'tab.load': async (id, arr) => {
+      if (riffOf(id)) return { ...(await partsStore.tab(RIFFS, `mine:${riffOf(id).id}`)), _for: id };
       await later(tabDelay.get(id));
       return { ...(await tabs.load(song(id), arr)), _for: id };
     },
@@ -328,6 +338,13 @@ class FakePortMain extends EventEmitter {
     'stats.log': (x) => stats.log(x),
     'stats.summary': (p) => stats.summary(p),
     'stats.best': () => stats.best(),
+    // your own parts and Jam riffs: the real store, in the test's own folder
+    'parts.save': (p, pcm) => partsStore.save(p, pcm ? Uint8Array.from(Object.values(pcm)) : null),
+    'parts.get': (sid, id) => partsStore.get(sid, id),
+    'parts.list': (sid) => partsStore.list(sid),
+    'parts.remove': (sid, id) => partsStore.remove(sid, id),
+    'parts.rename': (sid, id, name) => partsStore.rename(sid, id, name),
+    'parts.saveAudio': (sid, id, v, b) => partsStore.saveAudio(sid, id, v, Uint8Array.from(Object.values(b))),
     'takes.list': () => takes.list(),
     'takes.save': (t) => takes.save({ ...t, pcm: Uint8Array.from(Object.values(t.pcm)) }),
     'takes.remove': (id) => takes.remove(id),

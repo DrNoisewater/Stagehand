@@ -38,7 +38,12 @@ const { Levels } = require('./services/levels');
 const { CareerBackups } = require('./services/profile-backup');
 const { lifetime } = require('./services/lifetime');
 const { Captures } = require('./services/captures');
-const { Parts } = require('./services/parts');
+const { Parts, RIFFS } = require('./services/parts');
+// Your Jam riffs play like songs: 'riff:<id>' (what you jammed over) or 'riff:<id>:learn' (with your recording)
+const riffOf = (id) => {
+  const m = /^riff:([a-z0-9-]{6,40})(:learn)?$/.exec(String(id || ''));
+  return m ? { id: m[1], variant: m[2] ? 'learn' : 'play' } : null;
+};
 const { GreenRoom } = require('./services/greenroom');
 
 protocol.registerSchemesAsPrivileged([
@@ -95,6 +100,7 @@ const needDev = () => {
 };
 let takes;
 let parts; // your own parts (Record take, transcribed)
+const partsStore = { audioPath: (...a) => parts.audioPath(...a) }; // (the file server has its own `parts`)
 let captures;
 let room; // Backstage (4.3; Friends before)
 let updates; // 4.1.4: newer Stagehand from GitHub releases
@@ -161,6 +167,7 @@ function withStems(s) {
 }
 
 function requireSong(id) {
+  if (riffOf(id)) return { id, riff: true, title: 'My riff', artist: '', path: null, arrangements: [] };
   const s = library.get(id);
   if (!s) throw Object.assign(new Error('That song is no longer in the library'), { code: 'NO_SONG' });
   return s;
@@ -336,6 +343,11 @@ async function serve(req) {
   } else if (u.host === 'capture') {
     if (parts.length !== 2) return notFound();
     file = captures.filePath(parts[0], parts[1]);
+  } else if (u.host === 'riff') {
+    // a Jam riff's audio, played like a song
+    const m = parts.length === 2 && /^[a-z0-9-]{6,40}$/.test(parts[0]) ? /^(play|learn)\.wav$/.exec(parts[1]) : null;
+    if (!m) return notFound();
+    file = partsStore.audioPath(RIFFS, parts[0], m[1]);
   } else if (u.host === 'take') {
     if (parts.length !== 1 || !/^k_[a-f0-9]{10}$/.test(parts[0])) return notFound();
     await takes.list();
@@ -364,7 +376,7 @@ async function serve(req) {
     headers.set('Content-Type', 'image/avif');
     return new Response(res.body, { status: res.status, headers });
   }
-  if (u.host === 'take') {
+  if (u.host === 'take' || u.host === 'riff') {
     // 4.1.2: the Recordings window sends a recording's sound into the sound engine,
     // which a browser only allows when the file says the app's own page may read it
     const headers = new Headers(res.headers);
@@ -768,6 +780,8 @@ function registerIpc() {
   handle('parts:list', (songId) => parts.list(songId));
   handle('parts:audio', (songId, id) => parts.audio(songId, id));
   handle('parts:remove', (songId, id) => parts.remove(songId, id));
+  handle('parts:saveAudio', (songId, id, variant, bytes) => parts.saveAudio(songId, id, variant, bytes));
+  handle('parts:rename', (songId, id, name) => parts.rename(songId, id, name));
   handle('takes:save', (t) => takes.save(t));
   handle('takes:remove', async (id) => {
     const r = await takes.remove(id);
@@ -964,6 +978,8 @@ function registerIpc() {
   });
 
   handle('audio:prepare', async (songId) => {
+    const r = riffOf(songId);
+    if (r) return parts.audioInfo(RIFFS, r.id, r.variant);
     const song = requireSong(songId);
     return withFileRead(song.path, () => audio.prepare(song));
   });
@@ -975,8 +991,9 @@ function registerIpc() {
   });
 
   // your own parts come after the song's (they never replace one)
-  handle('tab:list', async (songId) => [...tabs.list(requireSong(songId)), ...(await parts.arrangements(songId).catch(() => []))]);
+  handle('tab:list', async (songId) => riffOf(songId) ? (await parts.arrangements(RIFFS)).filter((a) => a.id === `mine:${riffOf(songId).id}`).map((a) => ({ ...a, bonus: false })) : [...tabs.list(requireSong(songId)), ...(await parts.arrangements(songId).catch(() => []))]);
   handle('tab:vocals', (songId) => {
+    if (riffOf(songId)) return null;
     const song = requireSong(songId);
     return withFileRead(song.path, () => tabs.vocals(song));
   });
@@ -984,6 +1001,7 @@ function registerIpc() {
   handle('tab:vocalDiff', (lyrics) => vocalDifficulty(Array.isArray(lyrics) ? lyrics.slice(0, 20000) : []));
   handle('tab:load', (songId, arrId) => {
     const song = requireSong(songId);
+    if (riffOf(songId)) return parts.tab(RIFFS, `mine:${riffOf(songId).id}`);
     if (String(arrId || '').startsWith('mine:')) return parts.tab(songId, arrId);
     return withFileRead(song.path, () => tabs.load(song, arrId ? String(arrId) : null));
   });
