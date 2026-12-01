@@ -25,6 +25,7 @@
 .enc-bubble.right::after { right: auto; left: 34px; }
 .enc-text { min-height: 1.35em; }
 .enc-text em { font-style: normal; color: #c25b00; }
+.enc-text small { color: #8a7a64; font-size: 12px; font-weight: 600; margin-left: 4px; white-space: nowrap; }
 .enc-x { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: #7a6a55; cursor: pointer; }
 .enc-x svg { width: 13px; height: 13px; }
 .enc-x:hover { background: rgba(0,0,0,.08); color: #1a130c; }

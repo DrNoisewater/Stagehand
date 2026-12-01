@@ -22,8 +22,6 @@ const FINGER = [15, 330];
 const MOUTH = [470, 255];
 const ART = 'art/encore/';
 const KEY = 'stagehand.encore';
-const SEEN = 'stagehand.encoreSeen';
-const NEWS_ID = '4.37';
 const reduced = () => document.documentElement.dataset.calm === 'true' || matchMedia('(prefers-reduced-motion: reduce)').matches;
 const MIC = [565, 375];
 const HAIR = [560, 70];
@@ -378,7 +376,7 @@ function say(html, options, hold) {
   E.text.innerHTML = '';
   E.opts.innerHTML = '';
   E.s.talking = true;
-  const parts = String(html).split(/(<em>.*?<\/em>)/);
+  const parts = String(html).split(/(<em>.*?<\/em>|<small>.*?<\/small>)/);
   let i = 0;
   let pi = 0;
   let out = '';
@@ -404,7 +402,7 @@ function say(html, options, hold) {
       return done();
     }
     const part = parts[pi];
-    if (part.startsWith('<em>')) {
+    if (part.startsWith('<')) {
       out += part;
       pi++;
     } else {
@@ -415,7 +413,7 @@ function say(html, options, hold) {
         i = 0;
       }
     }
-    E.text.innerHTML = out + (pi < parts.length && !parts[pi].startsWith('<em>') ? parts[pi].slice(0, i) : '');
+    E.text.innerHTML = out + (pi < parts.length && !parts[pi].startsWith('<') ? parts[pi].slice(0, i) : '');
     setTimeout(step, 26);
   };
   // the bubble waits until he has taken shape
@@ -567,30 +565,63 @@ export function hide({ force = false } = {}) {
 }
 
 // ----------------------------------------------------------- where he shows --
-/** Once per Stagehand update: who he is and what's new, pointing at it. */
-export function news() {
-  let seen = null;
+/**
+ * What's new: after an update he gives a short tour of each new thing, once. He points at it
+ * where it's on screen (at: a selector), or says it from home; `open` adds a Show me that
+ * goes there. Add an entry here with every release that brings something new (keep only
+ * the last release or two, so a fresh install isn't toured through history).
+ */
+export const FEATURES = [
+  { id: '4.37-coach', at: '.nav-section[data-page="coach"]', acts: ['beckon'], text: 'New: your <em>Coach</em>. Ten minutes a day, the bits that cost you notes, and songs like the ones you’ve mastered.', open: 'coach' },
+  { id: '4.37-bends', acts: ['sing'], text: 'On the highway, bends show <em>how far</em> now: climb the rungs to the gold bar. A wave on the note means <em>vibrato</em>.' },
+  { id: '4.37-jump', at: '.nav-section[data-page="coach"]', acts: ['conduct'], text: 'Want one riff? <em>Jump in</em> on the Coach: any song, click a section, it loops.' },
+  { id: '4.37-settings', at: '#btn-settings', acts: ['laugh'], text: 'Too much of me? Tell me in <em>Settings › Display</em>.' },
+];
+const FSEEN = 'stagehand.encoreFeatures';
+function seenSet() {
   try {
-    seen = localStorage.getItem(SEEN);
+    return new Set(JSON.parse(localStorage.getItem(FSEEN) || '[]'));
+  } catch (_) {
+    return new Set();
+  }
+}
+function markSeen(id) {
+  const s2 = seenSet();
+  s2.add(id);
+  try {
+    localStorage.setItem(FSEEN, JSON.stringify([...s2]));
   } catch (_) {}
-  if (seen === NEWS_ID || level() === 'never') return;
-  const item = document.querySelector('.nav-section[data-page="coach"]');
-  if (!item || !item.getClientRects().length) return;
-  const ok = show({
-    near: item,
-    aim: item,
-    acts: ['wave'],
-    text: 'New: your <em>Coach</em>. Ten minutes a day, picked for you.',
-    options: [
-      { label: 'Show me', cheer: true, go: () => import('./store.js').then((st) => st.setPage('coach')) },
-      { label: 'Later', alt: true },
-    ],
-  });
-  if (ok)
-    try {
-      localStorage.setItem(SEEN, NEWS_ID);
-    } catch (_) {}
-  return ok;
+}
+const visible = (sel) => {
+  const el = sel && document.querySelector(sel);
+  return el && el.getClientRects().length ? el : null;
+};
+
+/** The tour of what's new (all: every entry, asked for from "What now?"). True when it starts. */
+export function news({ all = false } = {}) {
+  if (level() === 'never' || engine.playing) return false;
+  const seen = seenSet();
+  const list = FEATURES.filter((f) => all || !seen.has(f.id));
+  if (!list.length) return false;
+  const go = (page) => import('./store.js').then((st) => st.setPage(page));
+  const step = (i) => {
+    const f = list[i];
+    if (!f) return;
+    markSeen(f.id);
+    const last = i === list.length - 1;
+    const count = list.length > 1 ? ` <small>${i + 1}/${list.length}</small>` : '';
+    const options = [];
+    if (f.open) options.push({ label: 'Show me', cheer: true, go: () => go(f.open) });
+    options.push(last ? { label: 'Got it', alt: !!f.open } : { label: 'Next', stay: true, alt: !!f.open, go: () => step(i + 1) });
+    if (!last) options.push({ label: 'Skip', alt: true, go: () => list.slice(i + 1).forEach((x) => markSeen(x.id)) });
+    const el = visible(f.at);
+    const text = f.text + count;
+    if (el) show({ near: el, aim: el, text, acts: f.acts || ['nod'], options });
+    else if (E && E.s.docked && E.p > 0.5) moment({ text, acts: f.acts || ['nod'], options });
+    else show({ peek: 'corner', size: 0.75, text, acts: f.acts || ['nod'], options });
+  };
+  step(0);
+  return true;
 }
 
 /** The Coach page, once a day: the plan, pointing at it. */
@@ -775,6 +806,7 @@ function whatNow() {
     { label: 'Practise', go: () => go('coach') },
     { label: 'Surprise me', cheer: true, go: () => surprise() },
     { label: 'Just jam', go: () => go('play') },
+    { label: 'What’s new', stay: true, go: () => news({ all: true }) },
     { label: 'Tell me something', alt: true, stay: true, go: () => { const i = Math.floor(Math.random() * QUIPS.length); E.acts = ['laugh']; say(QUIPS[i], [], 3600); } },
   ]);
 }
