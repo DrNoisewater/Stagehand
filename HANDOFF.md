@@ -47,6 +47,11 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 
 **Not done / open:** unsure notes are still scored (the brief wants them left out until checked: do it with the editor); synthetic sounds only (no pick click, no fret noise), real DI recordings unmeasured; Setup grows ~4 MB (the wasm is packed, not fetched). Strum spread kept only as `sep`; chord bends not kept. The review/edit screen (with maybe notes to tick) with hear-the-chart, loop passes, free Jam takes (drums/metronome/silence, no song), stems for missing parts (step 3), PSARC export + Wwise (step 4). The physical tuning is assumed (standard with the Drop, else the song's).
 
+**Next up (agreed 2026-12-01, build in a fresh session, in this order):**
+1. **Jam riffs** (the user: "the option to create a part for a song, but also the ability to jam and write a riff that it can reproduce on its own highway, kept in a separate list"). Record take in Jam with no song (drum groove, metronome or silence) → charted the same way → saved as a riff, its own little song on its own highway. Behind it plays whatever you jammed over (the groove or metronome at the take's tempo; a soft click for silence); your recording muted, with a switch to hear it to learn by ear. **My riffs** in two places: a shelf on the Jam page and a separate section on the Songs page, never mixed with library songs. Parts for songs stay as they are. Likely: riffs as pseudo-songs (`riff:<id>`) answered in main by `audio:prepare`/`tab:list`/`tab:load`, stored beside `Parts/` (e.g. `Riffs/`), beats from the groove tempo (free time keeps no grid). Check first how `stage.load` and `requireSong` take a song with no .psarc.
+2. **The edit screen** (Review chart): hear the take / the chart played back / both, loop, slow down, add/delete/move notes, change string, tick "maybe" notes; unsure notes left out of scoring until checked.
+3. Loop passes, stems for songs missing a part, Rocksmith export (Wwise asked for at first export).
+
 **Ask the user:** record a bass riff over a song (Now playing → Record take), Stop: does the toast count the right notes? Does Play my part show what you played, in time? Try the E-shown, F-played test.
 
 ### 4.36.0 — Five new pedals, the MX-50 multi-effects unit, calmer HD styles, no lag picking backgrounds (2026-11-29; nothing tried on the user's PC)
