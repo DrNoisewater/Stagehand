@@ -34,6 +34,7 @@ const { RigAudio } = require('./services/rigaudio');
 const { ToneStore, ToneIndex } = require('./services/tones');
 const { MultiFxStore } = require('./services/multifx');
 const { Stats, Takes } = require('./services/stats');
+const { coachRuns, coachSkills, ArtistTags } = require('./services/coach');
 const { Levels } = require('./services/levels');
 const { CareerBackups } = require('./services/profile-backup');
 const { lifetime } = require('./services/lifetime');
@@ -83,6 +84,7 @@ let rsprofiles;
 let rigAudio;
 let glimpseLine; // TEMPORARY (4.32), see TODO.md
 let mb;
+let artistTags = null; // 4.37: the styles of your library's artists, for the Coach
 let discover;
 let importer;
 let songFinder = null; // 4.12: CustomsForge in a Stagehand window
@@ -630,6 +632,9 @@ function registerIpc() {
   });
   handle('stats:summary', (period) => stats.summary(period));
   handle('stats:best', () => stats.best());
+  // 4.37: the Coach: your runs per song and section, and the styles of music your artists play
+  handle('coach:data', () => ({ runs: coachRuns(stats.data.sessions), skills: coachSkills(stats.data.sessions), tags: artistTags ? artistTags.all() : {}, pending: artistTags ? artistTags.pending() : 0 }));
+  handle('coach:learn', (names) => (artistTags && Array.isArray(names) ? artistTags.learn(names.slice(0, 2000).map(String)) : 0));
   handle('levels:state', () => levels.state());
   handle('levels:did', async (id) => {
     const was = levels.state().level;
@@ -1471,6 +1476,8 @@ app.whenReady().then(async () => {
   mb = new MusicBrainz({ cacheDir: D.musicbrainz, fetchImpl: politeFetch, userAgent, log });
   covers = new Covers({ dir: D.covers, fetchImpl: politeFetch, userAgent, log });
   discover = new Discover({ file: path.join(D.roaming, 'discover.json'), mb, library, log, official: officialList });
+  artistTags = new ArtistTags({ file: path.join(D.roaming, 'artist-tags.json'), mb, log });
+  artistTags.load().catch(() => {});
   await discover.load();
   // 4.25: a song request kept while offline goes out by itself: soon after start, then every 20 minutes
   {

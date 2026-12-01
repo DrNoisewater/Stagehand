@@ -1555,6 +1555,11 @@ export function previewHighway(song, tab, clock) {
 export const previewTab = (tab) => highway && highway.previewTab(tab);
 export const previewResize = () => highway && highway.previewResize();
 export const endPreview = () => highway && highway.endPreview();
+/** 4.37: a lesson ({ lesson, level, demo }, lessons.js) on the highway. */
+export function openLesson(spec) {
+  makeHighway();
+  return highway.lesson(spec);
+}
 /** The timing check from anywhere (the guide): on the highway, back where you were after. */
 export function openTimingCheck() {
   makeHighway();

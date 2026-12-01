@@ -132,6 +132,10 @@ contextBridge.exposeInMainWorld('stagehand', {
     summary: (period) => call('stats:summary', period),
     best: () => call('stats:best'),
   },
+  coach: {
+    data: () => call('coach:data'),
+    learn: (names) => call('coach:learn', names),
+  },
   career: {
     lifetime: () => call('career:lifetime'),
     backups: () => call('career:backups'),

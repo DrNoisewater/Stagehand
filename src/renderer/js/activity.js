@@ -10,7 +10,7 @@
  */
 import { state, on } from './store.js';
 import { api } from './api.js';
-import { h, icon, stemsLeft } from './ui.js';
+import { h, icon, esc as escHtml, stemsLeft } from './ui.js';
 
 const KEEP_DONE_MS = 90 * 1000; // a finished job stays in the summary this long
 const jobs = new Map(); // id -> { id, kind, label, song, state, progress, phase, eta, at, endedAt, cancel, retry, first }
@@ -46,7 +46,11 @@ function fromStems(u) {
     const finishing = p !== null && p >= 0.985;
     setJob(id, { ...base, state: finishing ? 'finalizing' : 'running', progress: finishing ? null : p, phase: finishing ? 'Finalizing' : u.message || 'Separating', eta: finishing ? '' : stemsLeft(u) });
   } else if (u.state === 'ready') {
-    if (prev && !prev.endedAt) setJob(id, { ...base, state: 'done', progress: 1, phase: 'Stems ready', eta: '' });
+    if (prev && !prev.endedAt) {
+      setJob(id, { ...base, state: 'done', progress: 1, phase: 'Stems ready', eta: '' });
+      // 4.37: Encore says so, and offers to play it
+      import('./encore.js').then((enc) => enc.moment({ text: `<em>${escHtml(base.song || 'Your song')}</em> is split. Every part, on its own.`, acts: ['conduct'], options: [{ label: 'Play it', go: () => import('./actions.js').then((a) => a.playAlong(u.songId)) }, { label: 'Later', alt: true }] })).catch(() => {});
+    }
   } else if (u.state === 'error') setJob(id, { ...base, state: 'failed', progress: null, phase: u.message || 'It didn’t work', eta: '' });
   else if (u.state === 'none' && prev && !prev.endedAt) setJob(id, { ...base, state: 'canceled', progress: null, phase: 'Stopped', eta: '' });
 }

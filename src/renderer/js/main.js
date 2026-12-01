@@ -21,6 +21,7 @@ import './nowpanel.js';
 import './tonespage.js';
 import './showroom.js';
 import './progress.js';
+import './coach.js';
 import './room.js';
 import './greenroom.js';
 import './stemformat.js';
@@ -126,6 +127,13 @@ api.app
   .catch(() => {});
 
 actions.register({ stage, inspector, dialogs });
+
+// 4.37: Encore lives at the bottom of the menu; once the app has settled he shows what's new
+// (once per update) or says hello (once a day)
+setTimeout(() => import('./encore.js').then((enc) => enc.home()).catch(() => {}), 1800);
+setTimeout(() => import('./encore.js').then((enc) => enc.news() || enc.welcome()).catch(() => {}), 5200);
+// and now and then turns up on a page, like a picture come to life
+on('page', () => import('./encore.js').then((enc) => enc.ambient(state.page)).catch(() => {}));
 
 // 4.1.6: the search box (suggestions, Tab to finish, recent searches) lives in searchbox.js
 document.getElementById('btn-settings').onclick = () => dialogs.settings();

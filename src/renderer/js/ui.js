@@ -63,6 +63,7 @@ const ICONS = {
   wand: '<path d="M5 19l10-10M14 6l1-2 1 2 2 1-2 1-1 2-1-2-2-1z"/>',
   guitar: '<path d="M14 4l6 6-9 9H5v-6z"/><path d="M12 6l6 6"/>',
   chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/>',
   tones: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="8" cy="12" r="2"/><circle cx="16" cy="12" r="2"/>',
   record: '<circle cx="12" cy="12" r="6"/>',
   stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>',

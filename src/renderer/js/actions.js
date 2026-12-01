@@ -73,6 +73,33 @@ export async function playAs(id, mode, part = null) {
   await playAlong(id);
 }
 
+/**
+ * 4.37 (Coach): straight into one section of a song on the highway, looping it, on a part.
+ * Below full speed the speed trainer is on: 5% faster each pass, up to full speed.
+ */
+export async function practiseSection(id, part, sec, speed = 1) {
+  const song = state.songs.get(id);
+  if (!song || !stageApi || !sec) return;
+  state.modeNext = { id, mode: 'guitar', part };
+  const loop = { start: sec.start, end: sec.end, label: sec.label };
+  const at = Math.max(0, sec.start - 1.5); // a moment to come in
+  const cur = stageApi.current && stageApi.current();
+  const same = cur && cur.id === id && stageApi.loadInfo && stageApi.loadInfo().phase === 'ready';
+  const loading = same ? null : stageApi.load(song, { autoplay: false, at, loop });
+  if (stageApi.openHighway) stageApi.openHighway();
+  const { setPage } = await import('./store.js');
+  setPage('now');
+  await loading;
+  if (same) {
+    if (stageApi.engine.playing) stageApi.toggle();
+    stageApi.repeat.start(loop);
+    stageApi.seekTo(at);
+  }
+  stageApi.engine.setSpeed(Math.min(1, speed));
+  if (speed < 0.999) stageApi.repeat.setTrainer(true);
+  if (!stageApi.engine.playing) stageApi.toggle();
+}
+
 /** 4.14: has this song been split into stems (or is it being split right now)? */
 export function stemPhase(song) {
   if (!song) return 'none';

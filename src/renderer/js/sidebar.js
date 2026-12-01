@@ -229,6 +229,8 @@ function build(root) {
   // 4.23: Karaoke is no longer a page of its own: it's a list under Songs (and a button on every song)
   top.append(section({ page: 'tones', label: 'Tones', iconName: 'tones', gel: 'var(--gel-bass)' }));
   top.append(section({ page: 'gear', label: 'Gear', iconName: 'amp', gel: 'var(--gel-lead, #ff6b3d)' }));
+  // 4.37: Coach: today's practice, the songs you nearly have, what to play next
+  top.append(section({ page: 'coach', label: 'Coach', iconName: 'target', gel: 'var(--gel-lead, #ff6b3d)' }));
   top.append(section({ page: 'progress', label: 'Progress', iconName: 'chart', gel: 'var(--gel-piano)' }));
   top.append(
     section({
@@ -252,8 +254,12 @@ function build(root) {
   top.append(section({ page: 'greenroom', label: 'Backstage', iconName: 'people', gel: 'var(--gel-bass)', badge: unread ? String(unread) : '', onClick: () => (emit('pass-drop'), setPage('greenroom')) }));
   // 4.1.2: a walk-through for people new to Rocksmith songs (opens a window, not a page), last on the menu
   top.append(section({ page: 'guide', label: 'Getting started', iconName: 'info', gel: 'var(--gel-other)', onClick: () => import('./guide.js').then((g) => g.openGuide()) }));
+  // 4.37: the App tour: Encore shows you around the real app
+  top.append(section({ page: 'tour', label: 'App tour', iconName: 'sparkle', gel: 'var(--gel-other)', onClick: () => import('./tour.js').then((m) => m.startTour()) }));
 
   root.append(top);
+  // 4.37: Encore's home (encore.js puts him here)
+  root.append(h('div.enc-home', { 'aria-hidden': 'true' }));
   root.append(h('div.roadshow-sticker', { 'aria-hidden': 'true' },
     decorativeImage(`sidebar-${state.page}`, 'roadshow-side-art'),
     h('span', { text: tagline(page, songs) })));

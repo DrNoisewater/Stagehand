@@ -60,4 +60,5 @@ A session once started from a copy several versions old (3.9 while GitHub had 4.
 - Don't add npm dependencies to the app: everything is vendored or plain JS/C.
 - Comments and UI text are plain, short sentences. User-facing text never mentions code.
 - `README.md` is for players (it also ships inside the Windows zip): what Stagehand does, how to install it, short and plain. No file formats, internals or test details there. What's new is one line per release.
+- New features get an entry in `FEATURES` in `src/renderer/js/encore.js`, so Encore (the app's guide) shows them off after the update.
 - `HANDOFF.md` is this project's notes file: update it with each change (format at its "How to add an entry"), keeping it short.

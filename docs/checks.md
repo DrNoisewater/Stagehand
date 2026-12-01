@@ -72,6 +72,8 @@ SH_AUDIT=test/e2e/piano-audit.js node test/e2e/ui3-chromium.js native/build/stag
 SH_AUDIT=test/e2e/riff-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir>
 # Sing along's settings in the full page (the microphone picker, the look) and the Karaoke page
 SH_AUDIT=test/e2e/sing-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir>
+# 4.37: the Coach's Technique section, a lesson sheet, a lesson on the highway (Watch it, its result) (~3 min; build the fake helper first)
+SH_AUDIT=test/e2e/coach-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir>
 # Getting started in the full page: every page opens and stays short, every Show me circles its control
 SH_AUDIT=test/e2e/guide-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir>
 # Discover's look on made-up results, artist, gaps and Wanted; writes discover-*.png
