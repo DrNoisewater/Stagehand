@@ -24,7 +24,71 @@ const ART = 'art/encore/';
 const KEY = 'stagehand.encore';
 const SEEN = 'stagehand.encoreSeen';
 const NEWS_ID = '4.37';
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduced = () => document.documentElement.dataset.calm === 'true' || matchMedia('(prefers-reduced-motion: reduce)').matches;
+const MIC = [565, 375];
+const HAIR = [560, 70];
+
+/**
+ * His moves. Each is a pose over time u (seconds since it started): arm and head turns,
+ * a lean of the whole figure (+ is backwards from where he faces), a lift, a turn about
+ * himself (flip: 1 facing, −1 turned round), wilder hair, and what comes off him (fx).
+ * e is an ease in and out so every move starts and ends where he stands.
+ */
+const TAU = Math.PI * 2;
+export const ACTS = {
+  wave: { dur: 1.6, pose: (u, e) => ({ arm: e * (22 + Math.sin(u * 12) * 14), head: Math.sin(u * 5) * 3 }) },
+  nod: { dur: 1.2, pose: (u, e) => ({ head: e * Math.sin(u * TAU * 2) * 6 }) },
+  beckon: { dur: 2, pose: (u, e) => ({ arm: e * (6 + Math.sin(u * TAU * 1.6) * 11), head: e * Math.sin(u * TAU * 1.6) * 4 }) },
+  bow: {
+    dur: 1.9,
+    pose: (u, e, d) => {
+      const k = Math.sin((Math.PI * u) / d);
+      return { lean: -17 * k, head: -10 * k, arm: -22 * k, y: 10 * k };
+    },
+  },
+  headbang: {
+    dur: 2.8,
+    pose: (u, e) => ({ head: e * (Math.sin(u * TAU * 2.4) * 15 - 4), y: -e * Math.abs(Math.sin(u * TAU * 2.4)) * 7, arm: e * (12 + Math.sin(u * TAU * 2.4 + 1) * 9), hair: 1 + e * 1.6 }),
+    fx: (u) => Math.random() < 0.25 && spark(HAIR, 1),
+  },
+  conduct: {
+    dur: 3.4,
+    pose: (u, e) => ({ arm: e * (16 * Math.sin(u * TAU) + 11 * Math.sin(u * TAU * 2) + 6), head: e * Math.sin(u * TAU * 2) * 3, lean: e * Math.sin(u * TAU) * 1.5 }),
+    fx: () => spark(fingertip(), 2, 0.2), // a glowing trail off his fingertip
+  },
+  sing: {
+    dur: 3,
+    pose: (u, e) => ({ head: e * (12 + Math.sin(u * 8) * 1.5), lean: e * 4, arm: e * (20 + Math.sin(u * 3) * 7) }),
+    fx: (u) => Math.random() < 0.09 && glyph(MIC, Math.random() < 0.5 ? '♪' : '♫', 22),
+  },
+  fistpump: {
+    dur: 2.1,
+    pose: (u, e) => ({ arm: e * (20 + 19 * Math.sin((u * TAU) / 0.5)), y: -e * 9 * Math.max(0, Math.sin((u * TAU) / 0.5)), head: e * 5 * Math.sin((u * TAU) / 0.5) }),
+    fx: (u) => Math.sin((u * TAU) / 0.5) > 0.95 && spark(fingertip(), 6),
+  },
+  shrug: {
+    dur: 1.4,
+    pose: (u, e, d) => {
+      const k = Math.sin((Math.PI * u) / d);
+      return { arm: 24 * k, head: 8 * k, y: -7 * k };
+    },
+  },
+  laugh: {
+    dur: 1.7,
+    pose: (u, e) => {
+      const sh = Math.sin(u * TAU * 9);
+      return { head: e * (7 + sh * 3), lean: e * (3 + sh * 1.2), y: -e * Math.abs(sh) * 2.5, arm: e * 6 };
+    },
+    fx: () => Math.random() < 0.07 && glyph(MIC, 'HA', 15),
+  },
+  spin: {
+    dur: 1.2,
+    pose: (u, e, d) => ({ flip: Math.cos((u / d) * TAU), y: -8 * Math.sin((u / d) * Math.PI), hair: 1.8 }),
+    fx: () => Math.random() < 0.5 && spark([480, 420], 1),
+  },
+};
+const ease = (u, d) => clamp(Math.min(u / 0.25, (d - u) / 0.3));
+
 
 export function level() {
   try {
@@ -52,14 +116,16 @@ function build() {
   svg.style.position = 'absolute';
   svg.innerHTML = `
     <filter id="enc-wisp" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence id="enc-wispT" type="fractalNoise" baseFrequency="0.012 0.03" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="26" xChannelSelector="R" yChannelSelector="G"/></filter>
-    <filter id="enc-hair" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence id="enc-hairT" type="fractalNoise" baseFrequency="0.02 0.05" numOctaves="1" seed="8" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="9" xChannelSelector="R" yChannelSelector="G"/></filter>
+    <filter id="enc-hair" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence id="enc-hairT" type="fractalNoise" baseFrequency="0.02 0.05" numOctaves="1" seed="8" result="n"/><feDisplacementMap id="enc-hairD" in="SourceGraphic" in2="n" scale="9" xChannelSelector="R" yChannelSelector="G"/></filter>
     <filter id="enc-smoke" x="-40%" y="-40%" width="180%" height="180%"><feTurbulence id="enc-smokeT" type="fractalNoise" baseFrequency="0.028" numOctaves="3" seed="5" result="n"/><feDisplacementMap id="enc-smokeD" in="SourceGraphic" in2="n" scale="0" xChannelSelector="R" yChannelSelector="G"/></filter>`;
   const arm = h('div.enc-part.enc-arm', null, img('arm'));
   const lid = h('div.enc-lid');
   const head = h('div.enc-part.enc-head', null, img('hair', '.enc-hairimg'), img('face'), img('eyes', '.enc-eyes'), lid);
   const rig = h('div.enc-rig', null, img('tail', '.enc-tailimg'), img('body'), arm, head);
   const flip = h('div.enc-flip', null, rig);
-  const fig = h('div.enc', { 'aria-hidden': 'true' }, flip);
+  const hit = h('div.enc-hit', { title: 'Encore' });
+  hit.onclick = () => poke();
+  const fig = h('div.enc', { 'aria-hidden': 'true' }, flip, hit);
   const text = h('div.enc-text');
   const opts = h('div.enc-opts');
   const x = h('button.enc-x', { type: 'button', title: 'Not now', 'aria-label': 'Close', html: icon('x') });
@@ -69,8 +135,9 @@ function build() {
   document.body.append(svg, cv, fig, bubble);
   E = {
     fig, flip, rig, arm, head, lid, bubble, text, opts, cv, cx: cv.getContext('2d'),
-    smokeD: svg.querySelector('#enc-smokeD'), wispT: svg.querySelector('#enc-wispT'), hairT: svg.querySelector('#enc-hairT'),
-    s: { x: 0, y: 0, w: 380, flipped: false, mood: 'calm', aim: null, talking: false, size: 1, hop: 0 },
+    smokeD: svg.querySelector('#enc-smokeD'), wispT: svg.querySelector('#enc-wispT'), hairT: svg.querySelector('#enc-hairT'), hairD: svg.querySelector('#enc-hairD'),
+    s: { x: 0, y: 0, w: 380, flipped: false, mood: 'calm', aim: null, talking: false, size: 1, hop: 0, shadow: false },
+    acts: [], act: null, glyphs: [],
     p: 0, dir: 0, cur: { arm: 0, head: 0 }, sparks: [], smoke: [], raf: 0, t0: performance.now(), typing: 0, blink: 0,
   };
   addEventListener('resize', fitCanvas);
@@ -161,8 +228,54 @@ function drawFx(dt) {
     c.arc(p.x, p.y, p.r * p.life, 0, 6.283);
     c.fill();
   }
+  E.glyphs = E.glyphs.filter((g) => (g.life -= dt * 0.55) > 0);
+  c.textAlign = 'center';
+  for (const g of E.glyphs) {
+    g.x += g.vx + Math.sin(g.life * 9) * 0.5;
+    g.y += g.vy;
+    c.globalAlpha = Math.min(1, g.life * 1.6);
+    c.font = `900 ${g.size}px Georgia, serif`;
+    c.fillStyle = '#ffc46b';
+    c.fillText(g.ch, g.x, g.y);
+  }
   c.globalAlpha = 1;
   c.shadowBlur = 0;
+}
+
+/** Where his fingertip is in the art now (the arm turns about the shoulder). */
+function fingertip() {
+  const a = (E.cur.arm * Math.PI) / 180;
+  const dx = FINGER[0] - SHOULDER[0];
+  const dy = FINGER[1] - SHOULDER[1];
+  return [SHOULDER[0] + dx * Math.cos(a) - dy * Math.sin(a), SHOULDER[1] + dx * Math.sin(a) + dy * Math.cos(a)];
+}
+function spark(at, n = 1, spread = 1) {
+  const [x, y] = screenOf(at);
+  for (let i = 0; i < n; i++) E.sparks.push({ x: x + (Math.random() - 0.5) * 8, y: y + (Math.random() - 0.5) * 8, vx: (Math.random() - 0.5) * 2 * spread, vy: (-0.3 - Math.random() * 1.4) * spread, life: 1, r: 1 + Math.random() * 2 });
+}
+function glyph(at, ch, size) {
+  const [x, y] = screenOf(at);
+  E.glyphs.push({ x, y: y - 10, vx: (Math.random() - 0.3) * 0.8, vy: -0.7 - Math.random() * 0.6, life: 1, ch, size: size * (0.8 + Math.random() * 0.5) });
+}
+
+/** The move he's making now, if any: its pose, with its effects given off. */
+function actPose(now, rm) {
+  if (!E.act && E.acts.length && E.p >= 1) E.act = { name: E.acts.shift(), t0: now };
+  if (!E.act) return null;
+  const A = ACTS[E.act.name];
+  const u = (now - E.act.t0) / 1000;
+  if (!A || u >= A.dur) {
+    E.act = null;
+    return null;
+  }
+  if (A.fx && !rm) A.fx(u);
+  return A.pose(u, ease(u, A.dur), A.dur);
+}
+
+/** Make a move (or several, one after another). */
+export function act(...names) {
+  if (!E) return;
+  for (const n of names) if (ACTS[n]) E.acts.push(n);
 }
 
 let last = 0;
@@ -178,8 +291,12 @@ function frame(now) {
   else if (E.dir < 0) E.p = Math.max(0, E.p - dt / (rm ? 0.2 : 1.1));
   const p = E.p;
   const op = clamp((p - 0.12) / 0.3);
-  const lit = rm ? 1 : clamp((p - 0.62) / 0.33); // black silhouette, then his colours
-  const eyes = rm ? 0 : clamp((p - 0.3) / 0.15) * (1 - lit);
+  // black silhouette, then his colours (a shadow cameo stays a silhouette with lit eyes)
+  const lit = s.shadow ? Math.min(0.14, clamp((p - 0.62) / 0.33)) : rm ? 1 : clamp((p - 0.62) / 0.33);
+  const eyes = s.shadow ? clamp((p - 0.3) / 0.15) * 0.95 : rm ? 0 : clamp((p - 0.3) / 0.15) * (1 - lit);
+  const pose = actPose(now, rm) || {};
+  const flipK = pose.flip === undefined ? 1 : pose.flip;
+  const dirK = s.flipped ? -1 : 1; // leans go the way he faces
   const disp = rm ? 0 : (1 - clamp((p - 0.15) / 0.55)) * 130;
   const twist = rm ? 0 : (1 - clamp(p / 0.7)) * (E.dir > 0 ? -28 : 34);
   const float = rm ? 0 : Math.sin(t * 1.4) * 6;
@@ -191,24 +308,27 @@ function frame(now) {
   fig.style.left = `${s.x}px`;
   fig.style.top = `${s.y}px`;
   fig.style.opacity = String(op);
-  fig.style.transform = `translateY(${float - s.hop * 40 + (1 - p) * (E.dir > 0 ? 24 : -40)}px) rotate(${sway + twist}deg) scale(${0.8 + 0.2 * p})`;
+  fig.style.transform = `translateY(${float - s.hop * 40 + (pose.y || 0) + (1 - p) * (E.dir > 0 ? 24 : -40)}px) rotate(${sway + twist + (pose.lean || 0) * -dirK}deg) scale(${0.8 + 0.2 * p})`;
   fig.style.filter = disp > 0.5 ? `url(#enc-smoke) blur(${(1 - p) * 2.5}px)` : '';
   E.smokeD.setAttribute('scale', disp.toFixed(1));
   E.rig.style.setProperty('--lit', lit.toFixed(3));
   E.rig.style.setProperty('--eyes', eyes.toFixed(3));
   E.rig.style.transform = `scale(${K()})`;
-  E.flip.style.transform = s.flipped ? 'scaleX(-1)' : '';
+  E.flip.style.transform = `scaleX(${(s.flipped ? -1 : 1) * (Math.abs(flipK) < 0.04 ? 0.04 * Math.sign(flipK || 1) : flipK)})`;
   if (!rm) {
     E.wispT.setAttribute('baseFrequency', `${(0.012 + Math.sin(t * 0.7) * 0.003).toFixed(4)} ${(0.03 + Math.sin(t * 0.5) * 0.008).toFixed(4)}`);
     E.hairT.setAttribute('baseFrequency', `${(0.02 + Math.sin(t * 0.9) * 0.004).toFixed(4)} ${(0.05 + Math.cos(t * 0.6) * 0.01).toFixed(4)}`);
+    E.hairD.setAttribute('scale', String(Math.round(9 * (pose.hair || 1))));
   }
   // arm: points, talks with his hand, or hangs when it went badly
   const aim = aimAngle();
-  const armWant = aim !== null ? aim + Math.sin(t * 3) * 1.5 : s.mood === 'low' ? 14 + Math.sin(t * 1.2) * 2 : Math.sin(t * 1.7) * 3 + (s.talking ? Math.sin(t * 7) * 4 : 0);
-  E.cur.arm = lerp(E.cur.arm, armWant, 0.1);
+  let armWant = aim !== null ? aim + Math.sin(t * 3) * 1.5 : s.mood === 'low' ? 14 + Math.sin(t * 1.2) * 2 : Math.sin(t * 1.7) * 3 + (s.talking ? Math.sin(t * 7) * 4 : 0);
+  if (pose.arm !== undefined) armWant = pose.arm + (aim !== null ? aim * 0.3 : 0);
+  E.cur.arm = lerp(E.cur.arm, armWant, pose.arm !== undefined ? 0.35 : 0.1);
   E.arm.style.transform = `rotate(${E.cur.arm.toFixed(2)}deg)`;
-  const headWant = s.mood === 'low' ? -7 + Math.sin(t * 1.1) : s.mood === 'great' ? Math.sin(t * 6) * 4 : (s.talking ? Math.sin(t * 9) * 2.5 : 0) + Math.sin(t * 1.1) * 2;
-  E.cur.head = lerp(E.cur.head, headWant, 0.15);
+  let headWant = s.mood === 'low' ? -7 + Math.sin(t * 1.1) : s.mood === 'great' ? Math.sin(t * 6) * 4 : (s.talking ? Math.sin(t * 9) * 2.5 : 0) + Math.sin(t * 1.1) * 2;
+  if (pose.head !== undefined) headWant = pose.head;
+  E.cur.head = lerp(E.cur.head, headWant, pose.head !== undefined ? 0.4 : 0.15);
   E.head.style.transform = `rotate(${E.cur.head.toFixed(2)}deg)`;
   fig.classList.toggle('glow', lit > 0.9 && (s.talking || s.mood === 'great'));
   // blink now and then
@@ -220,7 +340,7 @@ function frame(now) {
   if (!rm) drawFx(dt);
   placeBubble();
   // gone: stop drawing altogether
-  if (E.dir < 0 && p === 0 && !E.smoke.length && !E.sparks.length) {
+  if (E.dir < 0 && p === 0 && !E.smoke.length && !E.sparks.length && !E.glyphs.length) {
     E.dir = 0;
     fig.style.display = 'none';
     E.cx.clearRect(0, 0, innerWidth, innerHeight);
@@ -309,7 +429,7 @@ export function cheer() {
  * (his top-left). aim: an element to point at. text: one short line (<em> for the bright bits).
  * options: [{ label, go, alt, cheer, stay }]. hold: ms before he goes by himself.
  */
-export function show({ near = null, aim = null, text = '', options = [], mood = 'calm', size = 1, hold = 0 } = {}) {
+export function show({ near = null, aim = null, text = '', options = [], mood = 'calm', size = 1, hold = 0, acts = [], shadow = false, peek = null } = {}) {
   if (level() === 'never' || engine.playing) return false;
   if (!E) build();
   const s = E.s;
@@ -329,6 +449,25 @@ export function show({ near = null, aim = null, text = '', options = [], mood = 
   } else if (near) {
     s.x = near.x;
     s.y = near.y;
+  } else if (peek) {
+    // a cameo at the edge: half out of the screen, looking in
+    if (peek === 'bottom') {
+      s.x = innerWidth * (0.45 + Math.random() * 0.3);
+      s.y = innerHeight - fh * 0.62;
+      s.flipped = false;
+    } else if (peek === 'left') {
+      s.x = -s.w * 0.18;
+      s.y = innerHeight * 0.3 + Math.random() * (innerHeight * 0.6 - fh * 0.5);
+      s.flipped = true;
+    } else if (peek === 'right') {
+      s.x = innerWidth - s.w * 0.72;
+      s.y = innerHeight * 0.25 + Math.random() * Math.max(0, innerHeight * 0.65 - fh * 0.6);
+      s.flipped = false;
+    } else {
+      s.x = innerWidth - s.w - 20;
+      s.y = innerHeight - fh - 30;
+      s.flipped = false;
+    }
   }
   if (aim) {
     const r = aim.getBoundingClientRect();
@@ -336,6 +475,9 @@ export function show({ near = null, aim = null, text = '', options = [], mood = 
   }
   s.aim = aim;
   s.mood = mood;
+  s.shadow = !!shadow;
+  E.acts = acts.filter((n) => ACTS[n]);
+  E.act = null;
   s.hop = mood === 'great' ? 1 : 0;
   const coming = E.dir <= 0 && E.p < 1;
   E.dir = 1;
@@ -347,8 +489,30 @@ export function show({ near = null, aim = null, text = '', options = [], mood = 
     last = 0;
     E.raf = requestAnimationFrame(frame);
   }
-  say(text, options, hold);
+  if (text) say(text, options, hold);
+  else {
+    E.typing++;
+    E.bubble.classList.remove('show');
+    if (hold) {
+      const my = E.typing;
+      setTimeout(() => my === E.typing && hide(), hold);
+    }
+  }
   return true;
+}
+
+// a poke: he does something and says something
+const QUIPS = ['Encore! Encore!', 'Careful, I bite. Only on the off-beat.', 'One more song. Then one more.', 'Louder.', 'I was a power chord once.', 'Shadows have the best tone.', 'You rang?', 'Tune up. I’ll wait.', 'Every song deserves an encore.', 'Ha! That tickles.'];
+let lastQuip = -1;
+function poke() {
+  if (!E || E.dir < 0) return;
+  const pick = ['laugh', 'spin', 'headbang', 'wave', 'fistpump', 'sing', 'conduct'][Math.floor(Math.random() * 7)];
+  let i = Math.floor(Math.random() * QUIPS.length);
+  if (i === lastQuip) i = (i + 1) % QUIPS.length;
+  lastQuip = i;
+  E.acts = [pick];
+  E.act = null;
+  say(QUIPS[i], [], 3600);
 }
 
 export function hide() {
@@ -375,6 +539,7 @@ export function news() {
   const ok = show({
     near: item,
     aim: item,
+    acts: ['wave'],
     text: seen ? 'New: I’m your <em>Coach</em> now. Ten minutes a day, picked for you.' : 'I’m <em>Encore</em>. New: your <em>Coach</em>. Ten minutes a day, picked for you.',
     options: [
       { label: 'Show me', cheer: true, go: () => import('./store.js').then((st) => st.setPage('coach')) },
@@ -398,6 +563,7 @@ export function coachHello(target, minutes, start) {
     near: target,
     aim: target,
     size: 0.8,
+    acts: ['beckon'],
     text: `Tonight: <em>${minutes} minutes</em>. Start with number one.`,
     options: [{ label: 'Let’s go', cheer: true, go: start }, { label: 'Later', alt: true }],
   });
@@ -423,7 +589,8 @@ export function afterSong({ card, acc, prev, notes, weakest, onRepeat }) {
   else if (acc < 0.6) (text = w ? `Rough one. <em>${w.label}</em> bit back. Loop it slower?` : 'Rough one. Again?'), (mood = 'low');
   else text = w ? `<em>${pct}%</em>. <em>${w.label}</em> is costing you.` : `<em>${pct}%</em>. Clean all the way.`;
   const options = w ? [{ label: `Loop ${w.label}`, cheer: mood !== 'low', go: onRepeat }, { label: 'Not now', alt: true }] : [{ label: 'Nice', alt: true }];
-  setTimeout(() => !card.hidden && show({ near: card, aim: bar || card, text, options, mood, size: 0.85 }), 500);
+  const acts = mastered ? ['bow', 'conduct'] : mood === 'great' ? ['fistpump'] : mood === 'low' ? ['shrug'] : ['nod'];
+  setTimeout(() => !card.hidden && show({ near: card, aim: bar || card, text, options, mood, size: 0.85, acts }), 500);
 }
 
 /** Settings › Display: how often he shows. */
@@ -443,7 +610,46 @@ export function settingsSection() {
   };
   draw();
   const tryIt = h('button.btn.soft', { type: 'button', text: 'Say hello' });
-  tryIt.onclick = () => show({ near: tryIt, aim: tryIt, text: 'Encore, at your service. Turn it up.', options: [{ label: 'Hi', cheer: true }] });
+  tryIt.onclick = () => show({ near: tryIt, text: 'Encore, at your service. Click me any time.', options: [{ label: 'Hi', cheer: true }], acts: ['wave', 'laugh'] });
   box.append(seg, h('div.disp-range', null, tryIt));
   return box;
+}
+
+// ------------------------------------------------------------------ cameos --
+/**
+ * Now and then, when a page opens, he turns up somewhere on it like a picture come to life:
+ * at an edge or in a corner, sometimes only a shadow with glowing eyes, with a line and a move,
+ * then he's gone. Only on "After every song", not with Less decoration, never while playing,
+ * at most once every 6 minutes. Click him for more.
+ */
+const SAYINGS = {
+  songs: [['Pick one. Any one. Not that one. Kidding.', 'conduct'], ['Every legend started with a song like this.', 'nod'], ['Double-click. I dare you.', 'beckon'], ['So many songs. So little calluses.', 'laugh']],
+  play: [['No chart. No rules. Just volume.', 'headbang'], ['Loop it. Layer it. Own it.', 'conduct'], ['The drums never get tired. Unlike drummers.', 'laugh'], ['Sing it like you mean it.', 'sing']],
+  tones: [['Tone is in the fingers. And the fuzz.', 'headbang'], ['More gain? Always more gain.', 'laugh'], ['Turn every knob. Then turn it back.', 'shrug']],
+  gear: [['Go on, touch the knobs. They don’t bite.', 'beckon'], ['Every amp has a secret.', 'nod'], ['That one goes to eleven.', 'fistpump']],
+  progress: [['Look how far you’ve come.', 'bow'], ['Streaks are made one evening at a time.', 'nod'], ['Every hour counts. I counted.', 'conduct']],
+  coach: [['Small fixes. Big encores.', 'conduct']],
+  discover: [['Your next obsession is out there.', 'beckon'], ['Dig deeper. The good stuff’s in the B-sides.', 'spin']],
+  greenroom: [['Backstage. Mind the cables.', 'wave'], ['Show them what you’ve got.', 'fistpump']],
+};
+const PLACES = ['peek-right', 'peek-bottom', 'corner', 'peek-left'];
+let lastCameo = 0;
+const lastLine = {};
+export function ambient(page) {
+  const lines = SAYINGS[page];
+  if (!lines || level() !== 'often' || engine.playing) return;
+  if (document.documentElement.dataset.decoration === 'reduced') return;
+  if (E && E.dir > 0) return; // already here
+  const now = Date.now();
+  if (now - lastCameo < 6 * 60 * 1000 || Math.random() > 0.45) return;
+  lastCameo = now;
+  let i = Math.floor(Math.random() * lines.length);
+  if (lines.length > 1 && i === lastLine[page]) i = (i + 1) % lines.length;
+  lastLine[page] = i;
+  const [text, move] = lines[i];
+  const place = PLACES[Math.floor(Math.random() * PLACES.length)];
+  setTimeout(() => {
+    if (engine.playing || (E && E.dir > 0)) return;
+    show({ peek: place.replace('peek-', ''), size: 0.7, text, acts: [move], hold: 6500, shadow: Math.random() < 0.35 });
+  }, 1600);
 }
