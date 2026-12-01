@@ -98,6 +98,7 @@ export async function keepTake({ di, rate, marks, ctx, takeId = null }) {
     beats: ctx.beats,
     sections: ctx.sections,
     ...(ctx.riff ? { riff: ctx.riff } : {}),
+    ...(ctx.source ? { source: ctx.source } : {}),
   };
   const { id } = await api.parts.save(part, new Uint8Array(di.buffer, di.byteOffset, di.byteLength));
   part.id = id;
@@ -153,7 +154,7 @@ export async function chartPart(songId, id, { pcm = null, rate = null } = {}) {
  * Returns the card, so the caller can hand it the take as you heard it (card.setAudio).
  */
 export function finishTake(args, { onPlay } = {}) {
-  const card = takeCard({ kind: args.ctx.kind, title: args.ctx.cardTitle || `Your ${args.ctx.kind === 'bass' ? 'bass' : 'guitar'} take`, song: args.ctx.title, L: args.di, rate: args.rate, seconds: args.di.length / args.rate, riff: !!args.ctx.riff });
+  const card = takeCard({ kind: args.ctx.kind, title: args.ctx.cardTitle || `Your ${args.ctx.kind === 'bass' ? 'bass' : 'guitar'} take`, song: args.ctx.title, L: args.di, rate: args.rate, seconds: args.di.length / args.rate, riff: !!args.ctx.riff, stem: String(args.ctx.source || '').startsWith('stem') });
   (async () => {
     let part;
     try {

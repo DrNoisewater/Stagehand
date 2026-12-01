@@ -77,7 +77,8 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
     g.paint = () => g.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(String(get()) === b.dataset.v)));
     return g;
   };
-  const hearSeg = seg('What you hear', [['take', 'My take', 'Your recording, through your tone'], ['chart', 'Chart', 'The chart, played on a plucked string'], ['both', 'Both']], () => (hear.take && hear.chart ? 'both' : hear.take ? 'take' : 'chart'), (v) => {
+  const stemPart = String(part.source || '').startsWith('stem');
+  const hearSeg = seg('What you hear', [['take', stemPart ? 'Stem' : 'My take', stemPart ? 'The separated stem it was charted from' : 'Your recording, through your tone'], ['chart', 'Chart', 'The chart, played on a plucked string'], ['both', 'Both']], () => (hear.take && hear.chart ? 'both' : hear.take ? 'take' : 'chart'), (v) => {
     hear.take = v !== 'chart';
     hear.chart = v !== 'take';
     remix();
@@ -149,7 +150,8 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
       rate = a.rate;
       let L = dry;
       let R = dry;
-      try {
+      // a take you played sounds through your tone; a stem is already the record's sound
+      if (!String(part.source || '').startsWith('stem')) try {
         const t = await renderTone(rig.tone, dry, rate, { ...rig.knobs, volume: Math.max(0.35, rig.knobs.volume ?? 0.7) });
         L = t.L;
         R = t.R;

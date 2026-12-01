@@ -288,10 +288,11 @@ class FakePortMain extends EventEmitter {
       return { key: 'song', url: '/song.wav', sampleRate: 48000, channels: 2, frames: 48000 * SECS, duration: SECS, bits: 16 };
     },
     'audio.preview': async () => ({ url: '/song.wav', duration: SECS, start: 0, length: Number(process.env.SH_PREVIEW_SECS) || 8 }),
-    'tab.list': async (id) => (riffOf(id) ? (await partsStore.arrangements(RIFFS)).filter((a) => a.id === `mine:${riffOf(id).id}`).map((a) => ({ ...a, bonus: false })) : tabs.list(song(id))),
+    'tab.list': async (id) => (riffOf(id) ? (await partsStore.arrangements(RIFFS)).filter((a) => a.id === `mine:${riffOf(id).id}`).map((a) => ({ ...a, bonus: false })) : [...tabs.list(song(id)), ...(await partsStore.arrangements(id).catch(() => []))]),
     'tab.vocals': (id) => (riffOf(id) ? null : tabs.vocals(song(id))),
     'tab.load': async (id, arr) => {
       if (riffOf(id)) return { ...(await partsStore.tab(RIFFS, `mine:${riffOf(id).id}`)), _for: id };
+      if (String(arr || '').startsWith('mine:')) return { ...(await partsStore.tab(id, arr)), _for: id };
       await later(tabDelay.get(id));
       return { ...(await tabs.load(song(id), arr)), _for: id };
     },

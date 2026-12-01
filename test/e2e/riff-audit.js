@@ -124,5 +124,16 @@ module.exports = async ({ page, outDir, check }) => {
   await page.locator('.ced .btn', { hasText: 'Close' }).click();
   await sleep(400);
   check(!(await page.locator('.ced').count()), 'the edit screen closes');
+  // a part a song doesn't have, charted from its stems
+  const sid = await page.evaluate(async () => { const { state } = await import('./js/store.js'); return [...state.songs.keys()][0]; });
+  await page.evaluate(async (sid) => { const { state } = await import('./js/store.js'); (await import('./js/stempart.js')).chartFromStems(state.songs.get(sid), 'bass'); }, sid);
+  await page.waitForSelector('.tkc.tkc-done, .tkc.tkc-failed', { timeout: 90000 });
+  await sleep(800);
+  const stemCard = await page.evaluate(() => ({ done: !!document.querySelector('.tkc.tkc-done'), title: document.querySelector('.tkc-title')?.textContent, sub: document.querySelector('.tkc-sub')?.textContent, status: document.querySelector('.tkc-status')?.textContent }));
+  check(stemCard.done && /from the stems/.test(stemCard.title) && /bass stem/.test(stemCard.sub), `a bass part charted from the stems (${JSON.stringify(stemCard)})`);
+  await page.screenshot({ path: path.join(outDir, 'riff-stemcard.png') });
+  await page.locator('.modal .btn', { hasText: 'Close' }).click();
+  const parts = await page.evaluate(async (sid) => (await (await import('./js/api.js')).api.tab.list(sid)).map((p) => p.name), sid);
+  check(parts.some((n) => /Bass from the stems/.test(n)), `it's a part of the song now (${parts.join(', ')})`);
   check(!errs.length, `no page errors (${errs.slice(0, 3).join(' | ')})`);
 };
