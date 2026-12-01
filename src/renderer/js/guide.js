@@ -23,6 +23,8 @@ import { state, bus, setPage, setView, setSelection } from './store.js';
 import { h, icon, esc, modal, toast } from './ui.js';
 import { rig } from './rig.js';
 
+import { level as encoreLevel, act as encoreAct } from './encore.js';
+
 const btn = (label, { iconName, cls = '', onClick } = {}) => {
   const b = h(`button.btn${cls ? '.' + cls : ''}`, { type: 'button', html: `${iconName ? icon(iconName) : ''}<span>${esc(label)}</span>` });
   if (onClick) b.addEventListener('click', onClick);
@@ -62,7 +64,8 @@ export function openGuide({ step = null } = {}) {
   let at = step ?? 0;
   const side = h('nav.gs-steps');
   const body = h('div.gs-body');
-  const cameo = decorativeImage('guide', 'roadshow-guide-art', {next:true});
+  // 4.37: Encore lives in the guide's side while it's open (the old picture if he's switched off)
+  const cameo = encoreLevel() === 'never' ? decorativeImage('guide', 'roadshow-guide-art', { next: true }) : h('div.enc-home.gs-enc-home', { 'aria-hidden': 'true' });
   const back = btn('Back', { cls: 'ghost' });
   const next = btn('Next', { cls: 'primary' });
   const skip = btn('Not now', { cls: 'ghost' });
@@ -117,7 +120,15 @@ export function openGuide({ step = null } = {}) {
     body.innerHTML = '';
     body.scrollTop = 0;
     const ctx = { close: () => m.close(), go, at };
-    body.append(h('div.gs-count', { text: `${cur} · ${mine.indexOf(PAGES[at]) + 1} of ${mine.length}` }), h('h3', { text: PAGES[at].title }), PAGES[at].draw(ctx));
+    const says = PAGES[at].says;
+    body.append(
+      h('div.gs-count', { text: `${cur} · ${mine.indexOf(PAGES[at]) + 1} of ${mine.length}` }),
+      says ? h('div.gs-says', null, h('b', { text: 'Encore' }), h('span', { html: says[0] })) : null,
+      h('h3', { text: PAGES[at].title }),
+      PAGES[at].draw(ctx)
+    );
+    // he makes a move to go with what he says
+    if (says && says[1]) encoreAct(says[1]);
     if (PAGES[at].show) body.append(h('div.gs-actions.gs-show', null, btn('Show me', { iconName: 'compass', cls: 'primary', onClick: () => showMe(PAGES[at].show, at, () => m.close()) })));
     back.disabled = at === 0;
     next.querySelector('span').textContent = at === PAGES.length - 1 ? 'Done' : 'Next';
@@ -132,8 +143,10 @@ export function offerGuide() {
   const ui = (state.settings && state.settings.ui) || {};
   if (!ui.guideSeen && !state.songs.size) return openGuide();
   // 4.17.1: the tour is shorter and has the newer things (singing, auto-tune, piano, the headset)
-  if ((ui.guideVersion || 1) < 3) {
-    api.settings.set({ ui: { guideVersion: 3 } }).catch(() => {});
+  // 4.37: Encore shows the new guide in his what's-new tour; the note is only for when he's switched off
+  if ((ui.guideVersion || 1) < 4) {
+    api.settings.set({ ui: { guideVersion: 4 } }).catch(() => {});
+    if (encoreLevel() !== 'never') return;
     toast({
       title: 'Getting started has a new tour',
       message: 'Everything in Stagehand on one page, then a short page for each: singing with auto-tune, piano, the Quest headset and more. Dip in any time.',
@@ -221,8 +234,12 @@ const OVERVIEW = [
   ['highway', 'Play along', 'Notes come down the highway; Stagehand listens and scores you.', 'The highway'],
   ['split', 'Stems', 'Mute the guitar, solo the bass, take the singer out.', 'Stems: mute any part'],
   ['library', 'Songs', 'Your library: search, lists, your best scores.', 'Songs'],
+  ['target', 'Coach', 'Today’s practice and the bits that cost you notes.', 'Coach'],
+  ['sparkle', 'Encore', 'Your guide: he lives at the bottom of the menu.', 'Encore'],
   ['guitar', 'Jam', 'Just play: tones, tuner, drums and a looper.', 'Jam'],
   ['tones', 'Tones and Gear', 'Amps and pedals you can turn, and tones of your own.', 'Tones and Gear'],
+  ['amp', 'The Lab', 'Nearly sixty strange pedals that really work.', 'The Lab'],
+  ['wand', 'Looks', 'Highway styles, moving backgrounds, app looks.', 'Looks'],
   ['mic', 'Sing and Karaoke', 'Sing any song, with auto-tune and funny voices.', 'Sing and Karaoke'],
   ['piano', 'Piano', 'Play any song on a USB keyboard, with sheet music.', 'Piano'],
   ['chart', 'Progress', 'Levels, streaks and what to practise next.', 'Progress'],
@@ -235,6 +252,7 @@ const PAGES = [
   {
     group: 'Get set up',
     title: 'Welcome',
+    says: ['I’m <em>Encore</em>, your guide. I live at the bottom of the menu. Click me any time.', 'wave'],
     draw: ({ go }) =>
       h(
         'div',
@@ -248,6 +266,7 @@ const PAGES = [
   {
     group: 'Get set up',
     title: 'Your guitar',
+    says: ['Plug in. I’ll listen to every note. Even the wrong ones.', 'laugh'],
     draw: () =>
       h(
         'div',
@@ -261,6 +280,7 @@ const PAGES = [
   {
     group: 'Get set up',
     title: 'Get songs',
+    says: ['No songs, no show. Let’s fix that.', 'beckon'],
     draw: () => {
       const n = state.songs.size;
       const box = h('div');
@@ -299,6 +319,7 @@ const PAGES = [
   {
     group: 'Get set up',
     title: 'Tune up',
+    says: ['Tune first. Always. Trust me.', 'nod'],
     draw: (ctx) =>
       h(
         'div',
@@ -326,6 +347,7 @@ const PAGES = [
   {
     group: 'Play a song',
     title: 'What’s in Stagehand',
+    says: ['Everything we’ve got, on one page. Click anything.', 'conduct'],
     draw: ({ go }) =>
       h(
         'div',
@@ -346,6 +368,7 @@ const PAGES = [
   {
     group: 'Play a song',
     title: 'The highway',
+    says: ['Notes come at you. You hit them. I cheer.', 'headbang'],
     draw: () =>
       h(
         'div',
@@ -357,7 +380,9 @@ const PAGES = [
           ['Slow it down', 'The speed chip at the top: try 70 % on something new. The pitch stays the same.'],
           ['Repeat a part', 'Click a section (Verse, Chorus…) to jump there, or press L to repeat it until you’ve got it.'],
           ['Tools', 'Score attack, record a video clip, and the timing check.'],
-          ['Master Settings', 'The pull-out tab on the side: the mix, tuning, lyrics, chord names and more.']
+          ['Master Settings', 'The pull-out tab on the side: the mix, tuning, lyrics, chord names and more.'],
+          ['Bends', 'A ladder stands on a bent note: a rung for every half step, and a gold bar for how far to bend. A wave on the note means vibrato (shake it with your fretting hand).'],
+          ['Other views', 'T switches to Tab view; the Waveform view shows the whole song to click around in.']
         ),
         p('At the end, a score card shows how each section went and what to practise.')
       ),
@@ -365,6 +390,7 @@ const PAGES = [
   {
     group: 'Play a song',
     title: 'Stems: mute any part',
+    says: ['Take the guitarist out. You’re the guitarist now.', 'conduct'],
     show: { title: 'Split stems', at: [() => [...document.querySelectorAll('#inspector button')].find((b) => /stems/i.test(b.textContent)), '#inspector'], go: pickASong, tip: 'Select a song, then press Split stems here. It works in the background; the coloured bars next to the song fill in when its stems are ready.' },
     draw: () =>
       h(
@@ -382,6 +408,7 @@ const PAGES = [
   {
     group: 'Around Stagehand',
     title: 'Songs',
+    says: ['Your whole collection. Pick one. Any one.', 'beckon'],
     show: { title: 'Search', at: '.titlebar .search', go: () => setView({ kind: 'all' }), tip: 'Type here from anywhere: songs, artists, albums and tunings come up as you type. Tab finishes a name, ↑ ↓ and Enter pick one, Esc clears it.' },
     draw: () =>
       h(
@@ -392,13 +419,53 @@ const PAGES = [
           ['Search', 'Ctrl+F, then type. It forgives typos.'],
           ['Click to filter', 'Click an artist, album or tuning in the list to see the songs that share it.'],
           ['Your lists', 'Favorites, Recently played, Stems ready, and your own setlists: press + by Setlists and drag songs onto it.'],
-          ['One click, two clicks', 'Click a song to see it on the right. Double-click to play along.']
+          ['One click, two clicks', 'Click a song to see it on the right. Double-click to play along.'],
+          ['Tidy up', 'Right-click a song: Edit details (F2) and Rename files, with your original always backed up. Find duplicate songs keeps the best copy, with Undo. Bring over Rocksmith lists copies your in-game lists.']
         )
       ),
   },
   {
     group: 'Around Stagehand',
+    title: 'Coach',
+    says: ['Ten good minutes beat an hour of noodling. I’ll pick them.', 'conduct'],
+    show: { title: 'Coach', at: '.nav-section[data-page="coach"]', go: () => setPage('coach'), tip: 'Today’s practice, the sections costing you notes, the songs you nearly have, and songs like the ones you’ve mastered.' },
+    draw: () =>
+      h(
+        'div',
+        null,
+        p('Your practice, picked from how you’ve been playing. The more you play, the better it gets.'),
+        steps(
+          ['Today', 'About 15 minutes in five cards: warm up, fix two spots, run the song you’re closest to mastering, try something new.'],
+          ['Fix these spots', 'The sections costing you the most notes. One click loops it slower, then 5% faster every pass.'],
+          ['Nearly there', 'Songs you almost have, with every section in green, amber or red. Click a section to loop it.'],
+          ['Play next', 'Songs like the ones you’ve mastered (same artist, same style, a little harder at most), and styles to try.'],
+          ['Jump in', 'Any song, any section: search, click a section, it loops.']
+        ),
+        h('p.fine', { text: 'Lead, Rhythm or Bass at the top: the Coach plans for the part you play.' })
+      ),
+  },
+  {
+    group: 'Around Stagehand',
+    title: 'Encore',
+    says: ['That’s me. Shadow maestro. Click me and I’ll do something.', 'spin'],
+    draw: ({ close }) =>
+      h(
+        'div',
+        null,
+        p('Encore is your guide around Stagehand. He lives at the bottom of the menu and comes out when there’s something to say.'),
+        steps(
+          ['After a song', 'How it went, and a button to loop the section that got away.'],
+          ['What’s new', 'After an update he shows you each new thing, once.'],
+          ['Click him', 'What now? Practise, Surprise me (a random song), Just jam, What’s new, or a bit of nonsense.'],
+          ['Never while you play', 'He keeps out of the way once a song is playing.']
+        ),
+        h('div.gs-actions', null, btn('How often he shows: Settings › Display', { iconName: 'sliders', onClick: () => (close(), openSettings('display')) }))
+      ),
+  },
+  {
+    group: 'Around Stagehand',
     title: 'Jam',
+    says: ['No chart. No rules. Just volume.', 'headbang'],
     show: { title: 'Jam', at: '#page-play .slots', go: () => setPage('play'), tip: 'Your tone slots: keys 1–0 switch between them as you play, and Shift with a key reaches ten more. Above: Set input level, Choose song and Play over song. Below: the rig, the tuner, the Drop, drums and the looper.' },
     draw: () =>
       h(
@@ -416,6 +483,7 @@ const PAGES = [
   {
     group: 'Around Stagehand',
     title: 'Tones and Gear',
+    says: ['Tone is in the fingers. And the fuzz.', 'laugh'],
     show: { title: 'Create tone', at: ['.tw-create', '.tones-tabs'], go: () => setPage('tones'), tip: 'Create tone walks you through making your own sound, live as you play. Below it: My tones, From my songs (every tone in your songs) and Presets.' },
     draw: () =>
       h(
@@ -426,13 +494,15 @@ const PAGES = [
           ['Songs bring their tones', 'Stagehand switches to the song’s own tone as you play, unless you pick one.'],
           ['Create tone', 'Build your own on a pedalboard: pick pedals, an amp and a cabinet, turn the knobs, save it to a key.'],
           ['Gear', 'Its own page in the menu: every amp, cabinet and pedal as a photo with knobs that turn, and what real gear it’s based on.'],
-          ['Real amps', 'Recordings of real amps in place of the built-in ones (free TONE3000 account). Set up once in Settings › Real amps.']
+          ['Real amps', 'Recordings of real amps in place of the built-in ones (free TONE3000 account). Set up once in Settings › Real amps.'],
+          ['The MX-50', 'A multi-effects unit with ready-made sounds in the style of famous bands, and 50 places for your own. Create a tone › Use the MX-50, or on the Jam page.']
         )
       ),
   },
   {
     group: 'Around Stagehand',
     title: 'Progress',
+    says: ['Look how far you’ve come.', 'bow'],
     show: { title: 'Progress', at: '#page-progress', go: () => setPage('progress'), tip: 'How long you’ve played, your streak, the songs you’re working on, and how each section is going.' },
     draw: () =>
       h(
@@ -449,6 +519,7 @@ const PAGES = [
   {
     group: 'Around Stagehand',
     title: 'Discover',
+    says: ['Your next obsession is out there.', 'beckon'],
     show: { title: 'Discover', at: '.nav-section[data-page="discover"]', go: () => setView({ kind: 'discover', id: 'search' }), tip: 'Search any artist, see what you’re missing, keep a Wanted list, and watch your Downloads.' },
     draw: () =>
       h(
@@ -458,13 +529,17 @@ const PAGES = [
         steps(
           ['Search', 'Any artist or song, with the ones you already have marked.'],
           ['What you’re missing', 'Albums and songs by artists you like that you don’t have yet.'],
-          ['Wanted and Find', 'Keep a list of songs to get. Find opens CustomsForge searching for that song, and what you download lands in your library.']
+          ['Wanted and Find', 'Keep a list of songs to get. Find opens CustomsForge searching for that song, and what you download lands in your library.'],
+          ['The Roadie', 'Get it, Get these or Get all missing start the song finder: a little skeleton who searches, downloads and files each song for you.'],
+          ['Official DLC and Updates', 'Official DLC lists every official song you don’t have. Updates finds songs with newer versions and gets them.'],
+          ['Watch for downloads', 'Songs you download land in Rocksmith’s folder by themselves.']
         )
       ),
   },
   {
     group: 'Around Stagehand',
     title: 'Backstage',
+    says: ['Show them what you’ve got.', 'fistpump'],
     show: { title: 'Backstage', at: '.nav-section[data-page="greenroom"]', go: () => setPage('greenroom'), tip: 'Your clips, the clips other players show, and your messages.' },
     draw: () =>
       h(
@@ -481,6 +556,7 @@ const PAGES = [
   {
     group: 'More to try',
     title: 'Sing and Karaoke',
+    says: ['Grab a mic. I’ll take the harmony.', 'sing'],
     show: { title: 'Karaoke', at: '.nav-item[data-kind="karaoke"]', go: () => setPage('karaoke'), tip: 'Songs › Karaoke lists every song with words; the mic on any song starts it. The wand at the top is auto-tune and the voice changer.' },
     draw: () =>
       h(
@@ -498,7 +574,44 @@ const PAGES = [
   },
   {
     group: 'More to try',
+    title: 'The Lab',
+    says: ['Strange pedals. My favourite kind.', 'laugh'],
+    show: { title: 'Gear', at: '.nav-section[data-page="gear"]', go: () => setPage('gear'), tip: 'Gear › The Lab: strange pedals in little sections. Turn any knob, press any footswitch, and play through it.' },
+    draw: () =>
+      h(
+        'div',
+        null,
+        p('Nearly sixty strange pedals on the Gear page, each with its own picture and every knob, switch and footswitch working.'),
+        steps(
+          ['Voices and monsters', 'Quacking filters, a talking caterpillar, synths that grow on your notes, a howling wolf.'],
+          ['Time and space', 'Echoes that eat their own tail, tape that slows down, loops that glitch, a cathedral with a choir.'],
+          ['Talk box', 'Mouthpiece: speak into your microphone and the guitar talks.'],
+          ['On your board', 'Put any of them in a tone: Create tone, then pick it from the wall.']
+        )
+      ),
+  },
+  {
+    group: 'More to try',
+    title: 'Looks',
+    says: ['Same songs, new stage. Dress it up.', 'spin'],
+    draw: ({ close }) =>
+      h(
+        'div',
+        null,
+        p('Make Stagehand look the way you like.'),
+        steps(
+          ['Highway styles', 'On the highway, Sound & settings: fifteen styles, some with real HD graphics, with any venue or moving background.'],
+          ['Moving backgrounds', 'Fluid, Nebula, Northern lights and more: they react to the song and to your playing.'],
+          ['The whole app', 'Settings › Appearance: over twenty looks, from warm rooms to something completely different. Less decoration and Calmer interface if you like it quiet.'],
+          ['On a TV', 'Settings › Display: Stagehand’s size, and a border for TVs that cut off the edges.']
+        ),
+        h('div.gs-actions', null, btn('Open Settings › Appearance', { iconName: 'sparkle', onClick: () => (close(), openSettings('appearance')) }))
+      ),
+  },
+  {
+    group: 'More to try',
     title: 'Piano',
+    says: ['Keys too? Show-off.', 'laugh'],
     draw: ({ close }) =>
       h(
         'div',
@@ -515,6 +628,7 @@ const PAGES = [
   {
     group: 'More to try',
     title: 'Quest headset',
+    says: ['A whole stage in a headset. Mind the furniture.', 'spin'],
     draw: ({ close }) =>
       h(
         'div',
@@ -532,6 +646,7 @@ const PAGES = [
   {
     group: 'More to try',
     title: 'Keys and you’re set',
+    says: ['That’s the lot. Play slowly at first: speed comes by itself.', 'bow'],
     draw: ({ close }) =>
       h(
         'div',
@@ -553,6 +668,7 @@ const PAGES = [
             ['Ctrl+1–9', 'Mute a stem (Ctrl+Alt: solo)'],
             ['Ctrl+0', 'Zoom out to the whole song'],
             ['J', 'Full-screen Jam'],
+            ['PgUp PgDn', 'MX-50: bank up / down'],
             ['Ctrl+F', 'Search'],
             ['Esc', 'Back'],
           ].map(([k, w]) => h('li', null, h('kbd', { text: k }), h('span', { text: w })))
@@ -564,4 +680,4 @@ const PAGES = [
 ];
 
 /** Where the tour starts (for people who've done the setup): everything on one page. */
-const TOUR = PAGES.findIndex((pg) => pg.title === 'What’s in Stagehand');
+export const TOUR = PAGES.findIndex((pg) => pg.title === 'What’s in Stagehand');

@@ -531,6 +531,11 @@ const QUIPS = ['Encore! Encore!', 'Careful, I bite. Only on the off-beat.', 'One
 let lastQuip = -1;
 function poke() {
   if (!E || E.dir < 0) return;
+  if (E.s.docked && guideOpen()) {
+    E.acts = [['laugh', 'spin', 'headbang', 'fistpump', 'sing', 'conduct'][Math.floor(Math.random() * 6)]];
+    E.act = null;
+    return;
+  }
   if (E.s.docked) return whatNow();
   const pick = ['laugh', 'spin', 'headbang', 'wave', 'fistpump', 'sing', 'conduct'][Math.floor(Math.random() * 7)];
   let i = Math.floor(Math.random() * QUIPS.length);
@@ -575,6 +580,7 @@ export const FEATURES = [
   { id: '4.37-coach', at: '.nav-section[data-page="coach"]', acts: ['beckon'], text: 'New: your <em>Coach</em>. Ten minutes a day, the bits that cost you notes, and songs like the ones you’ve mastered.', open: 'coach' },
   { id: '4.37-bends', acts: ['sing'], text: 'On the highway, bends show <em>how far</em> now: climb the rungs to the gold bar. A wave on the note means <em>vibrato</em>.' },
   { id: '4.37-jump', at: '.nav-section[data-page="coach"]', acts: ['conduct'], text: 'Want one riff? <em>Jump in</em> on the Coach: any song, click a section, it loops.' },
+  { id: '4.37-guide', at: '.nav-section[data-page="guide"]', acts: ['bow'], text: '<em>Getting started</em> covers everything now. And I’m in it.', run: () => import('./guide.js').then((g) => g.openGuide({ step: g.TOUR })) },
   { id: '4.37-settings', at: '#btn-settings', acts: ['laugh'], text: 'Too much of me? Tell me in <em>Settings › Display</em>.' },
 ];
 const FSEEN = 'stagehand.encoreFeatures';
@@ -599,7 +605,7 @@ const visible = (sel) => {
 
 /** The tour of what's new (all: every entry, asked for from "What now?"). True when it starts. */
 export function news({ all = false } = {}) {
-  if (level() === 'never' || engine.playing) return false;
+  if (level() === 'never' || engine.playing || guideOpen()) return false;
   const seen = seenSet();
   const list = FEATURES.filter((f) => all || !seen.has(f.id));
   if (!list.length) return false;
@@ -612,7 +618,8 @@ export function news({ all = false } = {}) {
     const count = list.length > 1 ? ` <small>${i + 1}/${list.length}</small>` : '';
     const options = [];
     if (f.open) options.push({ label: 'Show me', cheer: true, go: () => go(f.open) });
-    options.push(last ? { label: 'Got it', alt: !!f.open } : { label: 'Next', stay: true, alt: !!f.open, go: () => step(i + 1) });
+    if (f.run) options.push({ label: 'Show me', cheer: true, go: f.run });
+    options.push(last ? { label: 'Got it', alt: !!(f.open || f.run) } : { label: 'Next', stay: true, alt: !!(f.open || f.run), go: () => step(i + 1) });
     if (!last) options.push({ label: 'Skip', alt: true, go: () => list.slice(i + 1).forEach((x) => markSeen(x.id)) });
     const el = visible(f.at);
     const text = f.text + count;
@@ -709,7 +716,7 @@ let lastCameo = 0;
 const lastLine = {};
 export function ambient(page) {
   const lines = SAYINGS[page];
-  if (!lines || level() !== 'often' || engine.playing) return;
+  if (!lines || level() !== 'often' || engine.playing || guideOpen()) return;
   if (document.documentElement.dataset.decoration === 'reduced') return;
   if (E && E.dir > 0 && !E.s.docked) return; // already out and about
   const now = Date.now();
@@ -733,8 +740,12 @@ export function ambient(page) {
  * small and alive, does a move now and then, says the odd line, and leaves from there
  * (and comes back there) for everything else. Not on the song screen or while a song plays.
  */
+const guideOpen = () => !!document.querySelector('.gs-enc-home');
+function homeEl() {
+  return document.querySelector('.gs-enc-home') || document.querySelector('.enc-home');
+}
 function homeSlot() {
-  const el = document.querySelector('.enc-home');
+  const el = homeEl();
   if (!el || !el.getClientRects().length) return null;
   const r = el.getBoundingClientRect();
   if (r.width < 60 || r.height < 60 || r.bottom > innerHeight + 4 || r.top < 0) return null;
@@ -754,6 +765,8 @@ function dockWatch() {
   const s = E.s;
   const can = level() !== 'never' && !engine.playing && !document.body.classList.contains('page-now') && !document.getElementById('app')?.classList.contains('page-now') && !!homeSlot();
   if (s.docked) {
+    // his home moved (the guide opened or closed): out of the old place, into the new one
+    if (can && E.homeEl && homeEl() !== E.homeEl && E.p > 0 && E.dir >= 0) return hide({ force: true });
     if (!can && E.dir >= 0 && E.p > 0) hide({ force: true });
     else if (can && E.dir === 0 && E.p === 0) goHome();
     else if (can && E.p >= 1 && !E.act && !E.acts.length && !s.talking && Date.now() > idleAt) {
@@ -764,13 +777,15 @@ function dockWatch() {
     }
     return;
   }
+  if (can && guideOpen() && E.dir > 0 && !E.pending) return hide({ force: true });
   // back from an outing
-  if (can && E.dir === 0 && E.p === 0 && !E.pending && E.homeAt && Date.now() > E.homeAt) goHome();
+  if (can && (E.dir === 0 || guideOpen()) && E.p === 0 && !E.pending && E.homeAt && Date.now() > E.homeAt) goHome();
 }
 function goHome() {
   const r = homeSlot();
   if (!r) return;
   E.homeAt = 0;
+  E.homeEl = homeEl();
   E.s.docked = true;
   idleAt = Date.now() + 6000;
   showNow({ near: { x: 0, y: 0 }, size: 0.4, acts: ['wave'] });
@@ -786,7 +801,7 @@ export function home() {
 
 /** Something to say from home (a small moment), or, if he isn't home, from a corner. */
 export function moment({ text, acts = ['nod'], options = [], mood = 'calm', hold = 5200 } = {}) {
-  if (level() === 'never' || engine.playing) return;
+  if (level() === 'never' || engine.playing || guideOpen()) return;
   if (E && E.s.docked && E.p > 0.5) {
     E.s.mood = mood;
     E.acts = acts.filter((n) => ACTS[n]);

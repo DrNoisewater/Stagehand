@@ -43,3 +43,9 @@
   .enc-home { position: sticky; bottom: -20px; z-index: 2; margin-inline: -8px; background: linear-gradient(180deg, transparent, var(--house, #0d0c0b) 38%); }
 }
 html[data-decoration='reduced'] .enc-home { height: 0; }
+/* in Getting started: his place in the side column, and what he says at the top of each page */
+.enc-home.gs-enc-home { position: static; height: 170px; margin: 12px -4px 0; background: none; }
+.gs-says { position: relative; display: flex; flex-direction: column; gap: 2px; margin: 4px 0 12px; padding: 10px 14px; border-radius: 14px; background: #f3e7cf; color: #1a130c; font-weight: 650; box-shadow: 0 0 0 2px #1a130c; }
+.gs-says b { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: #c25b00; }
+.gs-says em { font-style: normal; color: #c25b00; }
+.gs-says::before { content: ""; position: absolute; left: -9px; top: 18px; width: 14px; height: 14px; background: #f3e7cf; box-shadow: -2px 2px 0 #1a130c; transform: rotate(45deg); }
