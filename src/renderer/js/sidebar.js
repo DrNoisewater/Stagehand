@@ -229,6 +229,8 @@ function build(root) {
   // 4.23: Karaoke is no longer a page of its own: it's a list under Songs (and a button on every song)
   top.append(section({ page: 'tones', label: 'Tones', iconName: 'tones', gel: 'var(--gel-bass)' }));
   top.append(section({ page: 'gear', label: 'Gear', iconName: 'amp', gel: 'var(--gel-lead, #ff6b3d)' }));
+  // 4.37: Coach: today's practice, the songs you nearly have, what to play next
+  top.append(section({ page: 'coach', label: 'Coach', iconName: 'target', gel: 'var(--gel-lead, #ff6b3d)' }));
   top.append(section({ page: 'progress', label: 'Progress', iconName: 'chart', gel: 'var(--gel-piano)' }));
   top.append(
     section({

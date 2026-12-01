@@ -68,6 +68,11 @@ const PAGE_NOTES = {
   greenroom: ['engineers-inspection', 'other-pick', 'groove'],
   karaoke: ['one-more-run', 'wrong-note'],
 };
+// 4.37: the Coach page has its own words and borrows Progress's pictures
+roadshowMoods.coach = ['Coach', 'ONE MORE CLEAN PASS', 'Your songs, your weak spots, your next favourite.'];
+operaLines.coach = [['THE PRIVATE LESSON', 'Ten good minutes beat an hour of noodling.'], ['THE SHORT LIST', 'The songs you nearly have, and the bits that stop you.']];
+mythologyLines.coach = [['THE ORACLE OF PRACTICE', 'It has seen your bridge. It knows.'], ['THE QUEST LOG', 'Slay the hard bit. Then slay the next song.']];
+PAGE_NOTES.coach = PAGE_NOTES.progress;
 const noteFile = (n) => (ART.find((a) => a.id === `scrap-${n}`) || {}).file;
 // the marks on the flyer, the tape that holds it up, and what else is stuck on the wall
 const MARKS = ['highlight', 'underline', 'star', 'circle', 'none', 'none'];
@@ -81,7 +86,7 @@ const pick = (list, avoid) => { const opts = list.length > 1 ? list.filter(x => 
 const lastPick = {};
 const pickFor = (key, list) => (lastPick[key] = pick(list, lastPick[key]));
 const operaMoods = new Proxy({}, { get: (_t, k) => {
-  const names = { play: 'Jam', songs: 'Songs', tones: 'Tones', gear: 'Gear', discover: 'Discover', progress: 'Progress', greenroom: 'Backstage', karaoke: 'Karaoke' };
+  const names = { play: 'Jam', songs: 'Songs', tones: 'Tones', gear: 'Gear', discover: 'Discover', progress: 'Progress', coach: 'Coach', greenroom: 'Backstage', karaoke: 'Karaoke' };
   if (!names[k]) return undefined;
   const [kicker, text] = pickFor('line:' + k, operaLines[k]);
   return [names[k], kicker, text];

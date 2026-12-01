@@ -21,6 +21,7 @@ import './nowpanel.js';
 import './tonespage.js';
 import './showroom.js';
 import './progress.js';
+import './coach.js';
 import './room.js';
 import './greenroom.js';
 import './stemformat.js';

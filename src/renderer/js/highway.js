@@ -13,7 +13,7 @@ import { h, icon, esc, showMenu, toast, instrumentTag, stemsLeft } from './ui.js
 import { rig, TONES } from './rig.js';
 import { songToneChoice, saveToneChoice } from './tab.js';
 import { tonelib, useTone, nowPlayingTone, activeSlot, slotKey } from './tonelib.js';
-import { linkChains, noteTech, heldBend, drawnBend, bendStart, vibratoAt, VIBRATO_HZ } from './performance-math.js';
+import { linkChains, noteTech, heldBend, bendStart } from './performance-math.js';
 import { createFluidDriver } from './reactive-bg.js';
 import { createFeatures } from './music-features.js';
 import { createVisuals } from './visuals.js';
@@ -2863,7 +2863,8 @@ export function createHighway(stage) {
   /** Bend (in half steps) of a note at song time `time`, from its real bend curve. */
   // a held-on note keeps the bend it was left at (4.0.6)
   const bendAt = heldBend;
-  const bendLabel = (b) => ({ 0.5: '¼', 1: '½', 1.5: '¾', 2: 'full', 3: '1½', 4: '2' })[b] || `${b / 2}`;
+  // charts often give a full bend as 1.97 or 2.03: name it by the nearest quarter step
+  const bendLabel = (b0) => { const b = Math.round(b0 * 2) / 2; return ({ 0.5: '¼', 1: '½', 1.5: '¾', 2: 'full', 2.5: '1¼', 3: '1½', 3.5: '1¾', 4: '2' })[b] || `${b / 2}`; };
   const maxBend = (nt) => (nt.bends && nt.bends.length ? Math.max(...nt.bends.map((p) => p.step)) : nt.bend || 0);
   const judged = (tg) => (H.judge && prefs.detect && rig.on ? H.judge.state.get(tg.id) : null);
   const isChord = (tg) => tg.kind === 'chord' || (tg.kind === 'mute' && tg.notes.length > 1);
@@ -2924,7 +2925,7 @@ export function createHighway(stage) {
     const lw = laneW(Math.max(1, nt.f || an.fret));
     const duration = noteEnd(nt, tg) - tg.t;
     const vib = !!nt.vibrato && !open;
-    const VIB_HZ = VIBRATO_HZ;
+    const VIB_WAVE_HZ = 3; // the wave drawn for vibrato: a sign, slow enough to read at any speed
     const trem = !!nt.tremolo && !open;
     const TREM_HZ = 6; // zigzags per second
     const posAt = (time) => {
@@ -2938,20 +2939,16 @@ export function createHighway(stage) {
         const ph = (age * TREM_HZ) % 1;
         x += (ph < 0.5 ? ph * 4 - 1 : 3 - ph * 4) * lw * 0.3 * ease;
       }
-      // vibrato is little bends, smooth and quick: up and back on a straight note, down
-      // from the bend and back on a bent one, the same way the ribbon bends (drawn twice
-      // as big as it sounds, a half step, so it reads from the back; no ↑ label)
-      const hb = heldBend(nt, time);
-      const vb = vibratoAt(nt, time, hb);
-      const bend = hb + 2 * vb;
-      // seen from behind, lifting alone hardly shows: it leans a little sideways with each lift
-      if (vb) x += Math.abs(vb) * 2 * lw * 0.22;
+      // 4.37: the ribbon's height is exactly how far to bend, and nothing else. Vibrato used
+      // to move it up and down too, so a held bend with vibrato looked like bend-release-bend
+      // and turned into a squiggle; vibrato is now a wave drawn on the ribbon (below)
+      const bend = heldBend(nt, time);
       const direction = L0 > (G.n-1)/2 ? -1 : 1; // push lower strings inward; pull upper strings inward
       const L = L0 + direction * bend * .70;
       return [x, nY(L) - G.gy * 0.12, zOf(time), L];
     };
     // enough points for the vibrato wave to stay round and the tremolo corners sharp
-    const steps = Math.max(6, Math.min(vib || trem ? 400 : 120, Math.round((t1 - t0) * (trem ? TREM_HZ * 16 : vib ? VIB_HZ * 14 : 40))));
+    const steps = Math.max(6, Math.min(vib || trem ? 400 : 120, Math.round((t1 - t0) * (trem ? TREM_HZ * 16 : vib ? VIB_WAVE_HZ * 16 : 40))));
     const b0 = nt.linked ? bendStart(nt) : 0;
     const bending = maxBend(nt) > 0 || b0 > 0 || vib;
     let prev = null;
@@ -2961,6 +2958,7 @@ export function createHighway(stage) {
     if (hdR) R3.mute(true);
     let prevT = t0;
     let prevLift = 0;
+    const wave = [];
     for (let k = 0; k <= steps; k++) {
       const tk = t0 + ((t1 - t0) * k) / steps;
       const p = posAt(tk);
@@ -2984,17 +2982,38 @@ export function createHighway(stage) {
           glow.quad([prev[0] - cw, prev[1] + 0.003, prev[2]], [prev[0] + cw, prev[1] + 0.003, prev[2]], [p[0] + cw, p[1] + 0.003, p[2]], [p[0] - cw, p[1] + 0.003, p[2]], col('#ffffff', rip(prev[2]), 1.3), col('#ffffff', rip(prev[2]), 1.3), col('#ffffff', rip(p[2]), 1.3), col('#ffffff', rip(p[2]), 1.3));
         }
       }
+      // 4.37: vibrato: a smooth bright wave running down the middle of the ribbon, kept inside
+      // it, so the height still says how far to bend and the wave says "shake it"
+      // (kept and drawn after the loop, so the HD styles' own ribbons show it too)
+      if (vib && prev && !missed) wave.push([prevT, prev, tk, p]);
       prev = p;
       prevT = tk;
     }
     if (hdR) R3.mute(false);
-    // the ↑ and the riser only where a bend starts, not again on the held-on part
+    const wv = (tt, pp) => pp[0] + Math.sin((tt - tg.t) * Math.PI * 2 * VIB_WAVE_HZ) * half * 0.6;
+    for (const [ta, pa, tb, pb] of wave) glow.bar([wv(ta, pa), pa[1] + 0.006, pa[2]], [wv(tb, pb), pb[1] + 0.006, pb[2]], 0.05, col('#ffffff', 0.9, holding ? 2 : 1.5));
+    // 4.37: where a bend starts, a ladder stands on the note: a rung for every half step up
+    // to a gold bar at how far to bend, with the amount on top, so you know before you pick
     const mb = maxBend(nt) > b0 + 0.25 ? maxBend(nt) : 0;
-    if(mb>0 && peak && !b0){
-      const p=posAt(Math.max(t0,tg.t));
-      alpha.bar([p[0],nY(L0)-G.gy*.12,p[2]],[p[0],p[1],p[2]],.045,col('#fff3d6',.8));
+    const dirB = L0 > (G.n - 1) / 2 ? -1 : 1;
+    const yB = (b) => nY(L0 + dirB * b * 0.7) - G.gy * 0.12;
+    const zS = zOf(Math.max(t0, tg.t));
+    if (mb > 0 && t0 <= tg.t + 0.01) {
+      const xs = posAt(tg.t)[0] - half * 1.25;
+      alpha.bar([xs, yB(0), zS], [xs, yB(mb), zS], 0.04, col('#fff3d6', 0.8));
+      for (let k = 1; k < mb - 0.25; k++) alpha.bar([xs - 0.07, yB(k), zS], [xs + 0.07, yB(k), zS], 0.03, col('#fff3d6', 0.75));
+      glow.bar([xs - 0.14, yB(mb), zS], [xs + 0.14, yB(mb), zS], 0.06, col('#ffc446', 0.95, 1.6));
+      if (zS >= 0) label(`↑${bendLabel(mb)}`, xs, yB(mb) + G.gy * 0.35, zS, { size: 0.32, min: 12, max: 26, color: '#fff3d6', base: 'bottom' });
     }
-    if (mb > 0 && peak && peak.p[2] >= 0) label(`↑${bendLabel(mb)}`, peak.p[0], peak.p[1] + G.gy * 0.4, peak.p[2], { size: 0.32, min: 12, max: 26, color: '#fff3d6', base: 'bottom' });
+    // 4.37: a held-on part says what to do: keep the bend, let it down, shake it
+    if (nt.linked && t0 <= tg.t + 0.01 && zS >= 0) {
+      const endB = heldBend(nt, noteEnd(nt, tg));
+      const what = [];
+      if (b0 > 0.25 && endB > b0 - 0.4) what.push(`hold ↑${bendLabel(Math.max(b0, endB))}`);
+      if (b0 > 0.25 && endB <= b0 - 0.4) what.push(endB < 0.25 ? '↓ let down' : `↓ to ${bendLabel(endB)}`);
+      if (vib) what.push('〰 vibrato');
+      if (what.length) label(what.join('  '), posAt(tg.t)[0], yB(Math.max(b0, endB)) + G.gy * 0.35, zS, { size: 0.26, min: 11, max: 22, color: '#fff3d6', base: 'bottom' });
+    }
   }
 
   /**
@@ -3018,11 +3037,14 @@ export function createHighway(stage) {
         const yAt = (b) => nY(L0 + dir * b * 0.7);
         const x = noteX(nt, an) + laneW(Math.max(1, nt.f || an.fret)) * 0.32;
         const top = Math.max(maxBend(nt), held);
-        const now = drawnBend(nt, t); // with its vibrato, as the ribbon shows it
+        const now = heldBend(nt, t); // 4.37: as the ribbon shows it (vibrato no longer moves it)
         const z = -0.06;
         alpha.bar([x, yAt(0), z], [x, yAt(top), z], 0.07, col('#fff3d6', 0.45));
         // the target: a bar across, gold
         glow.bar([x - 0.18, yAt(top), z], [x + 0.18, yAt(top), z], 0.06, col('#ffc446', 0.95, 1.6));
+        // a rung for every half step, and the amount above the gold bar
+        for (let k = 1; k < top - 0.25; k++) alpha.bar([x - 0.09, yAt(k), z], [x + 0.09, yAt(k), z], 0.03, col('#fff3d6', 0.6));
+        label(`↑${bendLabel(top)}`, x, yAt(top) + G.gy * 0.3, 0.02, { size: 0.24, min: 11, max: 20, color: '#ffc446', base: 'bottom' });
         // where the chart is right now
         glow.bar([x - 0.13, yAt(now), z - 0.002], [x + 0.13, yAt(now), z - 0.002], 0.09, col(STRING[nt.s], 1, 2));
         // how far you've bent, heard from your guitar
