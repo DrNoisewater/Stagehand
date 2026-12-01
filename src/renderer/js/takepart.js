@@ -9,7 +9,7 @@ import { rig } from './rig.js';
 import { emit } from './store.js';
 import { toast } from './ui.js';
 import { songTimeMap, TRANSCRIBE_VERSION } from './transcribe.js';
-import { buildTab } from './tabfit.js';
+import { buildTab, openStrings } from './tabfit.js';
 
 let worker = null;
 let seq = 0;
@@ -112,7 +112,8 @@ export async function chartPart(songId, id, { pcm = null, rate = null } = {}) {
     rate = a.rate;
   }
   part.status = 'analysing';
-  const res = await work(pcm, rate, { instrument: part.kind });
+  const open = openStrings(part.kind, part.take.physical);
+  const res = await work(pcm, rate, { instrument: part.kind, lowest: open[0], highest: open[open.length - 1] + (part.maxFret || 24) });
   const toSong = songTimeMap(part.take.marks, rate, part.take.delay);
   const events = res.events.map((e) => {
     const t0 = toSong(e.t);
@@ -133,7 +134,7 @@ export async function chartPart(songId, id, { pcm = null, rate = null } = {}) {
     }
     seen.set(k, true);
   }
-  part.analysis = { version: TRANSCRIBE_VERSION, gateDb: res.gateDb, noiseDb: res.noiseDb, at: Date.now() };
+  part.analysis = { version: TRANSCRIBE_VERSION, gateDb: res.gateDb, noiseDb: res.noiseDb, chords: res.chords, at: Date.now() };
   part.heard = events; // straight from the audio, never edited
   if (!part.edited) part.events = events; // your corrections win over a fresh analysis
   part.tab = buildTab({ ...part, physical: part.take.physical, drop: part.take.drop, length: part.take.backing.length });
@@ -158,13 +159,14 @@ export async function finishTake(args, { onPlay } = {}) {
     try {
       const done = await chartPart(part.songId, part.id, { pcm: args.di, rate: args.rate });
       const n = done.tab.notes.length;
-      const unsure = done.tab.notes.filter((x) => x.unsure).length;
-      if (!n) {
+      const c = done.tab.chordEvents.length;
+      const unsure = done.tab.notes.filter((x) => x.unsure).length + done.tab.chordEvents.filter((x) => x.unsure).length;
+      if (!n && !c) {
         toast({ title: 'No notes heard', message: 'The recording is kept. Was your guitar plugged in and turned up?', kind: 'info' });
         return;
       }
       toast({
-        title: `${done.name}: ${n} note${n === 1 ? '' : 's'}`,
+        title: `${done.name}: ${[n ? `${n} note${n === 1 ? '' : 's'}` : '', c ? `${c} chord${c === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ')}`,
         message: unsure ? `${unsure} to check.` : 'Ready to play.',
         kind: 'ok',
         actions: onPlay ? [{ label: 'Play my part', onClick: () => onPlay(done) }] : [],

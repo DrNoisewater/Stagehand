@@ -8,7 +8,7 @@
  */
 import { detectPitch } from './pitch.js';
 
-export const TRANSCRIBE_VERSION = 1;
+export const TRANSCRIBE_VERSION = 2; // 2: chords (Basic Pitch with the detector's timing)
 
 const dbOf = (v) => 20 * Math.log10(Math.max(v, 1e-9));
 
@@ -94,8 +94,10 @@ export function transcribe(x, sr, o = {}) {
   const refr = Math.max(cyc, Math.round(0.045 / hopS));
   const onsets = [];
   let last = -1e9;
+  let lastPeak = -1e9;
   for (let k = 1; k < nF; k++) {
     if (pkW[k] < gateDb + 3) continue;
+    if (pkW[k] < pkW[k - 1] + 0.3) continue; // only while the level is climbing
     let lo = Infinity;
     for (let j = Math.max(0, k - look); j < k; j++) lo = Math.min(lo, pkW[j]);
     if (!Number.isFinite(lo)) lo = -200;
@@ -106,18 +108,56 @@ export function transcribe(x, sr, o = {}) {
     let best = k;
     for (let j = k + 1; j < Math.min(nF, k + cyc + 2); j++) if (pkW[j] > pkW[best] + 0.05) best = j;
     if (best !== k && pkW[best] - pkW[k] > 1) continue;
-    // Back up to the first short stretch louder than what rang before: the pick.
+    // Back up to where this rise began: the pick (for a strum, its first string).
+    // The quietest point in the 120 ms before, then the first moment clearly above it.
+    const back = Math.round(0.12 / hopS);
+    let qi = k;
+    for (let j = Math.max(0, k - back); j <= k; j++) if (pkW[j] <= pkW[qi]) qi = j;
     let a = k;
-    for (let j = Math.max(0, k - cyc); j <= k; j++) {
-      if (pk[j] > lo + 2.5) {
+    for (let j = qi; j <= k; j++) {
+      if (pk[j] > pkW[qi] + 3) {
         a = j;
         break;
       }
     }
-    if (a - last < refr) continue;
+    if (a <= last) a = k;
+    // One rise, one pick: the next can't start until this one's rise is over.
+    if (k - lastPeak < refr || a - last < refr) continue;
     onsets.push(a);
     last = a;
+    lastPeak = k;
     k = Math.max(k, a + refr - 1);
+  }
+
+  // ---- the exact moment: a pick is a short bright click. Within 25 ms either side,
+  // the first millisecond where the bright part jumps well above what came before.
+  const ms = Math.round(sr / 1000);
+  const bright = (i0) => {
+    let e = 0;
+    for (let i = Math.max(1, i0); i < Math.min(x.length, i0 + ms); i++) {
+      const d = x[i] - x[i - 1];
+      e += d * d;
+    }
+    return e;
+  };
+  for (let i = 0; i < onsets.length; i++) {
+    const c = onsets[i] * hop;
+    const from = Math.max(ms * 12, c - 25 * ms);
+    const blocks = [];
+    for (let b = from - 12 * ms; b < c + 25 * ms; b += ms) blocks.push(bright(b));
+    let at = -1;
+    for (let k = 12; k < blocks.length; k++) {
+      const before = blocks.slice(k - 12, k - 2).sort((p, q) => p - q)[5] || 0;
+      if (blocks[k] > before * 6 + 1e-9 && blocks[k] >= blocks[k - 1]) {
+        at = from + (k - 12) * ms;
+        break;
+      }
+    }
+    if (at >= 0) {
+      const k = Math.round(at / hop);
+      const prevOn = i > 0 ? onsets[i - 1] : -Infinity;
+      if (k > prevOn + 4) onsets[i] = k;
+    }
   }
 
   // ---- pitch track: every 5 ms where there's sound, window centred on the point.
