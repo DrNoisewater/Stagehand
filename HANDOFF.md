@@ -18,6 +18,7 @@ They use Claude a lot and want usage kept low (2026-11-29): small checks, no ful
 - **CSS class names:** check for collisions before adding.
 - **Menus and toasts:** z-index 300 so they show above the highway (z 200).
 - **Renderer:** no frameworks, `h()` / `icon()` / `showMenu()` / `toast()` from `ui.js`.
+- **Add-ons (the user's rule, 2026-12-01):** every optional download is listed in Settings › Storage with Get and Delete, and anything that needs one asks for it (`extras.js`: an entry in `EXTRAS`, `needExtra(id, why)`), never fails silently. The chord transcriber and Rocksmith export tools go there too.
 - **Don't tune note detection** (`detect.js`) unless the user asks.
 
 ## How to add an entry
@@ -36,6 +37,7 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 - `transcribe.js` (new): notes from the dry recording only (never the chart): attacks from the level over one full cycle of the lowest note (so a re-pick on a ringing string counts, a low note's own wave doesn't), pitch per note from YIN windows inside the note, pitch movement kept and flagged ("a bend, slide or vibrato", never guessed), legato steps split, ghosts kept for review but not charted. `songTimeMap` maps recording time to song time (mid-song starts, pauses, speed, input delay applied once).
 - `tabfit.js` (new): strings and frets over the whole phrase (Viterbi: four-fret box, shifts, open strings, low positions), anchors, and the chart in the normal tab shape. Drop: chart tuning = your strings − Drop, frets as played.
 - `services/parts.js` (new, `Parts/<song>/<id>.json` + `.wav` dry 32-bit float): saved before charting; `tab:list` adds ready parts after the song's own (bonus, `mine:<id>`), `tab:load` reads them. Song files never touched.
+- Add-ons in Settings › Storage (`extras.js`, `dialogs.js` storage pane): Get/Delete for each optional download (stem engine now), and Your own parts' size.
 - `takepart.js` (new) + `workers/transcribe-worker.js`: Record take (Now playing) keeps the dry part at Stop, charts it in a worker, toast "My bass part: N notes" → **Play my part** (`stage.openPart`, highway `openPart`). `looper.js` DiRecorder keeps timing marks. Failure keeps the recording, with Try again.
 
 **Checked:** `test/transcribe.test.mjs` (synthetic plucked strings: bass riff 8/8, 0 extra, onsets within 0–1 ms, 1.6 s sustain read 1.64 s; wrong note F heard as F; silent hissy input → no notes; guitar line 7/7; drop tuning; fingering; song-time map) and `test/parts.test.js`, both added to npm test. Not run: the app, e2e.

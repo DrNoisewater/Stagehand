@@ -1274,6 +1274,7 @@ function registerIpc() {
     art: await dirSize(D.art),
     backups: await dirSize(D.backups),
     engine: await dirSize(D.engine),
+    parts: await dirSize(D.parts),
   }));
   handle('cache:clear', async (which) => {
     if (which === 'audio') await audio.clear();
