@@ -163,6 +163,8 @@ export function riffList({ empty = 'No riffs yet. In Jam, press Record riff and 
       play.onclick = () => playRiff({ id: p.id, name: p.name, length: p.length });
       const learn = h('button.btn.small', { type: 'button', html: `${icon('music')}<span>Learn it</span>`, title: 'With your recording in it, to learn it by ear' });
       learn.onclick = () => playRiff({ id: p.id, name: p.name, length: p.length }, { learn: true });
+      const editB = h('button.btn.small.ghost', { type: 'button', html: `${icon('edit')}<span>Edit</span>`, title: 'Check and fix the chart' });
+      editB.onclick = async () => (await import('./charteditor.js')).openEditor({ songId: RIFFS, partId: p.id });
       const more = h('button.btn.small.ghost.icon-only', { type: 'button', 'aria-label': 'Rename or delete', html: icon('more') });
       const nameLine = h('b.rf-name-line', { text: p.name, title: 'Rename: click' });
       const rename = () => {
@@ -222,7 +224,7 @@ export function riffList({ empty = 'No riffs yet. In Jam, press Record riff and 
             h('span.rf-sub', { text: `${fmt(p.seconds || 0)} · ${[p.notes ? `${p.notes} note${p.notes === 1 ? '' : 's'}` : '', p.chords ? `${p.chords} chord${p.chords === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ') || 'no notes'} · ${new Date(p.created).toLocaleDateString()}` }),
             h('div.rf-chips', null, ...chips)
           ),
-          h('div.rf-actions', null, learn, play, more)
+          h('div.rf-actions', null, editB, learn, play, more)
         )
       );
     }

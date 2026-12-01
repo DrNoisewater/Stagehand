@@ -80,8 +80,9 @@ export function takeCard({ kind = 'guitar', title = 'Your take', song = '', L, R
   let aR = null;
   const listen = h('button.btn', { type: 'button', html: `${icon('play')}<span>Listen</span>`, disabled: true, title: 'Your take, as you heard it' });
   const closeBtn = h('button.btn.ghost', { type: 'button', text: 'Close' });
+  const editBtn = h('button.btn', { type: 'button', html: `${icon('edit')}<span>Edit chart</span>`, title: 'Check and fix the notes', hidden: true });
   const play = h('button.btn.primary', { type: 'button', html: `${icon('play')}<span>${riff ? 'Play my riff' : 'Play my part'}</span>`, disabled: true });
-  const m = modal({ title: riff ? 'Riff saved' : 'Take saved', body, footer: [listen, closeBtn, play], wide: true, onClose: () => stopListen() });
+  const m = modal({ title: riff ? 'Riff saved' : 'Take saved', body, footer: [listen, editBtn, closeBtn, play], wide: true, onClose: () => stopListen() });
   closeBtn.onclick = () => m.close();
 
   // ---- drawing: as wide as the card, or wider (it scrolls) for a long take
@@ -240,6 +241,11 @@ export function takeCard({ kind = 'guitar', title = 'Your take', song = '', L, R
         ...names.slice(0, 6).map((n) => h('span.tkc-chip.tkc-name', { text: n })),
         ...(check ? [chip('tkc-check', 'alert', `${check} to check`, 'Dashed in amber: Stagehand wasn’t sure. You can fix them in the editor (coming next).')] : [])
       );
+      editBtn.hidden = false;
+      editBtn.onclick = async () => {
+        m.close();
+        (await import('./charteditor.js')).openEditor({ songId: part.songId, partId: part.id });
+      };
       play.disabled = false;
       play.onclick = () => {
         m.close();

@@ -1,0 +1,613 @@
+/**
+ * The edit screen: check and fix a chart Stagehand made from your playing
+ * (a riff, or your own part for a song).
+ *
+ * Hear it three ways on one clock: your take (through your tone), the chart
+ * played back on a plucked string, or both, with what you played over
+ * underneath. They're mixed into one track, so they can't drift apart, and
+ * slower speeds keep the pitch. Loop a stretch by dragging across the
+ * waveform. Fix notes on the tab: drag to move, drag up or down to put the
+ * same note on another string, ↑↓ for a fret, type a fret number, drag the end
+ * of a note to change how long it rings, double-click to add, Delete to remove.
+ * Amber dashed notes are the ones Stagehand wasn't sure of: C marks one
+ * checked; dashed outlines are notes it heard but didn't chart (click to add).
+ * Nothing changes the part until you Save; your edits survive a fresh analysis.
+ */
+import { api } from './api.js';
+import { rig } from './rig.js';
+import { emit } from './store.js';
+import { h, icon, toast, confirmDialog } from './ui.js';
+import { renderTone } from './render.js';
+import { buildTab } from './tabfit.js';
+import { parseWav } from './audio-engine.js';
+import { wav16 } from './groove.js';
+import { edit, flatten, soundsOf, synth } from './editmodel.js';
+
+const STRING = ['#ff4b55', '#ffcf3a', '#3da5ff', '#ff9a3c', '#45d07c', '#b67dff'];
+const RIFFS = '__riffs__';
+const WAVE_H = 70;
+let LANE = 34; // grows to fill the screen (layout)
+const RULER = 20;
+
+function css(name, fallback) {
+  return getComputedStyle(document.body).getPropertyValue(name).trim() || fallback;
+}
+
+/** Opens the edit screen for one of your parts or riffs. Resolves when it closes ({ saved }). */
+export async function openEditor({ songId, partId, onSaved } = {}) {
+  const part = await api.parts.get(songId, partId);
+  if (!part || !part.events) return toast({ title: 'Nothing to edit yet', message: 'This part hasn’t been charted.', kind: 'info' });
+  const riff = songId === RIFFS;
+  const kind = part.kind === 'bass' ? 'bass' : 'guitar';
+  const lanes = kind === 'bass' ? 4 : 6;
+  const o = { kind, tuning: part.take.physical || [], maxFret: 24 };
+  const beats = part.tab ? part.tab.beats || [] : part.beats || [];
+
+  // ---- the stretch of song on screen
+  const live = part.events.filter((e) => e.keep !== false);
+  const t0 = riff ? 0 : Math.max(0, Math.min(...live.map((e) => e.t), Infinity) - 1.5);
+  const t1 = riff ? part.take.backing.length || part.riff.seconds : Math.max(...live.map((e) => e.t + (e.dur || 0)), t0 + 4) + 1.5;
+  const span = Math.max(1, t1 - (Number.isFinite(t0) ? t0 : 0));
+  const A = Number.isFinite(t0) ? t0 : 0;
+
+  // ---- state
+  let events = JSON.parse(JSON.stringify(part.events));
+  const undo = [];
+  let dirty = false;
+  let sel = null; // { ev, s }
+  let pxs = 140; // pixels per second (zoom)
+  const hear = { take: true, chart: true, back: true, vt: 0.9, vc: 0.8, vb: 0.6, speed: 1 };
+  let loop = null; // [a, b] song seconds
+
+  // ---- the screen
+  const root = h('div.ced', { role: 'dialog', 'aria-label': 'Edit chart', tabindex: '-1' });
+  const title = h('div.ced-title', null, h('span.ced-kind', { html: `${icon('edit')}<span>${riff ? 'Edit riff' : 'Edit your part'}</span>` }), h('b', { text: part.name }));
+  const playBtn = h('button.btn.primary.ced-play', { type: 'button', html: `${icon('play')}<span>Play</span>`, title: 'Play or pause (Space)' });
+  const seg = (label, items, get, set) => {
+    const g = h('div.gseg.ced-seg', { role: 'group', 'aria-label': label });
+    for (const [v, text, tip] of items) {
+      const b = h('button', { type: 'button', text, title: tip || '' });
+      b.onclick = () => {
+        set(v);
+        paintSegs();
+      };
+      b.dataset.v = String(v);
+      g.append(b);
+    }
+    g.paint = () => g.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(String(get()) === b.dataset.v)));
+    return g;
+  };
+  const hearSeg = seg('What you hear', [['take', 'My take', 'Your recording, through your tone'], ['chart', 'Chart', 'The chart, played on a plucked string'], ['both', 'Both']], () => (hear.take && hear.chart ? 'both' : hear.take ? 'take' : 'chart'), (v) => {
+    hear.take = v !== 'chart';
+    hear.chart = v !== 'take';
+    remix();
+  });
+  const speedSeg = seg('Speed', [[0.5, '50%'], [0.75, '75%'], [1, '100%']], () => hear.speed, (v) => {
+    hear.speed = v;
+    audio.playbackRate = v;
+  });
+  const backBtn = h('button.chip.ced-back', { type: 'button', html: `${icon('drum')}<span>${riff ? 'Groove' : 'Song'}</span>`, title: riff ? 'What you jammed over, underneath' : 'The song, underneath' });
+  backBtn.onclick = () => {
+    hear.back = !hear.back;
+    paintSegs();
+    remix();
+  };
+  const vol = (label, key) => {
+    const r = h('input.ced-vol', { type: 'range', min: '0', max: '1', step: '0.05', value: String(hear[key]), 'aria-label': label, title: label });
+    r.oninput = () => {
+      hear[key] = Number(r.value);
+      remixSoon();
+    };
+    return r;
+  };
+  const vols = h('div.ced-vols', null, h('span', { text: 'Take' }), vol('Take volume', 'vt'), h('span', { text: 'Chart' }), vol('Chart volume', 'vc'), h('span', { text: riff ? 'Groove' : 'Song' }), vol(riff ? 'Groove volume' : 'Song volume', 'vb'));
+  const prevBtn = h('button.btn.small.ghost', { type: 'button', html: `${icon('chevronLeft')}<span>Previous to check</span>` });
+  const nextBtn = h('button.btn.small.ghost', { type: 'button', html: `<span>Next to check</span>${icon('chevronRight')}` });
+  const checkBtn = h('button.btn.small', { type: 'button', html: `${icon('check')}<span>It’s right</span>`, title: 'Mark the selected pick checked (C)' });
+  const delBtn = h('button.btn.small.ghost', { type: 'button', html: `${icon('trash')}<span>Delete</span>`, title: 'Delete the selected note (Delete)' });
+  const undoBtn = h('button.btn.small.ghost', { type: 'button', html: `${icon('restore')}<span>Undo</span>`, title: 'Undo (Ctrl+Z)' });
+  const zoomIn = h('button.btn.small.ghost.icon-only', { type: 'button', 'aria-label': 'Zoom in', text: '+' });
+  const zoomOut = h('button.btn.small.ghost.icon-only', { type: 'button', 'aria-label': 'Zoom out', text: '−' });
+  const saveBtn = h('button.btn.primary', { type: 'button', html: `${icon('check')}<span>Save</span>`, title: 'Save (Ctrl+S)' });
+  const closeBtn = h('button.btn.ghost', { type: 'button', text: 'Close' });
+  const count = h('span.ced-count');
+  const canvas = h('canvas.ced-canvas');
+  const head = h('div.ced-playhead', { 'aria-hidden': 'true' });
+  const stageEl = h('div.ced-stage', null, canvas, head);
+  const scroller = h('div.ced-scroll', null, stageEl);
+  const hint = h('div.ced-hint', { text: 'Drag a note to move it · drag up or down for another string · ↑↓ a fret · type a fret number · drag its end to ring longer · double-click to add · Delete · C: it’s right · drag across the waveform to loop · Space plays' });
+  const status = h('div.ced-status', { role: 'status', text: 'Getting your take ready…' });
+  root.append(
+    h('div.ced-top', null, title, h('span.grow'), count, undoBtn, closeBtn, saveBtn),
+    h('div.ced-bar', null, playBtn, hearSeg, backBtn, speedSeg, vols, h('span.grow'), zoomOut, zoomIn),
+    scroller,
+    h('div.ced-bar.ced-tools', null, prevBtn, nextBtn, checkBtn, delBtn, h('span.grow'), status),
+    hint
+  );
+  document.body.append(root);
+  root.focus();
+  function paintSegs() {
+    hearSeg.paint();
+    speedSeg.paint();
+    backBtn.setAttribute('aria-pressed', String(hear.back));
+  }
+  paintSegs();
+
+  // ---- the audio: your take, the chart, what you played over; one track
+  const audio = new Audio();
+  audio.preservesPitch = true;
+  let rate = 48000;
+  let take = null; // { L, R } on the screen's timeline
+  let back = null;
+  let chartPcm = null;
+  let url = null;
+  const len = () => Math.ceil(span * rate);
+  async function loadAudio() {
+    try {
+      const a = await api.parts.audio(songId, partId);
+      const dry = new Float32Array(a.pcm.buffer, a.pcm.byteOffset, a.pcm.byteLength / 4);
+      rate = a.rate;
+      let L = dry;
+      let R = dry;
+      try {
+        const t = await renderTone(rig.tone, dry, rate, { ...rig.knobs, volume: Math.max(0.35, rig.knobs.volume ?? 0.7) });
+        L = t.L;
+        R = t.R;
+      } catch (_) {}
+      // where each moment of the recording sits in the song: the same timing marks the notes use
+      take = placeByMarks(L, R, part.take.marks || [], part.take.delay || 0);
+    } catch (err) {
+      takeErr = `Your take couldn’t be loaded (${err.message}). The chart still plays.`;
+    }
+    try {
+      const info = await api.audio.prepare(riff ? `riff:${partId}` : songId);
+      const buf = await (await fetch(info.url)).arrayBuffer();
+      const w = parseWav(buf);
+      const pcm = new Int16Array(buf, w.dataOffset, w.frames * w.channels);
+      const n = len();
+      const L = new Float32Array(n);
+      const R = new Float32Array(n);
+      const ratio = w.sampleRate / rate;
+      for (let i = 0; i < n; i++) {
+        const j = Math.floor((A + i / rate) * w.sampleRate);
+        if (j < 0 || j >= w.frames) continue;
+        L[i] = pcm[j * w.channels] / 32768;
+        R[i] = pcm[j * w.channels + (w.channels > 1 ? 1 : 0)] / 32768;
+      }
+      void ratio;
+      back = { L, R };
+    } catch (_) {
+      back = null;
+      backBtn.disabled = true;
+    }
+    status.textContent = takeErr;
+    if (!take) hear.take = false;
+    paintSegs();
+    remix();
+    draw();
+  }
+  let takeErr = '';
+  function placeByMarks(L, R, marks0, delay) {
+    const n = len();
+    const oL = new Float32Array(n);
+    const oR = new Float32Array(n);
+    const marks = marks0.length ? marks0.slice().sort((a, b) => a[0] - b[0]) : [[0, A, 1, true]];
+    for (let k = 0; k < marks.length; k++) {
+      const [si, st, speed, playing] = marks[k];
+      const from = k === 0 ? 0 : si;
+      const to = k + 1 < marks.length ? marks[k + 1][0] : L.length;
+      const run = playing ? speed : 0;
+      if (!run) continue; // paused: the song stood still, nothing to line up
+      for (let i = from; i < Math.min(to, L.length); i++) {
+        const t = st + ((i - si) / rate) * run - delay * run;
+        const j = Math.round((t - A) * rate);
+        if (j < 0 || j >= n) continue;
+        oL[j] = L[i];
+        oR[j] = R[i];
+      }
+    }
+    return { L: oL, R: oR };
+  }
+  function place(L, R, offSec) {
+    const n = len();
+    const oL = new Float32Array(n);
+    const oR = new Float32Array(n);
+    const off = Math.round(offSec * rate);
+    for (let i = 0; i < L.length; i++) {
+      const j = i + off;
+      if (j < 0 || j >= n) continue;
+      oL[j] = L[i];
+      oR[j] = R[i];
+    }
+    return { L: oL, R: oR };
+  }
+  let remixT = 0;
+  const remixSoon = () => {
+    clearTimeout(remixT);
+    remixT = setTimeout(remix, 120);
+  };
+  function remix() {
+    chartPcm = synth(soundsOf(events), A, span, rate);
+    const n = len();
+    const L = new Float32Array(n);
+    const R = new Float32Array(n);
+    const add = (src, g) => {
+      if (!src || !g) return;
+      for (let i = 0; i < n; i++) {
+        L[i] += src.L[i] * g;
+        R[i] += src.R[i] * g;
+      }
+    };
+    if (hear.take) add(take, hear.vt);
+    if (hear.chart) add({ L: chartPcm, R: chartPcm }, hear.vc);
+    if (hear.back) add(back, hear.vb);
+    for (let i = 0; i < n; i++) {
+      L[i] = Math.tanh(L[i]);
+      R[i] = Math.tanh(R[i]);
+    }
+    const was = audio.currentTime;
+    const playing = !audio.paused;
+    if (url) URL.revokeObjectURL(url);
+    url = URL.createObjectURL(new Blob([wav16(L, R, rate)], { type: 'audio/wav' }));
+    audio.src = url;
+    audio.playbackRate = hear.speed;
+    audio.currentTime = was || 0;
+    if (playing) audio.play().catch(() => {});
+  }
+  playBtn.onclick = () => (audio.paused ? audio.play().catch(() => {}) : audio.pause());
+  audio.onplay = audio.onpause = () => (playBtn.innerHTML = audio.paused ? `${icon('play')}<span>Play</span>` : `${icon('pause')}<span>Pause</span>`);
+
+  // ---- drawing
+  const ctx = canvas.getContext('2d');
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const W = () => Math.max(scroller.clientWidth - 2, Math.ceil(span * pxs));
+  let H = RULER + WAVE_H + lanes * LANE + 12;
+  const xOf = (t) => (t - A) * pxs;
+  const tOf = (x) => A + x / pxs;
+  const laneY = (s) => RULER + WAVE_H + 6 + (lanes - 1 - s) * LANE + LANE / 2;
+  const sOfY = (y) => lanes - 1 - Math.floor((y - RULER - WAVE_H - 6) / LANE);
+  let flat = [];
+  function layout() {
+    // the strings share the height there is: bigger notes, easier to grab
+    LANE = Math.max(34, Math.min(72, Math.floor((scroller.clientHeight - RULER - WAVE_H - 22) / lanes)));
+    H = RULER + WAVE_H + lanes * LANE + 12;
+    const w = W();
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(H * dpr);
+    canvas.style.width = `${w}px`;
+    canvas.style.height = `${H}px`;
+    stageEl.style.width = `${w}px`;
+    stageEl.style.height = `${H}px`;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    draw();
+  }
+  function draw(drag = null) {
+    flat = flatten(events, o);
+    const w = W();
+    ctx.clearRect(0, 0, w, H);
+    // the ruler: bars (numbered) and beats from the chart
+    ctx.font = `700 10px ${css('--font', 'Archivo, sans-serif')}`;
+    ctx.textBaseline = 'middle';
+    for (const b of beats) {
+      if (b.t < A || b.t > A + span) continue;
+      const x = xOf(b.t);
+      ctx.fillStyle = b.m > 0 ? 'rgba(255,255,255,.28)' : 'rgba(255,255,255,.08)';
+      ctx.fillRect(x, RULER, 1, H - RULER);
+      if (b.m > 0) {
+        ctx.fillStyle = css('--ink-3', '#97a3aa');
+        ctx.fillText(String(b.m), x + 3, RULER / 2);
+      }
+    }
+    if (!beats.length) {
+      ctx.fillStyle = css('--ink-3', '#97a3aa');
+      for (let s = Math.ceil(A); s < A + span; s++) ctx.fillText(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, xOf(s) + 3, RULER / 2);
+    }
+    // the loop
+    if (loop) {
+      ctx.fillStyle = 'rgba(255,181,71,.12)';
+      ctx.fillRect(xOf(loop[0]), RULER, xOf(loop[1]) - xOf(loop[0]), H - RULER);
+      ctx.fillStyle = css('--tungsten', '#ffb547');
+      ctx.fillRect(xOf(loop[0]), RULER, 2, H - RULER);
+      ctx.fillRect(xOf(loop[1]) - 2, RULER, 2, H - RULER);
+    }
+    // your take's waveform
+    if (take) {
+      const mid = RULER + WAVE_H / 2;
+      ctx.fillStyle = css('--ink-3', '#97a3aa');
+      ctx.globalAlpha = 0.55;
+      const per = rate / pxs;
+      for (let x = 0; x < w; x++) {
+        let m = 0;
+        for (let i = Math.floor(x * per), e = Math.min(take.L.length, Math.floor((x + 1) * per)); i < e; i += 4) m = Math.max(m, Math.abs(take.L[i]));
+        const hh = Math.min(WAVE_H / 2 - 2, m * WAVE_H * 0.9);
+        ctx.fillRect(x, mid - hh, 1, Math.max(1, hh * 2));
+      }
+      ctx.globalAlpha = 1;
+    }
+    // strings
+    for (let s = 0; s < lanes; s++) {
+      ctx.fillStyle = STRING[s];
+      ctx.globalAlpha = 0.35;
+      ctx.fillRect(0, laneY(s), w, 1.5);
+    }
+    ctx.globalAlpha = 1;
+    // notes
+    ctx.textAlign = 'center';
+    ctx.font = `800 13px ${css('--font', 'Archivo, sans-serif')}`;
+    for (const n of flat) {
+      let t = n.t;
+      let s = n.s;
+      let dur = n.dur || 0;
+      if (drag && drag.n === n) {
+        if (drag.mode === 'move') t = drag.t;
+        if (drag.mode === 'move' && drag.s !== undefined) s = drag.s;
+        if (drag.mode === 'length') dur = drag.dur;
+      }
+      const x = xOf(t);
+      const y = laneY(s);
+      const picked = sel && sel.ev === n.ev && sel.s === n.s && !n.maybe;
+      if (dur >= 0.25 && !n.maybe) {
+        ctx.fillStyle = STRING[s];
+        ctx.globalAlpha = 0.5;
+        ctx.fillRect(x, y - 3, dur * pxs, 6);
+        ctx.globalAlpha = 1;
+      }
+      const label = String(n.f);
+      const bw = Math.max(22, ctx.measureText(label).width + 10);
+      round(ctx, x - bw / 2, y - 11, bw, 22, 6);
+      ctx.fillStyle = n.maybe ? 'rgba(20,23,29,.4)' : n.unsure ? '#2a2418' : '#14171d';
+      ctx.fill();
+      ctx.lineWidth = picked ? 3 : 1.6;
+      ctx.strokeStyle = picked ? '#fff' : n.maybe ? 'rgba(255,255,255,.45)' : n.unsure ? css('--tungsten', '#ffb547') : STRING[s];
+      if (n.maybe || n.unsure) ctx.setLineDash([4, 3]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = n.maybe ? 'rgba(255,255,255,.55)' : n.unsure ? css('--tungsten', '#ffb547') : '#fff';
+      ctx.fillText(n.maybe ? `+${label}` : label, x, y + 0.5);
+    }
+    ctx.textAlign = 'left';
+    const unsure = new Set(events.map((e, i) => (e.unsure && e.keep !== false ? i : -1)).filter((i) => i >= 0)).size;
+    const notes = flat.filter((n) => !n.maybe).length;
+    count.textContent = `${notes} note${notes === 1 ? '' : 's'}${unsure ? ` · ${unsure} to check` : ' · all checked'}${dirty ? ' · not saved' : ''}`;
+    count.classList.toggle('ced-dirty', dirty);
+    undoBtn.disabled = !undo.length;
+    const hasSel = !!sel;
+    checkBtn.disabled = !hasSel;
+    delBtn.disabled = !hasSel;
+    prevBtn.disabled = nextBtn.disabled = !unsure;
+  }
+  function round(c, x, y, w, hh, r) {
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + hh, r);
+    c.arcTo(x + w, y + hh, x, y + hh, r);
+    c.arcTo(x, y + hh, x, y, r);
+    c.arcTo(x, y, x + w, y, r);
+    c.closePath();
+  }
+
+  // ---- edits
+  function apply(op) {
+    const r = edit(events, op, o);
+    if (r.error) {
+      toast({ title: r.error, kind: 'info', timeout: 1800 });
+      return false;
+    }
+    undo.push(events);
+    if (undo.length > 100) undo.shift();
+    events = r.events;
+    dirty = true;
+    draw();
+    remixSoon();
+    return true;
+  }
+  undoBtn.onclick = () => {
+    if (!undo.length) return;
+    events = undo.pop();
+    dirty = true;
+    sel = null;
+    draw();
+    remixSoon();
+  };
+  checkBtn.onclick = () => sel && apply({ kind: 'checked', ev: sel.ev });
+  delBtn.onclick = () => {
+    if (!sel) return;
+    if (apply({ kind: 'delete', ev: sel.ev, s: sel.s })) sel = null;
+    draw();
+  };
+  const jump = (dir) => {
+    const cur = sel ? events[sel.ev].t : audio.currentTime + A;
+    const list = events.map((e, i) => ({ e, i })).filter(({ e }) => e.unsure && e.keep !== false);
+    const next = dir > 0 ? list.find(({ e }) => e.t > cur + 0.001) || list[0] : [...list].reverse().find(({ e }) => e.t < cur - 0.001) || list[list.length - 1];
+    if (!next) return;
+    const n = flatten(events, o).find((x) => x.ev === next.i && !x.maybe);
+    sel = n ? { ev: n.ev, s: n.s } : null;
+    // loop the bar around it, so you can hear it again and again
+    loop = [Math.max(A, next.e.t - 1), Math.min(A + span, next.e.t + (next.e.dur || 0.3) + 1)];
+    audio.currentTime = loop[0] - A;
+    scroller.scrollLeft = xOf(next.e.t) - scroller.clientWidth / 2;
+    draw();
+  };
+  prevBtn.onclick = () => jump(-1);
+  nextBtn.onclick = () => jump(1);
+  zoomIn.onclick = () => {
+    pxs = Math.min(600, pxs * 1.4);
+    layout();
+  };
+  zoomOut.onclick = () => {
+    pxs = Math.max(40, pxs / 1.4);
+    layout();
+  };
+
+  // ---- pointer: select, drag to move / change string / ring longer; waveform: loop
+  const hit = (x, y) => {
+    let best = null;
+    for (const n of flat) {
+      const dx = Math.abs(xOf(n.t) - x);
+      const dy = Math.abs(laneY(n.s) - y);
+      if (dx < 16 && dy < 13 && (!best || dx + dy < best.d)) best = { n, d: dx + dy };
+    }
+    return best && best.n;
+  };
+  const endHit = (x, y) => flat.find((n) => !n.maybe && (n.dur || 0) >= 0.25 && Math.abs(xOf(n.t + n.dur) - x) < 7 && Math.abs(laneY(n.s) - y) < 8);
+  let drag = null;
+  canvas.addEventListener('pointerdown', (e) => {
+    const r = canvas.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    const y = e.clientY - r.top;
+    canvas.setPointerCapture(e.pointerId);
+    if (y < RULER + WAVE_H) {
+      drag = { mode: 'loop', a: tOf(x), x0: x };
+      return;
+    }
+    const end = endHit(x, y);
+    if (end) {
+      sel = { ev: end.ev, s: end.s };
+      drag = { mode: 'length', n: end, dur: end.dur };
+      return;
+    }
+    const n = hit(x, y);
+    if (!n) {
+      sel = null;
+      draw();
+      return;
+    }
+    if (n.maybe) {
+      apply({ kind: 'maybe', ev: n.ev, midi: n.midi });
+      return;
+    }
+    sel = { ev: n.ev, s: n.s };
+    drag = { mode: 'move', n, x0: x, y0: y, t: n.t, moved: false };
+    draw();
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    const r = canvas.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    const y = e.clientY - r.top;
+    canvas.style.cursor = y < RULER + WAVE_H ? 'col-resize' : endHit(x, y) ? 'ew-resize' : hit(x, y) ? 'grab' : 'default';
+    if (!drag) return;
+    if (drag.mode === 'loop') {
+      const b = tOf(x);
+      loop = Math.abs(x - drag.x0) > 6 ? [Math.min(drag.a, b), Math.max(drag.a, b)] : null;
+      draw();
+    } else if (drag.mode === 'length') {
+      drag.dur = Math.max(0.05, tOf(x) - drag.n.t);
+      draw(drag);
+    } else if (drag.mode === 'move') {
+      if (Math.abs(x - drag.x0) > 3 || Math.abs(y - drag.y0) > 8) drag.moved = true;
+      drag.t = drag.n.t + (x - drag.x0) / pxs;
+      const s = Math.max(0, Math.min(lanes - 1, sOfY(y)));
+      drag.s = Math.abs(y - drag.y0) > LANE / 2 ? s : undefined;
+      draw(drag);
+    }
+  });
+  canvas.addEventListener('pointerup', () => {
+    const d = drag;
+    drag = null;
+    if (!d) return;
+    if (d.mode === 'loop') {
+      if (!loop) audio.currentTime = Math.max(0, d.a - A); // a click on the waveform: play from there
+      draw();
+    } else if (d.mode === 'length') apply({ kind: 'length', ev: d.n.ev, dur: d.dur });
+    else if (d.mode === 'move' && d.moved) {
+      if (d.s !== undefined && d.s !== d.n.s) {
+        if (apply({ kind: 'string', ev: d.n.ev, s: d.n.s, to: d.s })) sel = { ev: d.n.ev, s: d.s };
+      } else if (Math.abs(d.t - d.n.t) > 0.002) apply({ kind: 'move', ev: d.n.ev, t: d.t });
+      draw();
+    }
+  });
+  canvas.addEventListener('dblclick', (e) => {
+    const r = canvas.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    const y = e.clientY - r.top;
+    if (y < RULER + WAVE_H || hit(x, y)) return;
+    const s = sOfY(y);
+    if (s < 0 || s >= lanes) return;
+    if (apply({ kind: 'add', t: tOf(x), s, f: 0 })) {
+      const n = flatten(events, o).find((q) => !q.maybe && q.s === s && Math.abs(q.t - tOf(x)) < 0.031);
+      sel = n ? { ev: n.ev, s } : null;
+      draw();
+    }
+  });
+
+  // ---- keys
+  let digits = '';
+  let digitT = 0;
+  root.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
+    const k = e.key;
+    let used = true;
+    if (k === ' ') playBtn.click();
+    else if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'z') undoBtn.click();
+    else if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 's') saveBtn.click();
+    else if (k === 'Escape') closeBtn.click();
+    else if (!sel) used = false;
+    else if (k === 'Delete' || k === 'Backspace') delBtn.click();
+    else if (k === 'c' || k === 'C') checkBtn.click();
+    else if (k === 'ArrowUp' && e.shiftKey) apply({ kind: 'string', ev: sel.ev, s: sel.s, to: sel.s + 1 }) && (sel = { ev: sel.ev, s: sel.s + 1 }) && draw();
+    else if (k === 'ArrowDown' && e.shiftKey) apply({ kind: 'string', ev: sel.ev, s: sel.s, to: sel.s - 1 }) && (sel = { ev: sel.ev, s: sel.s - 1 }) && draw();
+    else if (k === 'ArrowUp') apply({ kind: 'pitch', ev: sel.ev, s: sel.s, by: 1 });
+    else if (k === 'ArrowDown') apply({ kind: 'pitch', ev: sel.ev, s: sel.s, by: -1 });
+    else if (k === 'ArrowLeft' || k === 'ArrowRight') apply({ kind: 'move', ev: sel.ev, t: events[sel.ev].t + (k === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 0.05 : 0.01) });
+    else if (/^[0-9]$/.test(k)) {
+      // type a fret: "1" then "2" quickly is fret 12
+      const now = performance.now();
+      digits = now - digitT < 700 ? (digits + k).slice(-2) : k;
+      digitT = now;
+      apply({ kind: 'fret', ev: sel.ev, s: sel.s, f: Number(digits) });
+    } else used = false;
+    if (used) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  });
+
+  // ---- the playhead and the loop
+  let raf = 0;
+  const tick = () => {
+    if (!root.isConnected) return;
+    const t = audio.currentTime + A;
+    if (loop && !audio.paused && t >= loop[1]) audio.currentTime = loop[0] - A;
+    head.style.transform = `translateX(${xOf(t)}px)`;
+    if (!audio.paused && !loop) {
+      const x = xOf(t);
+      if (x > scroller.scrollLeft + scroller.clientWidth - 60) scroller.scrollLeft = x - 80;
+    }
+    raf = requestAnimationFrame(tick);
+  };
+  raf = requestAnimationFrame(tick);
+
+  root.__test = { notes: () => flat.map((n) => ({ ...n, x: xOf(n.t), y: laneY(n.s) })), events: () => events }; // tests
+
+  // ---- save and close
+  return new Promise((resolve) => {
+    async function save() {
+      part.events = events;
+      part.edited = true;
+      part.tab = buildTab({ ...part, physical: part.take.physical, drop: part.take.drop, length: part.take.backing.length });
+      part.tab.cents = part.take.cents || 0;
+      await api.parts.save(part);
+      dirty = false;
+      draw();
+      emit('parts');
+      if (onSaved) onSaved(part);
+      toast({ title: 'Saved', message: `${part.name}: your changes are in the chart.`, kind: 'ok', timeout: 2000 });
+    }
+    saveBtn.onclick = () => save().catch((err) => toast({ title: 'Couldn’t save', message: err.message, kind: 'err' }));
+    closeBtn.onclick = async () => {
+      if (dirty) {
+        const keep = await confirmDialog({ title: 'Save your changes?', message: 'You changed the chart. Save before closing?', confirm: 'Save' });
+        if (keep) await save().catch(() => {});
+      }
+      cancelAnimationFrame(raf);
+      audio.pause();
+      if (url) URL.revokeObjectURL(url);
+      root.remove();
+      resolve({ saved: !dirty });
+    };
+    layout();
+    const onResize = () => (root.isConnected ? layout() : window.removeEventListener('resize', onResize));
+    window.addEventListener('resize', onResize);
+    loadAudio();
+  });
+}

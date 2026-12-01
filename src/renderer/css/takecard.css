@@ -65,3 +65,25 @@
 .np-recdot.jam-riff-idle { animation: none; box-shadow: 0 0 6px #ff3b3b; }
 /* Jam covers the whole screen (z 200): a dialog opened from it (the take card, Delete a riff) shows above it */
 body:has(.jam:not([hidden])) .modal-backdrop { z-index: 310; }
+/* The edit screen (js/charteditor.js): above Jam and the highway (200), under menus and toasts (300) */
+.ced { position: fixed; inset: 0; z-index: 250; display: flex; flex-direction: column; gap: 10px; padding: 16px 20px 14px; background: radial-gradient(1200px 500px at 20% -10%, #2a1a1d, transparent), #0c0f14; color: var(--ink); outline: none; }
+body:has(.ced) .modal-backdrop { z-index: 310; }
+.ced-top, .ced-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ced-title { display: flex; flex-direction: column; gap: 1px; }
+.ced-title b { font-size: 24px; font-weight: 800; font-stretch: 118%; text-shadow: 2px 2px 0 #000; }
+.ced-kind { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--danger); }
+.ced-kind .i { width: 13px; height: 13px; }
+.ced-count { color: var(--ink-3); font-variant-numeric: tabular-nums; margin-right: 6px; }
+.ced-count.ced-dirty { color: var(--tungsten); }
+.ced-play { min-width: 96px; }
+.ced-seg button[aria-pressed='true'] { color: var(--tungsten-ink, #1a1206); background: var(--tungsten); border-color: var(--tungsten); }
+.ced-back[aria-pressed='true'] { border-color: var(--tungsten); color: var(--tungsten); }
+.ced-vols { display: flex; align-items: center; gap: 6px; color: var(--ink-3); font-size: 12px; }
+.ced-vol { width: 70px; accent-color: var(--tungsten); }
+.ced-scroll { flex: 1; min-height: 0; overflow: auto; border-radius: 12px; background: linear-gradient(180deg, #0e1117, #151a22); border: 1px solid rgba(255, 255, 255, .08); box-shadow: inset 0 2px 14px rgba(0, 0, 0, .6); }
+.ced-stage { position: relative; }
+.ced-canvas { display: block; touch-action: none; }
+.ced-playhead { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: var(--tungsten); box-shadow: 0 0 10px var(--tungsten); pointer-events: none; }
+.ced-tools .btn[disabled] { opacity: .45; }
+.ced-status { color: var(--ink-3); }
+.ced-hint { color: var(--ink-3); font-size: 12px; text-align: center; }

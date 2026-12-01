@@ -342,6 +342,7 @@ class FakePortMain extends EventEmitter {
     'parts.save': (p, pcm) => partsStore.save(p, pcm ? Uint8Array.from(Object.values(pcm)) : null),
     'parts.get': (sid, id) => partsStore.get(sid, id),
     'parts.list': (sid) => partsStore.list(sid),
+    'parts.audio': async (sid, id) => { const a = await partsStore.audio(sid, id); return { rate: a.rate, pcm: Array.from(a.pcm) }; },
     'parts.remove': (sid, id) => partsStore.remove(sid, id),
     'parts.rename': (sid, id, name) => partsStore.rename(sid, id, name),
     'parts.saveAudio': (sid, id, v, b) => partsStore.saveAudio(sid, id, v, Uint8Array.from(Object.values(b))),
@@ -468,6 +469,8 @@ class FakePortMain extends EventEmitter {
     const ns = (name) => {
       const o = {};
       for (const k of shape[name] || []) o[k] = (...args) => window.__api(`${name}.${k}`, args);
+      // a recording comes back as numbers over this bridge: bytes again, as from the real app
+      if (name === 'parts') o.audio = async (...args) => { const r = await window.__api('parts.audio', args); const v = r && r.ok !== undefined ? r.value : r; if (!v || !v.pcm) return r; const out = { rate: v.rate, pcm: Uint8Array.from(v.pcm) }; return r && r.ok !== undefined ? { ...r, value: out } : out; };
       return o;
     };
     const rig = {

@@ -68,7 +68,7 @@ HWGFX=high HWWAIT=120000 HWTHEME=frozen PLAYWRIGHT=playwright node test/hwlook/s
 SH_AUDIT=test/e2e/famous-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir>
 # Piano in the full page: the keyboard in Settings, Piano on a real library song, a key scored
 SH_AUDIT=test/e2e/piano-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir>
-# 4.37 Jam riffs in the full page: Record riff over the drums, the take card, Play my riff on its own highway, My riffs on Songs, rename, Learn it (~1 min); writes riff-*.png
+# 4.37 Jam riffs in the full page: Record riff over the drums, the take card, Play my riff on its own highway, My riffs on Songs, rename, Learn it, the edit screen (a fret up, checked, saved) (~1.5 min); writes riff-*.png
 SH_AUDIT=test/e2e/riff-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir>
 # Sing along's settings in the full page (the microphone picker, the look) and the Karaoke page
 SH_AUDIT=test/e2e/sing-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir>

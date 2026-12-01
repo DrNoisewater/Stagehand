@@ -159,6 +159,8 @@ export function createHighway(stage) {
   const parts = h('div.hw-parts');
   const playAlong = h('button.hw-chip', { type: 'button' });
   // Watch: sit back with the song; every note lights up as if played, nothing is scored
+  // your own part or riff on screen: fix its chart (charteditor.js), and the highway picks up the changes
+  const editBtn = h('button.hw-chip', { type: 'button', title: 'Check and fix this chart', html: `${icon('edit')}<span>Edit chart</span>`, hidden: true });
   const watchBtn = h('button.hw-chip', { type: 'button', title: 'Watch: every note lights up as it’s played, nothing is scored', html: `${icon('eye')}<span>Watch</span>` });
   // Stagehand 3: the whole song plays; take your part out in the Mix panel instead.
   playAlong.style.display = 'none';
@@ -201,7 +203,7 @@ export function createHighway(stage) {
   const rep = stage.repeat || createRepeat({ engine: stage.engine, setLoop: (l) => stage.setLoop(l), getLoop: () => (stage.getLoop ? stage.getLoop() : null) });
   speedChip.onclick = () => openSpeedPopover(speedChip, { engine: stage.engine, repeat: rep });
   const transport = h('div.hw-transport', null, playBtn, time, speedChip);
-  top.append(back, goBtn, titleBox, transport, h('span.grow'), score, h('span.grow'), views, parts, watchBtn, playAlong, rigBox);
+  top.append(back, goBtn, titleBox, transport, h('span.grow'), score, h('span.grow'), views, parts, editBtn, watchBtn, playAlong, rigBox);
   const msg = h('div.hw-msg', { hidden: true });
   // what the song is doing when it isn't playing yet: loading, waiting for stems, or failed (with a way out)
   const statusBox = h('div.hw-status', { hidden: true, role: 'status' });
@@ -299,7 +301,7 @@ export function createHighway(stage) {
       // back to the guitar: its score starts again from here, and now is the time to say it needs tuning
       if (H.judge) {
         H.judge.rewind(stage.engine.position);
-        H.judge.next = lower(H.targets, stage.engine.position - H.judge.early);
+        H.judge.next = lower(H.judge.targets, stage.engine.position - H.judge.early);
         H.judge.events = []; H.judge.frames = []; H.judge.onsets = [];
       }
       if (H.tab && H.song && !H.training) checkTuning({ ...H.tab, type: instrument() === 'bass' ? 'bass' : H.tab.type }, H.song, { engine: stage.engine });
@@ -403,6 +405,13 @@ export function createHighway(stage) {
     stage.showView && stage.showView(v);
   }
   playBtn.onclick = () => stage.toggle();
+  editBtn.onclick = async () => {
+    if (!H.tab || !H.tab.mine) return;
+    if (stage.engine.playing) stage.toggle();
+    const songId = /^riff:/.test(H.song.id) ? '__riffs__' : H.song.id;
+    const { openEditor } = await import('./charteditor.js');
+    await openEditor({ songId, partId: H.tab.partId, onSaved: () => loadSong(H.song, H.tab.id).then(() => (H.cam.ready = false)) });
+  };
   watchBtn.onclick = () => {
     prefs.watch = !prefs.watch;
     save();
@@ -1608,6 +1617,11 @@ export function createHighway(stage) {
         prev = x;
       } else if (x.notes.length === 1) prev = null;
     }
+    // your own parts and riffs: a spot Stagehand wasn't sure of isn't scored until you've checked it
+    if (tab.mine) {
+      const unsureAt = new Set((tab.chordEvents || []).filter((c) => c.unsure).map((c) => c.t));
+      for (const x of t) if (x.notes.some((n) => n.unsure) || (x.notes.length > 1 && unsureAt.has(x.t))) x.unsure = true;
+    }
     H.sustainEnds = sustainIndex(t);
     linkChains(t); // a picked note's gem shows the bends and vibrato of the notes held on from it
     return t;
@@ -1701,11 +1715,12 @@ export function createHighway(stage) {
   // ------------------------------------------------------------ scoring --
   const analyzer = { an: null, on: null, buf: new Float32Array(8192) };
   function resetJudge() {
-    H.judge = H.targets.length ? new Judge(H.targets) : null;
+    const scored = H.targets.filter((x) => !x.unsure);
+    H.judge = scored.length ? new Judge(scored) : null;
     practiceCheckpoint();
     if (H.judge) {
       H.judge.reset(stage.engine.position);
-      H.judge.next = lower(H.targets, stage.engine.position - H.judge.early);
+      H.judge.next = lower(H.judge.targets, stage.engine.position - H.judge.early);
     }
     analyzer.an = new Analyzer(rig.sampleRate);
     analyzer.on = new OnsetTracker();
@@ -1747,7 +1762,7 @@ export function createHighway(stage) {
         for (const nt of tg.notes) H.bursts.push({ s: nt.s, f: nt.f, at: now, until: tg.t + (tg.sus || 0) });
         continue;
       }
-      if (!scoring && stage.engine.playing && t - tg.t < 0.2) {
+      if ((!scoring || tg.unsure) && stage.engine.playing && t - tg.t < 0.2) {
         const now = performance.now();
         H.lands.push({ id: tg.id, at: now, until: tg.t + (tg.sus || 0) });
       }
@@ -1880,7 +1895,7 @@ export function createHighway(stage) {
       if (Number.isFinite(H.lastClock) && (raw < H.lastClock - 0.05 || raw - H.lastClock > 0.5)) {
         if (H.judge) {
           H.judge.rewind(raw);
-          H.judge.next = lower(H.targets, raw - H.judge.early);
+          H.judge.next = lower(H.judge.targets, raw - H.judge.early);
           H.judge.events = []; H.judge.frames = []; H.judge.onsets = [];
         }
         if (H.watch) H.watch.reset();
@@ -3696,6 +3711,7 @@ export function createHighway(stage) {
     }
     const hasStems = stage.stems().length > 0;
     watchBtn.setAttribute('aria-pressed', String(!!prefs.watch));
+    editBtn.hidden = !(t && t.mine && t.partId);
     const pa = hasStems && (prefs.playAlong ?? true);
     playAlong.setAttribute('aria-pressed', String(pa));
     playAlong.textContent = hasStems ? (pa ? `Play along · ${instrument()} muted` : 'Play along') : 'Play along · needs stems';
