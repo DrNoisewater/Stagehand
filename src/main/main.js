@@ -38,6 +38,7 @@ const { Levels } = require('./services/levels');
 const { CareerBackups } = require('./services/profile-backup');
 const { lifetime } = require('./services/lifetime');
 const { Captures } = require('./services/captures');
+const { Parts } = require('./services/parts');
 const { GreenRoom } = require('./services/greenroom');
 
 protocol.registerSchemesAsPrivileged([
@@ -93,6 +94,7 @@ const needDev = () => {
   if (!devOn()) throw new Error('Developer mode is off');
 };
 let takes;
+let parts; // your own parts (Record take, transcribed)
 let captures;
 let room; // Backstage (4.3; Friends before)
 let updates; // 4.1.4: newer Stagehand from GitHub releases
@@ -132,6 +134,7 @@ function makeDirs() {
     covers: path.join(local, 'Cache', 'covers'),
     staging: path.join(local, 'Imports'),
     takes: path.join(roaming, 'Takes'),
+    parts: path.join(roaming, 'Parts'),
     captures: path.join(roaming, 'Captures'),
   };
 }
@@ -760,6 +763,11 @@ function registerIpc() {
   handle('app:activity',(t)=>{activity=String(t||'').slice(0,200);});
   handle('app:crashNote',()=>{const n=crashNote;crashNote=null;return n;});
   handle('takes:list' , () => takes.list());
+  handle('parts:save', (part, pcm) => parts.save(part, pcm));
+  handle('parts:get', (songId, id) => parts.get(songId, id));
+  handle('parts:list', (songId) => parts.list(songId));
+  handle('parts:audio', (songId, id) => parts.audio(songId, id));
+  handle('parts:remove', (songId, id) => parts.remove(songId, id));
   handle('takes:save', (t) => takes.save(t));
   handle('takes:remove', async (id) => {
     const r = await takes.remove(id);
@@ -966,7 +974,8 @@ function registerIpc() {
     return withFileRead(song.path, () => audio.preparePreview(song));
   });
 
-  handle('tab:list', (songId) => tabs.list(requireSong(songId)));
+  // your own parts come after the song's (they never replace one)
+  handle('tab:list', async (songId) => [...tabs.list(requireSong(songId)), ...(await parts.arrangements(songId).catch(() => []))]);
   handle('tab:vocals', (songId) => {
     const song = requireSong(songId);
     return withFileRead(song.path, () => tabs.vocals(song));
@@ -975,6 +984,7 @@ function registerIpc() {
   handle('tab:vocalDiff', (lyrics) => vocalDifficulty(Array.isArray(lyrics) ? lyrics.slice(0, 20000) : []));
   handle('tab:load', (songId, arrId) => {
     const song = requireSong(songId);
+    if (String(arrId || '').startsWith('mine:')) return parts.tab(songId, arrId);
     return withFileRead(song.path, () => tabs.load(song, arrId ? String(arrId) : null));
   });
 
@@ -1365,6 +1375,7 @@ app.whenReady().then(async () => {
   });
   await levels.load().catch((e) => log(`Levels failed to load: ${e.message}`));
   takes = new Takes(D.takes);
+  parts = new Parts(D.parts, { log });
   clipSessions = new ClipSessions({ tempRoot: app.getPath('temp') });
   captures = new Captures({
     dir: D.captures,

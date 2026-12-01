@@ -162,6 +162,13 @@ contextBridge.exposeInMainWorld('stagehand', {
     finish: (id, meta) => call('clips:finish', id, meta),
     cancel: (id) => call('clips:cancel', id),
   },
+  parts: {
+    save: (part, pcm) => call('parts:save', part, pcm),
+    get: (songId, id) => call('parts:get', songId, id),
+    list: (songId) => call('parts:list', songId),
+    audio: (songId, id) => call('parts:audio', songId, id),
+    remove: (songId, id) => call('parts:remove', songId, id),
+  },
   takes: {
     list: () => call('takes:list'),
     save: (take) => call('takes:save', take),

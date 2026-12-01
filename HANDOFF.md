@@ -28,6 +28,22 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 
 ## Latest releases
 
+### 4.37.0 — Your own parts, step 1: record a take, get a chart you can play (2026-12-01; nothing tried on the user's PC)
+
+**Asked:** a chart editor, Jam recording that transcribes what you played into an accurate chart, and charts made for songs missing a guitar or bass part (from stems), then Rocksmith export (a long ChatGPT brief). Answers: build in steps; Basic Pitch yes (for chords and stems, step 2–3); Wwise is set up from inside Stagehand at first export (step 4).
+
+**Changed:**
+- `transcribe.js` (new): notes from the dry recording only (never the chart): attacks from the level over one full cycle of the lowest note (so a re-pick on a ringing string counts, a low note's own wave doesn't), pitch per note from YIN windows inside the note, pitch movement kept and flagged ("a bend, slide or vibrato", never guessed), legato steps split, ghosts kept for review but not charted. `songTimeMap` maps recording time to song time (mid-song starts, pauses, speed, input delay applied once).
+- `tabfit.js` (new): strings and frets over the whole phrase (Viterbi: four-fret box, shifts, open strings, low positions), anchors, and the chart in the normal tab shape. Drop: chart tuning = your strings − Drop, frets as played.
+- `services/parts.js` (new, `Parts/<song>/<id>.json` + `.wav` dry 32-bit float): saved before charting; `tab:list` adds ready parts after the song's own (bonus, `mine:<id>`), `tab:load` reads them. Song files never touched.
+- `takepart.js` (new) + `workers/transcribe-worker.js`: Record take (Now playing) keeps the dry part at Stop, charts it in a worker, toast "My bass part: N notes" → **Play my part** (`stage.openPart`, highway `openPart`). `looper.js` DiRecorder keeps timing marks. Failure keeps the recording, with Try again.
+
+**Checked:** `test/transcribe.test.mjs` (synthetic plucked strings: bass riff 8/8, 0 extra, onsets within 0–1 ms, 1.6 s sustain read 1.64 s; wrong note F heard as F; silent hissy input → no notes; guitar line 7/7; drop tuning; fingering; song-time map) and `test/parts.test.js`, both added to npm test. Not run: the app, e2e.
+
+**Not done / open:** synthetic sounds only, real DI recordings unmeasured. Chords (step 2, Basic Pitch), the review/edit screen with hear-the-chart, loop passes, free Jam takes (drums/metronome/silence, no song), stems for missing parts (step 3), PSARC export + Wwise (step 4). The physical tuning is assumed (standard with the Drop, else the song's).
+
+**Ask the user:** record a bass riff over a song (Now playing → Record take), Stop: does the toast count the right notes? Does Play my part show what you played, in time? Try the E-shown, F-played test.
+
 ### 4.36.0 — Five new pedals, the MX-50 multi-effects unit, calmer HD styles, no lag picking backgrounds (2026-11-29; nothing tried on the user's PC)
 
 **Asked:** a video of lag and flicker when picking items in the highway's side menu. New pedals from the "Seven Pedal Pack" (talk box, slicer, feedback, rotary, parallel mixer) "that actually function the way they're supposed to", plus a new picture for the loop switcher. HD styles "a hair too much": calm them, fewer bubbles in Deep Ocean, Frozen Lake more like ice. "Stagehand CAN hear the microphone": the talk box uses it. Floor textures and five backdrops supplied. Then the "floorboard" became a DigiTech-style multi-effects unit: factory presets in the style of bands and genres, 50 user presets, set up like a real unit, Jam and Tones only, the user's MX-50 picture; Create a tone asks "build your own or use the MX-50", "highest quality".
@@ -44,22 +60,3 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 **Not done / open:** delays don't follow the song tempo (TAP sets them); Chop Shop and Howlback have no Mix knob; the MX-50 has no tuner screen; F49–F50 empty; parallel shader compile is assumed on Windows (falls back to the old way); the talk box not tried with a real mic.
 
 **Ask the user:** does the talk box speak with your mic? Do Chop Shop and Carousel sound right? Is the MX-50 easy to use and are the presets close to the bands? Are the styles calm enough, Deep Ocean's bubbles, Frozen Lake's ice, Inferno (dark, sparse lava)? Any lag left picking backgrounds?
-
-### 4.35.0 — Twenty tone slots, a Loop switcher pedal, steady HD notes (2026-11-25; nothing tried on the user's PC)
-
-**Asked:** "It looks like the actual gems themselves are flickering" (4.34 HD styles). "We need a loop switch pedal … two outputs off of a pedal that you can switch between." Tones: "Tone 1 should remain the way it is … holding Shift while selecting a number goes to a new tone slot … about nineteen tone slots … the way we display the tone slots needs to be overhauled and freshened up to be smarter … work on the highway, where you can switch between these tones and even use the loop switcher." Then: tone picking in the highway's settings menu, "as long as it doesn't overcrowd". Answers: stem mute moves to Ctrl+number (Ctrl+Alt solo); B stomps the switcher; 0 is slot 10, Shift+1..0 are 11..20 (zoom reset is Ctrl+0); the switcher is a clean A↔B jump. (A Stream Deck setup was asked for, then stopped by the user: nothing built.)
-
-**Changed:**
-- Flicker (`hdstyle.js`, `styles/synthwave.js`, `styles/frozen.js`): a chord's notes lay exactly in the plane of its glass panel, so the panel covered them on some frames (the gem material now has a polygon offset; nothing moves); highlights, reflections and rims smaller than a pixel are spread by how fast the surface turns across a pixel (`g.aa` for styles). `FLICKER=1` in `test/hwlook/shoot.js` moves the song 2 ms a frame and counts note pixels that jump and jump back (fails above 0.5%): Neon 1.13% → 0.02%, Synthwave 0.97% → 0.02%, Frozen 1.63% → 0.04%, Ocean 0.03%, Inferno 0.19%, Classic 0.02%. Classic byte-identical.
-- Tone slots: 20 (`tonelib.js` SLOT_COUNT, 20 colours, slots 11–20 a lighter shade of their key; `services/tones.js` keeps 2–20, slot 1 is still the song's automatic tone). Keys in `main.js`: 1–9, 0 = slot 10, Shift+digit = 11–20, Ctrl+1–9 mutes a stem (Ctrl+Alt solos), Ctrl+0 zoom reset; same with Settings open. `toneslots.js` `slotKey` ('⇧3'), `slotKeyWords` ('Shift+3'), `slotForDigit`.
-- `slotgrid.js` (new): one slot display for Jam, the tone menu, the Tones page and Now playing: a "Keys" row (1…9 0) and a "Shift +" row; empty slots small and dashed; an empty Shift row is one slim line until opened (`stagehand.slotsShift`).
-- Loop switcher (`loopswitch.js`, `loopui.js`, new): pedal `Util_LoopSwitch` (group Switching, before the amp, guitar and bass; drawn, not a photo; not in gear2014.json, overlaid in `gearspec.js`). Any amp, cabinet or pedal on a tone with a switcher gets Both · A · B (gear `loop: 'A'|'B'`, saved; `cleanGear` keeps it). The loop playing is live state per tone (`stagehand.loopSides`), never in the tone, so a stomp doesn't mark the tone edited. Only the playing loop and shared gear are sent to the engine; a stomp is a tone change (30 ms crossfade); the other loop is built ahead. A bypassed switcher plays loop A. API: `rig.hasLoopSwitch()`, `rig.loopSide()`, `rig.setLoop()`, `rig.toggleLoop()`, event `loop`.
-- B (`main.js`) stomps it anywhere (says so when the tone has none); the tone menu shows an A | B switch (`loopStomp`); Sound & settings on the highway starts with one Tone line (key, name, Loop A/B) that opens the tone menu (`highway.js` `toneLine`). `HWMENU=1` checks the line follows the switcher (hw-toneline.png).
-- Getting started's key list, README.
-
-**Checked:** npm test (see the commit); `test/loopswitch.test.mjs` (new, in npm test); FLICKER=1 per style; HWMENU=1 passes; Chromium checks of Jam's grid, the tone menu and keys 0 / Shift+3 / Shift+0. Not run: ui3-chromium (its slot counts were updated).
-
-**Not done:** echoes ringing out across a stomp, or both loops at once (needs the sound engine; the Windows engine can't be built here). Shift with the number pad on Windows untested.
-
-**Ask the user:** do the notes still flicker anywhere (which style, High or Ultra)? Do Shift+number and Ctrl+number feel right? Is the stomp quick and clean with the cable in? Is the slot grid clear on Jam and the highway?
-

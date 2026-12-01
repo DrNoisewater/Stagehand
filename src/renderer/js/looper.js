@@ -20,15 +20,18 @@ export class DiRecorder {
     this.chunks = [];
     this.n = 0;
     this.on = false;
+    this.marks = []; // [samples so far, song time, speed, playing] as each piece arrives (your own parts)
     this.fn = (d) => {
       if (!this.on) return;
       this.chunks.push(d.slice ? d.slice() : new Float32Array(d));
       this.n += d.length;
+      this.marks.push([this.n, engine.position, engine.speed || 1, !!engine.playing]);
     };
   }
   start() {
     this.chunks = [];
     this.n = 0;
+    this.marks = [];
     this.on = true;
     rig.addInputTap(this.fn);
   }

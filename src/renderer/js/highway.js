@@ -3850,6 +3850,11 @@ export function createHighway(stage) {
     open,
     close,
     timingCheck,
+    /** Your own part (Play my part): the highway on that part, read fresh so a new part is there. */
+    async openPart(song, partId) {
+      await open(song);
+      if (!(H.tab && H.tab.id === partId)) await switchTo('part', partId);
+    },
     get isOpen() {
       return H.open;
     },

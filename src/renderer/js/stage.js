@@ -1541,6 +1541,12 @@ export function openHighway() {
   makeHighway();
   return highway.open(S.song);
 }
+/** Your own part on the highway (Play my part), from `at` seconds. */
+export async function openPart(partId, at = null) {
+  makeHighway();
+  if (at !== null) seek(Math.max(0, at));
+  return highway.openPart(S.song, partId);
+}
 /** The timing check from anywhere (the guide): on the highway, back where you were after. */
 export function openTimingCheck() {
   makeHighway();

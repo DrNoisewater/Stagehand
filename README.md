@@ -185,6 +185,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 
 ## What's new
 
+- **4.37.0:** Your own parts: record a take along with a song and Stagehand charts what you played, then Play my part puts it on the highway.
 - **4.36.0:** Five new pedals (a talk box you speak into with your mic, a rhythmic slicer, controlled feedback, a spinning speaker, a splitter for parallel sounds), the MX-50 multi-effects unit with ready-made sounds in the style of famous bands and 50 places for your own, calmer HD highway styles with new floors and skies, and no more lag when picking a background.
 - **4.35.0:** Twenty tone slots (Shift + a number key for the second row; Ctrl + a number now mutes a stem), a fresher slot display, a Loop switcher pedal (two sounds on one board, B jumps between them), your tone in the highway's Sound & settings, and steady notes in the HD styles (no more flicker).
 - **4.34.0:** Five new highway styles with real HD graphics (Neon Crystal, Synthwave Drive, Inferno, Frozen Lake, Deep Ocean): solid 3D notes, proper floors and skies, sparks and snow on hits. Classic stays as it was.
