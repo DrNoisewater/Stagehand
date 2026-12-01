@@ -111,6 +111,8 @@ export async function pane(el, at = null) {
       seg.append(b);
     }
     size.append(seg);
+    // 4.37: how often Encore shows
+    el.append((await import('./encore.js')).settingsSection());
     // TV safe area
     const safe = sec('TV safe area', 'If the edges are cut off on a TV, add a border. A picture shows where the edges will be.');
     const val = h('output', { text: `${d.safe}%` });

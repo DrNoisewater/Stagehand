@@ -11,7 +11,7 @@ const approachDepth = (noteTime, chartTime, flow = 1) => (noteTime - chartTime) 
  */
 import { visualTime, sustainIndex, firstSustain, noteEnd } from './highway-timing.js';
 import { api } from './api.js';
-import { vibratoAt } from './performance-math.js';
+import { heldBend } from './performance-math.js';
 import { h, icon, esc, showMenu, toast } from './ui.js';
 import { rig, TONES } from './rig.js';
 import { songToneChoice, saveToneChoice } from './tab.js';
@@ -1202,7 +1202,7 @@ export function createClassicHighway(stage) {
     return 0;
   }
   // bends are charted in half steps: 1 = ½, 2 = full, 3 = 1½, 4 = 2
-  const bendLabel = (b) => ({ 0.5: '¼', 1: '½', 1.5: '¾', 2: 'full', 3: '1½', 4: '2' })[b] || `${b / 2}`;
+  const bendLabel = (b0) => { const b = Math.round(b0 * 2) / 2; return ({ 0.5: '¼', 1: '½', 1.5: '¾', 2: 'full', 2.5: '1¼', 3: '1½', 3.5: '1¾', 4: '2' })[b] || `${b / 2}`; };
   const maxBend = (nt) => (nt.bends && nt.bends.length ? Math.max(...nt.bends.map((p) => p.step)) : nt.bend || 0);
 
   const judged = (tg) => (H.judge && prefs.detect && rig.on ? H.judge.state.get(tg.id) : null);
@@ -1293,11 +1293,11 @@ export function createClassicHighway(stage) {
       // zigzag across (4.0.6: they must never look alike), in real time so they read true at any speed
       const age = Math.max(0, time - tg.t);
       if (nt.tremolo) { const ph = (age * 6) % 1; x += (ph < 0.5 ? ph * 4 - 1 : 3 - ph * 4) * lw * 0.24; }
-      const b = bendAt(nt, time);
-      // vibrato: quick little bends (drawn a half step), leaning a little sideways with each
-      const vb = vibratoAt(nt, time, b);
-      if (vb) x += Math.abs(vb) * 2 * lw * 0.2;
-      const L = L0 + ((b + 2 * vb) / 2) * 1.5;
+      // 4.37: the height is how far to bend and nothing else (a held-on note stays bent);
+      // vibrato is a small wave inside the ribbon, so it never reads as bending up and down
+      const b = heldBend(nt, time);
+      if (nt.vibrato && nt.f !== 0) x += Math.sin(age * Math.PI * 2 * 3) * half * 0.5;
+      const L = L0 + (b / 2) * 1.5;
       pts.push([x, L, zOf(time)]);
     }
     const edge = (side) => pts.map(([x, L, dz]) => {

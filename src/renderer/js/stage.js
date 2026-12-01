@@ -1541,6 +1541,11 @@ export function openHighway() {
   makeHighway();
   return highway.open(S.song);
 }
+/** 4.37: a lesson ({ lesson, level, demo }, lessons.js) on the highway. */
+export function openLesson(spec) {
+  makeHighway();
+  return highway.lesson(spec);
+}
 /** The timing check from anywhere (the guide): on the highway, back where you were after. */
 export function openTimingCheck() {
   makeHighway();
