@@ -301,6 +301,16 @@ function frame(now) {
   const float = rm ? 0 : Math.sin(t * 1.4) * 6;
   const sway = rm ? 0 : Math.sin(t * 0.9) * 1.4;
   s.hop = lerp(s.hop, 0, 0.08);
+  if (E.glide) {
+    const g = E.glide;
+    const k = Math.min(1, (now - g.t0) / 650);
+    const e = k * k * (3 - 2 * k);
+    s.x = lerp(g.fx, g.tx, e);
+    s.y = lerp(g.fy, g.ty, e) - Math.sin(Math.PI * k) * 30;
+    s.w = lerp(g.fw, g.tw, e);
+    if (!rm && Math.random() < 0.6) spark([480, 600], 1, 0.5); // a trail of embers behind him
+    if (k >= 1) E.glide = null;
+  }
   if (s.docked) placeHome();
   const fig = E.fig;
   fig.style.width = `${s.w}px`;
@@ -363,11 +373,26 @@ function placeBubble() {
   const [mx, my] = screenOf(MOUTH);
   const bw = b.offsetWidth;
   const bh = b.offsetHeight;
-  const left = Math.max(8, Math.min(innerWidth - bw - 8, E.s.flipped ? mx - 46 : mx - bw + 46));
-  const top = Math.max(8, my - bh - 34 + Math.sin(performance.now() / 700) * 3);
+  const bob = Math.sin(performance.now() / 700) * 3;
+  let left = Math.max(8, Math.min(innerWidth - bw - 8, E.s.flipped ? mx - 46 : mx - bw + 46));
+  let top = Math.max(8, my - bh - 34 + bob);
+  let below = false;
+  // never over what he's pointing at: try his other side, then under his head
+  const aim = E.s.aim && E.s.aim.isConnected ? E.s.aim.getBoundingClientRect() : null;
+  const hits = (l, t) => aim && l < aim.right + 6 && l + bw > aim.left - 6 && t < aim.bottom + 6 && t + bh > aim.top - 6;
+  if (hits(left, top)) {
+    const other = Math.max(8, Math.min(innerWidth - bw - 8, E.s.flipped ? mx - bw + 46 : mx - 46));
+    if (!hits(other, top)) left = other;
+    else {
+      top = Math.min(innerHeight - bh - 8, my + 60 + bob);
+      below = true;
+      if (hits(left, top) && !hits(other, top)) left = other;
+    }
+  }
   b.style.left = `${left}px`;
   b.style.top = `${top}px`;
-  b.classList.toggle('right', E.s.flipped);
+  b.classList.toggle('right', left + bw / 2 > mx); // the tail on the side nearest his mouth
+  b.classList.toggle('below', below);
 }
 
 function say(html, options, hold) {
@@ -437,7 +462,8 @@ export function cheer() {
  * options: [{ label, go, alt, cheer, stay }]. hold: ms before he goes by himself.
  */
 export function show(args = {}) {
-  if (level() === 'never' || engine.playing) return false;
+  // force: asked for (the App tour), so he comes even when switched off
+  if ((level() === 'never' && !args.force) || engine.playing) return false;
   if (!E) build();
   // he's at home (or on his way somewhere): he swirls out of there and in here
   if ((E.s.docked && E.p > 0) || E.dir < 0) {
@@ -458,6 +484,8 @@ export function show(args = {}) {
 
 function showNow({ near = null, aim = null, text = '', options = [], mood = 'calm', size = 1, hold = 0, acts = [], shadow = false, peek = null } = {}) {
   const s = E.s;
+  // already out: he glides to the new spot instead of vanishing and reappearing
+  const from = E.dir > 0 && E.p >= 1 && !s.docked ? { x: s.x, y: s.y, w: s.w, flipped: s.flipped } : null;
   s.w = Math.round(380 * size);
   const fh = figH();
   if (near && near.getBoundingClientRect) {
@@ -470,7 +498,7 @@ function showNow({ near = null, aim = null, text = '', options = [], mood = 'cal
       s.x = Math.max(8, r.left - s.w - 12);
       s.flipped = true;
     }
-    s.y = Math.max(40, Math.min(innerHeight - fh - 8, r.top + r.height / 2 - fh * 0.45));
+    s.y = Math.max(text ? 150 : 40, Math.min(innerHeight - fh - 8, r.top + r.height / 2 - fh * 0.45)); // room above for his bubble
   } else if (near) {
     s.x = near.x;
     s.y = near.y;
@@ -504,6 +532,12 @@ function showNow({ near = null, aim = null, text = '', options = [], mood = 'cal
   E.acts = acts.filter((n) => ACTS[n]);
   E.act = null;
   s.hop = mood === 'great' ? 1 : 0;
+  if (from && !reduced()) {
+    E.glide = { fx: from.x, fy: from.y, fw: from.w, tx: s.x, ty: s.y, tw: s.w, t0: performance.now() };
+    s.x = from.x;
+    s.y = from.y;
+    s.w = from.w;
+  }
   const coming = E.dir <= 0 && E.p < 1;
   E.dir = 1;
   if (coming) {
@@ -558,6 +592,7 @@ export function hide({ force = false } = {}) {
   }
   E.pending = null;
   if (E.dir < 0 || (E.dir === 0 && E.p === 0)) return;
+  window.dispatchEvent(new Event('encore-hide'));
   E.acts = [];
   E.act = null;
   E.typing++;
@@ -580,7 +615,7 @@ export const FEATURES = [
   { id: '4.37-coach', at: '.nav-section[data-page="coach"]', acts: ['beckon'], text: 'New: your <em>Coach</em>. Ten minutes a day, the bits that cost you notes, and songs like the ones you’ve mastered.', open: 'coach' },
   { id: '4.37-bends', acts: ['sing'], text: 'On the highway, bends show <em>how far</em> now: climb the rungs to the gold bar. A wave on the note means <em>vibrato</em>.' },
   { id: '4.37-jump', at: '.nav-section[data-page="coach"]', acts: ['conduct'], text: 'Want one riff? <em>Jump in</em> on the Coach: any song, click a section, it loops.' },
-  { id: '4.37-guide', at: '.nav-section[data-page="guide"]', acts: ['bow'], text: '<em>Getting started</em> covers everything now. And I’m in it.', run: () => import('./guide.js').then((g) => g.openGuide({ step: g.TOUR })) },
+  { id: '4.37-tour', at: '.nav-section[data-page="tour"]', acts: ['bow'], text: 'New: the <em>App tour</em>. I show you around the whole app. <em>Getting started</em> is just the basics now.', run: () => import('./tour.js').then((t) => t.startTour()) },
   { id: '4.37-settings', at: '#btn-settings', acts: ['laugh'], text: 'Too much of me? Tell me in <em>Settings › Display</em>.' },
 ];
 const FSEEN = 'stagehand.encoreFeatures';
@@ -605,7 +640,7 @@ const visible = (sel) => {
 
 /** The tour of what's new (all: every entry, asked for from "What now?"). True when it starts. */
 export function news({ all = false } = {}) {
-  if (level() === 'never' || engine.playing || guideOpen()) return false;
+  if (level() === 'never' || engine.playing || guideOpen() || touring) return false;
   const seen = seenSet();
   const list = FEATURES.filter((f) => all || !seen.has(f.id));
   if (!list.length) return false;
@@ -633,6 +668,7 @@ export function news({ all = false } = {}) {
 
 /** The Coach page, once a day: the plan, pointing at it. */
 export function coachHello(target, minutes, start) {
+  if (touring) return;
   const day = `stagehand.encoreCoach.${new Date().toDateString()}`;
   try {
     if (localStorage.getItem(day)) return;
@@ -654,7 +690,7 @@ export function coachHello(target, minutes, start) {
  */
 export function afterSong({ card, acc, prev, notes, weakest, onRepeat }) {
   const lv = level();
-  if (lv === 'never' || !card || notes < 30) return;
+  if (lv === 'never' || !card || notes < 30 || touring) return;
   const pct = Math.round(acc * 100);
   const best = prev === null || prev === undefined ? notes >= 20 : acc > prev + 0.005;
   const mastered = acc >= 0.9 && (prev === null || prev === undefined || prev < 0.9);
@@ -716,7 +752,7 @@ let lastCameo = 0;
 const lastLine = {};
 export function ambient(page) {
   const lines = SAYINGS[page];
-  if (!lines || level() !== 'often' || engine.playing || guideOpen()) return;
+  if (!lines || level() !== 'often' || engine.playing || guideOpen() || touring) return;
   if (document.documentElement.dataset.decoration === 'reduced') return;
   if (E && E.dir > 0 && !E.s.docked) return; // already out and about
   const now = Date.now();
@@ -741,6 +777,15 @@ export function ambient(page) {
  * (and comes back there) for everything else. Not on the song screen or while a song plays.
  */
 const guideOpen = () => !!document.querySelector('.gs-enc-home');
+// 4.37: while the App tour runs, nothing else of his interrupts it
+let touring = false;
+export function setTouring(v) {
+  touring = !!v;
+}
+/** Point at another element (the tour, when the menu redraws under him). */
+export function aimAt(el) {
+  if (E && el) E.s.aim = el;
+}
 function homeEl() {
   return document.querySelector('.gs-enc-home') || document.querySelector('.enc-home');
 }
@@ -801,7 +846,7 @@ export function home() {
 
 /** Something to say from home (a small moment), or, if he isn't home, from a corner. */
 export function moment({ text, acts = ['nod'], options = [], mood = 'calm', hold = 5200 } = {}) {
-  if (level() === 'never' || engine.playing || guideOpen()) return;
+  if (level() === 'never' || engine.playing || guideOpen() || touring) return;
   if (E && E.s.docked && E.p > 0.5) {
     E.s.mood = mood;
     E.acts = acts.filter((n) => ACTS[n]);
@@ -821,6 +866,7 @@ function whatNow() {
     { label: 'Practise', go: () => go('coach') },
     { label: 'Surprise me', cheer: true, go: () => surprise() },
     { label: 'Just jam', go: () => go('play') },
+    { label: 'Show me around', stay: true, go: () => import('./tour.js').then((t) => t.startTour()) },
     { label: 'What’s new', stay: true, go: () => news({ all: true }) },
     { label: 'Tell me something', alt: true, stay: true, go: () => { const i = Math.floor(Math.random() * QUIPS.length); E.acts = ['laugh']; say(QUIPS[i], [], 3600); } },
   ]);

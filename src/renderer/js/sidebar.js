@@ -254,6 +254,8 @@ function build(root) {
   top.append(section({ page: 'greenroom', label: 'Backstage', iconName: 'people', gel: 'var(--gel-bass)', badge: unread ? String(unread) : '', onClick: () => (emit('pass-drop'), setPage('greenroom')) }));
   // 4.1.2: a walk-through for people new to Rocksmith songs (opens a window, not a page), last on the menu
   top.append(section({ page: 'guide', label: 'Getting started', iconName: 'info', gel: 'var(--gel-other)', onClick: () => import('./guide.js').then((g) => g.openGuide()) }));
+  // 4.37: the App tour: Encore shows you around the real app
+  top.append(section({ page: 'tour', label: 'App tour', iconName: 'sparkle', gel: 'var(--gel-other)', onClick: () => import('./tour.js').then((m) => m.startTour()) }));
 
   root.append(top);
   // 4.37: Encore's home (encore.js puts him here)
