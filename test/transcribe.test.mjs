@@ -152,3 +152,17 @@ function match(found, truth, tol = 0.03) {
 }
 
 console.log('transcribe: all passed');
+
+// Loop passes: recording bars 9–12 (here 20–24 s) three times keeps three passes, the last one charted
+{
+  const { loopPasses, passEvents } = await import('../src/renderer/js/transcribe.js');
+  const sr = 1000;
+  const marks = [[0, 20, 1, true], [2000, 22, 1, true], [4000, 20, 1, true], [6000, 22, 1, true], [8000, 20, 1, true], [10000, 22, 1, true]];
+  const passes = loopPasses(marks, sr, 12);
+  assert.deepEqual(passes, [{ from: 0, to: 4 }, { from: 4, to: 8 }, { from: 8, to: 12 }], 'three passes');
+  const heard = [1, 5, 9, 9.5].map((rt) => ({ rt, t: 20 + (rt % 4), midi: 40 }));
+  assert.equal(passEvents({ heard, passes, pass: 2 }).length, 2, 'the last pass has its own notes');
+  assert.equal(passEvents({ heard, passes, pass: 0 })[0].rt, 1);
+  assert.equal(loopPasses([[0, 5, 1, true], [3000, 8, 1, true]], sr, 6).length, 1, 'no loop: one pass');
+  console.log('loop passes: three passes kept, one charted ✓');
+}

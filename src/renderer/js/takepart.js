@@ -9,7 +9,7 @@ import { rig } from './rig.js';
 import { emit } from './store.js';
 import { toast } from './ui.js';
 import { takeCard } from './takecard.js';
-import { songTimeMap, TRANSCRIBE_VERSION } from './transcribe.js';
+import { songTimeMap, TRANSCRIBE_VERSION, loopPasses, passEvents } from './transcribe.js';
 import { buildTab, openStrings } from './tabfit.js';
 
 let worker = null;
@@ -107,6 +107,19 @@ export async function keepTake({ di, rate, marks, ctx, takeId = null }) {
   return part;
 }
 
+/** Makes another pass the chart (the others stay kept; your edits to the old one are replaced). */
+export async function choosePass(songId, id, pass) {
+  const part = await api.parts.get(songId, id);
+  part.pass = pass;
+  part.edited = false;
+  part.events = passEvents(part);
+  part.tab = buildTab({ ...part, physical: part.take.physical, drop: part.take.drop, length: part.take.backing.length });
+  part.tab.cents = part.take.cents || 0;
+  await api.parts.save(part);
+  emit('parts');
+  return part;
+}
+
 /** Works out the notes and builds the chart. Keeps your corrections (events you changed by hand). */
 export async function chartPart(songId, id, { pcm = null, rate = null } = {}) {
   const part = await api.parts.get(songId, id);
@@ -140,7 +153,11 @@ export async function chartPart(songId, id, { pcm = null, rate = null } = {}) {
   }
   part.analysis = { version: TRANSCRIBE_VERSION, gateDb: res.gateDb, noiseDb: res.noiseDb, chords: res.chords, at: Date.now() };
   part.heard = events; // straight from the audio, never edited
-  if (!part.edited) part.events = events; // your corrections win over a fresh analysis
+  // looping a section: each time round is a pass of its own, kept; one becomes the chart
+  part.passes = loopPasses(part.take.marks, rate, pcm.length / rate);
+  if (part.passes.length > 1 && (part.pass === undefined || part.pass >= part.passes.length)) part.pass = part.passes.length - 1; // the last one: the most practised
+  if (!part.edited) part.events = passEvents(part);
+  // your corrections win over a fresh analysis
   part.tab = buildTab({ ...part, physical: part.take.physical, drop: part.take.drop, length: part.take.backing.length });
   part.tab.cents = part.take.cents || 0;
   part.status = 'ready';

@@ -246,6 +246,20 @@ export function takeCard({ kind = 'guitar', title = 'Your take', song = '', L, R
         m.close();
         (await import('./charteditor.js')).openEditor({ songId: part.songId, partId: part.id });
       };
+      // looped a section: pick the pass that becomes the chart (the others are kept)
+      if (part.passes && part.passes.length > 1) {
+        const pick = h('div.tkc-passes', { role: 'group', 'aria-label': 'Which time round' }, h('span', { text: 'Times round:' }));
+        part.passes.forEach((p, i) => {
+          const b = h('button.chip', { type: 'button', text: `Pass ${i + 1}`, 'aria-pressed': String(i === part.pass), title: 'Make this pass the chart (the others are kept)' });
+          b.onclick = async () => {
+            if (i === part.pass) return;
+            const { choosePass } = await import('./takepart.js');
+            this.done(await choosePass(part.songId, part.id, i), { onPlay });
+          };
+          pick.append(b);
+        });
+        chips.append(pick);
+      }
       play.disabled = false;
       play.onclick = () => {
         m.close();

@@ -327,3 +327,27 @@ export function songTimeMap(marks, sr, delay = 0) {
     return st + ((i0 - si) / sr) * run - delay * (playing ? speed : 0);
   };
 }
+
+/**
+ * Where a looped section started again: the song jumped back. Returns the passes as
+ * stretches of the recording [{ from, to }] (seconds); one pass when nothing looped.
+ */
+export function loopPasses(marks = [], sr, seconds) {
+  const cuts = [0];
+  for (let i = 1; i < marks.length; i++) {
+    const [s0, t0, sp0, on0] = marks[i - 1];
+    const [s1, t1] = marks[i];
+    const expect = t0 + (on0 ? ((s1 - s0) / sr) * sp0 : 0);
+    if (t1 < expect - 0.5) cuts.push(s1 / sr); // back to the loop's start
+  }
+  const out = cuts.map((from, i) => ({ from, to: i + 1 < cuts.length ? cuts[i + 1] : seconds }));
+  return out.filter((p) => p.to - p.from > 0.5);
+}
+
+/** The notes of the chosen pass (all of them when there's one). */
+export function passEvents(part) {
+  const all = part.heard || [];
+  if (!part.passes || part.passes.length < 2) return all;
+  const p = part.passes[part.pass ?? part.passes.length - 1];
+  return all.filter((e) => e.rt >= p.from - 0.01 && e.rt < p.to);
+}

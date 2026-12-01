@@ -87,3 +87,4 @@ body:has(.ced) .modal-backdrop { z-index: 310; }
 .ced-tools .btn[disabled] { opacity: .45; }
 .ced-status { color: var(--ink-3); }
 .ced-hint { color: var(--ink-3); font-size: 12px; text-align: center; }
+.tkc-passes { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; color: var(--ink-3); font-size: 12px; }

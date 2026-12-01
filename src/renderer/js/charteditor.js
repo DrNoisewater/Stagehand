@@ -200,7 +200,11 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
       const to = k + 1 < marks.length ? marks[k + 1][0] : L.length;
       const run = playing ? speed : 0;
       if (!run) continue; // paused: the song stood still, nothing to line up
-      for (let i = from; i < Math.min(to, L.length); i++) {
+      // looped: only the pass that's the chart (the others would sit on top of it)
+      const pass = part.passes && part.passes.length > 1 ? part.passes[part.pass ?? part.passes.length - 1] : null;
+      const p0 = pass ? Math.round(pass.from * rate) : 0;
+      const p1 = pass ? Math.round(pass.to * rate) : Infinity;
+      for (let i = Math.max(from, p0); i < Math.min(to, L.length, p1); i++) {
         const t = st + ((i - si) / rate) * run - delay * run;
         const j = Math.round((t - A) * rate);
         if (j < 0 || j >= n) continue;
