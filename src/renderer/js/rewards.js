@@ -144,6 +144,8 @@ export function trophyCard(a, st) {
  */
 const MILESTONE_WORDS = { 5: 'Out of the garage', 10: 'First real gig', 20: 'Headlining the bar circuit', 25: 'Quarter of the way', 30: 'Tour bus booked', 40: 'Big rooms now', 50: 'Halfway to legend', 60: 'Arena sound', 70: 'Festival main stage', 75: 'Hall of Fame pass', 80: 'Stadium lights', 90: 'Elite company', 100: 'Legendary' };
 export function levelUp(was, st) {
+  // 4.37: Encore celebrates from his corner
+  import('./encore.js').then((enc) => enc.moment({ text: `Level <em>${st.level}</em>! Take a bow.`, acts: ['fistpump', 'bow'], mood: 'great' })).catch(() => {});
   const opened = (st.venues || st.unlocks || []).filter((u) => u.level > was.level && u.level <= st.level);
   const newTier = st.tier.id !== was.tier.id;
   const milestones = [5, 10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90, 100];

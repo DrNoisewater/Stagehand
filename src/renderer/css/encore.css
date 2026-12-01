@@ -35,3 +35,10 @@
 .enc-opts button.in { opacity: 1; transform: none; }
 .enc-opts button:hover { background: #c25b00; border-color: #c25b00; color: #fff; }
 @media (prefers-reduced-motion: reduce) { .enc-bubble, .enc-opts button { transition: none; } .enc::before { animation: none; } }
+/* his home at the bottom of the left menu: room for him to stand. On a tall enough window it
+   stays in view at the foot of the menu (the menu scrolls under it, fading out) */
+.enc-home { height: 160px; pointer-events: none; }
+@media (min-height: 760px) {
+  .enc-home { position: sticky; bottom: -20px; z-index: 2; margin-inline: -8px; background: linear-gradient(180deg, transparent, var(--house, #0d0c0b) 38%); }
+}
+html[data-decoration='reduced'] .enc-home { height: 0; }

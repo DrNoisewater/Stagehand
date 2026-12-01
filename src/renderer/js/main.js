@@ -128,8 +128,10 @@ api.app
 
 actions.register({ stage, inspector, dialogs });
 
-// 4.37: Encore says hello and shows what's new, once per update, when the app has settled
-setTimeout(() => import('./encore.js').then((enc) => enc.news()).catch(() => {}), 4000);
+// 4.37: Encore lives at the bottom of the menu; once the app has settled he shows what's new
+// (once per update) or says hello (once a day)
+setTimeout(() => import('./encore.js').then((enc) => enc.home()).catch(() => {}), 1800);
+setTimeout(() => import('./encore.js').then((enc) => enc.news() || enc.welcome()).catch(() => {}), 5200);
 // and now and then turns up on a page, like a picture come to life
 on('page', () => import('./encore.js').then((enc) => enc.ambient(state.page)).catch(() => {}));
 

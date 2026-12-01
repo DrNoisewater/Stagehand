@@ -256,6 +256,8 @@ function build(root) {
   top.append(section({ page: 'guide', label: 'Getting started', iconName: 'info', gel: 'var(--gel-other)', onClick: () => import('./guide.js').then((g) => g.openGuide()) }));
 
   root.append(top);
+  // 4.37: Encore's home (encore.js puts him here)
+  root.append(h('div.enc-home', { 'aria-hidden': 'true' }));
   root.append(h('div.roadshow-sticker', { 'aria-hidden': 'true' },
     decorativeImage(`sidebar-${state.page}`, 'roadshow-side-art'),
     h('span', { text: tagline(page, songs) })));

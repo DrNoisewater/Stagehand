@@ -143,7 +143,8 @@ function build() {
   addEventListener('resize', fitCanvas);
   fitCanvas();
   // he never stays while a song plays
-  engine.addEventListener('state', () => engine.playing && hide());
+  engine.addEventListener('state', () => engine.playing && hide({ force: true }));
+  setInterval(dockWatch, 600);
 }
 
 function fitCanvas() {
@@ -302,6 +303,7 @@ function frame(now) {
   const float = rm ? 0 : Math.sin(t * 1.4) * 6;
   const sway = rm ? 0 : Math.sin(t * 0.9) * 1.4;
   s.hop = lerp(s.hop, 0, 0.08);
+  if (s.docked) placeHome();
   const fig = E.fig;
   fig.style.width = `${s.w}px`;
   fig.style.height = `${figH()}px`;
@@ -339,8 +341,15 @@ function frame(now) {
   if (!rm && p > 0.6 && E.dir >= 0 && Math.random() < (s.mood === 'great' ? 0.35 : 0.06)) ember();
   if (!rm) drawFx(dt);
   placeBubble();
+  if (E.dir < 0 && p === 0 && E.pending) {
+    const next = E.pending;
+    E.pending = null;
+    E.dir = 0;
+    showNow(next);
+  }
   // gone: stop drawing altogether
   if (E.dir < 0 && p === 0 && !E.smoke.length && !E.sparks.length && !E.glyphs.length) {
+    if (!E.s.docked) E.homeAt = Date.now() + 1400; // then back home (dockWatch)
     E.dir = 0;
     fig.style.display = 'none';
     E.cx.clearRect(0, 0, innerWidth, innerHeight);
@@ -429,9 +438,27 @@ export function cheer() {
  * (his top-left). aim: an element to point at. text: one short line (<em> for the bright bits).
  * options: [{ label, go, alt, cheer, stay }]. hold: ms before he goes by himself.
  */
-export function show({ near = null, aim = null, text = '', options = [], mood = 'calm', size = 1, hold = 0, acts = [], shadow = false, peek = null } = {}) {
+export function show(args = {}) {
   if (level() === 'never' || engine.playing) return false;
   if (!E) build();
+  // he's at home (or on his way somewhere): he swirls out of there and in here
+  if ((E.s.docked && E.p > 0) || E.dir < 0) {
+    E.s.docked = false;
+    E.pending = args;
+    E.typing++;
+    E.bubble.classList.remove('show');
+    if (E.dir >= 0) {
+      E.dir = -1;
+      stir(reduced() ? 0 : 30);
+    }
+    if (!E.raf) E.raf = requestAnimationFrame(frame);
+    return true;
+  }
+  E.s.docked = false;
+  return showNow(args);
+}
+
+function showNow({ near = null, aim = null, text = '', options = [], mood = 'calm', size = 1, hold = 0, acts = [], shadow = false, peek = null } = {}) {
   const s = E.s;
   s.w = Math.round(380 * size);
   const fh = figH();
@@ -506,6 +533,7 @@ const QUIPS = ['Encore! Encore!', 'Careful, I bite. Only on the off-beat.', 'One
 let lastQuip = -1;
 function poke() {
   if (!E || E.dir < 0) return;
+  if (E.s.docked) return whatNow();
   const pick = ['laugh', 'spin', 'headbang', 'wave', 'fistpump', 'sing', 'conduct'][Math.floor(Math.random() * 7)];
   let i = Math.floor(Math.random() * QUIPS.length);
   if (i === lastQuip) i = (i + 1) % QUIPS.length;
@@ -515,8 +543,20 @@ function poke() {
   say(QUIPS[i], [], 3600);
 }
 
-export function hide() {
-  if (!E || E.dir < 0 || (E.dir === 0 && E.p === 0)) return;
+export function hide({ force = false } = {}) {
+  if (!E) return;
+  // at home in the menu he stays: only the bubble goes
+  if (E.s.docked && !force) {
+    E.typing++;
+    E.bubble.classList.remove('show');
+    E.s.talking = false;
+    E.s.aim = null;
+    return;
+  }
+  E.pending = null;
+  if (E.dir < 0 || (E.dir === 0 && E.p === 0)) return;
+  E.acts = [];
+  E.act = null;
   E.typing++;
   E.bubble.classList.remove('show');
   E.s.talking = false;
@@ -540,7 +580,7 @@ export function news() {
     near: item,
     aim: item,
     acts: ['wave'],
-    text: seen ? 'New: I’m your <em>Coach</em> now. Ten minutes a day, picked for you.' : 'I’m <em>Encore</em>. New: your <em>Coach</em>. Ten minutes a day, picked for you.',
+    text: 'New: your <em>Coach</em>. Ten minutes a day, picked for you.',
     options: [
       { label: 'Show me', cheer: true, go: () => import('./store.js').then((st) => st.setPage('coach')) },
       { label: 'Later', alt: true },
@@ -550,6 +590,7 @@ export function news() {
     try {
       localStorage.setItem(SEEN, NEWS_ID);
     } catch (_) {}
+  return ok;
 }
 
 /** The Coach page, once a day: the plan, pointing at it. */
@@ -639,9 +680,9 @@ export function ambient(page) {
   const lines = SAYINGS[page];
   if (!lines || level() !== 'often' || engine.playing) return;
   if (document.documentElement.dataset.decoration === 'reduced') return;
-  if (E && E.dir > 0) return; // already here
+  if (E && E.dir > 0 && !E.s.docked) return; // already out and about
   const now = Date.now();
-  if (now - lastCameo < 6 * 60 * 1000 || Math.random() > 0.45) return;
+  if (now - lastCameo < 3 * 60 * 1000 || Math.random() > 0.5) return;
   lastCameo = now;
   let i = Math.floor(Math.random() * lines.length);
   if (lines.length > 1 && i === lastLine[page]) i = (i + 1) % lines.length;
@@ -649,7 +690,112 @@ export function ambient(page) {
   const [text, move] = lines[i];
   const place = PLACES[Math.floor(Math.random() * PLACES.length)];
   setTimeout(() => {
-    if (engine.playing || (E && E.dir > 0)) return;
+    if (engine.playing || (E && E.dir > 0 && !E.s.docked)) return;
+    if (E && E.s.docked && E.p > 0.5 && Math.random() < 0.6) return moment({ text, acts: [move], hold: 5000 });
     show({ peek: place.replace('peek-', ''), size: 0.7, text, acts: [move], hold: 6500, shadow: Math.random() < 0.35 });
   }, 1600);
+}
+
+// -------------------------------------------------------------------- home --
+/**
+ * His home: the bottom of the left menu (.enc-home, made by sidebar.js). He sits there,
+ * small and alive, does a move now and then, says the odd line, and leaves from there
+ * (and comes back there) for everything else. Not on the song screen or while a song plays.
+ */
+function homeSlot() {
+  const el = document.querySelector('.enc-home');
+  if (!el || !el.getClientRects().length) return null;
+  const r = el.getBoundingClientRect();
+  if (r.width < 60 || r.height < 60 || r.bottom > innerHeight + 4 || r.top < 0) return null;
+  return r;
+}
+function placeHome() {
+  const r = homeSlot();
+  if (!r) return;
+  const s = E.s;
+  s.w = Math.round(Math.min(r.width - 8, 175));
+  s.x = r.left + (r.width - s.w) / 2;
+  s.y = r.bottom - figH() - 2;
+}
+let idleAt = 0;
+function dockWatch() {
+  if (!E) return;
+  const s = E.s;
+  const can = level() !== 'never' && !engine.playing && !document.body.classList.contains('page-now') && !document.getElementById('app')?.classList.contains('page-now') && !!homeSlot();
+  if (s.docked) {
+    if (!can && E.dir >= 0 && E.p > 0) hide({ force: true });
+    else if (can && E.dir === 0 && E.p === 0) goHome();
+    else if (can && E.p >= 1 && !E.act && !E.acts.length && !s.talking && Date.now() > idleAt) {
+      // a little something now and then
+      idleAt = Date.now() + 9000 + Math.random() * 12000;
+      const moves = ['nod', 'nod', 'conduct', 'sing', 'laugh', 'headbang', 'spin', 'wave', 'beckon'];
+      act(moves[Math.floor(Math.random() * moves.length)]);
+    }
+    return;
+  }
+  // back from an outing
+  if (can && E.dir === 0 && E.p === 0 && !E.pending && E.homeAt && Date.now() > E.homeAt) goHome();
+}
+function goHome() {
+  const r = homeSlot();
+  if (!r) return;
+  E.homeAt = 0;
+  E.s.docked = true;
+  idleAt = Date.now() + 6000;
+  showNow({ near: { x: 0, y: 0 }, size: 0.4, acts: ['wave'] });
+  E.s.flipped = true; // facing into the app
+  placeHome();
+}
+/** Start him at home (main.js, once the app is up). */
+export function home() {
+  if (level() === 'never') return;
+  if (!E) build();
+  if (E.dir === 0 && E.p === 0) goHome();
+}
+
+/** Something to say from home (a small moment), or, if he isn't home, from a corner. */
+export function moment({ text, acts = ['nod'], options = [], mood = 'calm', hold = 5200 } = {}) {
+  if (level() === 'never' || engine.playing) return;
+  if (E && E.s.docked && E.p > 0.5) {
+    E.s.mood = mood;
+    E.acts = acts.filter((n) => ACTS[n]);
+    E.act = null;
+    say(text, options, options.length ? 0 : hold);
+    return;
+  }
+  show({ peek: 'corner', size: 0.7, text, acts, options, mood, hold: options.length ? 0 : hold });
+}
+
+/** Clicked at home: what shall we do? */
+function whatNow() {
+  E.acts = ['beckon'];
+  E.act = null;
+  const go = (page) => import('./store.js').then((st) => st.setPage(page));
+  say('What now?', [
+    { label: 'Practise', go: () => go('coach') },
+    { label: 'Surprise me', cheer: true, go: () => surprise() },
+    { label: 'Just jam', go: () => go('play') },
+    { label: 'Tell me something', alt: true, stay: true, go: () => { const i = Math.floor(Math.random() * QUIPS.length); E.acts = ['laugh']; say(QUIPS[i], [], 3600); } },
+  ]);
+}
+async function surprise() {
+  const st = await import('./store.js');
+  const songs = [...st.state.songs.values()].filter((x) => (x.arrangements || []).some((a) => a.type !== 'vocals' && a.type !== 'jvocals'));
+  if (!songs.length) return;
+  const pick = songs[Math.floor(Math.random() * songs.length)];
+  const actions = await import('./actions.js');
+  actions.playAs(pick.id, 'guitar');
+}
+
+/** Once a day when Stagehand opens: hello, from home. */
+export function welcome() {
+  const day = `stagehand.encoreHello.${new Date().toDateString()}`;
+  try {
+    if (localStorage.getItem(day)) return;
+    localStorage.setItem(day, '1');
+  } catch (_) {}
+  const h = new Date().getHours();
+  const hi = h < 5 ? 'Late one, huh?' : h < 12 ? 'Morning. Coffee, then riffs.' : h < 18 ? 'Afternoon. Let’s make some noise.' : 'Evening. The stage is yours.';
+  const go = (page) => import('./store.js').then((st) => st.setPage(page));
+  moment({ text: hi, acts: ['wave'], options: [{ label: 'Today’s practice', go: () => go('coach') }, { label: 'Just jam', alt: true, go: () => go('play') }] });
 }
