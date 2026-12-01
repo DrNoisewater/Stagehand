@@ -460,3 +460,6 @@ export function trainingAudio(tab, sr = 48000) {
   // the player takes the buffer over, so it gets a copy
   return { buffer: w.buffer.slice(0), wav: { ...w.wav } };
 }
+
+// 4.37: the lessons (lessons.js) make their backing with the same instruments
+export { pluck, kick, hat, snare, sticks, room, peakTo, random, tone, hz, biquad };

@@ -31,7 +31,13 @@ const nextIds = c.next.map((p) => p.song.id);
 assert.ok(nextIds.indexOf('d') < nextIds.indexOf('g') || !nextIds.includes('g'), 'grunge before blues for a grunge player');
 assert.ok(!nextIds.includes('a'), 'mastered songs are not suggested');
 assert.ok(likeness(songs[0], songs[4], 'lead', tags, 3).score < likeness(songs[0], songs[3], 'lead', tags, 3).score, 'far too hard scores low');
-assert.deepEqual(c.today.map((x) => x.kind), ['warm', 'fix', 'fix', 'run', 'new']);
+assert.deepEqual(c.today.map((x) => x.kind), ['warm', 'skill', 'fix', 'fix', 'run', 'new']);
+// techniques: the weakest kind across your songs gets its lesson in today's plan
+const sk = buildCoach({ songs, runs, tags, now, skills: { lead: { single: [95, 100], bend: [30, 60], slide: [5, 10] } } });
+assert.equal(sk.techniques[0].kind, 'bend', 'weakest first');
+assert.ok(!sk.techniques.some((x) => x.kind === 'slide'), 'too few notes to tell');
+assert.equal(sk.today[1].lesson.id, 'bends');
+assert.equal(sk.today[1].level, 1);
 assert.equal(findSection(songs[0], 'Chorus 2').start, 70);
 assert.equal(drillSpeed(0.95), 0.9);
 const fresh = buildCoach({ songs, runs: [], tags, now });

@@ -142,4 +142,26 @@ class ArtistTags {
   }
 }
 
-module.exports = { coachRuns, ArtistTags };
+/**
+ * 4.37: how each technique is going, per part, over the last 60 days of songs: { lead: { bend: [hit, notes], … } }.
+ * The kinds are the score card's (single notes, chords, bends, slides, hammer-ons and pull-offs, held notes).
+ */
+function coachSkills(sessions, now = Date.now()) {
+  const from = now - 60 * 86400000;
+  const out = {};
+  for (const s of sessions || []) {
+    if (!s || !s.kinds || (s.at || 0) < from || !s.songId) continue;
+    const part = s.part || 'lead';
+    if (part === 'vocals' || part === 'vocalsOld' || part === 'keys') continue;
+    const o = (out[part] = out[part] || {});
+    for (const [k, v] of Object.entries(s.kinds)) {
+      if (!Array.isArray(v)) continue;
+      const a = (o[k] = o[k] || [0, 0]);
+      a[0] += Number(v[0]) || 0;
+      a[1] += Number(v[1]) || 0;
+    }
+  }
+  return out;
+}
+
+module.exports = { coachRuns, coachSkills, ArtistTags };

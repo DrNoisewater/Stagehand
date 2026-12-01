@@ -11,11 +11,12 @@
  */
 import { api } from './api.js';
 import { state, on } from './store.js';
-import { h, icon, esc } from './ui.js';
+import { h, icon, esc, modal } from './ui.js';
 import * as actions from './actions.js';
 import { coverEl } from './shell.js';
 import { sectionLabel } from './scorecard.js';
-import { buildCoach, arrFor, drillSpeed, normArtist, MASTERED } from './coach-math.js';
+import { buildCoach, arrFor, drillSpeed, normArtist, MASTERED, TECHNIQUE } from './coach-math.js';
+import { lessonsFor, LEVELS, PASS, progress as lessonProgress, stars, nextLevel } from './lessons.js';
 
 const root = document.getElementById('page-coach');
 const PARTS = [['lead', 'Lead'], ['rhythm', 'Rhythm'], ['bass', 'Bass']];
@@ -32,8 +33,11 @@ async function load() {
   try {
     C.data = await api.coach.data();
   } catch (_) {
-    C.data = { runs: [], tags: {}, pending: 0 };
+    C.data = null;
   }
+  // nothing back (an older main process, a hiccup): start from nothing rather than fail
+  C.data = { runs: [], tags: {}, skills: {}, pending: 0, ...(C.data && typeof C.data === 'object' ? C.data : {}) };
+  if (!Array.isArray(C.data.runs)) C.data.runs = [];
   learnStyles();
   render();
 }
@@ -54,6 +58,7 @@ function learnStyles() {
     if (state.page !== 'coach') return;
     try {
       const d = await api.coach.data();
+      if (!d || !Array.isArray(d.runs)) return;
       const grew = Object.keys(d.tags || {}).length !== Object.keys(C.data.tags || {}).length;
       C.data = d;
       if (grew) render();
@@ -65,13 +70,14 @@ function learnStyles() {
 function render() {
   if (state.page !== 'coach' || !C.data) return;
   const songs = [...state.songs.values()];
-  C.plan = buildCoach({ songs, runs: C.data.runs, tags: C.data.tags, sectionLabel, part: C.part });
+  C.plan = buildCoach({ songs, runs: C.data.runs, tags: C.data.tags, sectionLabel, part: C.part, skills: C.data.skills || {}, lessonsDone: lessonProgress() });
   const P = C.plan;
   queueMicrotask(() => hello(P));
   root.replaceChildren(
     h('div.co-wrap', null,
       head(P),
       today(P),
+      technique(P),
       P.drills.length ? block('Fix these spots', 'The sections costing you the most notes. Each one loops slower, then 5% faster every pass.', drillList(P.drills)) : null,
       P.close.length ? block('Nearly there', 'Your best so far, the line to master it, and every section in your colours. Click a section to loop it.', closeList(P.close)) : null,
       playNext(P),
@@ -123,6 +129,7 @@ const STEP = {
   fix: { icon: 'repeat', name: 'Fix it', cls: 'weak' },
   run: { icon: 'play', name: 'Run it', cls: 'close' },
   new: { icon: 'compass', name: 'Something new', cls: 'new' },
+  skill: { icon: 'sparkle', name: 'Technique', cls: 'skill' },
 };
 const doneKey = () => `stagehand.coachDone.${new Date().toDateString()}`;
 function doneSet() {
@@ -148,29 +155,122 @@ function today(P) {
   const row = h('div.co-today');
   steps.forEach((s, i) => {
     const st = STEP[s.kind];
-    const id = `${s.kind}:${s.song.id}:${s.label || ''}`;
+    const id = s.kind === 'skill' ? `skill:${s.lesson.id}:${s.level}` : `${s.kind}:${s.song.id}:${s.label || ''}`;
     const what =
-      s.kind === 'fix' ? `${s.label} · ${pct(s.acc)} · starts at ${pct(s.speed)}`
+      s.kind === 'skill' ? (s.technique ? `${TECHNIQUE[s.technique]} at ${pct(s.acc)} in your songs · ${LEVELS[s.level - 1].name}` : `A lesson · ${LEVELS[s.level - 1].name}`)
+      : s.kind === 'fix' ? `${s.label} · ${pct(s.acc)} · starts at ${pct(s.speed)}`
       : s.kind === 'run' ? `Best ${pct(s.best)}, ${pct(MASTERED)} masters it`
       : s.kind === 'new' ? (s.like ? `Like ${s.like.title}` : 'A good one to start on')
       : 'One you’ve mastered';
-    const card = h(`button.co-step.${st.cls}${done.has(id) ? '.done' : ''}`, { type: 'button', title: `${st.name}: ${s.song.title}` },
+    const title = s.kind === 'skill' ? s.lesson.title : s.song.title;
+    const card = h(`button.co-step.${st.cls}${done.has(id) ? '.done' : ''}`, { type: 'button', title: `${st.name}: ${title}` },
       h('span.co-step-n', { html: done.has(id) ? icon('check') : String(i + 1) }),
-      coverEl(s.song, 128, 'co-cover'),
+      s.kind === 'skill' ? lessonArt(s.lesson, 'co-cover') : coverEl(s.song, 128, 'co-cover'),
       h('span.co-step-kind', { html: `${icon(st.icon)}${esc(st.name)}` }),
-      h('b.co-step-title', { text: s.song.title }),
-      h('span.co-step-artist', { text: s.song.artist }),
+      h('b.co-step-title', { text: title }),
+      h('span.co-step-artist', { text: s.kind === 'skill' ? 'A Stagehand lesson' : s.song.artist }),
       h('span.co-step-what', { text: what }),
       h('span.co-step-min', { html: `${icon('clock')}${s.minutes} min` }),
     );
     card.onclick = () => {
       markDone(id);
-      if (s.kind === 'fix') actions.practiseSection(s.song.id, s.part, s, s.speed);
+      if (s.kind === 'skill') lessonSheet(s.lesson, s.level);
+      else if (s.kind === 'fix') actions.practiseSection(s.song.id, s.part, s, s.speed);
       else actions.playAs(s.song.id, 'guitar', s.part);
     };
     row.append(card);
   });
   return block(`Today · about ${mins} minutes`, 'Play them in order. Each card ticks itself off when you start it.', row);
+}
+
+// -------------------------------------------------------------- technique --
+/** A lesson's picture: its icon on a glowing tile in the lesson's colour. */
+const LESSON_HUE = { single: 28, chord: 48, bend: 8, slide: 190, legato: 268, sustain: 140 };
+function lessonArt(l, cls) {
+  return h(`div.co-lesson-art.${cls}`, { style: { '--hue': String(LESSON_HUE[l.technique] ?? 30) }, html: icon(l.icon || 'guitar') });
+}
+function pips(l, done) {
+  const o = done[l.id] || {};
+  return h('div.co-pips', null, ...LEVELS.map((lv) => h('span', { title: `${lv.name}: ${o[lv.n] !== undefined ? pct(o[lv.n]) : 'not yet'}` }, ...[1, 2, 3].map((k) => h(`i${k <= stars(o[lv.n]) ? '.on' : ''}`, { text: '★' })))));
+}
+
+/**
+ * How each technique is going across your songs (weakest first), and every lesson for your
+ * instrument, with its stars per level. The one picked for you glows.
+ */
+function technique(P) {
+  const done = lessonProgress();
+  const parts = [];
+  if (P.techniques.length) {
+    const bars = h('div.co-techs');
+    for (const t of P.techniques) {
+      const row = h(`button.co-tech.${band(t.acc)}`, { type: 'button', title: t.lesson ? `Open the ${t.lesson.title} lesson` : t.name, disabled: !t.lesson },
+        h('span.co-tech-name', { text: t.name }),
+        h('span.co-tech-bar', null, h('i', { style: { width: `${Math.round(t.acc * 100)}%` } })),
+        h('b', { text: pct(t.acc) }),
+        t.lesson ? h('span.co-tech-go', { html: `${icon('play')}Lesson` }) : null);
+      if (t.lesson) row.onclick = () => lessonSheet(t.lesson, nextLevel(t.lesson.id, done));
+      bars.append(row);
+    }
+    parts.push(h('h3', { text: 'Your technique, across your songs' }), bars);
+  }
+  const grid = h('div.co-lessons');
+  for (const l of lessonsFor(P.instrument)) {
+    const all = (done[l.id] || {})[3] >= PASS;
+    const card = h(`button.co-lesson${P.skillLesson && P.skillLesson.id === l.id ? '.pick' : ''}${all ? '.passed' : ''}`, { type: 'button', title: l.title },
+      lessonArt(l, 'co-lesson-tile'),
+      h('b', { text: l.title }),
+      h('span', { text: TECHNIQUE[l.technique] || '' }),
+      pips(l, done));
+    card.onclick = () => lessonSheet(l, nextLevel(l.id, done));
+    grid.append(card);
+  }
+  parts.push(h('h3', { text: P.instrument === 'bass' ? 'Bass lessons' : 'Guitar lessons' }), grid);
+  return block('Technique', 'Short songs made to teach one thing each, at three speeds. Watch how it goes, then play it.', h('div', null, parts));
+}
+
+/** A lesson, before you play it: what Encore says, how to do it, the level, Watch it or Play it. */
+function lessonSheet(l, level = 1) {
+  const done = lessonProgress();
+  let lv = level;
+  const levels = h('div.co-levels', { role: 'group', 'aria-label': 'Level' });
+  const draw = () => {
+    levels.innerHTML = '';
+    for (const L of LEVELS) {
+      const prev = L.n === 1 || ((done[l.id] || {})[L.n - 1] >= PASS);
+      const best = (done[l.id] || {})[L.n];
+      const b = h('button.co-level', { type: 'button', 'aria-pressed': String(lv === L.n), disabled: !prev, title: prev ? '' : `Pass ${LEVELS[L.n - 2].name} to open it` },
+        h('b', { html: prev ? esc(L.name) : `${icon('x')}${esc(L.name)}` }),
+        h('span', { text: `${Math.round(l.bpm * L.speed)} bpm` }),
+        h('span.co-level-stars', null, ...[1, 2, 3].map((k) => h(`i${k <= stars(best) ? '.on' : ''}`, { text: '★' })), best !== undefined ? h('em', { text: ` ${pct(best)}` }) : null));
+      b.onclick = () => {
+        lv = L.n;
+        draw();
+      };
+      levels.append(b);
+    }
+  };
+  draw();
+  const start = (demo) => {
+    m.close();
+    import('./stage.js').then((st) => st.openLesson({ lesson: l, level: lv, demo }));
+  };
+  const watch = h('button.btn.ghost', { type: 'button', html: `${icon('play')}<span>Watch it</span>` });
+  watch.onclick = () => start(true);
+  const play = h('button.btn.primary', { type: 'button', html: `${icon('guitar')}<span>Play it</span>` });
+  play.onclick = () => start(false);
+  const m = modal({
+    title: l.title,
+    body: h('div.co-sheet', null,
+      h('div.gs-says', null, h('b', { text: 'Encore' }), h('span', { html: l.says[0] })),
+      h('ol.co-how', null, ...l.how.map(([b, t]) => h('li', null, h('b', { text: b }), h('span', { text: t })))),
+      h('h4', { text: 'Level' }),
+      levels,
+      h('p.co-sub', { text: 'Pass with 80% to open the next level. 90% is two stars, 97% three.' })),
+    footer: [h('span.grow'), watch, play],
+  });
+  m.el?.classList?.add('co-sheet-modal');
+  import('./encore.js').then((enc) => enc.act(l.says[1])).catch(() => {});
 }
 
 // ----------------------------------------------------------------- drills --

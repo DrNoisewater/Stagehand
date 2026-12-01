@@ -34,7 +34,7 @@ const { RigAudio } = require('./services/rigaudio');
 const { ToneStore, ToneIndex } = require('./services/tones');
 const { MultiFxStore } = require('./services/multifx');
 const { Stats, Takes } = require('./services/stats');
-const { coachRuns, ArtistTags } = require('./services/coach');
+const { coachRuns, coachSkills, ArtistTags } = require('./services/coach');
 const { Levels } = require('./services/levels');
 const { CareerBackups } = require('./services/profile-backup');
 const { lifetime } = require('./services/lifetime');
@@ -617,7 +617,7 @@ function registerIpc() {
   handle('stats:summary', (period) => stats.summary(period));
   handle('stats:best', () => stats.best());
   // 4.37: the Coach: your runs per song and section, and the styles of music your artists play
-  handle('coach:data', () => ({ runs: coachRuns(stats.data.sessions), tags: artistTags ? artistTags.all() : {}, pending: artistTags ? artistTags.pending() : 0 }));
+  handle('coach:data', () => ({ runs: coachRuns(stats.data.sessions), skills: coachSkills(stats.data.sessions), tags: artistTags ? artistTags.all() : {}, pending: artistTags ? artistTags.pending() : 0 }));
   handle('coach:learn', (names) => (artistTags && Array.isArray(names) ? artistTags.learn(names.slice(0, 2000).map(String)) : 0));
   handle('levels:state', () => levels.state());
   handle('levels:did', async (id) => {

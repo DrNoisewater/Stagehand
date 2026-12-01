@@ -613,6 +613,7 @@ export function hide({ force = false } = {}) {
  */
 export const FEATURES = [
   { id: '4.37-coach', at: '.nav-section[data-page="coach"]', acts: ['beckon'], text: 'New: your <em>Coach</em>. Ten minutes a day, the bits that cost you notes, and songs like the ones you’ve mastered.', open: 'coach' },
+  { id: '4.37-lessons', at: '.nav-section[data-page="coach"]', acts: ['sing'], text: 'And <em>Lessons</em>: short songs that teach one technique each. Watch me play it, then you. Three speeds, three stars.', open: 'coach' },
   { id: '4.37-bends', acts: ['sing'], text: 'On the highway, bends show <em>how far</em> now: climb the rungs to the gold bar. A wave on the note means <em>vibrato</em>.' },
   { id: '4.37-jump', at: '.nav-section[data-page="coach"]', acts: ['conduct'], text: 'Want one riff? <em>Jump in</em> on the Coach: any song, click a section, it loops.' },
   { id: '4.37-tour', at: '.nav-section[data-page="tour"]', acts: ['bow'], text: 'New: the <em>App tour</em>. I show you around the whole app. <em>Getting started</em> is just the basics now.', run: () => import('./tour.js').then((t) => t.startTour()) },
@@ -640,7 +641,7 @@ const visible = (sel) => {
 
 /** The tour of what's new (all: every entry, asked for from "What now?"). True when it starts. */
 export function news({ all = false } = {}) {
-  if (level() === 'never' || engine.playing || guideOpen() || touring) return false;
+  if (level() === 'never' || engine.playing || guideOpen() || touring || windowOpen()) return false;
   const seen = seenSet();
   const list = FEATURES.filter((f) => all || !seen.has(f.id));
   if (!list.length) return false;
@@ -752,7 +753,7 @@ let lastCameo = 0;
 const lastLine = {};
 export function ambient(page) {
   const lines = SAYINGS[page];
-  if (!lines || level() !== 'often' || engine.playing || guideOpen() || touring) return;
+  if (!lines || level() !== 'often' || engine.playing || guideOpen() || touring || windowOpen()) return;
   if (document.documentElement.dataset.decoration === 'reduced') return;
   if (E && E.dir > 0 && !E.s.docked) return; // already out and about
   const now = Date.now();
@@ -777,6 +778,8 @@ export function ambient(page) {
  * (and comes back there) for everything else. Not on the song screen or while a song plays.
  */
 const guideOpen = () => !!document.querySelector('.gs-enc-home');
+// a window open (Settings, a lesson sheet…): his own pop-ups wait
+const windowOpen = () => !!document.querySelector('.modal-backdrop');
 // 4.37: while the App tour runs, nothing else of his interrupts it
 let touring = false;
 export function setTouring(v) {
@@ -846,7 +849,7 @@ export function home() {
 
 /** Something to say from home (a small moment), or, if he isn't home, from a corner. */
 export function moment({ text, acts = ['nod'], options = [], mood = 'calm', hold = 5200 } = {}) {
-  if (level() === 'never' || engine.playing || guideOpen() || touring) return;
+  if (level() === 'never' || engine.playing || guideOpen() || touring || windowOpen()) return;
   if (E && E.s.docked && E.p > 0.5) {
     E.s.mood = mood;
     E.acts = acts.filter((n) => ACTS[n]);

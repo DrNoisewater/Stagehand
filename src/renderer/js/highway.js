@@ -40,6 +40,7 @@ import { StruggleWatch, nearestPick } from './struggle.js';
 import { state, on, splitFirst, setPage } from './store.js';
 import { createClassicHighway } from './highway-classic.js';
 import { trainingChart, trainingTimes, trainingAudio, TRAINING_SONG } from './training-song.js';
+import { lessonChart, lessonAudio, LEVELS, saveResult, stars, PASS } from './lessons.js';
 import { createRepeat } from './repeat.js';
 import { paintSpeedChip, openSpeedPopover, createRepeatBar } from './speedpop.js';
 import { openToneMenu } from './tonemenu.js';
@@ -744,6 +745,7 @@ export function createHighway(stage) {
   }
   /** Done, or cancelled: back to the song you had, where you were (or wherever you came from). */
   function closeSync() {
+    if (H.training && H.training.lesson) import('./encore.js').then((enc) => enc.hide()).catch(() => {});
     syncBox.hidden = true;
     clearInterval(syncHold);
     endTraining();
@@ -826,7 +828,11 @@ export function createHighway(stage) {
   }
 
   /** The training song on the highway, through the song player, scored like any song. */
-  async function startTraining() {
+  /**
+   * The timing check's own song, or (4.37) a lesson: { lesson, level, demo } (lessons.js).
+   * A lesson is played and scored the same way; Watch it (demo) plays the guide loud and isn't scored.
+   */
+  async function startTraining(spec = null) {
     const token = ++trainToken;
     clearInterval(trainTimer);
     const eng = stage.engine;
@@ -835,14 +841,14 @@ export function createHighway(stage) {
     syncBox.innerHTML = '';
     const cancel = h('button.btn.ghost', { type: 'button', text: 'Cancel' });
     cancel.onclick = () => closeSync();
-    syncBox.append(h('div.hw-sync-ring.live', { html: icon('guitar') }), h('h3', { text: 'Getting the song ready…' }), h('div.hw-sync-actions', null, cancel));
+    syncBox.append(h('div.hw-sync-ring.live', { html: icon(spec ? spec.lesson.icon || 'guitar' : 'guitar') }), h('h3', { text: spec ? `Getting ${spec.lesson.title} ready…` : 'Getting the song ready…' }), h('div.hw-sync-actions', null, cancel));
     await new Promise((r) => setTimeout(r, 50)); // let that show before the song is made
     if (token !== trainToken) return;
     const kind = kindNow();
-    const tab = trainingChart(kind, myTuning(kind), myCents(kind));
+    const tab = spec ? lessonChart(spec.lesson, spec.level, kind, myTuning(kind), myCents(kind)) : trainingChart(kind, myTuning(kind), myCents(kind));
     let audio;
     try {
-      audio = trainingAudio(tab, eng.sampleRate || 48000);
+      audio = spec ? lessonAudio(tab, { guide: spec.demo ? 1 : 0.3, sr: eng.sampleRate || 48000 }) : trainingAudio(tab, eng.sampleRate || 48000);
     } catch (err) {
       syncBox.innerHTML = '';
       syncBox.append(h('div.hw-sync-ring', { html: icon('alert') }), h('h3', { text: 'The timing check didn’t start' }), h('p', { text: err.message || 'Something went wrong.' }), h('div.hw-sync-actions', null, cancel));
@@ -856,17 +862,22 @@ export function createHighway(stage) {
     if (token !== trainToken) return;
     eng.loadTrack(0, 'mix', audio.buffer, audio.wav);
     eng.setMode('mix');
-    const notes = trainingTimes(tab);
-    H.training = { tab, kind, notes, picks: [], end: notes[notes.length - 1] + 1.4 };
+    let notes = trainingTimes(tab);
+    H.training = { tab, kind, notes, picks: [], end: notes[notes.length - 1] + 1.4, lesson: spec };
     H.syncPlay = { notes, played: H.training.picks }; // tests
-    prefs.detect = true; // scored, whatever the switch says (put back after)
-    H.song = TRAINING_SONG;
+    prefs.detect = !(spec && spec.demo); // scored, whatever the switch says (put back after); a lesson's Watch it isn't
+    H.song = spec ? { id: `__lesson-${spec.lesson.id}`, title: spec.lesson.title, artist: 'Stagehand lesson' } : TRAINING_SONG;
     H.parts = [];
     H.tab = tab;
     H.lyricLines = [];
     rig.setSongTuning(tab.tuning, kind, tab.cents || 0);
     H.scoringShift = tuneShift.st = rig.dropAmount();
     H.targets = buildTargets(tab);
+    if (spec) {
+      // a lesson counts every note and chord, and ends when its song does
+      notes = H.targets.map((x) => x.t);
+      Object.assign(H.training, { notes, end: tab.length - 0.4 });
+    }
     resetJudge();
     H.cam.ready = false;
     root.classList.add('hw-training');
@@ -891,12 +902,13 @@ export function createHighway(stage) {
     if (trainBar.dataset.key === key) return;
     trainBar.dataset.key = key;
     trainBar.innerHTML = '';
-    const stop = h('button.hw-chip', { type: 'button', text: 'Stop', title: 'Stop the timing check (Esc)' });
+    const L = tr.lesson;
+    const stop = h('button.hw-chip', { type: 'button', text: 'Stop', title: L ? 'Stop the lesson (Esc)' : 'Stop the timing check (Esc)' });
     stop.onclick = () => closeSync();
     trainBar.append(
-      h('span.hw-train-icon', { html: icon('clock') }),
-      h('b', { text: 'Timing check' }),
-      h('span', { text: key === 'ready' ? 'Get ready: the sticks count you in' : 'Play each note as it reaches the strings · red, yellow and blue only' }),
+      h('span.hw-train-icon', { html: icon(L ? L.lesson.icon || 'guitar' : 'clock') }),
+      h('b', { text: L ? `${L.lesson.title} · ${LEVELS[L.level - 1].name}` : 'Timing check' }),
+      h('span', { text: key === 'ready' ? 'Get ready: the sticks count you in' : L ? (L.demo ? 'Watch and listen: this is how it goes' : L.lesson.cue) : 'Play each note as it reaches the strings · red, yellow and blue only' }),
       h('span.hw-train-count', { text: `${done} of ${n}` }),
       stop
     );
@@ -923,6 +935,7 @@ export function createHighway(stage) {
     tr.finished = true;
     stage.engine.pause();
     trainBar.hidden = true;
+    if (tr.lesson) return lessonResult(tr);
     const r = matchTiming(tr.notes, tr.picks);
     syncBox.hidden = false;
     syncResult(r.offs, tr.notes.length, { hits: H.judge ? H.judge.hits : null });
@@ -963,12 +976,27 @@ export function createHighway(stage) {
     }
   }
 
+  /** 4.37: a lesson from anywhere (the Coach): on the open highway, or on a bare one that closes after. */
+  async function lesson(spec) {
+    if (H.open) return startTraining(spec);
+    await openBare();
+    H.bare = true;
+    return startTraining(spec);
+  }
+
   /** From anywhere (the guide): open the highway (on your song if one is open), then the check. */
   async function timingCheck(song) {
     if (H.open) return openSync();
     if (song) {
       await open(song);
-    } else {
+    } else await openBare();
+    H.bare = true; // when it's done, the highway closes again
+    openSync();
+  }
+
+  /** The highway with no song on it (a lesson or the timing check brings its own). */
+  async function openBare() {
+    {
       H.open = true;
       root.hidden = false;
       document.getElementById('app').classList.add('under-highway');
@@ -989,8 +1017,62 @@ export function createHighway(stage) {
       renderStatus();
       loop();
     }
-    H.bare = true; // when it's done, the highway closes again
-    openSync();
+  }
+
+  /** 4.37: how a lesson went: stars, the next level, or Your turn after Watch it. Encore has his say. */
+  function lessonResult(tr) {
+    const L = tr.lesson;
+    const les = L.lesson;
+    const lvName = LEVELS[L.level - 1].name;
+    syncBox.hidden = false;
+    syncBox.innerHTML = '';
+    const btn = (label, fn, cls = 'ghost') => {
+      const x = h(`button.btn.${cls}`, { type: 'button', text: label });
+      x.onclick = fn;
+      return x;
+    };
+    const done = btn('Done', () => closeSync());
+    const watch = btn(L.demo ? 'Watch again' : 'Watch it', () => startTraining({ ...L, demo: true }));
+    const again = btn('Try again', () => startTraining({ ...L, demo: false }));
+    const say = (text, acts, mood) => import('./encore.js').then((enc) => enc.show({ near: syncBox, text, acts, mood, size: 0.75, force: true })).catch(() => {});
+    if (L.demo) {
+      const go = btn('Your turn', () => startTraining({ ...L, demo: false }), 'primary');
+      syncBox.append(
+        h('div.hw-sync-eyebrow', { text: `${les.title} · ${lvName}` }),
+        h('h3', { text: 'That’s how it goes' }),
+        h('ol.hw-lesson-how', null, ...les.how.map(([b, t]) => h('li', null, h('b', { text: b }), h('span', { text: ` ${t}` })))),
+        h('div.hw-sync-actions', null, done, watch, go)
+      );
+      go.focus();
+      say('Your turn. Slow is fine: clean beats fast.', ['beckon'], 'calm');
+      return;
+    }
+    const b = H.judge && rig.on ? breakdown(H.tab, H.targets, H.judge) : null;
+    if (!b || !b.notes || b.acc === null) {
+      syncBox.append(h('div.hw-sync-ring', { html: icon('alert') }), h('h3', { text: 'No notes heard' }), h('p', { text: 'Is your guitar plugged in and turned up? Stagehand didn’t hear the notes.' }), h('div.hw-sync-actions', null, done, again));
+      again.focus();
+      return;
+    }
+    const acc = b.acc;
+    const pct = Math.round(acc * 100);
+    const st = stars(acc);
+    const best = saveResult(les.id, L.level, acc);
+    const passed = acc >= PASS;
+    const nextLv = passed && L.level < 3 ? L.level + 1 : null;
+    const row = h('div.hw-lesson-stars', { 'aria-label': `${st} of 3 stars` }, ...[1, 2, 3].map((i) => h(`span${i <= st ? '.on' : ''}`, { text: '★' })));
+    const actions = [done, watch, again];
+    if (nextLv) actions.push(btn(`Next: ${LEVELS[nextLv - 1].name}`, () => startTraining({ ...L, level: nextLv, demo: false }), 'primary'));
+    syncBox.append(
+      h('div.hw-sync-eyebrow', { text: `${les.title} · ${lvName}${best ? ' · your best' : ''}` }),
+      h('div.hw-sync-big', { text: `${pct}%` }),
+      row,
+      h('p', { text: passed ? (nextLv ? `Passed. ${LEVELS[nextLv - 1].name} is open.` : 'You’ve got it at full speed.') : `${Math.round(PASS * 100)}% passes. Watch it once more, or try again.` }),
+      h('div.hw-sync-actions', null, ...actions)
+    );
+    (actions[actions.length - 1]).focus();
+    if (st === 3) say(`<em>${pct}%!</em> Three stars. Take a bow.`, ['bow', 'conduct'], 'great');
+    else if (passed) say(nextLv ? `<em>${pct}%</em>. Passed. Ready for ${LEVELS[nextLv - 1].name.toLowerCase()}?` : `<em>${pct}%</em> at full speed. That’s yours now.`, ['fistpump'], 'great');
+    else say(`<em>${pct}%</em>. Nearly. ${les.how[0][0]}: ${les.how[0][1].charAt(0).toLowerCase()}${les.how[0][1].slice(1)}`, ['shrug'], 'low');
   }
 
   function syncResult(offs, N, { hits = null } = {}) {
@@ -3875,6 +3957,7 @@ export function createHighway(stage) {
     open,
     close,
     timingCheck,
+    lesson,
     get isOpen() {
       return H.open;
     },

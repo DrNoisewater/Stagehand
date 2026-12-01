@@ -484,6 +484,7 @@ const PAGES = [
           ['Today', 'About 15 minutes in five cards: warm up, fix two spots, run the song you’re closest to mastering, try something new.'],
           ['Fix these spots', 'The sections costing you the most notes. One click loops it slower, then 5% faster every pass.'],
           ['Nearly there', 'Songs you almost have, with every section in green, amber or red. Click a section to loop it.'],
+          ['Technique lessons', 'Short songs that teach one thing each: bends, slides, hammer-ons, power chords, palm muting and more (slap and octaves on bass). Watch it first, then play it at three speeds for up to three stars. The Coach picks the one your songs say you need.'],
           ['Play next', 'Songs like the ones you’ve mastered (same artist, same style, a little harder at most), and styles to try.'],
           ['Jump in', 'Any song, any section: search, click a section, it loops.']
         ),

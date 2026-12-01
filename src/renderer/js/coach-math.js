@@ -10,6 +10,8 @@
  *       because: [{ seed, picks }], styles: { yours: [tag], tryNext: [{ tag, picks }] }, starter }
  */
 
+import { lessonFor, lessonsFor, nextLevel, PASS } from './lessons.js';
+
 export const MASTERED = 0.9; // the same line Songs uses for "mastered"
 export const CLOSE = 0.6;
 const DAY = 86400000;
@@ -140,7 +142,7 @@ function median(xs) {
   return a.length ? a[Math.floor(a.length / 2)] : 0;
 }
 
-export function buildCoach({ songs, runs, tags = {}, now = Date.now(), sectionLabel = null, part: wantPart = null }) {
+export function buildCoach({ songs, runs, tags = {}, now = Date.now(), sectionLabel = null, part: wantPart = null, skills = {}, lessonsDone = {} }) {
   const list = Array.isArray(songs) ? songs : [...(songs || [])];
   const byId = new Map(list.map((s) => [s.id, s]));
   const mine = (runs || []).filter((r) => byId.has(r.songId) && GUITAR.includes(r.part));
@@ -241,13 +243,21 @@ export function buildCoach({ songs, runs, tags = {}, now = Date.now(), sectionLa
       .slice(0, 10)
       .map((song) => ({ song, why: [] }));
 
-  // today's practice: warm up, fix two spots, run the closest song, try something new
+  // 4.37: techniques: how each kind of note goes across your songs, and the lesson for the weakest
+  const instr = part === 'bass' ? 'bass' : 'guitar';
+  const techs = techniques(skills[part], instr);
+  const weak = techs.find((x) => x.acc < 0.85 && x.lesson);
+  const unfinished = (l) => !((lessonsDone[l.id] || {})[3] >= PASS);
+  const skillLesson = weak ? weak.lesson : lessonsFor(instr).find(unfinished) || null;
+
+  // today's practice: warm up, a technique, fix two spots, run the closest song, try something new
   const today = [];
   const warm = mastered
     .map((r) => byId.get(r.songId))
     .filter((s) => s.length > 0)
     .sort((a, b) => (runOf.get(a.id).lastAt - runOf.get(b.id).lastAt) || a.length - b.length)[0];
   if (warm) today.push({ kind: 'warm', song: warm, part, minutes: Math.max(2, Math.round(warm.length / 60)) });
+  if (skillLesson) today.push({ kind: 'skill', song: null, lesson: skillLesson, level: nextLevel(skillLesson.id, lessonsDone), technique: weak ? weak.kind : null, acc: weak ? weak.acc : null, part, minutes: 2 });
   const fixed = new Set();
   for (const d of topDrills) {
     if (today.filter((x) => x.kind === 'fix').length >= 2) break;
@@ -260,7 +270,7 @@ export function buildCoach({ songs, runs, tags = {}, now = Date.now(), sectionLa
   const fresh = next.find((p) => !runOf.has(p.song.id)) || next[0] || starter[0];
   if (fresh) today.push({ kind: 'new', song: fresh.song, part, like: fresh.like || null, minutes: Math.max(2, Math.round(fresh.song.length / 60)) });
 
-  return { part, level, today, close, drills: topDrills, next, because, styles, starter, played: onPart.length, mastered: mastered.length };
+  return { part, level, today, close, drills: topDrills, next, because, styles, starter, played: onPart.length, mastered: mastered.length, techniques: techs, skillLesson, instrument: instr };
 }
 
 /** The sections of one song costing you notes (from its last 5 runs), worst first, with where they are. */
@@ -320,4 +330,18 @@ function styleMap(list, onPart, byId, tags, part, level, runOf) {
     })
     .filter((x) => x.picks.length);
   return { yours, tryNext };
+}
+
+/** The score card's kinds of notes, in words. */
+export const TECHNIQUE = { single: 'Single notes', chord: 'Chords', bend: 'Bends', slide: 'Slides', legato: 'Hammer-ons & pull-offs', sustain: 'Held notes' };
+
+/**
+ * How each technique is going for a part ({ kind: [hit, notes] } over the last 60 days), weakest first,
+ * with the lesson that trains it. Kinds with too few notes to tell are left out.
+ */
+export function techniques(kinds, instr = 'guitar') {
+  return Object.entries(kinds || {})
+    .filter(([k, v]) => TECHNIQUE[k] && Array.isArray(v) && v[1] >= 20)
+    .map(([kind, [hit, notes]]) => ({ kind, name: TECHNIQUE[kind], acc: hit / notes, notes, lesson: lessonFor(kind, instr) }))
+    .sort((a, b) => a.acc - b.acc);
 }
