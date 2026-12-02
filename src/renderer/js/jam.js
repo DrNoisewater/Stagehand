@@ -82,21 +82,38 @@ const visuals = createVisuals(root);
 const ink = createFluidDriver({ guitar: false }); // Jam's own guitar ink (fluidbg.js) paints your playing
 
 back.onclick = () => closeJam();
-riffBtn.onclick = () => {
+/** Record riff, start or stop (the chip here, the button on the Jam page and R both use it). */
+export function toggleRiffRec() {
   if (!riffs.recording() && backingSong) return toast({ title: 'Turn off Play over song first', message: 'A riff is just you (with the drums if they’re on). To add a part to a song, use Record take in Now playing.', kind: 'info' });
   riffs.toggleRiff();
-};
-function renderRiffBtn() {
+}
+riffBtn.onclick = toggleRiffRec;
+function renderRiff(btn) {
   const on = riffs.recording();
-  riffBtn.setAttribute('aria-pressed', String(on));
+  btn.setAttribute('aria-pressed', String(on));
   if (!on) {
-    riffBtn.innerHTML = `<span class="np-recdot jam-riff-idle"></span><span>Record riff</span>`;
+    btn.innerHTML = `<span class="np-recdot jam-riff-idle"></span><span>Record riff</span>`;
     return;
   }
-  if (!riffBtn.querySelector('.np-recmeter')) riffBtn.innerHTML = `<span class="np-recdot"></span><span class="np-rectime"></span><span class="np-recmeter"><b></b></span><span>Stop</span>`;
+  if (!btn.querySelector('.np-recmeter')) btn.innerHTML = `<span class="np-recdot"></span><span class="np-rectime"></span><span class="np-recmeter"><b></b></span><span>Stop</span>`;
   const sec = riffs.recSeconds();
-  riffBtn.querySelector('.np-rectime').textContent = `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
-  riffBtn.querySelector('.np-recmeter').style.setProperty('--lv', String(riffs.recLevel()));
+  btn.querySelector('.np-rectime').textContent = `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+  btn.querySelector('.np-recmeter').style.setProperty('--lv', String(riffs.recLevel()));
+}
+const riffButtons = new Set([riffBtn]);
+/** A Record riff button for the Jam page (same recording as the chip in the visualizer). */
+export function riffButton() {
+  const b = h('button.btn.jam-riff.page-riff', { type: 'button', title: 'Record a riff (R): play as long as you like, press again to stop. It’s charted and kept in My riffs.' });
+  b.onclick = toggleRiffRec;
+  riffButtons.add(b);
+  renderRiff(b);
+  return b;
+}
+function renderRiffBtn() {
+  for (const b of riffButtons) {
+    if (b.isConnected || b === riffBtn) renderRiff(b);
+    else riffButtons.delete(b); // a redrawn Jam page made a new one
+  }
 }
 on('riff-rec', () => renderRiffBtn());
 renderRiffBtn();
@@ -210,6 +227,12 @@ document.addEventListener(
   'keydown',
   (e) => {
     if (!J.open) {
+      // R records a riff on the Jam page too, not only in the visualizer
+      if ((e.key === 'r' || e.key === 'R') && state.page === 'play' && !e.ctrlKey && !e.altKey && !e.metaKey && !isTyping() && !document.querySelector('.highway:not([hidden]), .modal-backdrop')) {
+        toggleRiffRec();
+        e.preventDefault();
+        return;
+      }
       if ((e.key === 'j' || e.key === 'J') && !e.ctrlKey && !e.altKey && !e.metaKey && !isTyping() && !document.querySelector('.highway:not([hidden])')) {
         openJam();
         e.preventDefault();

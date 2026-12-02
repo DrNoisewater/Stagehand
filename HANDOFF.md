@@ -37,6 +37,18 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
+### Unreleased (on branch ccr-2c1a1f6a-s0hkpm) — Encore calmer and smoother, Record riff on the Jam page (2026-12-02; not tried on the user's PC)
+
+**Asked:** smoke when Encore goes home shows up top, not where he is; R didn't record a riff; Encore's bubble text jitters and looks low quality; he should be smoother, have more moves, and stop showing new features every launch; his one shape and odd fingers; too many places to find controls (highway tools, Settings, Jam).
+
+**Changed:**
+- `encore.js`: going home, he's placed at home before the swirl starts (it was drawn at the top-left). What's new is one line once per update ("N new things", Show me / Later), marked seen when said (before, closing the tour left the rest for the next start, one by one). Daily hello goes by itself (no buttons). Cameos at most every 8 min. Motion follows targets per second (same at any frame rate), eased moves, breathing, squash and stretch; new moves wink, hop, dance, think, windmill. Bubble: whole line laid out first, letters fade in (no growing or shifting), whole-pixel eased placement, no bob. `css/encore.css` text styles.
+- `jam.js` `toggleRiffRec`/`riffButton`, `play.js`: Record riff button on the Jam page header, and R works on the Jam page (it only worked inside the visualizer). `takecard.css` `.page-riff`.
+
+**Checked:** modules parse. Nothing run (visual; the user tries it).
+
+**Not done / open:** Encore's art is one drawing cut into parts, so new hand shapes or body poses need new art (asked the user). The control layout tidy-up: proposal in progress, not built.
+
 ### 4.38.0 — Jam riffs on their own highway, the edit screen, parts from stems, Export for Rocksmith, chords, Watch (2026-12-01; nothing tried on the user's PC)
 
 **Asked:** a chart editor, Jam recording that transcribes what you played into an accurate chart, and charts made for songs missing a guitar or bass part (from stems), then Rocksmith export (a long ChatGPT brief). Answers: build in steps; Basic Pitch yes (for chords and stems, step 2–3); Wwise is set up from inside Stagehand at first export (step 4).

@@ -79,13 +79,55 @@ export const ACTS = {
     },
     fx: () => Math.random() < 0.07 && glyph(MIC, 'HA', 15),
   },
+  windmill: {
+    dur: 2.2,
+    pose: (u, e) => ({ arm: e * (-4 + Math.sin(u * TAU * 1.4) * 38), lean: e * Math.sin(u * TAU * 1.4) * 3, y: -e * Math.abs(Math.sin(u * TAU * 1.4)) * 6, hair: 1.6, sq: -e * Math.abs(Math.sin(u * TAU * 1.4)) * 0.03 }),
+    fx: (u) => Math.sin(u * TAU * 1.4) < -0.92 && spark(fingertip(), 5, 1.4), // sparks at the bottom of each swing
+  },
+  think: {
+    dur: 2.4,
+    pose: (u, e) => ({ head: e * (-9 + Math.sin(u * 2) * 1.5), arm: e * 28, lean: e * 2 }),
+    fx: (u) => u > 0.6 && u < 0.66 && glyph([600, 120], '?', 30),
+  },
+  dance: {
+    dur: 2.6,
+    pose: (u, e) => {
+      const b = Math.sin(u * TAU * 2);
+      return { lean: e * b * 6, y: -e * Math.abs(b) * 9, head: e * -b * 6, arm: e * (10 + b * 12), sq: e * (Math.abs(b) - 0.5) * 0.06 };
+    },
+    fx: (u) => Math.random() < 0.05 && glyph(MIC, '♪', 20),
+  },
+  wink: {
+    dur: 1.1,
+    pose: (u, e, d) => ({ head: 6 * Math.sin((Math.PI * u) / d), arm: 8 * Math.sin((Math.PI * u) / d) }),
+    fx: (u) => {
+      if (u > 0.25 && !E.winked) {
+        E.winked = true;
+        E.lid.animate([{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)', offset: 0.25 }, { transform: 'scaleY(1)', offset: 0.75 }, { transform: 'scaleY(0)' }], { duration: 420, easing: 'ease-in-out' });
+        spark([560, 190], 3, 0.6);
+      }
+      if (u < 0.1) E.winked = false;
+    },
+  },
+  hop: {
+    dur: 0.9,
+    pose: (u, e, d) => {
+      const k = u / d;
+      const air = Math.max(0, Math.sin(Math.PI * Math.min(1, (k - 0.15) / 0.7)));
+      const crouch = k < 0.15 ? Math.sin((Math.PI * k) / 0.3) : k > 0.85 ? Math.sin((Math.PI * (1 - k)) / 0.3) : 0;
+      return { y: -air * 26 + crouch * 6, sq: air * 0.06 - crouch * 0.08, arm: air * 18, head: air * 4 };
+    },
+  },
   spin: {
     dur: 1.2,
     pose: (u, e, d) => ({ flip: Math.cos((u / d) * TAU), y: -8 * Math.sin((u / d) * Math.PI), hair: 1.8 }),
     fx: () => Math.random() < 0.5 && spark([480, 420], 1),
   },
 };
-const ease = (u, d) => clamp(Math.min(u / 0.25, (d - u) / 0.3));
+const smooth = (k) => k * k * (3 - 2 * k);
+const ease = (u, d) => smooth(clamp(Math.min(u / 0.3, (d - u) / 0.35)));
+/** Follow a target at a rate per second (the same feel at any frame rate). */
+const follow = (cur, want, rate, dt) => cur + (want - cur) * (1 - Math.exp(-rate * dt));
 
 
 export function level() {
@@ -136,7 +178,7 @@ function build() {
     smokeD: svg.querySelector('#enc-smokeD'), wispT: svg.querySelector('#enc-wispT'), hairT: svg.querySelector('#enc-hairT'), hairD: svg.querySelector('#enc-hairD'),
     s: { x: 0, y: 0, w: 380, flipped: false, mood: 'calm', aim: null, talking: false, size: 1, hop: 0, shadow: false },
     acts: [], act: null, glyphs: [],
-    p: 0, dir: 0, cur: { arm: 0, head: 0 }, sparks: [], smoke: [], raf: 0, t0: performance.now(), typing: 0, blink: 0,
+    p: 0, dir: 0, cur: { arm: 0, head: 0, lean: 0, y: 0, sq: 0 }, sparks: [], smoke: [], raf: 0, t0: performance.now(), typing: 0, blink: 0,
   };
   addEventListener('resize', fitCanvas);
   fitCanvas();
@@ -294,13 +336,19 @@ function frame(now) {
   const lit = s.shadow ? Math.min(0.14, clamp((p - 0.62) / 0.33)) : rm ? 1 : clamp((p - 0.62) / 0.33);
   const eyes = s.shadow ? clamp((p - 0.3) / 0.15) * 0.95 : rm ? 0 : clamp((p - 0.3) / 0.15) * (1 - lit);
   const pose = actPose(now, rm) || {};
+  const cu = E.cur;
+  cu.lean = follow(cu.lean || 0, pose.lean || 0, 14, dt);
+  cu.y = follow(cu.y || 0, pose.y || 0, 14, dt);
+  // squash and stretch: he breathes, stretches as he hops, squashes as he lands
+  const breathe = rm ? 0 : Math.sin(t * 1.9) * 0.012;
+  cu.sq = follow(cu.sq || 0, (pose.sq || 0) + breathe + s.hop * 0.06, 12, dt);
   const flipK = pose.flip === undefined ? 1 : pose.flip;
   const dirK = s.flipped ? -1 : 1; // leans go the way he faces
   const disp = rm ? 0 : (1 - clamp((p - 0.15) / 0.55)) * 130;
   const twist = rm ? 0 : (1 - clamp(p / 0.7)) * (E.dir > 0 ? -28 : 34);
   const float = rm ? 0 : Math.sin(t * 1.4) * 6;
   const sway = rm ? 0 : Math.sin(t * 0.9) * 1.4;
-  s.hop = lerp(s.hop, 0, 0.08);
+  s.hop = follow(s.hop, 0, 5, dt);
   if (E.glide) {
     const g = E.glide;
     const k = Math.min(1, (now - g.t0) / 650);
@@ -318,7 +366,7 @@ function frame(now) {
   fig.style.left = `${s.x}px`;
   fig.style.top = `${s.y}px`;
   fig.style.opacity = String(op);
-  fig.style.transform = `translateY(${float - s.hop * 40 + (pose.y || 0) + (1 - p) * (E.dir > 0 ? 24 : -40)}px) rotate(${sway + twist + (pose.lean || 0) * -dirK}deg) scale(${0.8 + 0.2 * p})`;
+  fig.style.transform = `translateY(${(float - s.hop * 40 + cu.y + (1 - p) * (E.dir > 0 ? 24 : -40)).toFixed(2)}px) rotate(${(sway + twist + cu.lean * -dirK).toFixed(2)}deg) scale(${((0.8 + 0.2 * p) * (1 - cu.sq * 0.5)).toFixed(4)}, ${((0.8 + 0.2 * p) * (1 + cu.sq)).toFixed(4)})`;
   fig.style.filter = disp > 0.5 ? `url(#enc-smoke) blur(${(1 - p) * 2.5}px)` : '';
   E.smokeD.setAttribute('scale', disp.toFixed(1));
   E.rig.style.setProperty('--lit', lit.toFixed(3));
@@ -334,11 +382,11 @@ function frame(now) {
   const aim = aimAngle();
   let armWant = aim !== null ? aim + Math.sin(t * 3) * 1.5 : s.mood === 'low' ? 14 + Math.sin(t * 1.2) * 2 : Math.sin(t * 1.7) * 3 + (s.talking ? Math.sin(t * 7) * 4 : 0);
   if (pose.arm !== undefined) armWant = pose.arm + (aim !== null ? aim * 0.3 : 0);
-  E.cur.arm = lerp(E.cur.arm, armWant, pose.arm !== undefined ? 0.35 : 0.1);
+  E.cur.arm = follow(E.cur.arm, armWant, pose.arm !== undefined ? 16 : 6, dt);
   E.arm.style.transform = `rotate(${E.cur.arm.toFixed(2)}deg)`;
   let headWant = s.mood === 'low' ? -7 + Math.sin(t * 1.1) : s.mood === 'great' ? Math.sin(t * 6) * 4 : (s.talking ? Math.sin(t * 9) * 2.5 : 0) + Math.sin(t * 1.1) * 2;
   if (pose.head !== undefined) headWant = pose.head;
-  E.cur.head = lerp(E.cur.head, headWant, pose.head !== undefined ? 0.4 : 0.15);
+  E.cur.head = follow(E.cur.head, headWant, pose.head !== undefined ? 18 : 8, dt);
   E.head.style.transform = `rotate(${E.cur.head.toFixed(2)}deg)`;
   fig.classList.toggle('glow', lit > 0.9 && (s.talking || s.mood === 'great'));
   // blink now and then
@@ -373,9 +421,8 @@ function placeBubble() {
   const [mx, my] = screenOf(MOUTH);
   const bw = b.offsetWidth;
   const bh = b.offsetHeight;
-  const bob = Math.sin(performance.now() / 700) * 3;
   let left = Math.max(8, Math.min(innerWidth - bw - 8, E.s.flipped ? mx - 46 : mx - bw + 46));
-  let top = Math.max(8, my - bh - 34 + bob);
+  let top = Math.max(8, my - bh - 34);
   let below = false;
   // never over what he's pointing at: try his other side, then under his head
   const aim = E.s.aim && E.s.aim.isConnected ? E.s.aim.getBoundingClientRect() : null;
@@ -384,13 +431,20 @@ function placeBubble() {
     const other = Math.max(8, Math.min(innerWidth - bw - 8, E.s.flipped ? mx - bw + 46 : mx - 46));
     if (!hits(other, top)) left = other;
     else {
-      top = Math.min(innerHeight - bh - 8, my + 60 + bob);
+      top = Math.min(innerHeight - bh - 8, my + 60);
       below = true;
       if (hits(left, top) && !hits(other, top)) left = other;
     }
   }
-  b.style.left = `${left}px`;
-  b.style.top = `${top}px`;
+  // eased and on whole pixels, so the text stays crisp and still while he floats
+  const at = E.bubbleAt || { x: left, y: top };
+  at.x += (left - at.x) * 0.25;
+  at.y += (top - at.y) * 0.25;
+  if (Math.abs(left - at.x) < 0.5) at.x = left;
+  if (Math.abs(top - at.y) < 0.5) at.y = top;
+  E.bubbleAt = at;
+  b.style.left = `${Math.round(at.x)}px`;
+  b.style.top = `${Math.round(at.y)}px`;
   b.classList.toggle('right', left + bw / 2 > mx); // the tail on the side nearest his mouth
   b.classList.toggle('below', below);
 }
@@ -398,49 +452,60 @@ function placeBubble() {
 function say(html, options, hold) {
   const my = ++E.typing;
   const b = E.bubble;
-  E.text.innerHTML = '';
-  E.opts.innerHTML = '';
   E.s.talking = true;
-  const parts = String(html).split(/(<em>.*?<\/em>|<small>.*?<\/small>)/);
-  let i = 0;
-  let pi = 0;
-  let out = '';
+  // The whole line and its buttons are laid out first (hidden), then the letters fade in:
+  // the bubble keeps one size from the start, so nothing shifts or jitters while he talks.
+  E.text.innerHTML = html;
+  const chars = [];
+  const walk = (node) => {
+    for (const n of [...node.childNodes]) {
+      if (n.nodeType === 3) {
+        const frag = document.createDocumentFragment();
+        for (const word of n.textContent.split(/(\s+)/)) {
+          if (!word) continue;
+          if (/^\s+$/.test(word)) {
+            frag.append(word);
+            continue;
+          }
+          const w = h('span.enc-w'); // a word never breaks across lines
+          for (const ch of word) {
+            const c = h('span.enc-c', { text: ch });
+            w.append(c);
+            chars.push(c);
+          }
+          frag.append(w);
+        }
+        n.replaceWith(frag);
+      } else walk(n);
+    }
+  };
+  walk(E.text);
+  E.opts.innerHTML = '';
+  const btns = options.map((o) => {
+    const btn = h(`button${o.alt ? '.alt' : ''}`, { type: 'button', text: o.label });
+    btn.onclick = () => {
+      if (o.cheer) cheer();
+      const r = o.go && o.go();
+      if (!o.stay) hide();
+      return r;
+    };
+    E.opts.append(btn);
+    return btn;
+  });
   const done = () => {
     E.s.talking = false;
-    options.forEach((o, j) => {
-      const btn = h(`button${o.alt ? '.alt' : ''}`, { type: 'button', text: o.label });
-      btn.onclick = () => {
-        if (o.cheer) cheer();
-        const r = o.go && o.go();
-        if (!o.stay) hide();
-        return r;
-      };
-      E.opts.append(btn);
-      setTimeout(() => btn.classList.add('in'), 80 * j);
-    });
+    btns.forEach((btn, j) => setTimeout(() => my === E.typing && btn.classList.add('in'), 70 * j));
     if (hold) setTimeout(() => my === E.typing && hide(), hold);
   };
+  let i = 0;
   const step = () => {
     if (my !== E.typing) return;
-    if (pi >= parts.length || reduced()) {
-      E.text.innerHTML = html;
-      return done();
-    }
-    const part = parts[pi];
-    if (part.startsWith('<')) {
-      out += part;
-      pi++;
-    } else {
-      i += 2;
-      if (i >= part.length) {
-        out += part;
-        pi++;
-        i = 0;
-      }
-    }
-    E.text.innerHTML = out + (pi < parts.length && !parts[pi].startsWith('<') ? parts[pi].slice(0, i) : '');
-    setTimeout(step, 26);
+    if (reduced()) i = chars.length;
+    for (let k = 0; k < 2 && i < chars.length; k++) chars[i++].classList.add('on');
+    if (i >= chars.length) return done();
+    setTimeout(step, 24);
   };
+  E.bubbleAt = null; // placed fresh, then eased
   // the bubble waits until he has taken shape
   setTimeout(() => {
     if (my !== E.typing) return;
@@ -538,6 +603,7 @@ function showNow({ near = null, aim = null, text = '', options = [], mood = 'cal
     s.y = from.y;
     s.w = from.w;
   }
+  if (s.docked) placeHome(); // going home: the swirl is where his home is, not the top corner
   const coming = E.dir <= 0 && E.p < 1;
   E.dir = 1;
   if (coming) {
@@ -566,12 +632,13 @@ let lastQuip = -1;
 function poke() {
   if (!E || E.dir < 0) return;
   if (E.s.docked && guideOpen()) {
-    E.acts = [['laugh', 'spin', 'headbang', 'fistpump', 'sing', 'conduct'][Math.floor(Math.random() * 6)]];
+    E.acts = [['laugh', 'spin', 'headbang', 'fistpump', 'sing', 'conduct', 'windmill', 'dance', 'hop'][Math.floor(Math.random() * 9)]];
     E.act = null;
     return;
   }
   if (E.s.docked) return whatNow();
-  const pick = ['laugh', 'spin', 'headbang', 'wave', 'fistpump', 'sing', 'conduct'][Math.floor(Math.random() * 7)];
+  const picks = ['laugh', 'spin', 'headbang', 'wave', 'fistpump', 'sing', 'conduct', 'windmill', 'dance', 'hop', 'wink'];
+  const pick = picks[Math.floor(Math.random() * picks.length)];
   let i = Math.floor(Math.random() * QUIPS.length);
   if (i === lastQuip) i = (i + 1) % QUIPS.length;
   lastQuip = i;
@@ -621,6 +688,7 @@ export const FEATURES = [
   { id: '4.38-edit', acts: ['sing'], text: 'Got a note wrong? <em>Edit chart</em> on your riff or part: hear your take or the chart, fix it, and watch it on the highway as you go.' },
   { id: '4.38-stems', at: '.nav-section[data-page="songs"]', acts: ['beckon'], text: 'A song with no bass chart? Right-click it: <em>Chart a part from the stems</em>. I’ll mark the spots I’m not sure of.', open: 'songs' },
   { id: '4.38-export', acts: ['bow'], text: 'Made a riff you love? <em>Export for Rocksmith</em> and build it with DLC Builder.' },
+  { id: '4.39-riffpage', at: '.page-riff', acts: ['windmill'], text: '<em>Record riff</em> is right on the Jam page now. Press <em>R</em>, play as long as you like, press it again.' },
   { id: '4.37-settings', at: '#btn-settings', acts: ['laugh'], text: 'Too much of me? Tell me in <em>Settings › Display</em>.' },
 ];
 const FSEEN = 'stagehand.encoreFeatures';
@@ -644,12 +712,24 @@ const visible = (sel) => {
 };
 
 /** The tour of what's new (all: every entry, asked for from "What now?"). True when it starts. */
-export function news({ all = false } = {}) {
+export function news({ all = false, only = null } = {}) {
   if (level() === 'never' || engine.playing || guideOpen() || touring || windowOpen()) return false;
   const seen = seenSet();
-  const list = FEATURES.filter((f) => all || !seen.has(f.id));
+  const list = only || FEATURES.filter((f) => all || !seen.has(f.id));
   if (!list.length) return false;
   const go = (page) => import('./store.js').then((st) => st.setPage(page));
+  if (!all) {
+    // after an update: one quiet line from home, once. Seen as soon as he's said it, so he
+    // never brings it up again at the next start; the tour is there under What now › What's new.
+    const n = list.length;
+    const said = moment({
+      text: n > 1 ? `<em>${n} new things</em> since last time.` : 'Something <em>new</em> since last time.',
+      acts: ['wink'],
+      options: [{ label: 'Show me', stay: true, cheer: true, go: () => news({ all: true, only: list }) }, { label: 'Later', alt: true }],
+    });
+    if (said) list.forEach((f) => markSeen(f.id));
+    return said;
+  }
   const step = (i) => {
     const f = list[i];
     if (!f) return;
@@ -746,7 +826,7 @@ export function settingsSection() {
  * Now and then, when a page opens, he turns up somewhere on it like a picture come to life:
  * at an edge or in a corner, sometimes only a shadow with glowing eyes, with a line and a move,
  * then he's gone. Only on "After every song", not with Less decoration, never while playing,
- * at most once every 3 minutes. Click him for more.
+ * at most once every 8 minutes. Click him for more.
  */
 const SAYINGS = {
   songs: [['Pick one. Any one. Not that one. Kidding.', 'conduct'], ['Every legend started with a song like this.', 'nod'], ['Double-click. I dare you.', 'beckon'], ['So many songs. So little calluses.', 'laugh']],
@@ -767,7 +847,7 @@ export function ambient(page) {
   if (document.documentElement.dataset.decoration === 'reduced') return;
   if (E && E.dir > 0 && !E.s.docked) return; // already out and about
   const now = Date.now();
-  if (now - lastCameo < 3 * 60 * 1000 || Math.random() > 0.5) return;
+  if (now - lastCameo < 8 * 60 * 1000 || Math.random() > 0.4) return;
   lastCameo = now;
   let i = Math.floor(Math.random() * lines.length);
   if (lines.length > 1 && i === lastLine[page]) i = (i + 1) % lines.length;
@@ -830,7 +910,7 @@ function dockWatch() {
     else if (can && E.p >= 1 && !E.act && !E.acts.length && !s.talking && Date.now() > idleAt) {
       // a little something now and then
       idleAt = Date.now() + 9000 + Math.random() * 12000;
-      const moves = ['nod', 'nod', 'conduct', 'sing', 'laugh', 'headbang', 'spin', 'wave', 'beckon'];
+      const moves = ['nod', 'wink', 'conduct', 'sing', 'laugh', 'headbang', 'spin', 'wave', 'beckon', 'dance', 'think', 'hop', 'windmill'];
       act(moves[Math.floor(Math.random() * moves.length)]);
     }
     return;
@@ -846,9 +926,9 @@ function goHome() {
   E.homeEl = homeEl();
   E.s.docked = true;
   idleAt = Date.now() + 6000;
-  showNow({ near: { x: 0, y: 0 }, size: 0.4, acts: ['wave'] });
   E.s.flipped = true; // facing into the app
-  placeHome();
+  showNow({ size: 0.4, acts: ['wave'] });
+  E.s.flipped = true;
 }
 /** Start him at home (main.js, once the app is up). */
 export function home() {
@@ -902,8 +982,7 @@ export function welcome() {
   } catch (_) {}
   const h = new Date().getHours();
   const hi = h < 5 ? 'Late one, huh?' : h < 12 ? 'Morning. Coffee, then riffs.' : h < 18 ? 'Afternoon. Let’s make some noise.' : 'Evening. The stage is yours.';
-  const go = (page) => import('./store.js').then((st) => st.setPage(page));
-  const shown = moment({ text: hi, acts: ['wave'], options: [{ label: 'Today’s practice', go: () => go('coach') }, { label: 'Just jam', alt: true, go: () => go('play') }] });
+  const shown = moment({ text: hi, acts: ['wave'], hold: 4500 }); // a hello that goes by itself (click him for more)
   if (shown)
     try {
       localStorage.setItem(day, '1');
