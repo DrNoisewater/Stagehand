@@ -33,6 +33,34 @@ const HAIR = [560, 70];
  * e is an ease in and out so every move starts and ends where he stands.
  */
 const TAU = Math.PI * 2;
+/**
+ * Whole-body poses (the user's own drawings, 4.39): he melts through his smoke into one,
+ * moves in it, and melts back to his usual self. In the same art space as his parts
+ * (967 × 877); mouth is where his bubble points, hand/pick where sparks come off.
+ */
+const POSES = {
+  shred: { mouth: [337, 282], hand: [322, 358], head: [878, 241] },
+  present: { mouth: [176, 315], hand: [907, 183] },
+  whisper: { mouth: [168, 293], hand: [139, 241] },
+  // 4.39: the eight from ChatGPT (hands to be redrawn: same file names)
+  thumbsup: { mouth: [360, 327], hand: [196, 360] },
+  shrugs: { mouth: [371, 327], hand: [131, 404] },
+  cackle: { mouth: [404, 207], hand: [153, 284] },
+  doze: { mouth: [284, 327], hand: [393, 360] },
+  pointup: { mouth: [327, 367], hand: [676, 61] },
+  clap: { mouth: [393, 345], hand: [327, 454] },
+  horns: { mouth: [393, 345], hand: [153, 334] },
+  hello: { mouth: [240, 367], hand: [742, 170] },
+};
+/** A move in one of the eight simple poses: a gentle bob, a lean, and what comes off his hand. */
+const posed = (img, { dur = 2.6, bob = 3, rate = 2.4, lean = 0, sq = 0, fx = null } = {}) => ({
+  dur,
+  pose: (u, e) => {
+    const b = Math.sin(u * TAU * (rate / 2));
+    return { img, y: -e * Math.abs(b) * bob, lean: e * (lean + b * 1.2), sq: e * (Math.abs(b) - 0.5) * sq };
+  },
+  fx: fx && ((u) => u > 0.5 && fx(u)),
+});
 export const ACTS = {
   wave: { dur: 1.6, pose: (u, e) => ({ arm: e * (22 + Math.sin(u * 12) * 14), head: Math.sin(u * 5) * 3 }) },
   nod: { dur: 1.2, pose: (u, e) => ({ head: e * Math.sin(u * TAU * 2) * 6 }) },
@@ -140,6 +168,14 @@ export const ACTS = {
     pose: (u, e) => ({ img: 'whisper', y: e * Math.sin(u * 3) * 2, lean: e * (-4 + Math.sin(u * 5) * 0.8), sq: -e * 0.015 }),
     fx: (u) => u > 0.8 && u < 0.86 && glyph(POSES.whisper.hand, 'psst', 15),
   },
+  thumbsup: posed('thumbsup', { dur: 2.2, bob: 4, fx: (u) => u < 0.6 && spark(POSES.thumbsup.hand, 2, 0.6) }),
+  shrugs: posed('shrugs', { dur: 2.2, bob: 5, rate: 1.4, sq: 0.03 }),
+  cackle: posed('cackle', { dur: 2.4, bob: 4, rate: 8, lean: 3, fx: () => Math.random() < 0.06 && glyph(POSES.cackle.mouth, 'HA', 16) }),
+  doze: posed('doze', { dur: 6, bob: 2, rate: 0.5, fx: (u) => Math.random() < 0.012 && glyph(POSES.doze.mouth, 'z', 14 + u * 2) }),
+  pointup: posed('pointup', { dur: 2.4, bob: 3, fx: () => Math.random() < 0.3 && spark(POSES.pointup.hand, 1, 0.4) }),
+  clap: posed('clap', { dur: 2.2, bob: 3, rate: 6, sq: 0.03, fx: (u) => Math.sin(u * TAU * 3) > 0.97 && spark(POSES.clap.hand, 3, 0.8) }),
+  horns: posed('horns', { dur: 2.6, bob: 8, rate: 4.8, lean: 2, sq: 0.05, fx: () => Math.random() < 0.2 && spark(POSES.horns.hand, 1, 1) }),
+  hello: posed('hello', { dur: 2, bob: 3, rate: 3 }),
   spin: {
     dur: 1.2,
     pose: (u, e, d) => ({ flip: Math.cos((u / d) * TAU), y: -8 * Math.sin((u / d) * Math.PI), hair: 1.8 }),
@@ -147,16 +183,6 @@ export const ACTS = {
   },
 };
 const smooth = (k) => k * k * (3 - 2 * k);
-/**
- * Whole-body poses (the user's own drawings, 4.39): he melts through his smoke into one,
- * moves in it, and melts back to his usual self. In the same art space as his parts
- * (967 × 877); mouth is where his bubble points, hand/pick where sparks come off.
- */
-const POSES = {
-  shred: { mouth: [337, 282], hand: [322, 358], head: [878, 241] },
-  present: { mouth: [176, 315], hand: [907, 183] },
-  whisper: { mouth: [168, 293], hand: [139, 241] },
-};
 const ease = (u, d) => smooth(clamp(Math.min(u / 0.3, (d - u) / 0.35)));
 /** Follow a target at a rate per second (the same feel at any frame rate). */
 const follow = (cur, want, rate, dt) => cur + (want - cur) * (1 - Math.exp(-rate * dt));
@@ -194,7 +220,15 @@ function build() {
   const lid = h('div.enc-lid');
   const head = h('div.enc-part.enc-head', null, img('hair', '.enc-hairimg'), img('face'), img('eyes', '.enc-eyes'), lid);
   const poseImgs = {};
-  for (const n of Object.keys(POSES)) poseImgs[n] = h('div.enc-pose', { hidden: true }, img(`pose-${n}`, '.enc-pose-top'), img(`pose-${n}`, '.enc-pose-wisp'));
+  for (const n of Object.keys(POSES)) {
+    const a = h('img.enc-img.enc-pose-top', { alt: '', draggable: 'false', decoding: 'async' });
+    const b = h('img.enc-img.enc-pose-wisp', { alt: '', draggable: 'false', decoding: 'async' });
+    poseImgs[n] = h('div.enc-pose', { hidden: true }, a, b);
+  }
+  // the pose pictures (2 MB) load quietly after start, not with him
+  setTimeout(() => {
+    for (const [n, el] of Object.entries(poseImgs)) for (const im of el.children) im.src = `${ART}pose-${n}.webp`;
+  }, 1000);
   const parts = h('div.enc-parts', null, img('tail', '.enc-tailimg'), img('body'), arm, head);
   const rig = h('div.enc-rig', null, parts, ...Object.values(poseImgs));
   const flip = h('div.enc-flip', null, rig);
@@ -379,6 +413,7 @@ function frame(now) {
   // squash and stretch: he breathes, stretches as he hops, squashes as he lands
   const breathe = rm ? 0 : Math.sin(t * 1.9) * 0.012;
   // a whole-body pose: melt into it and back out of it through his smoke
+  if (pose.img && !E.poseImgs[pose.img].firstChild.naturalWidth) pose.img = null; // not loaded yet: his usual self
   if (pose.img && pose.img !== E.poseOn && (cu.m || 0) < 0.05) {
     if (E.poseOn) E.poseImgs[E.poseOn].hidden = true;
     E.poseOn = pose.img;
@@ -688,14 +723,15 @@ function showNow({ near = null, aim = null, text = '', options = [], mood = 'cal
 const QUIPS = ['Encore! Encore!', 'Careful, I bite. Only on the off-beat.', 'One more song. Then one more.', 'Louder.', 'I was a power chord once.', 'Shadows have the best tone.', 'You rang?', 'Tune up. I’ll wait.', 'Every song deserves an encore.', 'Ha! That tickles.'];
 let lastQuip = -1;
 function poke() {
+  lastPoke = Date.now();
   if (!E || E.dir < 0) return;
   if (E.s.docked && guideOpen()) {
-    E.acts = [['laugh', 'spin', 'headbang', 'fistpump', 'sing', 'conduct', 'windmill', 'dance', 'hop', 'shred', 'present'][Math.floor(Math.random() * 11)]];
+    E.acts = [['laugh', 'spin', 'headbang', 'fistpump', 'sing', 'conduct', 'windmill', 'dance', 'hop', 'shred', 'present', 'cackle', 'horns', 'clap'][Math.floor(Math.random() * 14)]];
     E.act = null;
     return;
   }
   if (E.s.docked) return whatNow();
-  const picks = ['laugh', 'spin', 'headbang', 'wave', 'fistpump', 'sing', 'conduct', 'windmill', 'dance', 'hop', 'wink', 'shred', 'present', 'whisper'];
+  const picks = ['laugh', 'spin', 'headbang', 'wave', 'fistpump', 'sing', 'conduct', 'windmill', 'dance', 'hop', 'wink', 'shred', 'present', 'whisper', 'cackle', 'cackle', 'horns', 'thumbsup', 'clap', 'shrugs'];
   const pick = picks[Math.floor(Math.random() * picks.length)];
   let i = Math.floor(Math.random() * QUIPS.length);
   if (i === lastQuip) i = (i + 1) % QUIPS.length;
@@ -747,7 +783,7 @@ export const FEATURES = [
   { id: '4.38-stems', at: '.nav-section[data-page="songs"]', acts: ['beckon'], text: 'A song with no bass chart? Right-click it: <em>Chart a part from the stems</em>. I’ll mark the spots I’m not sure of.', open: 'songs' },
   { id: '4.38-export', acts: ['present'], text: 'Made a riff you love? <em>Export for Rocksmith</em> and build it with DLC Builder.' },
   { id: '4.39-riffpage', at: '.page-riff', acts: ['shred'], text: '<em>Record riff</em> is right on the Jam page now. Press <em>R</em>, play as long as you like, press it again.' },
-  { id: '4.37-settings', at: '#btn-settings', acts: ['laugh'], text: 'Too much of me? Tell me in <em>Settings › Display</em>.' },
+  { id: '4.37-settings', at: '#btn-settings', acts: ['cackle'], text: 'Too much of me? Tell me in <em>Settings › Display</em>.' },
 ];
 const FSEEN = 'stagehand.encoreFeatures';
 function seenSet() {
@@ -853,7 +889,7 @@ export function afterSong({ card, acc, prev, notes, weakest, onRepeat, speed = 1
   else if (acc < 0.6) (text = w ? `Rough one. <em>${esc(w.label)}</em> bit back. Loop it slower?` : 'Rough one. Again?'), (mood = 'low');
   else text = w ? `<em>${pct}%</em>. <em>${esc(w.label)}</em> is costing you.` : `<em>${pct}%</em>. Clean all the way.`;
   const options = w ? [{ label: `Loop ${esc(w.label)}`, cheer: mood !== 'low', go: onRepeat }, { label: 'Not now', alt: true }] : [{ label: 'Nice', alt: true }];
-  const acts = mastered ? ['present', 'shred'] : mood === 'great' ? [Math.random() < 0.5 ? 'shred' : 'fistpump'] : mood === 'low' ? ['shrug'] : ['nod'];
+  const acts = mastered ? ['present', 'shred', 'horns'] : mood === 'great' ? [['shred', 'clap', 'fistpump'][Math.floor(Math.random() * 3)]] : mood === 'low' ? ['shrugs'] : ['thumbsup'];
   setTimeout(() => !card.hidden && show({ near: card, aim: bar || card, text, options, mood, size: 0.85, acts }), 500);
 }
 
@@ -956,6 +992,7 @@ function placeHome() {
   s.y = r.bottom - figH() - 2;
 }
 let idleAt = 0;
+let lastPoke = Date.now();
 function dockWatch() {
   if (!E) return;
   const s = E.s;
@@ -968,7 +1005,9 @@ function dockWatch() {
     else if (can && E.p >= 1 && !E.act && !E.acts.length && !s.talking && Date.now() > idleAt) {
       // a little something now and then
       idleAt = Date.now() + 9000 + Math.random() * 12000;
-      const moves = ['nod', 'wink', 'conduct', 'sing', 'laugh', 'headbang', 'spin', 'wave', 'beckon', 'dance', 'think', 'hop', 'windmill', 'shred', 'shred', 'present', 'whisper'];
+      const moves = ['nod', 'wink', 'conduct', 'sing', 'laugh', 'headbang', 'spin', 'wave', 'beckon', 'dance', 'think', 'hop', 'windmill', 'shred', 'shred', 'present', 'whisper', 'horns', 'thumbsup', 'pointup', 'cackle'];
+      // left alone a while, he nods off
+      if (Date.now() - lastPoke > 4 * 60 * 1000 && Math.random() < 0.5) return act('doze');
       act(moves[Math.floor(Math.random() * moves.length)]);
     }
     return;
@@ -985,7 +1024,7 @@ function goHome() {
   E.s.docked = true;
   idleAt = Date.now() + 6000;
   E.s.flipped = true; // facing into the app
-  showNow({ size: 0.4, acts: ['wave'] });
+  showNow({ size: 0.4, acts: ['hello'] });
   E.s.flipped = true;
 }
 /** Start him at home (main.js, once the app is up). */
@@ -1040,7 +1079,7 @@ export function welcome() {
   } catch (_) {}
   const h = new Date().getHours();
   const hi = h < 5 ? 'Late one, huh?' : h < 12 ? 'Morning. Coffee, then riffs.' : h < 18 ? 'Afternoon. Let’s make some noise.' : 'Evening. The stage is yours.';
-  const shown = moment({ text: hi, acts: ['wave'], hold: 4500 }); // a hello that goes by itself (click him for more)
+  const shown = moment({ text: hi, acts: ['hello'], hold: 4500 }); // a hello that goes by itself (click him for more)
   if (shown)
     try {
       localStorage.setItem(day, '1');
