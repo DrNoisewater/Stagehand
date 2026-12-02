@@ -773,11 +773,6 @@ export function hide({ force = false } = {}) {
  * the last release or two, so a fresh install isn't toured through history).
  */
 export const FEATURES = [
-  { id: '4.37-coach', at: '.nav-section[data-page="coach"]', acts: ['beckon'], text: 'New: your <em>Coach</em>. Ten minutes a day, the bits that cost you notes, and songs like the ones you’ve mastered.', open: 'coach' },
-  { id: '4.37-lessons', at: '.nav-section[data-page="coach"]', acts: ['sing'], text: 'And <em>Lessons</em>: short songs that teach one technique each. Watch me play it, then you. Three speeds, three stars.', open: 'coach' },
-  { id: '4.37-bends', acts: ['sing'], text: 'On the highway, bends show <em>how far</em> now: climb the rungs to the gold bar. A wave on the note means <em>vibrato</em>.' },
-  { id: '4.37-jump', at: '.nav-section[data-page="coach"]', acts: ['conduct'], text: 'Want one riff? <em>Jump in</em> on the Coach: any song, click a section, it loops.' },
-  { id: '4.37-tour', at: '.nav-section[data-page="tour"]', acts: ['present'], text: 'New: the <em>App tour</em>. I show you around the whole app. <em>Getting started</em> is just the basics now.', run: () => import('./tour.js').then((t) => t.startTour()) },
   { id: '4.38-riffs', at: '.nav-section[data-page="play"]', acts: ['conduct'], text: 'New in <em>Jam</em>: press <em>R</em> and play. I chart your riff and it gets its own highway, with your groove behind it. They’re in <em>My riffs</em>.', open: 'play' },
   { id: '4.38-edit', acts: ['sing'], text: 'Got a note wrong? <em>Edit chart</em> on your riff or part: hear your take or the chart, fix it, and watch it on the highway as you go.' },
   { id: '4.38-stems', at: '.nav-section[data-page="songs"]', acts: ['beckon'], text: 'A song with no bass chart? Right-click it: <em>Chart a part from the stems</em>. I’ll mark the spots I’m not sure of.', open: 'songs' },
