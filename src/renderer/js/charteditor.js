@@ -19,7 +19,7 @@ import { emit } from './store.js';
 import { h, icon, toast, confirmDialog, showMenu } from './ui.js';
 import { renderTone } from './render.js';
 import { steadyMarks } from './transcribe.js';
-import { buildTab } from './tabfit.js';
+import { buildTab, setNeckHabit } from './tabfit.js';
 import { parseWav } from './audio-engine.js';
 import { wav16 } from './groove.js';
 import { edit, flatten, soundsOf, synth } from './editmodel.js';
@@ -655,6 +655,7 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
     async function save() {
       part.events = events;
       part.hand = o.hand;
+      setNeckHabit(kind, o.hand); // the next takes start where you said you play
       part.edited = true;
       part.tab = buildTab({ ...part, physical: part.take.physical, drop: part.take.drop, length: part.take.backing.length });
       part.tab.cents = part.take.cents || 0;

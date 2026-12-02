@@ -10,7 +10,7 @@ import { emit } from './store.js';
 import { toast } from './ui.js';
 import { takeCard } from './takecard.js';
 import { songTimeMap, steadyMarks, TRANSCRIBE_VERSION, loopPasses, passEvents } from './transcribe.js';
-import { buildTab, openStrings } from './tabfit.js';
+import { buildTab, openStrings, neckHabit } from './tabfit.js';
 
 let worker = null;
 let seq = 0;
@@ -90,6 +90,7 @@ export async function keepTake({ di, rate, marks, ctx, takeId = null }) {
     songId: ctx.songId,
     name: ctx.name ? ctx.name(existing) : nameFor(ctx, existing.filter((p) => p.kind === ctx.kind).length + 1),
     kind: ctx.kind,
+    hand: neckHabit(ctx.kind), // where you usually play (Neck in the edit screen)
     type: ctx.kind === 'bass' ? 'bass' : 'lead',
     created: Date.now(),
     status: 'recorded',

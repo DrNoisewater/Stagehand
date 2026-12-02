@@ -10,6 +10,21 @@ import { chordName } from './polyphony.js';
 
 const OPEN = { bass: [28, 33, 38, 43], guitar: [40, 45, 50, 55, 59, 64] };
 
+/** Where you usually play (the last Neck you chose in the edit screen, per instrument): new takes start there. */
+export function neckHabit(kind) {
+  try {
+    const v = JSON.parse(localStorage.getItem(`stagehand.neck.${kind}`) ?? 'null');
+    return Number.isFinite(v) ? v : null;
+  } catch (_) {
+    return null;
+  }
+}
+export function setNeckHabit(kind, hand) {
+  try {
+    localStorage.setItem(`stagehand.neck.${kind}`, JSON.stringify(hand));
+  } catch (_) {}
+}
+
 /** MIDI note of each open string as physically tuned. tuning: semitone offsets per string. */
 export function openStrings(kind, tuning = [], capo = 0) {
   return OPEN[kind === 'bass' ? 'bass' : 'guitar'].map((m, s) => m + (Number(tuning[s]) || 0) + (capo || 0));
