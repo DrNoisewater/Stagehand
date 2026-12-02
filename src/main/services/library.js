@@ -411,15 +411,6 @@ class Library extends EventEmitter {
     return sl;
   }
 
-  reorderSetlist(id, songIds) {
-    const sl = this.data.setlists.find((x) => x.id === id);
-    if (!sl) return null;
-    const set = new Set(sl.songIds);
-    sl.songIds = songIds.filter((s) => set.has(s));
-    this.saveSoon();
-    return sl;
-  }
-
   // ------------------------------------------------------------- watching --
   watch() {
     for (const [p, w] of this._watchers) {

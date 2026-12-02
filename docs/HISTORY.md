@@ -3395,3 +3395,76 @@ the engine (monitoring, clips) if wanted. Each is about a session.
 
 Ask the user: one singer or duets too? Should the voice be heard through Stagehand? Which mic do they have?
 
+
+
+# Deleted GitHub branches (2026-12-02)
+
+All were merged into main or replaced by later work. Last commit of each, to bring one back while GitHub still keeps it:
+
+```
+art-pack-4.9 b630c8d1dc36ae8620f0c2565deba2b4795dd711
+ccr-1f2fac6e-bvgvp7 216f19467f678fbcd9b7b2e6e033552ee0d8ade8
+ccr-2c1a1f6a-s0hkpm 1a685622a760b3a34325f2d3fce613da70bfce73
+ccr-4ad1fab2-3crvvw 5c3a1e9674d330431563cd6392031ada1542de26
+ccr-04fdb2a9-4vy8gv df0eb18c88e0373c67c9d4dbd66c7ca9f18df5b6
+ccr-7cdd0231-ql09yf 06a4ca06b8b62d466a2b2d44d1090ac6d123ae98
+ccr-27e8c18c-29s6d2 3c64dd92a91e2bc4104da31d238b5fb5a82874dd
+ccr-56e88021-5246ea c9bafdcf605295967ac56c2cd7a70142b5a4876e
+ccr-76e3b542-ghprfb d6e2e4e4caa2b0d196852e05f0ea8fc7adeba9ae
+ccr-137e0328-sqv9ba 61bc365792672fa45f5e7953d430951f68331fb8
+ccr-353ff381-kpgs56 9d73e93b826e33524a991d2265df0efc9075532a
+ccr-543a4c9f-kz5qer 96eeb8d5ce8053844153db1b81e4148a8c3603ef
+ccr-4539b4b5-ru09pv 098906790abc46a4333fa40bbc0d7473a56775bd
+ccr-7869992e-7cjyqj bcb356711c4373a5b28096156e9dfec99099bc02
+ccr-b0391b9c-ji4rkd 652cf54b62e6f7df7eaf31bd1fd34050cf71ddad
+ccr-befecb9a-7hs6a8 ae8de1b952b03112bc6fdcf4c4efe0b43d7b6e9f
+ccr-c75ccf15-kr879m e2a5bfc6143549e2338e2f76c7f03a1fac44f910
+ccr-c4923c28-xo4w20 a1f896ecce523d82bf0c162de6bdcc3bd1714477
+ccr-e33bb22e-dvddp8 d154fef5af16b99f8eecf99754a6080080398c8b
+ccr-e9255c81-tynjqw 61c6e1402b1c5b92c7b7ae2914a4fbfa33ac929f
+ccr-fd46f52b-y3hmf9 2d9c91c9c6aa232db54e4db65e97376b6d613360
+ccr-fdf6edf9-igyqc2 354ab35495cb23f7e00a61ba61740333ad0b1219
+claude/audit-fixes fb9306a5f4874df856e35585f6af10af403f5302
+claude/backstage-pass-animation-x7e13j 26a02e6fcc99c6a6269ce14df9e2b08dad120e5e
+claude/bass-detection-tone-switch-ucjwbi f723e17eefc3cc75299892ef266882ebf3c0c7e2
+claude/calibration-timing-ui-7f8o8u 89566b326ca537109da89789da1220ab10310df8
+claude/clever-ritchie-xt92un 04ae7b4a09e864832941e5fa7c451707fa455e63
+claude/clever-volta-zpv64h 0a80b53896d4fc938971eeac901105d4d2a9ebf6
+claude/confident-gates-r8o2mj 77fb990d17a799503b0102d58fc1f12e2ed6ae89
+claude/cool-brahmagupta-xvor08 852059c812e4ddda670700010a8288cbcfed45cc
+claude/elegant-fermi-yyx109 f78b0009b01f259c6f0a25746bbc3ea463a788f2
+claude/elegant-mccarthy-6700ci bdb610a05621597e5963b6fc54a7520405a283b2
+claude/elegant-mccarthy-6700ci-wip-hd-styles bed8903948fc07225a3401a53d48df4aa9456a7e
+claude/elegant-mccarthy-6700ci-wip-multifx 75fbe8bbe3bac1524264f752127e04ed08fdf9ad
+claude/elegant-mccarthy-6700ci-wip-pedals dd44bf55fd74b38275210248e08c21bdfbcfd183
+claude/eloquent-lovelace-cazy2t 00b13a98ed08a5b908060dc1a2b7801f46c79a1c
+claude/exciting-archimedes-5s5o2b 14d02411aa2de5caebe71272364860fd15e6665b
+claude/happy-heisenberg-4siov5 370e1f75e88f8472cb59b820e92bb365423f3051
+claude/highway-approach-glow be27cb04089b599b4d098f15a89d982fc315d14c
+claude/highway-modern 851f8d631cfda8b491b56dca207411d1a6a34ec5
+claude/jolly-hypatia-mcm0j7 8f743d893f531fc4efeab80668c9437f93d936aa
+claude/lab-10 896693c6870f8bed5fa1799fe5e0f82327e592d2
+claude/lab-30 7c338ae95bd0d25be14b8bae0ec61af55d457863
+claude/lyrics-lead-chords 9a86319b4c8b74684c86e165f20e5dbe697a1d2e
+claude/mic-static c7e9eac1533ef24283e860a731423631de36ed9f
+claude/pedal-sheet-calm 88d5f83339b3c3f5fe40d28014801459b4ab75de
+claude/piano 4178d27cf50ef41206f5934bad698084756caa31
+claude/practical-ptolemy-1dyoqz da417ff8341cf40faf3d878f994d73f37cb4ebf3
+claude/quest-companion af043051551feba3f1374c164275bd63bdd92069
+claude/quest-companion-vr ab783b847a18d4766490b30485cf8b017a5be93d
+claude/recording-section-overhaul-5iywzp 140aed437d862672b2a92d20e33d6bf2a50a08d9
+claude/setup-look be188379e2ed895ed50e7e73a9f8bf0599de7aba
+claude/sound-check 16b4f4dbea1c5542861947bb7c952a25c36e3411
+claude/stagehand-refinement-bugs-pfv9xr 3018a423e07bed95d3c93f9e9bb84f41948f557f
+claude/steadier-singing 3e809bb205d9df32b5235770ec6ca4eee7101391
+claude/the-lab ed8416de732ff19262adca71e6cfe5bc345014ca
+claude/ui-overhaul-4.14 15695fa9b5e98834d182b8f8f950c2ff56527b6f
+claude/ui-polish-4.13 13bd6391335e67b2a9280d722e25a5e7f29e1b4f
+claude/v4.6-gear-rig 96abcd050eef51114ac640d49b76a0d6230d8da6
+claude/vocal-notes 522daa4d1ad711b68773ed1c374c18e16c7b8c28
+claude/win-buttons-after-highway d2bd3f266e4f8917a6363281ecf3291da86e1a9e
+claude/zealous-fermat-ql0527 9c566cb1a4de5d336490c55dc855705765e8d012
+release-4.11.0 78c86b52cc0967559b533bd6a6212430666885bd
+sheet-under-controls 1d6d2018d6e2637668007b399bb7849623cd933f
+smaller-art 1dcb1a4fd075f458ecf9a1b23dafd8c1b00a4408
+```

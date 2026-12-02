@@ -7,10 +7,9 @@
 A note highway, tab and live amp tones through the Rocksmith cable. Split any song into stems, track your progress, and keep your whole `.psarc` library organised.
 
 [![Latest release](https://img.shields.io/github/v/release/DrNoisewater/stagehand?label=download&color=ff6b3d)](https://github.com/DrNoisewater/stagehand/releases/latest)
-[![CI](https://github.com/DrNoisewater/stagehand/actions/workflows/ci.yml/badge.svg)](https://github.com/DrNoisewater/stagehand/actions/workflows/ci.yml)
 ![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-8c7bff)
 
-[Install](#install) · [Features](#features) · [Keyboard](#keyboard) · [What's new](#whats-new) · [Development](#development)
+[Install](#install) · [Features](#features) · [Keyboard](#keyboard) · [What's new](#whats-new)
 
 </div>
 
@@ -190,10 +189,13 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 - **4.38.0:** Jam riffs: press Record riff in Jam, play, and Stagehand charts it (single notes and chords) into a riff with its own highway and your drum groove behind it, kept in My riffs on Jam and Songs. Fix any note in the edit screen, chart a song’s missing guitar or bass from its stems, export for Rocksmith (with DLC Builder), and Watch on the highway. Watch on the highway lights every note as the song plays, nothing scored.
 - **4.37.0:** Lessons: short songs that teach one technique each (bends, slides, hammer-ons, power chords, palm muting, slap and more), at three speeds with stars, and the Coach picks the one you need. Meet Encore, the shadow maestro, who swirls in after a song to say how it went and loop the bit that got away (Settings › Display says how often), and an App tour where he shows you round. Getting started is just the basics now. A Coach: today’s practice in five steps, the exact sections that cost you notes (one click loops them slower, then faster), songs like the ones you’ve mastered and styles to try, and a quick way into any section of any song. Bends on the highway show how far with rungs and the amount, and vibrato is a wave instead of a confusing squiggle.
 - **4.36.0:** Five new pedals (a talk box you speak into with your mic, a rhythmic slicer, controlled feedback, a spinning speaker, a splitter for parallel sounds), the MX-50 multi-effects unit with ready-made sounds in the style of famous bands and 50 places for your own, calmer HD highway styles with new floors and skies, and no more lag when picking a background.
+
+<details>
+<summary><b>Older versions</b></summary>
+
 - **4.35.0:** Twenty tone slots (Shift + a number key for the second row; Ctrl + a number now mutes a stem), a fresher slot display, a Loop switcher pedal (two sounds on one board, B jumps between them), your tone in the highway's Sound & settings, and steady notes in the HD styles (no more flicker).
 - **4.34.0:** Five new highway styles with real HD graphics (Neon Crystal, Synthwave Drive, Inferno, Frozen Lake, Deep Ocean): solid 3D notes, proper floors and skies, sparks and snow on hits. Classic stays as it was.
 - **4.33.0:** Smoother highway: no more little freezes when new fret numbers and chord names appear. The style pictures sit in a grid, and the menu stays put when you pick one or flip a switch.
-- **4.32.0:** Glimpse, the screen recorder, records Stagehand's sound too, with nothing to set.
 - **4.31.0:** Fifteen highway styles that really look different, and any style goes with any venue or moving background. Five new moving backgrounds that react to the music (Liquid chrome, Light tunnel, Sunset drive, Northern lights, Light show). Graphics settings cut down to a few that matter. A click on a song plays its preview every time, or says why it can't.
 - **4.30.0:** Seven highway looks to pick from (Studio is new), each with its own settings, plus a full graphics menu. Song previews play every time and smoothly, the highway no longer flickers after a split or when Settings opens, the Drop is a big button on the tuning card, and Stagehand closes cleanly and frees the cable (Settings › Guitar & audio › Restart sound engine if the sound ever stops).
 - **4.29.0:** Pick from twenty-two looks in Settings › Appearance, from warm rooms to something completely different; the song screen's bars and menus match. Every venue is open from the start, and the venue list folds away.
@@ -244,32 +246,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 - **3.9:** a score card after each song, Master Settings on the highway, and the mouse back button.
 - **3.8:** Jam, smart tuning and Find duplicate songs.
 
-Full notes for every version are on [Releases](https://github.com/DrNoisewater/stagehand/releases).
-
----
-
-## Development
-
-Plain JavaScript on Electron (no bundler, no build step for the UI), with a sound engine in C.
-
-```bat
-npm install          :: Windows: get Electron
-npm start            :: run from source
-npm test             :: the test suite (needs Python 3 with "cryptography")
-```
-
-```
-src/main/        Electron main process: PSARC reader/writer, Rocksmith metadata, library,
-                 stems queue, MusicBrainz, Discover, importer
-src/renderer/    the UI (plain ES modules), player, highway, rig, note detection
-native/dsp/      the amp engine in C: amps, cabinets, pedals, racks, NAM captures (also WebAssembly)
-native/host/     stagehand-audio.exe: WASAPI in/out, song mixing, drift correction
-engine/          the Demucs worker the app runs with its private Python
-windows/         the installer and uninstaller
-test/            tests (npm test) and Playwright end-to-end scripts
-```
-
-Every pull request is checked on Windows by [CI](.github/workflows/ci.yml). Releases are built by the [Release workflow](.github/workflows/release.yml): **Actions → Release → Run workflow**, then type the version (it must match `package.json`). More detail for contributors is in [`CLAUDE.md`](CLAUDE.md) and [`HANDOFF.md`](HANDOFF.md).
+</details>
 
 ---
 
