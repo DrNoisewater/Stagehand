@@ -1,13 +1,17 @@
 <div align="center">
 
-# Stagehand
+# 🎸 Stagehand
 
-**Play along with your Rocksmith 2014 songs, on your PC, with your own guitar or bass.**
+**Play along with your Rocksmith 2014 songs on your PC, with your own guitar or bass.**
 
-A note highway, tab and live amp tones through the Rocksmith cable. Split any song into stems, track your progress, and keep your whole `.psarc` library organised.
+[![Download](https://img.shields.io/github/v/release/DrNoisewater/stagehand?label=download&color=ff6b3d&style=for-the-badge)](https://github.com/DrNoisewater/stagehand/releases/latest)
+![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-8c7bff?style=for-the-badge)
 
-[![Latest release](https://img.shields.io/github/v/release/DrNoisewater/stagehand?label=download&color=ff6b3d)](https://github.com/DrNoisewater/stagehand/releases/latest)
-![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-8c7bff)
+<img src="src/renderer/art/hwstyles/neon-big.webp" width="32%" alt="Neon Crystal highway"> <img src="src/renderer/art/hwstyles/synthwave-big.webp" width="32%" alt="Synthwave Drive highway"> <img src="src/renderer/art/hwstyles/inferno-big.webp" width="32%" alt="Inferno highway">
+<img src="src/renderer/art/hwstyles/frozen-big.webp" width="32%" alt="Frozen Lake highway"> <img src="src/renderer/art/hwstyles/ocean-big.webp" width="32%" alt="Deep Ocean highway"> <img src="src/renderer/art/hwstyles/classic-big.webp" width="32%" alt="Classic highway">
+
+🎸 Live amp tones through the Rocksmith cable &nbsp;·&nbsp; 🛣️ A 3D note highway &nbsp;·&nbsp; 🥁 Split any song into stems<br>
+🧑‍🏫 A coach and lessons &nbsp;·&nbsp; ✏️ Chart your own riffs &nbsp;·&nbsp; 🎤 Sing &nbsp;·&nbsp; 🎹 Piano &nbsp;·&nbsp; 🥽 Meta Quest
 
 [Install](#install) · [Features](#features) · [Keyboard](#keyboard) · [What's new](#whats-new)
 
@@ -24,7 +28,7 @@ A note highway, tab and live amp tones through the Rocksmith cable. Split any so
 > [!NOTE]
 > If Windows says *"Windows protected your PC"*, click **More info → Run anyway**. The installer isn't signed.
 
-**Updating:** run the newer Setup. Your library, settings, stems and tones are kept.
+**Updating:** Stagehand tells you when there's a new version, or run the newer Setup. Your library, settings, stems and tones are kept.
 
 **Removing:** Start menu → **Uninstall Stagehand**. Your `.psarc` files are never touched.
 
@@ -32,66 +36,71 @@ A note highway, tab and live amp tones through the Rocksmith cable. Split any so
 
 ## Features
 
-### 🎸 Play
+### 🎵 Play along
+
+**Songs** is home. Every song has big **Lead**, **Rhythm**, **Bass**, **Sing & play**, **Karaoke** and **Piano** buttons: one click and you're playing.
+
+- **Note highway** in 3D, with lyrics, chord names and a camera that follows your hands. Six highway styles (above), twelve venues and moving backgrounds that react to the music. **T** flips to **Tab** or **Waveform**.
+- **Scoring** as you play: streaks, early and late, and a **score card** at the end showing each section, what went best and what to work on.
+- **Riff repeater** loops any section and speeds it up by itself after each clean pass. **[** **]** play the whole song slower or faster.
+- **Watch** lights every note as the song plays, with nothing scored: for learning a song by eye.
+- **Mix:** the song, your guitar and every stem on its own slider. **Take my part out** and play it yourself.
+- **Score attack** (full speed, ×4 multiplier, a top ten per song) and **Record clip** (a video of you playing along).
+
+### 🧑‍🏫 Learn
+
+- **The Coach** plans today's practice in five steps, finds the exact sections that cost you notes (one click loops them slower, then faster) and suggests what to play next.
+- **Lessons:** 18 short songs that each teach one thing (10 for guitar, 8 for bass): bends, slides, hammer-ons, power chords, palm muting, slap and more. Three speeds, up to three stars.
+- **Encore**, the shadow maestro, swirls in after a song to say how it went and loops the bit that got away. After an update he shows you what's new. **Getting started** covers the basics, and the **App tour** shows you the rest.
+
+### 🎸 Your rig
 
 Plug in the Rocksmith cable and your guitar is live straight away, no song needed.
 
-- **Tones on your keys.** **1** follows the song's own tone; **2** to **9** and **0** are your saved tones, and holding **Shift** with those keys gives you ten more (20 in all). Click any pedal, amp or cabinet to turn its knobs.
-- **Guitar or bass:** choose which you're playing in **Settings › Guitar or bass**. A bass part played on guitar is scored an octave up.
-- **Tuner, Drop and input level.** The **Drop** lowers your instrument up to 7 semitones or an octave, so you can play E♭, D or C♯ songs without retuning. Press **D** anywhere.
-- **Jam** is the home screen: rig, tuner, Drop, drums and looper in one place. **Play over song** lets you improvise over a song with your part muted.
-- **Drums** in 17 styles (40–240 BPM, or tap the tempo) and a **Looper** that stays in time with the bar.
-- **Moving backgrounds** (Fluid, Nebula, Swarm, Mandala, Strings) that react to the song and your playing. Press **J** for full screen.
+- **20 tones on your keys.** **1** follows the song's own tone; **2**–**9** and **0** are your saved tones, and **Shift** with those keys gives ten more.
+- **Tuner** (**U**, anywhere) and the **Drop** (**D**): play E♭, D or C♯ songs without retuning, up to 7 semitones or an octave down.
+- **Guitar or bass**, picked in Settings. A bass part played on guitar is scored an octave up.
+- **Jam:** drums in 17 styles, a looper that stays in time with the bar, and **Play over song** to improvise over any song with your part muted.
 
-### 🎵 Play along
+### 🔊 Tones and gear
 
-Double-click a song, or press **Play along**.
+- **Gear:** 63 amps, 142 pedals, 17 rack units and hundreds of cabinets, each as a photo whose knobs you turn right on the picture.
+- **The Lab:** 58 strange pedals on eight shelves. Talking, quacking and howling filters, synths that grow on your notes, loops that glitch, a tape that slows down, a cathedral with a choir, and a pedal that does nothing at all. For guitar and bass.
+- **The MX-50** multi-effects unit, with sounds in the style of famous bands and 50 places for your own.
+- **Create a tone** on a real-looking pedalboard, with cables that light up as you play. **Famous tones** finds a player's, band's or song's sound and builds it in front of you.
+- **Real amps:** play through recordings of real amps and cabinets instead of simulated ones. Almost every Rocksmith amp has a real match (a free [TONE3000](https://www.tone3000.com) account, set up once in **Settings › Real amps**).
 
-- **Note highway.** A smooth 3D Rocksmith-style highway, with lyrics, chord names, and a camera that follows your hands.
-- **Tab and Waveform views** of the same song (**T** switches).
-- **Scoring** as you play, with streaks, early/late feedback and a **score card** at the end: each section, what went best, and what to work on.
-- **Riff repeater** with a speed trainer that starts at 60% and adds 5% after each clean pass.
-- **Mix panel:** your level, the song, and every stem with a slider. **Take my part out** removes your part from the song.
-- **Tone** follows the song's own tone changes, or pick any tone.
-- **Score attack:** a full-speed run with a ×4 multiplier and a top-ten list per song.
-- **Record clip** saves a video of you playing along. **U** opens a quick tuner without stopping the song.
+### ✏️ Make your own
 
-### 🔊 Tones and real amps
+- **Record riff** (**R** in Jam): play something and Stagehand charts it, single notes and chords, into a riff with its own highway and your drum groove behind it. Kept in **My riffs**.
+- **The edit screen** fixes any note, with the real highway previewing it as you go.
+- **Parts from stems:** a song with no bass or guitar part gets one charted from its stems.
+- **Export for Rocksmith** turns your charts into a song the game can play (with DLC Builder).
 
-- **Gear.** Every amp, cabinet, pedal and rack unit as a photo you can play with: turn the knobs right on the picture, hear it, compare it, play it with your guitar, start a tone with it.
-- **The Lab.** Fifty-four strange pedals in eight little sections (voices, synths and monsters, pitch, echoes and loops, freezes and sustain, rooms and skies, lo-fi, rhythm), each with its own picture and every knob, switch and footswitch on it working: a quacking envelope filter, a talking caterpillar, synths that grow on your notes, a howling wolf, echoes that eat their own tail, a tape that slows down, loops that glitch, a cathedral with a choir, a phrase that answers back when you stop, and a pedal that does nothing at all. For guitar and bass.
-- **Create a tone** on a real-looking pedalboard: your guitar, pedals, amp, cabinet and rack joined by cables that light up as you play. Pick gear from the wall beside it, turn any knob, stomp pedals on and off, undo anything, and move the mic in front of the speaker.
-- **My tones, From my songs, Presets.** ▶ plays a demo riff through any tone. Edit the pedals, amp, cabinet and mic, or load your own cabinet file (IR).
-- **Real amps.** Play your tones through recordings of real amps instead of simulated ones. Almost every Rocksmith amp has a real match. Press **Get the real amp**, or **Get all** for every amp your songs use. Set it up once in **Settings › Real amps** (a free [TONE3000](https://www.tone3000.com) account).
-- **Real cabinets** to go with them: **Download amp + cab**.
-- **Presets** built on classic amps: Fender Deluxe, Vox AC30, Marshall Plexi, JCM800, Peavey 5150, Mesa Rectifier, Orange, and Ampeg SVT for bass.
+### 🎤 Sing and 🎹 Piano
+
+- **Sing & play** or **Karaoke** with any microphone: the words become a lane with a bar for every note and a dot for your voice, checked against the real singer. Easy, Medium or Hard, any octave counts. Add **auto-tune** or a voice changer (deep, giant, chipmunk) if you like. **Hear my voice** plays you through the song.
+- **Piano:** plug in a digital piano by USB and play any song. Stagehand writes a real piano part from the song (tune, riffs, chords and bass line) as sheet music over falling notes, for either hand or both.
 
 ### 🥁 Stems
 
 - **One click splits a song** into guitar, bass, drums, vocals, keys and other, on your own PC.
-- Each one gets its own volume, mute and solo. Your mix is remembered for each song. Turn the guitar or bass part off to play it yourself and it stays off for every song until you turn it back on.
-- Stems take a lot of space. **Settings › Stems** can store them smaller, and **Compare formats** lets you hear the difference.
+- Each stem gets its own volume, mute and solo, remembered per song. Turn your part off and it stays off for every song until you turn it back on.
+- **Settings › Stems** can store them smaller, so they take less room.
 
-### 📚 Library
+### 📚 Library and 🔎 Discover
 
-- Search, sort and filter your songs, as a list or as album covers.
-- **Your best** score on every song, plus favourites, ratings and **setlists**. **Bring over Rocksmith lists** copies your in-game lists.
-- **Find duplicate songs** keeps the best copy and moves the rest to backups, with Undo.
-- **Edit details** and **Rename files** safely: your original is always backed up first.
-
-### 🔎 Discover
-
-- Search any artist and see which of their album songs you're missing.
-- Keep a **Wanted** list. **Find** opens CustomsForge with the search ready to paste.
-- **Watch for downloads** moves new songs from your Downloads folder into Rocksmith's `dlc` folder for you.
+- Search, sort and filter your songs, as a list or as album covers. Favourites, ratings, **setlists**, and **Bring over Rocksmith lists** to copy your in-game lists.
+- **Find duplicate songs** keeps the best copy (with Undo). **Edit details** and **Rename files** always back up your original first.
+- **Discover** shows which songs you're missing from any artist, and **Collection gaps** across your whole library. **Wanted** songs are fetched for you by the song finder and land straight in your library. **Official DLC** lists every official song you don't have yet. **Updates** finds newer versions of your custom songs.
 
 ### 📈 Progress
 
-Time played, day streak, accuracy over time, goals, what's improving, and **your recordings** to look back on.
+The **Road to 100**: levels for playing well, daily and weekly challenges, achievements up to Legendary, song mastery from First play to Mastered, venues to unlock, and your lifetime career stats (every note and chord, backed up daily).
 
 ### 👥 Backstage
 
-Just above Getting started on the menu. **Everyone** shows who has Stagehand open right now (a green dot) and the clips they show. **My clips** has everything you've recorded. Press **Show backstage** on a video and everyone with Stagehand can watch it while your Stagehand is open. Each clip shows the song, the part and the tone: try or keep someone's tone, open the song if you have it (or find it on CustomsForge), and message them about it. No codes, no accounts: just a name.
+Show a clip and everyone with Stagehand open can watch it, with its song, part and tone: try or keep someone's tone, open the song, message them about it. No codes, no accounts: just a name.
 
 ### 🥽 Meta Quest
 
@@ -122,6 +131,7 @@ The Quest must be on the same home network as the PC. Nothing is installed on th
 | <kbd>H</kbd> | Note highway (<kbd>Esc</kbd> to go back) |
 | <kbd>T</kbd> | Tab view / waveform view |
 | <kbd>J</kbd> | Jam |
+| <kbd>R</kbd> | Record a riff (in Jam) |
 | <kbd>D</kbd> | Drop on / off |
 | <kbd>L</kbd> | Loop the current section (<kbd>Esc</kbd> clears it) |
 | <kbd>M</kbd> | Original mix / stems |
