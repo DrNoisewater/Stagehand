@@ -166,6 +166,8 @@ function build() {
   const hit = h('div.enc-hit', { title: 'Encore' });
   hit.onclick = () => poke();
   const fig = h('div.enc', { 'aria-hidden': 'true' }, flip, hit);
+  fig.style.display = 'none'; // never seen until he's placed (else a flash at the top-left)
+  fig.style.opacity = '0';
   const text = h('div.enc-text');
   const opts = h('div.enc-opts');
   const x = h('button.enc-x', { type: 'button', title: 'Not now', 'aria-label': 'Close', html: icon('x') });
@@ -607,6 +609,12 @@ function showNow({ near = null, aim = null, text = '', options = [], mood = 'cal
   const coming = E.dir <= 0 && E.p < 1;
   E.dir = 1;
   if (coming) {
+    // placed before he's shown, so nothing of him appears anywhere but here
+    E.fig.style.left = `${s.x}px`;
+    E.fig.style.top = `${s.y}px`;
+    E.fig.style.width = `${s.w}px`;
+    E.fig.style.height = `${figH()}px`;
+    E.rig.style.transform = `scale(${K()})`;
     E.fig.style.display = '';
     stir(reduced() ? 0 : 46);
   }
