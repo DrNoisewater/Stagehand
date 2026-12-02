@@ -105,3 +105,6 @@ body:has(.ced) .modal-backdrop { z-index: 310; }
 /* the real highway as the edit screen's preview (highway.js preview mode), over .ced-hw */
 .highway.hw-preview { inset: auto; top: var(--hwp-top); left: var(--hwp-left); width: var(--hwp-w); height: var(--hwp-h); z-index: 260; border-radius: 12px; pointer-events: none; }
 .highway.hw-preview > :not(canvas) { display: none !important; }
+/* Record riff on the Jam page (jam.js riffButton) */
+.btn.page-riff { display: inline-flex; align-items: center; gap: 7px; }
+.btn.page-riff[aria-pressed='true'] { background: #5a1f22; border-color: #ff6b6b; color: #fff; box-shadow: 0 0 16px rgba(255, 75, 85, .45); }

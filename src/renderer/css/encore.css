@@ -13,18 +13,28 @@
 .enc-rig .enc-hairimg { filter: url(#enc-hair) brightness(var(--lit)); }
 /* in the dark, only his eye, grin and earring glow */
 .enc-rig .enc-eyes { filter: drop-shadow(0 0 10px #ffb547) drop-shadow(0 0 22px #ff8a2a); opacity: var(--eyes); }
+.enc-parts { position: absolute; inset: 0; }
+/* whole-body poses: crisp on top, his smoky bottom drifting (two copies, complementary masks) */
+.enc-rig .enc-pose { position: absolute; left: 3px; top: 0; width: 960px; height: 877px; opacity: 0; }
+.enc-rig .enc-pose[hidden] { display: none; }
+.enc-rig .enc-pose .enc-img { width: 960px; height: 877px; }
+.enc-rig .enc-pose-top { -webkit-mask-image: linear-gradient(#000 58%, transparent 82%); mask-image: linear-gradient(#000 58%, transparent 82%); }
+.enc-rig .enc-pose-wisp { filter: url(#enc-wisp) brightness(var(--lit)); -webkit-mask-image: linear-gradient(transparent 58%, #000 82%); mask-image: linear-gradient(transparent 58%, #000 82%); }
 .enc-arm { transform-origin: 390px 440px; }
 .enc-head { transform-origin: 530px 335px; }
 .enc-lid { position: absolute; left: 526px; top: 189px; width: 22px; height: 22px; border-radius: 50%; background: #1b130b; transform: scaleY(0); transform-origin: 50% 0; }
 .enc.glow .enc-rig { filter: drop-shadow(0 0 14px rgba(255,170,60,.55)); }
 
-.enc-bubble { position: fixed; z-index: 301; max-width: 300px; padding: 14px 30px 12px 16px; border-radius: 16px; background: #f3e7cf; color: #1a130c; box-shadow: 0 10px 30px rgba(0,0,0,.5), 0 0 0 2px #1a130c; font-weight: 650; font-size: 15px; line-height: 1.35;
+.enc-bubble { position: fixed; z-index: 301; max-width: 300px; padding: 14px 30px 12px 16px; border-radius: 16px; background: #f3e7cf; color: #1a130c; box-shadow: 0 10px 30px rgba(0,0,0,.5), 0 0 0 2px #1a130c; font-weight: 600; font-size: 15.5px; line-height: 1.4; letter-spacing: .005em; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; backface-visibility: hidden;
   opacity: 0; transform: scale(.6); transition: opacity .2s, transform .25s cubic-bezier(.3,1.6,.5,1); pointer-events: none; }
 .enc-bubble.show { opacity: 1; transform: scale(1); pointer-events: auto; }
 .enc-bubble::after { content: ""; position: absolute; bottom: -12px; right: 34px; width: 22px; height: 22px; background: #f3e7cf; box-shadow: 2px 2px 0 #1a130c; transform: rotate(45deg); }
 .enc-bubble.right::after { right: auto; left: 34px; }
 .enc-bubble.below::after { bottom: auto; top: -12px; box-shadow: -2px -2px 0 #1a130c; }
-.enc-text { min-height: 1.35em; }
+.enc-text { min-height: 1.35em; text-wrap: pretty; }
+.enc-text .enc-w { white-space: nowrap; }
+.enc-text .enc-c { opacity: 0; transition: opacity .16s ease-out; }
+.enc-text .enc-c.on { opacity: 1; }
 .enc-text em { font-style: normal; color: #c25b00; }
 .enc-text small { color: #8a7a64; font-size: 12px; font-weight: 600; margin-left: 4px; white-space: nowrap; }
 .enc-x { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: #7a6a55; cursor: pointer; }
@@ -36,7 +46,7 @@
 .enc-opts button.alt { background: transparent; color: #1a130c; }
 .enc-opts button.in { opacity: 1; transform: none; }
 .enc-opts button:hover { background: #c25b00; border-color: #c25b00; color: #fff; }
-@media (prefers-reduced-motion: reduce) { .enc-bubble, .enc-opts button { transition: none; } .enc::before { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .enc-bubble, .enc-opts button, .enc-text .enc-c { transition: none; } .enc::before { animation: none; } }
 /* his home at the bottom of the left menu: room for him to stand. On a tall enough window it
    stays in view at the foot of the menu (the menu scrolls under it, fading out) */
 .enc-home { height: 160px; pointer-events: none; }

@@ -4,7 +4,7 @@
  */
 import { did } from './rewards.js';
 import { state, on, setPage, emit } from './store.js';
-import { openJam, registerJamControls, jamOpen, backingControls, recordControl } from './jam.js';
+import { openJam, registerJamControls, jamOpen, backingControls, recordControl, riffButton } from './jam.js';
 import { tuningName, myTuning, setMyTuning, MY_TUNINGS, MY_TUNINGS_BASS } from './tuning.js';
 import { dropConsole } from './dropui.js';
 import { h, icon, esc, toast, showMenu, holdButton } from './ui.js';
@@ -147,7 +147,7 @@ function renderHead() {
   // 4.1.7: make a new tone step by step, hearing each choice as you play
   const create = h('button.btn.soft', { type: 'button', html: `${icon('plus')}<span>Create tone</span>`, title: 'Make a new tone step by step, hearing each choice as you play' });
   create.onclick = () => import('./tonewizard.js').then((w) => w.openToneWizard());
-  headHost.append(text,jam,calib,create,edit);
+  headHost.append(text,riffButton(),jam,calib,create,edit);
 }
 
 // ---------------------------------------------------------------- slots --
