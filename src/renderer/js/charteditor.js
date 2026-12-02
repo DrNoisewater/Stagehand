@@ -16,8 +16,9 @@
 import { api } from './api.js';
 import { rig } from './rig.js';
 import { emit } from './store.js';
-import { h, icon, toast, confirmDialog } from './ui.js';
+import { h, icon, toast, confirmDialog, showMenu } from './ui.js';
 import { renderTone } from './render.js';
+import { steadyMarks } from './transcribe.js';
 import { buildTab } from './tabfit.js';
 import { parseWav } from './audio-engine.js';
 import { wav16 } from './groove.js';
@@ -41,7 +42,7 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
   const riff = songId === RIFFS;
   const kind = part.kind === 'bass' ? 'bass' : 'guitar';
   const lanes = kind === 'bass' ? 4 : 6;
-  const o = { kind, tuning: part.take.physical || [], maxFret: 24 };
+  const o = { kind, tuning: part.take.physical || [], maxFret: 24, hand: part.hand ?? null }; // hand: the fret you played at (null: Stagehand picks)
   const beats = part.tab ? part.tab.beats || [] : part.beats || [];
 
   // ---- the stretch of song on screen
@@ -107,6 +108,26 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
   const nextBtn = h('button.btn.small.ghost', { type: 'button', html: `<span>Next to check</span>${icon('chevronRight')}` });
   const checkBtn = h('button.btn.small', { type: 'button', html: `${icon('check')}<span>It’s right</span>`, title: 'Mark the selected pick checked (C)' });
   const delBtn = h('button.btn.small.ghost', { type: 'button', html: `${icon('trash')}<span>Delete</span>`, title: 'Delete the selected note (Delete)' });
+  // where your hand was: the same notes can be played in several places on the neck
+  const handBtn = h('button.btn.small.ghost', { type: 'button', title: 'Where you played it on the neck' });
+  const handLabel = () => (handBtn.innerHTML = `${icon('guitar')}<span>${o.hand == null ? 'Neck: auto' : o.hand === 0 ? 'Neck: open' : `Neck: fret ${o.hand}`}</span>`);
+  handLabel();
+  handBtn.onclick = () => {
+    const r = handBtn.getBoundingClientRect();
+    const pick = (v) => () => {
+      if (o.hand === v) return;
+      o.hand = v;
+      handLabel();
+      dirty = true;
+      draw();
+      remixSoon();
+    };
+    showMenu(r.left, r.bottom + 4, [
+      { label: 'Auto (Stagehand picks)', onClick: pick(null) },
+      { label: 'Open strings and low frets', onClick: pick(0) },
+      ...[3, 5, 7, 9, 12].map((f) => ({ label: `Around fret ${f}`, onClick: pick(f) })),
+    ]);
+  };
   const undoBtn = h('button.btn.small.ghost', { type: 'button', html: `${icon('restore')}<span>Undo</span>`, title: 'Undo (Ctrl+Z)' });
   const zoomIn = h('button.btn.small.ghost.icon-only', { type: 'button', 'aria-label': 'Zoom in', text: '+' });
   const zoomOut = h('button.btn.small.ghost.icon-only', { type: 'button', 'aria-label': 'Zoom out', text: '−' });
@@ -143,7 +164,7 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
     h('div.ced-bar', null, playBtn, hearSeg, backBtn, speedSeg, vols, h('span.grow'), zoomOut, zoomIn),
     hwWrap,
     scroller,
-    h('div.ced-bar.ced-tools', null, prevBtn, nextBtn, checkBtn, delBtn, h('span.grow'), status),
+    h('div.ced-bar.ced-tools', null, prevBtn, nextBtn, checkBtn, delBtn, handBtn, h('span.grow'), status),
     hint
   );
   document.body.append(root);
@@ -225,21 +246,28 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
     const n = len();
     const oL = new Float32Array(n);
     const oR = new Float32Array(n);
-    const marks = marks0.length ? marks0.slice().sort((a, b) => a[0] - b[0]) : [[0, A, 1, true]];
+    const marks = marks0.length ? steadyMarks(marks0, rate) : [[0, A, 1, true]];
+    // looped: only the pass that's the chart (the others would sit on top of it)
+    const pass = part.passes && part.passes.length > 1 ? part.passes[part.pass ?? part.passes.length - 1] : null;
+    const p0 = pass ? Math.round(pass.from * rate) : 0;
+    const p1 = pass ? Math.round(pass.to * rate) : Infinity;
     for (let k = 0; k < marks.length; k++) {
       const [si, st, speed, playing] = marks[k];
-      const from = k === 0 ? 0 : si;
-      const to = k + 1 < marks.length ? marks[k + 1][0] : L.length;
       const run = playing ? speed : 0;
       if (!run) continue; // paused: the song stood still, nothing to line up
-      // looped: only the pass that's the chart (the others would sit on top of it)
-      const pass = part.passes && part.passes.length > 1 ? part.passes[part.pass ?? part.passes.length - 1] : null;
-      const p0 = pass ? Math.round(pass.from * rate) : 0;
-      const p1 = pass ? Math.round(pass.to * rate) : Infinity;
-      for (let i = Math.max(from, p0); i < Math.min(to, L.length, p1); i++) {
-        const t = st + ((i - si) / rate) * run - delay * run;
-        const j = Math.round((t - A) * rate);
-        if (j < 0 || j >= n) continue;
+      const from = Math.max(k === 0 ? 0 : si, p0);
+      const to = Math.min(k + 1 < marks.length ? marks[k + 1][0] : L.length, L.length, p1);
+      if (to <= from) continue;
+      // song time along this stretch: towards the next mark when it carries straight on
+      const nx = marks[k + 1];
+      const along = nx && nx[2] === speed && nx[3] && Math.abs(nx[1] - (st + ((nx[0] - si) / rate) * run)) < 0.25;
+      const per = along && nx[0] > si ? (nx[1] - st) / (nx[0] - si) : run / rate;
+      const tOf = (i) => st + (i - si) * per - delay * run;
+      // every screen sample in the stretch takes the recording's nearest sample: no gaps
+      const j0 = Math.max(0, Math.ceil((tOf(from) - A) * rate));
+      const j1 = Math.min(n, Math.ceil((tOf(to) - A) * rate));
+      for (let j = j0; j < j1; j++) {
+        const i = Math.min(to - 1, Math.max(from, Math.round(si + (j / rate + A + delay * run - st) / per)));
         oL[j] = L[i];
         oR[j] = R[i];
       }
@@ -321,7 +349,7 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
   }
   function draw(drag = null) {
     flat = flatten(events, o);
-    ptab = buildTab({ ...part, events, physical: part.take.physical, drop: part.take.drop, length: part.take.backing.length });
+    ptab = buildTab({ ...part, hand: o.hand, events, physical: part.take.physical, drop: part.take.drop, length: part.take.backing.length });
     ptab.mine = true;
     if (previewOn) stage.previewTab(ptab);
     const w = W();
@@ -626,6 +654,7 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
   return new Promise((resolve) => {
     async function save() {
       part.events = events;
+      part.hand = o.hand;
       part.edited = true;
       part.tab = buildTab({ ...part, physical: part.take.physical, drop: part.take.drop, length: part.take.backing.length });
       part.tab.cents = part.take.cents || 0;

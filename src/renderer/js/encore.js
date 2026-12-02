@@ -775,8 +775,8 @@ export function hide({ force = false } = {}) {
 export const FEATURES = [
   { id: '4.38-riffs', at: '.nav-section[data-page="play"]', acts: ['conduct'], text: 'New in <em>Jam</em>: press <em>R</em> and play. I chart your riff and it gets its own highway, with your groove behind it. They’re in <em>My riffs</em>.', open: 'play' },
   { id: '4.38-edit', acts: ['sing'], text: 'Got a note wrong? <em>Edit chart</em> on your riff or part: hear your take or the chart, fix it, and watch it on the highway as you go.' },
-  { id: '4.38-stems', at: '.nav-section[data-page="songs"]', acts: ['beckon'], text: 'A song with no bass chart? Right-click it: <em>Chart a part from the stems</em>. I’ll mark the spots I’m not sure of.', open: 'songs' },
   { id: '4.38-export', acts: ['present'], text: 'Made a riff you love? <em>Export for Rocksmith</em> and build it with DLC Builder.' },
+  { id: '4.40-neck', acts: ['think'], text: 'Played it up the neck but I wrote it down low? In <em>Edit chart</em>, press <em>Neck</em> and tell me where your hand was. Same notes, right frets.' },
   { id: '4.39-riffpage', at: '.page-riff', acts: ['shred'], text: '<em>Record riff</em> is right on the Jam page now. Press <em>R</em>, play as long as you like, press it again.' },
   { id: '4.37-settings', at: '#btn-settings', acts: ['cackle'], text: 'Too much of me? Tell me in <em>Settings › Display</em>.' },
 ];
@@ -998,9 +998,10 @@ function dockWatch() {
     if (!can && E.dir >= 0 && E.p > 0) hide({ force: true });
     else if (can && E.dir === 0 && E.p === 0) goHome();
     else if (can && E.p >= 1 && !E.act && !E.acts.length && !s.talking && Date.now() > idleAt) {
-      // a little something now and then
-      idleAt = Date.now() + 9000 + Math.random() * 12000;
-      const moves = ['nod', 'wink', 'conduct', 'sing', 'laugh', 'headbang', 'spin', 'wave', 'beckon', 'dance', 'think', 'hop', 'windmill', 'shred', 'shred', 'present', 'whisper', 'horns', 'thumbsup', 'pointup', 'cackle'];
+      // a little something now and then: rarely, and only small moves (the user: he swapped
+      // animations too much). Whole-body poses are kept for real moments: a best, a poke, hello.
+      idleAt = Date.now() + 60000 + Math.random() * 60000;
+      const moves = ['nod', 'wink', 'think', 'wave', 'nod', 'wink'];
       // left alone a while, he nods off
       if (Date.now() - lastPoke > 4 * 60 * 1000 && Math.random() < 0.5) return act('doze');
       act(moves[Math.floor(Math.random() * moves.length)]);
@@ -1017,7 +1018,7 @@ function goHome() {
   E.homeAt = 0;
   E.homeEl = homeEl();
   E.s.docked = true;
-  idleAt = Date.now() + 6000;
+  idleAt = Date.now() + 45000;
   E.s.flipped = true; // facing into the app
   showNow({ size: 0.4, acts: ['hello'] });
   E.s.flipped = true;

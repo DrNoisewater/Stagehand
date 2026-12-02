@@ -77,6 +77,11 @@ function choices(ev, open, o) {
       for (const p of pos) {
         if (p.f > 12) cost += (p.f - 12) * 0.35;
         cost += p.f === 0 ? 0.05 : p.f * 0.04;
+        // you told us where your hand was: notes outside that four-fret box (or open strings, up the neck) cost more
+        if (o.hand != null) {
+          const far = p.f === 0 ? (o.hand >= 3 ? o.hand : 0) : p.f < o.hand ? o.hand - p.f : p.f > o.hand + 4 ? p.f - o.hand - 4 : 0;
+          cost += far * 0.8;
+        }
       }
       if (fr.length) cost += (Math.max(...fr) - Math.min(...fr)) * 0.15; // a wide stretch is less likely
       // strings in a chord sit together: gaps between used strings are unusual
@@ -96,9 +101,9 @@ function choices(ev, open, o) {
  * chords), the way a hand moves. events: [{ t, dur, midi } | { t, dur, chord: [{ midi, amp }] }].
  * Returns, per event, { pos: [{ s, f, midi }], dropped: [midi] } or null (out of range).
  */
-export function fitShapes(events, { kind = 'guitar', tuning = [], capo = 0, maxFret = 24 } = {}) {
+export function fitShapes(events, { kind = 'guitar', tuning = [], capo = 0, maxFret = 24, hand = null } = {}) {
   const open = openStrings(kind, tuning, 0);
-  const cands = events.map((ev) => choices(ev, open, { capo, maxFret }));
+  const cands = events.map((ev) => choices(ev, open, { capo, maxFret, hand }));
   const move = (a, b, gap) => {
     let cost = 0;
     if (a.hand !== null && b.hand !== null) {
@@ -199,7 +204,7 @@ export function tuningName(tun, kind = 'guitar') {
 export function buildTab(part) {
   const kind = part.kind === 'bass' ? 'bass' : 'guitar';
   const evs = part.events.filter((e) => e.keep !== false && (e.midi != null || e.chord)).sort((a, b) => a.t - b.t);
-  const fits = fitShapes(evs, { kind, tuning: part.physical, capo: part.capo || 0, maxFret: part.maxFret || 24 });
+  const fits = fitShapes(evs, { kind, tuning: part.physical, capo: part.capo || 0, maxFret: part.maxFret || 24, hand: part.hand ?? null });
   const notes = [];
   const chordEvents = [];
   const chords = [];

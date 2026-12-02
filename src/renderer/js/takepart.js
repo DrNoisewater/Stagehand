@@ -9,7 +9,7 @@ import { rig } from './rig.js';
 import { emit } from './store.js';
 import { toast } from './ui.js';
 import { takeCard } from './takecard.js';
-import { songTimeMap, TRANSCRIBE_VERSION, loopPasses, passEvents } from './transcribe.js';
+import { songTimeMap, steadyMarks, TRANSCRIBE_VERSION, loopPasses, passEvents } from './transcribe.js';
 import { buildTab, openStrings } from './tabfit.js';
 
 let worker = null;
@@ -42,7 +42,7 @@ function work(pcm, sr, opts) {
 /** Only the marks needed to follow the song: where it jumped, paused or changed speed. */
 export function thinMarks(marks, sr) {
   const out = [];
-  for (const m of marks) {
+  for (const m of steadyMarks(marks, sr)) {
     const p = out[out.length - 1];
     if (p && p[2] === m[2] && p[3] === m[3]) {
       const expect = p[1] + (p[3] ? ((m[0] - p[0]) / sr) * p[2] : 0);
