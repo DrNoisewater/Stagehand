@@ -1325,10 +1325,6 @@ function renderWaiting(st) {
   waitBox.hidden = false;
 }
 
-export function waitingForStems() {
-  return !!S.waitPlay;
-}
-
 export function toggle() {
   if (!S.song || playBtn.disabled) return;
   if (S.waitPlay) {

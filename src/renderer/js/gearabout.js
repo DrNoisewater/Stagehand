@@ -10,7 +10,7 @@
  */
 import { h } from './ui.js';
 import { gearInfo, gearName } from './gearspec.js';
-import { knobHelp, MICS } from './gearbench.js';
+import { knobHelp } from './gearbench.js';
 import { labHelp } from './rigui.js';
 
 let ABOUT = null;

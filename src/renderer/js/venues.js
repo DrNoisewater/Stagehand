@@ -1,9 +1,9 @@
+import './visuals.js';
 /**
  * Venues behind the note highway, and the fire you earn with a streak.
  * Everything is drawn in code (no images), lit by the song's beat, and
  * calmer or wilder with how well you're playing ("heat", 0–1).
  */
-import { SCENES } from './visuals.js';
 
 // Photo venues (3.6): `horizon` is where the floor meets the far wall, as a
 // fraction of the picture's height; it's lined up with the highway's

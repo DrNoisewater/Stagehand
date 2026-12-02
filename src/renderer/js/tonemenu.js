@@ -24,11 +24,6 @@ let open = null;
 // a tone saved or put on a key elsewhere (the store has no way to unsubscribe, so once here)
 on('tones', () => open && open.redraw());
 
-/** Closes the tone menu if it's open. */
-export function closeToneMenu() {
-  if (open) open.close();
-}
-
 /**
  * Opens the menu under `anchor`. ctx:
  *   kind: 'guitar' | 'bass'

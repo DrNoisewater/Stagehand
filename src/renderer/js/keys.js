@@ -10,7 +10,7 @@
  * opened before that, and the guitar is left alone.
  */
 import { api } from './api.js';
-import { h, icon, showMenu, toast } from './ui.js';
+import { h, icon, showMenu } from './ui.js';
 import { keyboard } from './midi.js';
 import { arrange, KeysJudge, KEYS_LEVELS, noteName } from './piano-arrange.js';
 import { createSheet } from './piano-sheet.js';

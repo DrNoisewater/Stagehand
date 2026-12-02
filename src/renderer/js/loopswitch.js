@@ -15,7 +15,6 @@
 
 export const LOOP_KEY = 'Util_LoopSwitch';
 export const LOOP_NAME = 'Loop switcher';
-export const LOOP_WHAT = 'Two loops, one footswitch: build two sounds on one board and jump between them.';
 export const LOOP_INFO = { n: LOOP_NAME, t: 'pedal', c: 'Utility', k: [] };
 
 const isSwitch = (g) => !!g && g.key === LOOP_KEY;
@@ -73,4 +72,3 @@ export function bindLoopRig(rig) {
 export const loopSide = () => (R ? R.loopSide() : 'A');
 export const toggleLoop = () => (R ? R.toggleLoop() : Promise.resolve(null));
 export const setLoop = (side) => (R ? R.setLoop(side) : Promise.resolve(null));
-export const currentHasLoopSwitch = () => (R ? R.hasLoopSwitch() : false);

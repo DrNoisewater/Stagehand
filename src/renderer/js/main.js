@@ -45,7 +45,7 @@ function tickStems() {
     emit('stems-tick');
   }, 1000);
 }
-import { setPage, setView, goBack } from './store.js';
+import { setPage, goBack } from './store.js';
 import './jam.js';
 import './activity.js';
 import './displaysettings.js'; // 4.23: the TV safe area and Settings › Display // 4.23: what's going on in the background, at the bottom of the menu

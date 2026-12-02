@@ -49,12 +49,6 @@ export function scrap(name, opts = {}) {
   return item ? img(item.file, item.id, { enter: 'slap', ...opts, cls: `cameo-scrap${opts.cls ? `.${opts.cls}` : ''}` }) : null;
 }
 
-/** The URL of a scrap, for CSS backgrounds. */
-export const scrapUrl = (name) => {
-  const item = ART.find((a) => a.id === `scrap-${name}`);
-  return item ? `url("${new URL(`art/${item.file}`, location.href).href}")` : 'none';
-};
-
 /**
  * Slap a scrap or character onto an element for a moment (a stamp on the rig when a tone
  * is saved…). It leaves by itself after `ms`.

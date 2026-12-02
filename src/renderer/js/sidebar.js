@@ -1,10 +1,10 @@
 import { decorativeImage } from './menu-art.js';
+import './jam.js';
 /**
  * Left menu (Stagehand 3): Play, Songs (with its lists, setlists, tunings,
  * artists), Karaoke, Tones, Progress, Discover. (4.14: the guitar status lives in
  * the top-right of the page banner now; folders are in Settings.)
  */
-import { openJam } from './jam.js';
 import { api } from './api.js';
 import { state, on, setView, setPage, loadLibrary, emit, rsListIds, rsListLabel, rsListKeys, accBand, hasPart, missingParts } from './store.js';
 const storeFns = { accBand };

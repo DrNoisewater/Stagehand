@@ -17,19 +17,19 @@ import {cabinetFor} from './cabinets.js';
  * "search for distortion, you get thousands…"
  */
 import { api } from './api.js';
-import { state, on, emit, setPage } from './store.js';
-import { h, icon, esc, toast, showMenu, confirmDialog, modal } from './ui.js';
+import { state, on, setPage } from './store.js';
+import { h, icon, toast, showMenu, confirmDialog, modal } from './ui.js';
 import { rig, TONES } from './rig.js';
 import { loadGear } from './gearspec.js';
-import { readingBar, tonelib, byId, useTone, saveTone, removeTone, assignSlot, SLOT_GELS, SLOT_COUNT, TYPE_GELS, TYPE_NAMES, knobsOf, orderedGear, shortGearName, gelOf, chainText, songToneLibrary, bySlot, activeSlot, slotKey, slotKeyWords, nowPlayingTone } from './tonelib.js';
+import { readingBar, tonelib, byId, useTone, saveTone, removeTone, assignSlot, SLOT_GELS, SLOT_COUNT, TYPE_GELS, TYPE_NAMES, knobsOf, orderedGear, shortGearName, gelOf, chainText, songToneLibrary, bySlot, activeSlot, slotKey, slotKeyWords } from './tonelib.js';
 import { shiftToggle } from './slotgrid.js';
 import { multifxPanel } from './multifx.js';
 import { aboutCard, linkSheet, sheetFold } from './gearabout.js';
-import { chainEl, gearLineup, gearFaceplate, rotaryKnob, fmtKnob, gearSummary, demoButton, stopDemo, gearKnob, labStrip } from './rigui.js';
+import { chainEl, gearLineup, gearFaceplate, gearSummary, demoButton, stopDemo, gearKnob } from './rigui.js';
 import { realAmpStrip, realBadge, getAllRealAmps, batch } from './realamps.js';
 import { caps, ampOf, packForCurated, resolveCapture } from './captures.js';
 import { slotChange, slotChangeText, isChanged } from './toneslots.js';
-import { groupSongTones, describeTone, CHARACTERS } from './tonesongs.js';
+import { groupSongTones, describeTone } from './tonesongs.js';
 import { gateControl } from './pedalboard.js';
 import { loopChip, loopFace } from './loopui.js';
 import { LOOP_KEY, LOOP_NAME, hasLoopSwitchGear } from './loopswitch.js';

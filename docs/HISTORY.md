@@ -2823,3 +2823,575 @@ The user asked for the engine redesign and better tones in one update. Answers t
 - **Menus and toasts:** z-index 300 so they show above the highway (z 200).
 - **Renderer:** no frameworks, `h()` / `icon()` / `showMenu()` / `toast()` from `ui.js`.
 - **Before shipping:** verify UI changes with an e2e run and screenshots.
+
+
+# Old working notes (moved here from docs/ on 2026-12-02, unchanged)
+
+<!-- from docs/notes/chord-scoring.md -->
+
+# Chord scoring (4.7.1): notes
+
+Status: done, tested on synthesised strums only. Waiting on the user's feel with a real guitar.
+
+Decisions and why:
+- No outside code: the good chord tools are GPL/AGPL; Basic Pitch needs TensorFlow.js and is offline; light MIT libs are single-note.
+- Catch a wrong chord by evidence of a specific wrong fret (a missing chord note plus a fresh note 1–2 semitones away), not by
+  penalising stray notes: the user wants it forgiving.
+- Per note name, not per string: a note heard on any string is fine.
+
+Dead ends:
+- Comparing harmonic sums on the "new energy" spectrum (`_newEnergy`): onset frames smear peaks, and for a repeated chord
+  subtracting the previous spectrum splits each peak in two, so a neighbour looked as strong as the real note. Fixed by
+  using a settled frame (onset + 90–200 ms) and real peaks only.
+- Excluding every harmonic that comes near another chord note with a wide tolerance: almost all harmonics get excluded
+  (a low E's harmonics are only ~140 cents apart up high). Now: first 12 harmonics, ±30 cents.
+- Using the old salience test for "heard": the major third (5th harmonic of the root) reads as present when it isn't.
+
+Benchmark: test/chords.test.mjs (N=3). The fuller N=10 run lives in HANDOFF's 4.7.1 table.
+
+<!-- from docs/notes/pedal-rebuild.md -->
+
+# Pedal rebuild: working notes (branch ccr-137e0328-sqv9ba)
+
+User (2026-11-11): "I don't really have any pedals. I was hoping you could code these in to the engine":
+make the drive, fuzz and pitch pedals realistic in the C engine.
+
+## Decisions
+- Drive pedals live in `native/dsp/sh_drive.c`, pitch pedals in `native/dsp/sh_pitch.c` (moved out of sh_fx.c,
+  bit-identical output checked before any sound change). The DSP file list is in 5 places: native/build.sh,
+  scripts/session-setup.sh, CLAUDE.md, .github/workflows/ci.yml and release.yml.
+- Drives: circuit-based models (real part values, diode equations solved per sample, op-amp bandwidth, real tone
+  stacks), not part-by-part SPICE copies. Default loudness kept close to the old pedals, because the pedal level
+  sets how hard the amp is pushed.
+- Pitch pedals: the Drop's in-phase splicing (sh_engine.c "drop"), generalised to shift up as well as down.
+- Input scale: "Set level" puts a strum's peaks at -6 dBFS, so 1.0 in the engine is roughly 1 V from a guitar.
+
+## Found on the way
+- sh_engine.c low_vs_mid_db(): its measuring filters started from leftover stack memory, so the same tone could
+  build slightly differently each time (valgrind). Fixed: they start from zero.
+- The committed stagehand-audio.exe was the 4.5 engine (4.6 couldn't rebuild it). This session's network
+  allows llvm-mingw, so it is rebuilt with each step.
+
+- Aliasing at 4x was worse than the old soft curves (Muff -41 vs -87 dB at 660 Hz): real clipping edges are that
+  sharp. Fixed by running the circuits at 8x (an 11-tap half-band inside the 4x stage): Muff -56, RAT -79.
+- Denormals after a note fades made the RAT cost 18% of a core in silence: 1e-15 guard + FTZ/DAZ, now ~1%.
+- sh_log2f_fast is too rough for the transistor equations: sh_drive.c has its own `lnf`.
+- Levels: calibrated with a riff against the old pedals at default knobs (within 0.1 dB); the engine normalises each
+  tone's loudness anyway, so the level mainly sets how hard the amp is pushed.
+- The tone-recipe sustain check (hairlead >= 2 s) flips between 1.7 and 2.28 s because the echo refills the note;
+  the hair lead's TS Tone went 55 -> 70 to keep it passing (no pedal at all also gives 1.7).
+- Pitch: shifting up needs room for the old head to finish its fade (dmin grows with the ratio, shorter fades);
+  the splice search compares only samples already written.
+
+## Status
+- [x] split files, bug fix, exe + wasm rebuilt, npm test ok
+- [x] drives and fuzzes (8x, calibrated, tone ranges widened on Fuzz Was He / Germanium / Custom)
+- [x] pitch pedals
+- [x] tests (test/pedals-wasm.cjs), gear coverage 671/671, HANDOFF/README, version 4.7.0
+- [ ] the user's ears: ask how each pedal feels
+
+<!-- from docs/notes/highway-restyle.md -->
+
+# Highway restyle + Drop pedal (working notes, 2026-11-12)
+
+User asked (4.7.0 on GitHub; they call it 4.7.1):
+1. Banner pictures reach up into the empty top-bar stretch again (both looks). -> helper "Banner fixer" (identity.js/css).
+2. Image flicker at times. -> Banner fixer (banner art) + "Speed finder" (lists, tiles).
+3. Speed up Discover, Progress, etc. -> Speed finder.
+4. Drop on the highway: real DigiTech Drop photo (art/gear/full/digitech-drop.webp), round button works the
+   footswitch, knob sets the amount, keep Match the song / Hold to drop / your tuning. Option to switch the look
+   (photo pedal or the 4.5 console). Collapsible, nested in Sound & settings; opens by itself when in use;
+   pops open on its own on the highway (without opening all of Sound & settings); can be closed.
+5. Highway chrome (top bar, Tools, Sound & settings, cards) in the app's style. The 3D highway itself: untouched.
+6. Tab view and Waveform view in the same style.
+
+Decisions:
+- Highway chrome style lives in its own file css/stagechrome.css (loaded last), scoped to the highway, tab and
+  wave views only; no canvas/3D changes.
+- Drop look pref: localStorage 'stagehand.dropLook' = 'pedal' (default) | 'console'.
+
+Status: done in 4.8.0 (merged). See HANDOFF.md for what to ask the user.
+
+Progress (me):
+- Drop: dropui.js has pedalPhoto (controls laid over the photo), dropSection (the fold), the look switch.
+  highway.js: fold in Sound & settings + .hw-droppop pop-out (× closes it until the Drop starts again).
+- Highway chrome, pop-ups (Tools menu, speed, tone) and the Tab/Waveform page (np-*) restyled in
+  stagechrome.css. Tab canvas (tab.js), ruler (stage.js) and wave.js colors moved from navy to warm.
+- Dead end: the full-app screenshot run (ui3-chromium + SH_AUDIT) is slow here (~10-15 min per run);
+  keep steps few. test/hwlook needed .mjs served as JS.
+- npm test passes (drop.test.mjs updated for the fold/pop-out).
+
+<!-- from docs/notes/4.18-playground.md -->
+
+# 4.18 work notes (branch claude/clever-ritchie-xt92un) — keep short, update as it goes
+
+What the user asked (2026-11-14, on 4.17.1), in their words, shortened:
+1. Can't find Sing from the highway; switch between guitar / sing / karaoke / piano from anywhere. "UI/UX is core.
+   Everything easily doable from everywhere. One ecosystem." Menus and placement critical, "easy to get to anything
+   at a glance".
+2. Flickering everywhere when touching menus; side menus only open on a click. "Flicker free everywhere". Check the
+   blur issue (v3.css 4.12 note: blur over the moving picture flickers on Windows).
+3. Piano: up to 88 keys; a modern glowing look like the piano videos (photos: violet/gold glow; rainbow); options.
+4. The tuning card shows after a karaoke song starts: show it when switching to the highway (guitar) instead.
+5. Voice: hard to hear own voice at all; a small delay ("super fast and accurate"); doesn't understand auto-tune,
+   wants the voice carried up to the right note live, Hard tune like T-Pain. Voice changer: for fun, in a relevant
+   spot, more presets; Chipmunk "sounded like an old lady"; Giant is cool but should be named like Jigsaw.
+6. Singing lane: the bars move up and down too much to tell what note to sing; same pitch should stay put.
+7. Quest: the page never loaded (Pi-hole at home; PianoVision works).
+8. Look at how "Feedback" does piano ("Virtuoso"?) and vocals; what could we do better.
+9. Do tones pulled from songs go through the same sound processing as the gear? Could they sound better?
+10. The Drop pedal sometimes shows by itself on the highway.
+
+Decisions
+- Menus (ui.js showMenu): one panel that stays; side menus open on hover/click/→ beside the row; `keep:true` rows
+  leave the menu open and repaint ticks; label/hint/submenu may be functions. No pop animation, no auto-focused row.
+- Highway top bar: parts + Sing + Karaoke + Piano are always there, fixed width; `playAs(mode, partId)` in
+  highway.js is the single switch. Go-anywhere button (grid icon) beside Back. `actions.playAs(id, mode)` +
+  `state.modeNext` for opening a song in a mode from other pages.
+- Top bar no longer fades while the mouse is on a menu (wake listeners on document + 'menu-close' event): that fade
+  was one of the flickers.
+- Piano prefs: colours (neon default), glow, backdrop (dark default), size (88 default), names.
+- Tuning card: practice.js skips it when the song opens as karaoke/piano; highway `asideChanged()` runs it on return.
+
+Status: see the bottom of HANDOFF's 4.18 entry when written. Helpers (subagents) used: Voice fixer, Quest finder,
+Feedback researcher, Tone checker.
+
+## Status (updated mid-session, 2026-11-14)
+
+More asks arrived after the first list:
+11. Song tones: do they go through the same processing, could they sound better.
+12. The Drop pedal shows by itself on the highway.
+13. Look at auto-tune and singing recognition on GitHub for a better way.
+14. Highway and fretboard graphics "made in 2035" (keep the look, richer and sharper).
+15. Create a Tone: a searchable set of famous tones, built on the board piece by piece with a short animation; the same on saving.
+16. Everything uses CPU cores and GPU well; the UI the user touches is always smooth and first.
+
+Done and checked (committed): steady cascading menus; Sing / Karaoke / Piano chips always in the top bar plus a go-anywhere button; `playAs()` in highway.js (one step per switch); piano look (dark stage, glow, colour themes, 49 to 88 keys); tuning card waits until the guitar is what's showing; the Drop pop-up shows only while the Drop is working. Check: `MODES=1 PLAYWRIGHT=playwright node test/hwlook/shoot.js <out> T:3`. `PORT=` picks the port for shoot.js (helpers run it at once).
+Note: `PIANO=tune PIANO_END=14` fails on 4.17.1 too (too short a run); use PIANO_END=46.
+
+In progress (mine): singing lane keeps one height per note (singlane.js drawBars: `S.rng` fixed per song, moves only if the tune is wider than the lane); flicker (blur over the highway).
+
+Helpers (names as reported to the user) and what they own:
+- Voice fixer: autotune.js, autotune-worklet.js, mic.js, test/autotune.test.mjs. I wire menus in singlane.js/karaoke.js after.
+- Quest finder: companion.js, ws.js, selfcert.js, src/companion, questsettings.js.
+- Highway painter: highway3d.js and the drawing code in highway.js.
+- Tone builder: Create a Tone page + famous tones data + animation.
+- Speed checker: read-only audit; I apply.
+Reports already in: Feedback researcher (Feedback = renamed Slopsmith; Virtuoso is its guitar practice studio, piano is "Piano Highway"; ideas: fixed pitch grid, wait-for-note, mic delay test, per-hand practice), Tone checker (song tones use the same engine; the cabinet is picked from the amp name only, the song's own cab is ignored: cabinets.js cabinetFor guitar branch), Voice researcher (keep the grain method; use the worklet's pitch for scoring; dry consonants; hysteresis for hard tune), Highway scout (list of visual upgrades; bloom later).
+
+Status 2026-11-14 (end of the session): every helper has reported and is accepted; all of it is committed and pushed on `claude/clever-ritchie-xt92un`. NOT released: package.json is still 4.17.1, no PR (the user hasn't asked).
+- Checks passing alone on a quiet machine: npm test, SING=1, SING=karaoke, TUNE=robot, MODES=1, TOPBAR at 1366 and 1920, PIANO=tune (94 %), famous-audit, finder-electron (with the Drive-style cases).
+- SING and PIANO checks fail under load even on untouched 4.17.1 (7 pictures a second). Not a regression. Never judge them beside another run.
+- Finder and Drive (user: "the drive windows didn't actually allow me to capture any downloads"): the finder refused every new window; Drive starts its download in one. Now let open out of sight (finder.js popup()). Not tried on the real Drive.
+- Piano: key presses are timed from when the key moved (keys.js), not from the last picture.
+- Not done: background stem split priority, detect.js array reuse, tools.js/stems.js async file reads, visuals.js size() per frame, the voice line's buffer in native/host/host.c (needs native/build.sh and rebuilt binaries), firewall rule in the installers.
+- To release: bump package.json to 4.18.0 and the HANDOFF heading on main, then the Release workflow.
+
+<!-- from docs/notes/4.19-singing-and-split.md -->
+
+# 4.19 work notes: singing accuracy, and a better stem split (started 2026-11-15)
+
+Branch `ccr-4ad1fab2-3crvvw`, from main at 4.18.2 (released 2026-11-15 before this work started; the run and the
+release page were checked).
+
+## Part 1: singing accuracy (built)
+
+Decisions and why:
+- **The singer's line is followed all the way through** (`vocal-melody.js` `trackVoice`), not one reading per
+  syllable: a reading every 10 ms on the stem cut to ~15 kHz, several candidate notes per moment, and the cheapest
+  path through them (staying put is free, a jump costs, "no voice" is always a choice).
+- **Lead only**: the strongest voice wins; quiet moments (under 7% of the loudest singing within 1.5 s) are skipped;
+  a moment counts only when one voice is clearly on top (clarity >= 0.6).
+- Dead end 1: preferring "the shortest cycle nearly as strong as the strongest" read two voices a sixth or a fourth
+  apart as a low note neither sings (the cycle they share). Fixed twice over: a longer cycle now costs 0.2 per
+  octave of length, and a note with a strong shorter cycle that isn't its own octave is never "for sure".
+- **Checking** (`sing.js` `checkNotes`): heard clearly -> the recording wins. Not heard -> the chart's note only in
+  a line that otherwise agrees with the singer (within 150 cents, any octave; 60% of the line), else blank.
+- **Scoring along the line** (`SingJudge.on(i, voice, t)`): within the level's cents of the line now or 40/80 ms
+  either side. Holding one note through a slide misses; copying it hits.
+- A word whose line stays within 0.7 semitone is kept as a plain bar (vibrato is evened out first), so most of
+  the lane looks as before; only real slides, bends and runs are drawn as ribbons.
+- The lane's reach still comes from the whole tune once (now counting the lines' ends too), so it never moves.
+- Auto-tune gets a run as separate notes (`tuneNotes`).
+- The mark: `stagehand.singCheck` (per song, kept for good), shown on the lane's label and Karaoke's cards.
+  It only exists after a split song has been sung once (the reading happens then, a few seconds).
+
+Not done / ideas: read the notes right after a split finishes (so the mark shows before the first sing);
+use the stem's left/right difference to drop wide backing voices harder; a dedicated lead/backing model (see below).
+
+## Part 2: a better split (research done; waiting for the user's pick)
+
+Split researcher's findings (2026-11-15; Hugging Face and MVSEP were blocked in the session, so their licence
+labels and some sizes come from search snippets; no RoFormer time was ever measured on a 1080 Ti: all are estimates):
+
+| Option | Vocals score | Guitar score | Download | 1080 Ti, 4 min song | Processor only | Licence of the model file |
+|---|---|---|---|---|---|---|
+| Today: htdemucs_6s | 8.05 | 5.22 | ~110 MB | ~10 s (the user's own report) | ~6 min | Demucs code MIT |
+| Two-pass: Kim Mel-RoFormer vocals, then htdemucs_6s on the rest | 10.98 | ~5.2, less voice leaking in | +~0.9 GB | est. +1–3 min | est. +10–30 min | labelled GPL-3.0 (snippet; one mirror says MIT) |
+| Two-pass with BS-RoFormer viperx 1297 vocals | 10.87 | same | +639 MB | est. +2–6 min | est. +30–90 min | none stated |
+| One model for all six: BS-RoFormer SW | 11.30 | 9.05 (piano 7.83 vs 2.23, bass 14.62, drums 14.11) | 699 MB | est. 2–6 min | impractical | unknown; who trained it is unverified; first host deleted |
+| Light vocals model: UVR-MDX-NET Voc FT | ~10.15 (inflated set) | same | 67 MB | est. <30 s | est. 3–6 min | none stated |
+
+(Scores: SDR on the MVSEP "Multisong" set, higher is better, 1 point is clearly audible.)
+
+Engineering notes for whichever is picked:
+- Already installed with Demucs: torch 2.8.0 (cu126 for Pascal), einops, pyyaml. Missing: rotary-embedding-torch
+  and beartype (small). Mel-RoFormer imports librosa only for the mel band table: vendor that function instead
+  (librosa drags in numba, ~100 MB). Avoid the audio-separator package (heavy pins).
+- Vendor ZFTurbo's MIT model code (~1,500 lines) plus a ~60-line chunked overlap-add loop.
+- GTX 1080 Ti: force full precision (half precision is very slow on that chip); 8-second chunks, batch 1–2.
+- Model hosts disappear: pin SHA-256 and keep a second address.
+- Stems stay six files in the same format; a new model name means a new folder beside the old one, so songs
+  already split keep working and "Split stems again" makes the better one.
+- Lead/backing ("karaoke") models exist (aufr33/viperx Mel-RoFormer Karaoke, 913 MB, no licence stated): a later
+  step for reading the lead even more surely.
+
+Knobs (asked mid-session, built): one drag in `knobdrag.js` for every knob: up/right more, down/left less, the
+first 5 px pick the way; pointer held in place (pointer lock) with a guide over the knob. Dead end: the held
+pointer can't be tested in headless Chromium (movement numbers are garbage there), so it is guarded and waits
+for the user's word. Status: built, npm test passes, not tried on a real PC.
+
+Split decision (user, 2026-11-15): keep today's split as it is; offer the better one per song when Sing or
+Karaoke opens (Yes / Always / Not now), made in the background. No library-wide conversion.
+Model picked: BS-RoFormer viperx 1297 (on GitHub, so it could be fetched and tried here; Kim's Mel-RoFormer is
+on Hugging Face only, which this session can't reach). Split kind `singer_6s`. App side done and tested
+(stems-queue test); the engine side is with the "Engine builder" helper.
+Then asked: a clear mark for which split a song has (not on the art), and a better Easy/Medium/Hard for Karaoke:
+both built (see HANDOFF).
+
+<!-- from docs/work-4.25.md -->
+
+# 4.25 work notes (in progress)
+
+The user's asks (2026-11-18), and who builds what. Keep this up to date; it survives a new session.
+
+## Asks
+1. Wanted: mark a song **Not available** (nothing on CustomsForge). Its own list, can be tried again later.
+2. Pop-up ads after a download opened Firefox (Opera, a Steam game): block them; keep the finder focused.
+3. **Official DLC** (Ubisoft, cart button on the site): can't be wanted (can't be downloaded). Own section:
+   official DLC the player doesn't have, "Contact Noisewater Labs" with a **Request** button that emails the
+   owner (address in `src/main/services/officialrequest.js`, given by the user for this). One request per 12 hours.
+4. The finder sees "No matching CDLC" by itself → Not available, next song. Also all-official results → Official.
+5. First search after opening often says "no search box" (the site draws it late): fix.
+6. Wanted list: select many / all, remove or mark in one go (Fleetwood Mac: 120 to clear one by one).
+7. **Updates**: CustomsForge's "Updated CDLC" tab lists songs with newer versions. Stagehand shows them and gets them.
+8. When the run is done: close the finder window (with the Roadie's celebration), not just a toast.
+9. Hide the ads on the CustomsForge page.
+10. Discover and its pages redesigned to match the rest (Songs, Gear look). 11. Tones too.
+12. The Roadie animation pack in the finder bar (docs/roadie/CLAUDE-INTEGRATION.md), replacing the three steps.
+
+## Decisions
+- Reading the page the player is looking at is now allowed (the old rule was "never read the site"): only the page
+  already on screen, after a search the player asked for, at human pace. One extra, simpler search when the first finds
+  nothing. Never crawls, never downloads by itself.
+- Pop-ups: a window.open to a site outside the song sites is dropped (never sent to the player's browser).
+  A link the player clicks to another site: the bar offers "Open in my browser" instead of opening it.
+- Ads: blocked by host in the finder's own session (`webRequest`), plus CSS hiding ad slots.
+- Request email: no server of our own. Sent through ntfy.sh (already used by Backstage) with its e-mail header to a
+  random topic; if ntfy refuses or fails, it is sent through FormSubmit (POST https://formsubmit.co/ajax/<address>,
+  JSON). The user (2026-11-18): the player must NEVER be told to open a mail app or email client: no mailto at all.
+  If both fail, the request is kept and retried by itself later (and the player is told it will go when online).
+  FormSubmit sends a one-time activation email to the owner on the first use; ntfy's rules couldn't be checked from
+  the cloud. Ask the user to send one test request and confirm FormSubmit's activation email.
+- Roadie assets: `src/main/finder/roadie/` (clips/*.mp4 H.264 60 fps, art/keyframe-*.png posters, manifest.json).
+  Reference: `docs/roadie/`.
+
+## Contract between the finder (main process) and Wanted (renderer)
+`finder:event` (finder → page), existing: `download` {state going|adding|added|had|failed, pct, name, want, job},
+`downloaded`, `saved`, `skip`, `stop`, `closed`. New:
+- `{ type: 'searched', want, text }` the search was typed (after waiting for the box).
+- `{ type: 'results', want, verdict: 'none'|'official'|'match'|'some', rows: [{artist,title,official}] }`
+  read once the results settle. 'none' only after the simpler second search also found nothing for this artist.
+- `{ type: 'updates', rows: [{ artist, title, version, updated }] }` when the Updated CDLC list is on screen.
+- `{ type: 'blocked', host }` a pop-up was stopped (for Activity/log only).
+Page → finder (preload `api.discover`):
+- `finder(item)` existing; `item.mode` may be 'update' (looking for a newer version of a song you have).
+- `finderDone({ title, text })` → `finder:done`: the bar shows it, the Roadie finishes its celebration, the window
+  closes about 3.5 s later (cancelled if a new song is opened meanwhile).
+- `finderUpdates()` → `finder:updates`: opens the finder and shows the Updated CDLC tab (clicks the tab by its words).
+Discover service (preload `api.discover`), new:
+- `setStatus(ids, status)` status 'wanted'|'unavailable'|'official' → `discover:setStatus`
+- `official()` → `discover:official`: official DLC not in the library [{artist,title,key}] + `{ lastRequestAt }`
+- `requestOfficial({ songs:[{artist,title}], contact, note })` → `discover:requestOfficial` → { ok, via, nextAt }
+- `updates()` → `discover:updates` (stored list, matched to library songs), `clearUpdates(keys)`.
+
+## Status
+- container restarted once mid-work (2026-11-18): partial work committed as WIP, helpers restarted to continue.
+- [x] Finder + bar + Roadie (finder-electron 63 checks 1x and 2x, ~60 fps xvfb)
+- [x] Wanted / Official / Updates / Discover look (discover.test 17/17, discover-audit 107/107)
+- [x] Tones page look (helper "Tones restyler"; ui3 134/134, famous/switch/sheet/gear audits pass; tones-electron.js not run, its tab names were already stale)
+- [x] released as 4.25.0 (user: "merge and release, we can finish other later"). Left for later: see HANDOFF 4.25 "Not verified".
+
+<!-- from docs/work-4.26.md -->
+
+# 4.26 work notes (in progress)
+
+The user's asks (2026-11-22, after 4.25.0), and who builds what. Keep this up to date; it survives a new session.
+
+## Asks
+1. **Major bug**: the finder searches, "sees" a song is unavailable, skips, searches the next, over and over.
+   Cause (found): after a search with no results the page says "No matching CDLC"; the next search's reader
+   sees that old page before the new results load (empty + steady for 600 ms counts as settled), so every
+   following song is marked Not available and the run moves on, in a chain. → helper "Finder fixer".
+2. In the finder: recognise a song isn't listed, mark it Not available by itself AND by hand (a button). → "Finder fixer" (bar), "Discover redesigner" (page side).
+3. Collection gaps must work with Wanted: search a gap, start collecting. Adding to Wanted → Open Wanted → Get songs
+   is confusing: simplify and redesign. → "Discover redesigner".
+4. The Lab: footswitches you must hold can't be held while playing: make them toggles. (Later: the tone setup in a
+   menu on the highway, to adjust on the fly.) → "Pedal fixer".
+5. The fold with the pedal's info sits just under the visible area: make it visible / better; pedal art is key. → "Pedal fixer".
+6. Official DLC: no per-song requests, no picking files. Show them all, ONE request for all of them (Noisewater Labs
+   sends every file). Facelift: hard to tell songs from artists. → "Discover redesigner".
+7. Mouse cursor hides after a few seconds still on the highway. → "Highway helper".
+8. A preview of a song when you click it in the Songs list. → "Songs helper".
+9. Can't change tones while the Settings menu is open. → "Highway helper".
+10. Capo: "Requires capo · Capo on 2nd fret". → "Songs helper".
+11. Search bar: typing a tuning (e flat, d standard…) shows a smart card for that tuning; click → songs in it. → "Songs helper".
+12. A new animation for where Discover reads MusicBrainz (artist and song shown live). The animation file did NOT
+    come through (only a screenshot): build the spot with a stand-in, ask the user to resend. → "Discover redesigner".
+13. Facelift for all Discover pages. → "Discover redesigner".
+
+14. (later) Arrow keys move the song only on highway/waveform/tab view; on pedals they navigate. → lead.
+
+## Status
+- helpers started 2026-11-22, each in its own worktree branch; merged into claude/clever-volta-zpv64h by the lead.
+- [x] all five merged (Highway helper, Songs helper, Finder fixer, Pedal fixer, Discover redesigner) + arrows (lead).
+- [x] README, HANDOFF, version 4.26.0. Not released (waiting for the user).
+
+<!-- from docs/session-notes.md -->
+
+# Session notes (4.29.0 → next), started 2026-11-23
+
+Asked: preview sometimes silent or choppy; highway flicker after a split and when Settings opens;
+the Drop button hard to spot on the retune card; does Stagehand fully close and start the sound engine fresh;
+video mockups of a 2035 / Unreal-style highway (mockups only, the app's highway unchanged).
+
+Helpers, each in its own worktree, merged here after checking:
+- Preview fixer (Opus): preview.js / library.js / file server.
+- Flicker hunter (Opus): highway*.js, stage.js, flicker-audit.js.
+- Drop button fixer (Sonnet): tuning-check.js + its CSS.
+- Shutdown checker (Sonnet): read-only report on quitting and the engine at start.
+- Highway designer (Opus): test/visuals/highway-2035/ mockups; videos in the scratchpad, not committed.
+
+Status: all five merged here (plus Shutdown fixer, Sonnet). Full npm test run at the end; drop.test.mjs needed its stand-in page to know `after()` and button words in pieces. Waiting on the user: try on the PC, pick a highway look.
+
+## Highway looks and graphics settings (Highway builder, Opus; 2026-11-24)
+
+Asked: build the highway looks for real (Studio first and marked New, Classic the default and unchanged, Chrome & glass and Neon depth toned down, two or three more "2035, clean, not too bright"), each look with its own settings and a Reset, plus a PC-game-style Graphics menu.
+
+Decisions and why:
+- `hwlooks.js` (no page code, tested in Node) holds the looks, the stored settings (`stagehand.hwlook.v1`) and `resolveLook()`; `hwlooks-pane.js` is the one block used in both places (the highway's Sound & settings, folded under "Look"; Settings › Display › Highway look and graphics).
+- A look changes colours, light and after-effects only. Geometry code is untouched; the floor/lane colours come from a palette (Classic's palette is the old hex values, value for value), the glow layer's soft lights go to a separate "soft" layer so Glow can scale them. Shine on matte notes is drawn at 0 alpha rather than skipped, so every look draws the same quads.
+- Classic is pixel-identical to before (T:17.2 and T:19.1 compared with the base commit: 0 differing pixels). It has no after-effects, so it costs what it always did.
+- Mirror floor: the same geometry drawn a second time, flipped in the vertex shader (no extra render target). Bloom (three's UnrealBloomPass), FXAA, distance blur, vignette and grain run in the same frame, only when on; labels are drawn after them in their own scene, so nothing blurs or blooms a fret number. No frame of delay is added anywhere.
+- Auto keeps the old sharpness steps (set before a frame is drawn) but first gives up mirror floor, then bloom size, then bloom and shadows (`budgetDrop`). Manual sharpness switches Auto off for sharpness only.
+- Frame rate cap only skips drawing; the song clock, listening and scoring still run every frame.
+- Left out on purpose: motion blur and temporal AA (smear notes), SMAA (FXAA and MSAA cover it), SSAO and shadow maps (nothing on a flat highway to gain), anisotropic filtering (no textures on the highway that need it). V-sync is always on in Electron.
+- The old "Reflections" switch in the highway panel is gone; its "off" carries over to Classic's reflections.
+- New looks: Studio, Road case (Stagehand's own: boards and gaffer-tape gold), Chrome & glass, Neon depth, Midnight, Clear view.
+
+- Note finishes (second pass, after the coordinator saw the looks read as recolours): the notes keep their shape, size and place, but their faces, edges and rims are lit differently per look: Classic (as always), Satin (Studio, Midnight: smooth solid colour, soft edges, no light bar), Glass (Chrome: tinted glass in a chrome rim), Neon (dark inside, bright outline), Painted (Road case: worn paint, a strip of gold tape), Flat (Clear view: one colour, white outline). Same quads in every finish (the shine is drawn at 0 rather than skipped) so the accuracy check still compares point for point. The old "Matte" setting reads as Satin.
+- Auto on a very slow graphics card (this container's software one: ~1 s a picture with bloom and the mirror floor): it used to count each slow picture as at most 100 ms and ignore the first 10, so dropping effects took ~12 s a step and the timing check failed on Studio (5 of 21 hits). While a look still has effects to give up, Auto now goes by the real wait (up to 250 ms a picture, slow pictures ignored for at most 1.5 s); with nothing left to give up (Classic) it behaves exactly as before, so Classic's stills stay pixel-identical.
+
+Checks: `node --test test/hwlooks.test.mjs` (in npm test); `THEMES=1 … shoot.js` checks every look against Classic (points, labels and label sizes, limit 1 px; all 0.000) and writes `themes-sheet.png`; `HWTHEME=<look>` works in `shoot.js` and `ui3-chromium.js`.
+
+Unknown until the user's PC: how the looks feel on a real screen, and what bloom and the mirror floor cost on a real graphics card (here only a slow software one).
+
+# Session notes (4.30.0 → 4.31), started 2026-11-24
+
+Asked: the highway looks all look alike, so overhaul that screen; venues and moving backgrounds should work with any highway style; too much in the graphics menus, clean it up; do the settings actually change anything; a click on a song still sometimes plays no preview (use the preview inside the psarc).
+
+Helpers (each in its own worktree, merged here after checking):
+- Preview fixer (Opus): why a click is sometimes silent; preview files only.
+- Settings checker (Sonnet): GFXCHECK=1 in test/hwlook/shoot.js, measures what each setting changes on screen.
+- Highway builder (Opus): styles apart from backgrounds, distinct styles, short drawer, full Settings › Display section.
+
+- Background artist (Opus): about five new music-reactive moving backgrounds, higher quality than Mandala (visuals.js), asked mid-session.
+
+Preview fixer: merged (420da1c). The psarc's own clip was already used; silences came from songs with no clip not yet opened, a failed decode with no retry, clips the scan missed (unnamed bank, clip inside the bank), a click ignored while a song plays, the engine's backup route only on during songs, hidden errors and a speaker output that never woke. test/preview.test.js (npm test), preview-electron.js extended.
+
+Nearby-song preview preparation removed at the user's word (people click around and scroll, not down the list).
+
+Settings checker: merged (1df8ab1). GFXCHECK=1 in shoot.js (C:7.0, ~20 min, alone). Brightness, glow, room, sharpness, edge smoothing and Low change the picture; fog, reflections, note finishes, sparks, shadows, distance blur, vignette, grain, half bloom, Medium vs High and 8x smoothing barely do (<0.5% of pixels). Classic, Chrome, Neon and Clear share the dark-blue room (7-11/255 apart). Findings sent to Highway builder: make each kept setting visible, drop the ones that can't be.
+
+User then: fewer graphics options, more unique styles to pick from. Sent to Highway builder: graphics = quality presets (+ frame rate cap and counter), style tweaks at most brightness and one effects level; aim for 12-15 distinct styles.
+
+Background artist: merged (82c578c). Five new scenes in src/renderer/js/scenes/hq.js, listed through SCENES: Liquid chrome, Light tunnel, Sunset drive, Northern lights, Light show. Calmer with reduced motion, drawn at 70-85% size. Not tried on a real graphics card (Sunset drive the costliest). Not in the Progress venue list.
+
+Highway builder: merged (3674ad3). See its section below.
+
+Then: Style polisher (Opus) gave the six look-alikes their own floors and made Effects visible; Check updater (Sonnet) rewrote GFXCHECK for the 4.31 settings; Preset fixer (Sonnet) made Medium draw at 85% and fixed the check's contact-sheet crash.
+
+Status: done and checked (GFXCHECK, npm test, ui3 all passed). Waiting on the user to merge and release 4.31.0.
+
+## 4.31 highway styles overhaul (Highway builder, 2026-11-24)
+
+User: "The options look similar … Venues and bg animations should be able to be used with changing highway style. Menu overload … Do the different settings actually apply?"
+
+Decisions and why:
+- Style and background are separate. `looks.bg` is 'own' (the style's room) or 'venue' (the venue in Sound & settings, with its per-song rotation unchanged). Old saves: the per-style "back" of the style in use becomes `bg`; with none, Classic gets 'venue' and other styles 'own', so nobody sees a change. The old "Sparks" switch becomes Hit effect: None.
+- After-effects over moving backgrounds: the scene's alpha is now kept through the post chain (bloom blends with dst alpha kept, the final pass outputs the texture's alpha, vignette darkens through alpha, grain scaled by alpha). No extra frame: it is the same single pass. So bloom, vignette, grain and distance blur work over Fluid and the scenes; the 4.30 rule that switched them off is gone.
+- Each style has a `sig` (floor pattern, rails, light pool, beat, slow movement) and a hit effect, drawn by `hwstyle.js` only on the floor, soft and the new `fx` layer, never on solid/alpha/glow or text, so THEMES=1 stays at 0.000 px. Classic's tube rails stay in highway.js untouched; Classic is pixel-identical to 4.30.0 (T:17.2 and T:19.1 compared, difference 0). Sky patterns (stars, the striped sun, haze beams, embers, blueprint paper, cracks, gloss) are in the backdrop shader.
+- New styles: Synthwave, Arena, Ember, Blueprint (only these four marked New). Movement in the room is gated by a new graphics option "Style effects" (Low = Simple), the per-style switch, and calm motion for hit effects.
+- Menus: the drawer has style picture tiles, a Background fold (Style's room first, then every entry of VENUES, so new scenes appear by themselves), one Graphics quality row, "More highway settings" (opens Settings › Display scrolled to Highway: `settings('display', 'highway')`), and switches grouped Show / Effects / Scoring. The frame rate switch is only in Settings › Display › Advanced.
+- Settings › Display › Highway: a big picture of the style, a gallery with one line each, Background, a "Fine-tune <style>" fold, presets and an Advanced fold.
+- No live preview: it would need a second WebGL context in Settings (risky on weak cards). The pictures are rendered from the real highway (`HWBG=own THEMES=1 shoot.js T:17.2`, cropped with PIL) into `src/renderer/art/hwstyles/<id>.webp` (192×108, under 8 KB, packed in Setup) and `<id>-big.webp` (768×432, ~20 KB, downloaded through art-files.txt like other art).
+- Moved out of the UI (was "Left out on purpose"): motion blur and temporal smoothing (they smear moving notes), ambient occlusion, shadow maps and texture filtering (nothing on the highway they would improve). V-sync is always on. None of the settings adds delay.
+
+Checks: `node --test test/hwlooks.test.mjs` (new: signatures, background choice, migration, style effects); `THEMES=1` all 0.000; `HWMENU=1 shoot.js` (new) checks the drawer (11 picture tiles load, a style and the style's room can be picked, no frame rate switch) and writes pictures of both menus; `HWBG=own|venue` sets the background in `shoot.js`.
+
+Unknown until the user's PC: how the new styles feel at full speed on a real card, and whether the floor patterns read well enough inside a narrow hand position.
+
+Settings checker's findings (GFXCHECK) acted on:
+- Fog now also fills the style's own room toward the horizon and starts nearer (was only far notes: ~0.05% of pixels).
+- Reflections: the mirror floor is 2.4× stronger; a style that wants Full reflections gets a 2.4× clearer simple reflection too (Classic keeps its faint one).
+- Vignette 28% → 50% at the corners, from nearer the middle; grain ±0.0175 → ±0.04; distance blur reaches down the far highway and blurs twice as wide.
+- Removed from the menu: Shadows (no visible effect) and Bloom "Half size" (looked the same as Full; Auto still uses it to save work). MSAA 8× kept: the same as 4× here only because the software GPU caps at 4 samples.
+- Rooms that looked alike: Chrome is now a light steel room, Neon teal with pink, Clear a neutral grey, Arena a warm hazy stage. Closest pair in the contact sheet (mean difference /255, highway area) went from 6.4 to 9.0.
+- Not changed: the note finishes only differ on note faces (kept as they are; changing the gem drawing risked the THEMES check).
+
+### 4.31 addendum: fewer settings, fifteen styles (user's direction)
+- The user asked for fewer graphics options and more unique styles. Graphics is now only the five
+  presets (Auto/Low/Medium/High/Ultra), a frame rate cap and the frame rate counter. No Advanced fold,
+  no Custom mix. Per style: Brightness and Effects (Full / Calm / Off) only; the style decides fog,
+  reflections, glow and note finish.
+- Old saves: per-style settings other than brightness are dropped; Sparks off or hit 'none' becomes
+  Effects Off, movement off becomes Calm; a custom graphics mix becomes Auto.
+- Four new styles (hwstyle.js): Arcade (checkerboard floor, pixel rails, pixel hits), Deep sea
+  (caustics, swaying rails, bubbles), Frozen lake (ice cracks, frost rails, snow, snowflake hits),
+  Disco (lit beat tiles, rainbow rails, mirror-ball spots, confetti). 15 styles in all.
+- Checks: THEMES=1 0.000 px for all 15; Classic identical to the base renders (T:17.2, T:19.1);
+  closest style pair 9.3 (arena/clear); HWMENU passes with 15 tiles.
+- GFXCHECK (cherry-picked) still names removed settings; it needs updating by its owner.
+
+### 4.31 style polish (Style polisher, Opus; 2026-11-24)
+- Asked: Studio, Clear view, Chrome & glass and Frozen lake looked alike (the room did the work);
+  Deep sea and Disco only showed on the beat. Each now has its own highway floor, still or not:
+  Studio a warm pale-grey matte floor with dark lines, shaded edges and three soft pools of light
+  that stay put; Clear view a pure black highway, bright white lines, hard white rails on a black
+  keyline, no glow; Chrome a polished floor brightening into the distance, bands of reflected light
+  across it, a long highlight and bright chrome rails; Frozen lake pale ice, white branching cracks
+  with a cold glow, frost glowing in from both edges; Deep sea a net of rippling light over the whole
+  floor (always there, still when Effects isn't Full); Disco every tile glowing its own colour,
+  brighter on the beat. Code: `hwstyle.js` (floors matte, mirror, ice, caustics, tiles; rails soft,
+  chrome, crisp), palettes in `hwlooks.js`. Ember's cracks are its own case now (unchanged).
+- Effects (coordinator, from GFXCHECK): Calm and Off barely showed. `resolveLook` gives `fxK`
+  (Full 1, Calm 0.45, Off 0). Calm: hit effects fainter, smaller, half the pieces, the ring grows half
+  as far, string blaze and fret posts at about half; room movement off as before. Off: no string
+  blaze, posts, ring, sparks or style hit effect (the note's own flare stays). Full multiplies by 1,
+  so Classic is unchanged. Every style now has something for Effects (a hit always lights the string,
+  posts and ring), so the control stays on all of them, Midnight and Clear view included.
+- Checks: THEMES=1 0.000 px for all 15; Classic T:17.2 and T:19.1 against b1ce3d6: 0 differing pixels;
+  `node --test test/hwlooks.test.mjs` 12 pass (fxK added); GFXCHECK_ONLY=classic,studio,clear,chrome,
+  ice,deepsea,disco,midnight: every Effects Calm/Off "works" (2.7–7.0% of pixels), exit 0.
+- Pictures: the six styles' `<id>.webp` / `<id>-big.webp` re-rendered (HWBG=own THEMES=1 T:17.2,
+  crop 240,176–1680,986 of 1920×1080, webp q80).
+- Unknown until the user's PC: whether Disco's tiles and Studio's pale floor feel too busy or too
+  bright under real playing.
+
+## 4.33 (2026-11-25): smooth first, then six real styles
+
+Asked (video of the highway): pauses and hitching; styles look silly and alike ("nothing like a frozen lake"), crooked jagged lines;
+wants real HD graphics (gems, strings, highway, effects), aimed a bit under a GTX 1080 Ti; the sideways style strip is silly and
+jumps back to the start when picking; everything smooth, no flicker.
+User's answers: 6 great styles (Classic kept + Neon Crystal, Synthwave Drive, Inferno, Frozen Lake, Deep Ocean); kinds: sci-fi/neon,
+fire/lava, ice/nature; style picker a grid of pictures; smoothness first, released on its own.
+
+Video measured (ffmpeg freezedetect): highway froze 140–280 ms every 1–2 s in the first 5 s of the song, then every 2–10 s.
+
+Done:
+- Menu jump: picking a style rebuilt the strip, so it scrolled back to its start (the picture moved 1,300 px). Now a 3-wide grid in
+  Sound & settings, blocks swap in place holding their height until pictures are ready (`hwlooks-pane.js` `swap`), the line above
+  the grid has a fixed height, the switches under it flip in place (`highway.js` `toggle`). `HWMENU=1` checks the picked picture
+  and the menu don't move (fails on the old code).
+- Pauses: Stutter finder (Opus): the whole 4 MB label picture was sent on every new label; now only the new boxes (see HANDOFF 4.33).
+
+### Six HD styles (started 2026-11-25; user: "Finish up what is left. Then we will merge")
+- Why a foundation first: every style is flat vertex-coloured quads (hwstyle.js on highway3d.js Layers); notes and strings are the
+  same in every style. Real HD needs per-style shaders (surface, gems, strings), GPU particles and screen effects.
+- Stage 1: Style engine builder (Opus), branch `style-engine`: the foundation (each style in its own file), the list cut to six
+  (old ids mapped to the nearest), Inferno built fully as the proof, a guide in docs/hd-styles.md.
+- Stage 2 (after checking Inferno): one helper per style (Neon Crystal, Synthwave Drive, Frozen Lake, Deep Ocean), each in its own file.
+- Target: 60+ fps at 1080p on High on a GTX 1070-class card; Low/Medium/Auto scale down; shaders warmed up at song load.
+## 4.34 (2026-11-25): Style engine builder (Opus), branch style-engine
+
+- Engine `hdstyle.js` + one file per style (`styles/<id>.js`); guide `docs/hd-styles.md`. Old pieces are muted (alpha −1), not removed, so THEMES=1 still compares positions.
+- Inferno done in full; four stubs. Pictures redone (six).
+- Dead ends: the z flip is a mirror, so triangle winding must be reversed (strings were dim, gems hollow); the GLSL word `half` is reserved;
+  additive blending in three.js multiplies by alpha unless set to One/One (particles were invisible).
+- Stills with hits: frames take ~1 s in software GL, so sparks were either just born or burnt out; shoot.js now stops the clock and ages them 0.25 s.
+- Not known: real GPU cost (estimate ~2–4 ms at 1080p High on a GTX 1070; software GL here: Inferno ~1 s a frame vs Classic ~0.33 s at Ultra 960×540).
+- Stage 1 merged (c2b359a). Review of Inferno stills: floor/sky/strings good; notes still flat small boxes that blow out white
+  near the strike line; Classic's white hit flash hides the sparks.
+- Stage 2 running in parallel: Inferno polisher (Opus: 3D gems for every HD style, styles own their hits, Inferno notes), and
+  one builder each (Opus) for Frozen Lake, Neon Crystal, Synthwave Drive, Deep Ocean (own files; gems last, to adopt the 3D gem).
+- Stage 2 done: Neon, Ocean, Synthwave builders merged; Inferno polisher (3D gems, hits owned by the style) merged; Frozen Lake builder
+  merged (refl off: the mirror only reflects muted pieces); Gem adopter (Sonnet) moved Neon/Ocean/Synthwave to the 3D gem fields.
+- Mirror pass skipped under any HD style (highway3d.js, `look.hd`). hwlooks tests use Neon for "mirror" (Frozen no longer reflects).
+- Glitter on Ocean/Inferno notes fixed by Glitter finder (Opus): the note flags arrive blended across the face (16 as 15.99999), so
+  held/accent flipped pixel by pixel; rounded first in hdstyle.js. Side finding, not changed: a hit note is drawn up to three times
+  in one spot (highway.js flare and landing copies, both z -0.02), which could fight in depth.
+- Then: npm test, THEMES/HWMENU/ATLAS, Classic pixels, bump to 4.34.0, README line, ask the user to merge.
+
+## 4.35 (in progress, 2026-11-25): gem flicker, Loop switcher, 20 tone slots
+
+Asked: gems flicker under the 4.34 HD styles; a loop switcher pedal (two outputs, switch between); tone slots doubled with Shift (slot 1 unchanged), the slot display freshened up, switching on the highway (also the loop switcher), and tone picking in the highway's Sound & settings without crowding it.
+
+Decided with the user: stem mute moves from Shift+number to Ctrl+number (Ctrl+Alt solo); B stomps the loop switcher; keys 1–0 + Shift = 20 slots (0 = slot 10, Shift+1..0 = 11..20); zoom reset moves to Ctrl+0; the loop switcher is a clean A↔B jump (echo/reverb of the old loop stops; trails or both loops at once need native engine work, the Windows engine can't be built here).
+
+Done: `slotgrid.js` (shared two-row slot grid: Jam, tone menu, Tones page, Now panel), slots 2–20 in `services/tones.js`; `loopswitch.js` + `loopui.js` (pedal `Util_LoopSwitch`, gear `loop: 'A'|'B'`, the playing side is live state per tone in localStorage, never in the tone; the other side is prebuilt), B in `main.js`, A/B switch in `tonemenu.js` (`loopStomp`).
+
+Status: all done (flicker fix, the Tone line in Sound & settings, HANDOFF, 4.35.0). Waiting on the user: try on the PC.
+
+
+## 4.36 (in progress, 2026-11-28): menu lag, five new pedals, calmer HD styles
+
+Asked (video + pedal pack): flicker and lag when picking things in the highway's side menu; new pedals Mouthpiece (talk box), Chop Shop (slicer), Howlback (feedback), Carousel (rotary), Junction (parallel mixer), and a photo for the loop switcher (Switchback); "make sure these pedals actually function"; HD styles' effects a hair too much (Deep Ocean bubbles), Frozen Lake's highway more like ice; ChatGPT can make textures.
+
+Video: notes stop ~330 ms at ~49.4 s when a background (venue → Liquid chrome) is picked.
+
+Helpers (each in its own worktree): Lag hunter (Opus), Style tuner (Sonnet, styles/*.js only), Pedal builder (Opus, native + gear files).
+Held back: the DigiTech RP500 panel in the pack carries another company's name and logo (same rule as the seven skipped Lab pedals): ask the user.
+- User answered: Mouthpiece uses the microphone (Sing along's mic) as a real talk box; pick-driven mouth only without a mic. Sent the Frozen Lake ice and Deep Ocean sand textures (Style tuner now adds texture support in hdstyle.js) and a STAGEHAND-branded floorboard picture instead of the RP500: Floorboard builder (Sonnet) makes a tone-slot floor unit (4 banks × 5, live LCD, 5 amp knobs) on Jam and Tones.
+- 2026-11-29: user asked for the Floorboard to become a real multi-effects unit, the **MX-50** (their picture, `scratchpad/assets3`): factory banks = the 55 Famous tones by style, 50 user presets, Preset/Stomp modes, effect row COMP·WAH·DRIVE·AMP·CAB·MOD·DELAY·REVERB with EDIT, STORE, TAP; and Create tone first asks "Build your own" or "Use the MX-50"; highest polish. Only Jam and Tones.
+- Merged so far: Lag hunter (background switches: no freeze/flash; BGSWITCH=1 check), the first Floorboard.
+- Paused (usage) mid-task; unfinished work saved on branches `claude/elegant-mccarthy-6700ci-wip-pedals`, `-wip-hd-styles`, `-wip-multifx` (not checked). Pedal builder had the engine side of all five pedals committed and was wiring the pages; Style tuner had textures/backdrops in and was running STUTTER/npm test; MX-50 builder was writing the preset store.
+
+<!-- from TODO.md: the Sing along write-up (built in 4.12.0) -->
+
+## Sing along, as an add-on: vocals for you or a second player (asked 2026-11-12; built in 4.12.0)
+
+**Can it be done? Yes.** What's already there and what it would take:
+
+- **The words and their timing are already read** (`tabs.js` gives the highway its lyrics from each song's
+  vocals part: time, length, syllable). The vocals part also carries a **pitch per syllable** (`sng.js`
+  `vocals[].note`, a MIDI note), which Stagehand reads and currently throws away. Official songs have real
+  pitches there; many custom songs leave it empty (254 or 0).
+- **Where the chart has no pitches, take them from the audio:** split the stems (Stagehand already does), run
+  the **vocals stem** through the pitch tracker (`pitch.js`, YIN) offline, and snap the result to each
+  syllable's time span. That is "tracking based off the audio". Quality depends on the split (backing vocals
+  and reverb blur it), so charted pitches win when present.
+- **A second microphone works.** The Rocksmith cable is just one sound-input device; a USB mic, headset or
+  webcam mic is another, and Windows lets both be open at once. The sound engine holds the *output*
+  exclusively, which doesn't stop a second *input*. Two ways:
+  1. the page listens to the mic itself (`getUserMedia`, shared mode): no engine change, fine for scoring;
+     you wouldn't hear your voice through Stagehand (most singers don't want that in a room anyway);
+  2. the engine opens a second capture device and mixes the voice in (with reverb, volume): needed only if
+     the voice should come out of the speakers/headphones or go into recorded clips. More work
+     (`io_wasapi.c`: a second capture stream on its own clock, drift handled like the guitar's).
+  The guitar cable can't be the mic at the same time as the guitar; a second Real Tone Cable with a mic
+  adapter would show up as a second input like any other.
+- **Scoring:** pitch only has to be right relative to the octave (people sing in their own octave), judged
+  over the time each syllable lasts. Easy: within about 2 semitones, half the syllable; Medium: 1 semitone,
+  two thirds; Hard: half a semitone and on time, plus held notes scored for how steady they are. Talky/rap
+  lines (no pitch) score on timing/any voice heard.
+- **Where it shows:** its own lane (a strip above or below the highway with the words and pitch bars and
+  a line for your voice), never on the highway's neck: the highway stays as it is. A second player just
+  needs the mic picked in Settings › Guitar & audio and "Vocals" switched on for the song.
+- **Progress/levels:** a vocals accuracy per song, XP like a guitar part, its own bests.
+
+Suggested order: (1) keep the charted pitches and show the vocal lane with pitch bars; (2) mic input in the
+page + scoring + difficulties; (3) pitches from the vocals stem for songs without them; (4) voice through
+the engine (monitoring, clips) if wanted. Each is about a session.
+
+Ask the user: one singer or duets too? Should the voice be heard through Stagehand? Which mic do they have?
+

@@ -165,8 +165,6 @@ export function viewTitle(v = state.view) {
       return v.id || 'Unknown artist';
     case 'folder':
       return v.id.split(/[\\/]/).filter(Boolean).slice(-1)[0] || v.id;
-    case 'rslist':
-      return v.id === 'favorites' ? 'Rocksmith favorites' : rsListLabel(v.id);
     case 'discover':
       return { search: 'Search', gaps: 'Collection gaps', wanted: 'Wanted', imports: 'Imports', official: 'Official DLC', updates: 'Updates', artist: (v.artist && v.artist.name) || 'Artist' }[v.id] || 'Discover';
     default:
@@ -194,12 +192,6 @@ function viewBase(v) {
   else if (v.kind === 'setlist') {
     const sl = state.setlists.find((x) => x.id === v.id);
     list = sl ? sl.songIds.map((id) => state.songs.get(id)).filter(Boolean) : [];
-    keepOrder = true;
-  } else if (v.kind === 'rslist') {
-    const byKey = songsByKey();
-    list = rsListKeys(v.id)
-      .map((k) => byKey.get(k.toLowerCase()))
-      .filter(Boolean);
     keepOrder = true;
   } else if (v.kind === 'tuning') list = list.filter((s) => (s.tuning || 'Unknown') === v.id);
   else if (v.kind === 'artist') list = list.filter((s) => (s.artist || '') === v.id);
@@ -276,17 +268,12 @@ export function bump() {
 }
 
 // ------------------------------------------------------- Rocksmith lists --
-export const RS_STOCK_LISTS = 6; // the game's own Song Lists 1-6
-export const RS_MAX_LISTS = 20; // RSMods can show up to 20
+const RS_STOCK_LISTS = 6; // the game's own Song Lists 1-6
 
 /** 'favorites' plus one id per song list in the profile ('0', '1', ...). */
 export function rsListIds() {
   const n = state.rs && state.rs.lists ? state.rs.lists.length : RS_STOCK_LISTS;
   return ['favorites', ...Array.from({ length: n }, (_, i) => String(i))];
-}
-
-export function rsListCount() {
-  return state.rs && state.rs.lists ? state.rs.lists.length : RS_STOCK_LISTS;
 }
 
 /** The game's own name for a list ("Song List 3"). */
@@ -320,17 +307,6 @@ export function songsByKey() {
   }
   keyMemo = { version: state.version, map };
   return map;
-}
-
-/** Keys in an in-game list that Stagehand has no file for. */
-export function rsMissing(id) {
-  const byKey = songsByKey();
-  return rsListKeys(id).filter((k) => !byKey.has(k.toLowerCase()));
-}
-
-export function rsHas(id, song) {
-  const k = String(song.songKey || '').toLowerCase();
-  return rsListKeys(id).some((x) => x.toLowerCase() === k);
 }
 
 export async function loadRocksmith() {

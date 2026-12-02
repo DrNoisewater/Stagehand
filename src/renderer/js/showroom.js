@@ -16,11 +16,11 @@
 import { h, icon, toast } from './ui.js';
 import { state, on } from './store.js';
 import { rig } from './rig.js';
-import { loadGear, gearName } from './gearspec.js';
+import { loadGear } from './gearspec.js';
 import { byId } from './tonelib.js';
 import { buildTone, freshChoices } from './tonerecipes.js';
 import { playDemo, stopDemo, demoPlaying } from './rigui.js';
-import { gearItems, GEAR_CATS, gearPanel, micPanel, gearThumb, CAB_RE, labSections } from './gearbench.js';
+import { gearItems, GEAR_CATS, gearPanel, micPanel, gearThumb, labSections } from './gearbench.js';
 import { loadAbout, aboutCard, sheetFold, fullSizeButton } from './gearabout.js';
 
 const root = document.getElementById('page-gear');
@@ -365,5 +365,3 @@ document.addEventListener('keydown', (e) => {
     card.focus({ preventScroll: true });
   }
 });
-
-export const _test = { S, testRig, pick, gearName, CAB_RE };

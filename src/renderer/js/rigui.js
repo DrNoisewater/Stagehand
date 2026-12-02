@@ -8,7 +8,7 @@ import { h, esc, icon, toast, modal } from './ui.js';
 import { rig } from './rig.js';
 import { engine } from './stage.js';
 import { TYPE_GELS, TYPE_NAMES, orderedGear, knobsOf, momentsOf, shortGearName } from './tonelib.js';
-import { holdable, labHeld, labLit, labLever, labLeverAt, footMode, setFootMode } from './lablive.js';
+import { holdable, labLit, labLever, labLeverAt, footMode, setFootMode } from './lablive.js';
 import { LOOP_KEY } from './loopswitch.js';
 import { labLights } from './labshow.js';
 import { talkbox } from './talkbox.js';

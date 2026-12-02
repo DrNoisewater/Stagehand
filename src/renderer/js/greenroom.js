@@ -91,8 +91,6 @@ export function openGreenRoom({ tab = 'room', focus = null, with: addr = null } 
   if (state.page === 'greenroom') render();
   else setPage('greenroom');
 }
-/** 4.2 and before had a Recordings window: the same places, here now. */
-export const openRecordings = ({ focus = null, tab = 'mine' } = {}) => openGreenRoom({ tab: tab === 'friends' ? 'room' : 'mine', focus });
 
 function shown() {
   return state.page === 'greenroom' && root && root.isConnected;

@@ -12,10 +12,10 @@
  *                      pieces and a light pulse along them that follows what you play
  */
 import { h, esc } from './ui.js';
-import { gearInfo, gearName } from './gearspec.js';
-import { gearPhotoInfo, GEAR_PHOTOS } from './gear-photos.js';
+import { gearName } from './gearspec.js';
+import { gearPhotoInfo } from './gear-photos.js';
 import { gearArt } from './gearart.js';
-import { rotaryKnob, fmtKnob, gearFaceplate, stepFor, gearKnob, labStrip } from './rigui.js';
+import { rotaryKnob, gearFaceplate, stepFor, gearKnob, labStrip } from './rigui.js';
 import { knobsOf, orderedGear } from './tonelib.js';
 import { LOOP_KEY, LOOP_NAME, hasLoopSwitchGear } from './loopswitch.js';
 
@@ -25,11 +25,6 @@ export const MICS = [
   ['Condenser', 'Condenser', 'Detailed and airy: hears everything'],
   ['Ribbon', 'Ribbon', 'Smooth and dark: softens harsh highs'],
   ['Tube', 'Tube', 'Warm and round: thick lows, gentle top'],
-];
-export const POSITIONS = [
-  ['Cone', 'Cone', 0.08],
-  ['Edge', 'Edge', 0.72],
-  ['OffAxis', 'Off axis', 0.4],
 ];
 
 /** The shelves. A piece sits on exactly one. */
@@ -124,9 +119,6 @@ export function gearThumb(key, slot, { full = false } = {}) {
   }
   return h('span.gb-drawing', { html: gearArt({ slot, key }) });
 }
-
-export const hasPhoto = (key) => !!gearPhotoInfo(key);
-export const photoCount = () => Object.keys(GEAR_PHOTOS).length;
 
 // ------------------------------------------------------------ knob help --
 const HELP = [

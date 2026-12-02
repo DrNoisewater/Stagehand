@@ -33,6 +33,8 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 
 The chart editor and parts from stems planned here for after 4.37.0 were built in 4.38.0 (below): edits are kept beside the song (your own parts, `Parts/`), the editor is `charteditor.js`, parts from stems `stempart.js`, polyphony by Basic Pitch with Stagehand's detector for timing. Not done from that plan: editing a song's *own* parts (the editor edits your riffs and parts; a fix to an official part would need its overlay on `tab:load`), and snapping to beats while editing.
 
+**Clean-up (2026-12-02, not released yet):** removed the Rocksmith-list screens retired in 3.7.0 (Add to Rocksmith menu, Settings › Rocksmith page, the song-list view; actions/dialogs/library/store), ~25 unused functions, unused imports (start-up load order checked identical), 4 broken old e2e scripts, `scratch_hw3d_section.js`, `test/e2e/style-trials`, `test/visuals/highway-2035`, `docs/release-notes` (3.x). Old working notes (`docs/notes`, `docs/work-4.2x`, `docs/session-notes.md`, the built Sing along plan) moved to the end of `docs/HISTORY.md`. Kept on purpose: the Rocksmith profile writer in `src/main` (`rsprofiles.js`, `rssave.js`, `rsmodsini.js` and their tests: only the import still reads it; ask before removing), the pre-4.5 levels move and old highway style names (they convert old saves), Glimpse's sound line (TODO.md: the user decides).
+
 **Open from 4.37.0 (the user hasn't tried any of it yet):** how the bends look, the Coach, Encore, the App tour, Lessons (real scoring with a guitar, and how strictly bends are judged), and the lessons' backing sound.
 
 ## Latest releases

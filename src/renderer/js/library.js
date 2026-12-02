@@ -4,7 +4,7 @@ import { decorativeImage } from './menu-art.js';
 /** Centre pane: the song table (virtualised) and the cover grid. */
 import { api } from './api.js';
 import { modesHtml, runMode, modesMenu } from './playmodes.js';
-import { isOfficial, state, on, emit, visibleSongs, viewTitle, persistUi, bump, setSelection, setView, accBand, hasPart, loadLibrary, rsMissing, rsListKeys, rsListLabel, rsStockLabel, lastSearch, clearSearch, viewHas } from './store.js';
+import { isOfficial, state, on, emit, visibleSongs, viewTitle, persistUi, bump, setSelection, setView, accBand, hasPart, loadLibrary, lastSearch, clearSearch, viewHas } from './store.js';
 import { previewSong } from './preview.js';
 import { singerJob } from './singer-upgrade.js';
 import { h, icon, esc, fmtDuration, debounce } from './ui.js';
@@ -457,19 +457,6 @@ function renderEmpty() {
     });
   } else if (state.scan && state.scan.state !== 'done' && !state.songs.size) {
     box.innerHTML = `<h2>Scanning your folders</h2><p>${state.scan.total ? `${state.scan.done} of ${state.scan.total} files read` : 'Looking for .psarc files…'}</p>`;
-  } else if (state.view.kind === 'rslist' && !state.search && !state.parts.size) {
-    const r = state.rs;
-    if (!r || !r.profile) {
-      box.innerHTML = `<h2>No Rocksmith profile found</h2><p>${esc(r && r.error ? r.error : 'Stagehand looks for your profile in Steam’s userdata folder. Start Rocksmith once on this PC, or point Stagehand at your Steam folder.')}</p>`;
-      const go = h('button.btn', { type: 'button', text: 'Rocksmith settings' });
-      go.onclick = () => import('./dialogs.js').then((d) => d.settings('rocksmith'));
-      box.append(h('div.actions', null, go));
-    } else {
-      const extra = rsListKeys(state.view.id).length;
-      box.innerHTML = extra
-        ? `<h2>None of these songs are in your folders</h2><p>${rsListLabel(state.view.id)} has ${extra} song${extra === 1 ? '' : 's'} Stagehand doesn’t have files for, such as on-disc songs. They stay in the list.</p>`
-        : `<h2>${esc(rsListLabel(state.view.id))} is empty</h2><p>Drag songs onto it in the sidebar, or right-click any song and choose Add to Rocksmith. Changes show up in the game next time you start it.</p>`;
-    }
   } else if (state.view.kind === 'setlist' && !state.search && !state.parts.size) {
     box.innerHTML = `<h2>This setlist is empty</h2><p>Drag songs onto it in the sidebar, or right-click any song and choose Add to setlist.</p>`;
   } else if (state.search || state.parts.size) {
@@ -526,12 +513,7 @@ export function render() {
   const total = list.length;
   const mins = Math.round(list.reduce((n, s) => n + (s.length || 0), 0) / 60);
   const hours = mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`;
-  let sub = `${total.toLocaleString()} song${total === 1 ? '' : 's'}${total ? `, ${hours}` : ''}`;
-  if (state.view.kind === 'rslist') {
-    const missing = rsMissing(state.view.id).length;
-    const who = state.rs && state.rs.profile ? state.rs.profile.name || 'your profile' : 'Rocksmith';
-    sub = `${sub} in ${who}’s ${rsStockLabel(state.view.id)}${missing ? `. ${missing} more ${missing === 1 ? 'isn’t' : 'aren’t'} in your folders and ${missing === 1 ? 'stays' : 'stay'} in the list.` : ''}`;
-  }
+  const sub = `${total.toLocaleString()} song${total === 1 ? '' : 's'}${total ? `, ${hours}` : ''}`;
   titleEl.querySelector('.sub').textContent = sub;
   renderSearchLine();
   listBtn.setAttribute('aria-pressed', String(state.layout === 'list'));
@@ -785,7 +767,6 @@ scroller.addEventListener('keydown', (e) => {
   else if (k === 'Enter' && state.focus) actions.playSong(state.focus);
   else if (k === 'a' && (e.ctrlKey || e.metaKey)) setSelection(list.map((s) => s.id));
   else if (k === 'Delete' && state.view.kind === 'setlist' && state.selection.size) actions.removeFromSetlist(state.view.id, [...state.selection]);
-  else if (k === 'Delete' && state.view.kind === 'rslist' && state.selection.size) actions.removeFromRocksmith(state.view.id, [...state.selection]);
   else if (k === 'ContextMenu' && state.selection.size) {
     const r = scroller.getBoundingClientRect();
     actions.songMenu(r.left + 80, r.top + 40, [...state.selection]);
@@ -821,9 +802,6 @@ const ro = new ResizeObserver(debounce(() => renderWindow(), 16));
 ro.observe(scroller);
 
 on('library', render);
-on('rocksmith', () => {
-  if (state.view.kind === 'rslist') rebuild();
-});
 // 4.0.4: coming back to a list (after opening a song, or from another list) keeps your place
 const savedTop = new Map();
 const viewKey = () => `${state.layout}|${JSON.stringify(state.view)}`;

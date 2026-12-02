@@ -4,7 +4,7 @@
  * right panel (Mix, Riff repeater, Tone, Tuner).
  */
 import { did } from './rewards.js';
-import { api } from './api.js';
+import './api.js';
 import { state, on, emit, setPage, splitFirst } from './store.js';
 import { h, icon, esc, toast } from './ui.js';
 import { rig } from './rig.js';
@@ -16,8 +16,8 @@ import { takeContext, finishTake } from './takepart.js';
 import { renderTone } from './render.js';
 import { songToneChoice, saveToneChoice } from './tab.js';
 import { slotGrid } from './slotgrid.js';
-import { tonelib, bySlot, useSlot, saveSongTone, freeSlot, chainText, activeSlot, nowPlayingTone } from './tonelib.js';
-import { demoButton } from './rigui.js';
+import { tonelib, bySlot, useSlot, chainText, activeSlot, nowPlayingTone } from './tonelib.js';
+import './rigui.js';
 import { guitarStatus } from './shell.js';
 import { paintSpeedChip, openSpeedPopover } from './speedpop.js';
 import { createTuner } from './tuner.js';
@@ -489,7 +489,6 @@ window.addEventListener('stagehand:tab-tuner', () => {
 setInterval(() => {
   if (N.tab === 'tuner' && !shown()) npTuner.hide();
 }, 1000);
-export const tabTunerOpen = () => N.tab === 'tuner' && shown();
 
 // ---------------------------------------------------------- tone follow --
 function followTone() {
