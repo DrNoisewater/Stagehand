@@ -43,7 +43,6 @@ contextBridge.exposeInMainWorld('stagehand', {
   app: {
     info: () => call('app:info'),
     log: () => call('app:log'),
-    titleBar: (colors) => call('win:titlebar', colors),
     fullscreen: (on) => call('win:fullscreen', on),
     minimize: () => call('win:minimize'),
     maximize: () => call('win:maximize'),
@@ -80,7 +79,6 @@ contextBridge.exposeInMainWorld('stagehand', {
     remove: (id) => call('setlist:delete', id),
     add: (id, songIds) => call('setlist:add', id, songIds),
     removeSongs: (id, songIds) => call('setlist:remove', id, songIds),
-    reorder: (id, songIds) => call('setlist:reorder', id, songIds),
   },
   edit: {
     save: (items) => call('edit:save', items),
@@ -253,13 +251,7 @@ contextBridge.exposeInMainWorld('stagehand', {
   },
   rocksmith: {
     read: () => call('rs:read'),
-    apply: (ops) => call('rs:apply', ops),
-    backups: () => call('rs:backups'),
-    restore: (id) => call('rs:restore', id),
-    select: (id) => call('rs:select', id),
-    pickSteam: () => call('rs:steamDir'),
     pickGame: () => call('rs:gameDir'),
-    rename: (names) => call('rs:rename', names),
   },
   discover: {
     search: (q) => call('discover:search', q),
@@ -276,7 +268,6 @@ contextBridge.exposeInMainWorld('stagehand', {
     copy: (text) => call('discover:copy', text),
     customsforge: (opts) => call('discover:customsforge', opts),
     finder: (item) => call('finder:open', item),
-    closeFinder: () => call('finder:close'),
     // 4.25: the run is over (the finder celebrates, then closes); the Updated CDLC list; statuses; official DLC
     finderDone: (summary) => call('finder:done', summary),
     finderUpdates: () => call('finder:updates'),

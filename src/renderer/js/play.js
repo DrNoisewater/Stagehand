@@ -1,17 +1,17 @@
+import './rewards.js';
 /**
  * Play: where Stagehand opens. Your guitar is live, no song needed: the tone
  * you're on, slots 1–20, the rig with its knobs, the tuner, drums and the looper.
  */
-import { did } from './rewards.js';
 import { state, on, setPage, emit } from './store.js';
 import { openJam, registerJamControls, jamOpen, backingControls, recordControl, riffButton } from './jam.js';
-import { tuningName, myTuning, setMyTuning, MY_TUNINGS, MY_TUNINGS_BASS } from './tuning.js';
+import './tuning.js';
 import { dropConsole } from './dropui.js';
 import { h, icon, esc, toast, showMenu, holdButton } from './ui.js';
 import { rig } from './rig.js';
 import { api } from './api.js';
 import { slotGrid, playingSlot } from './slotgrid.js';
-import { tonelib, bySlot, byId, useSlot, useTone, slotKeyWords, nowPlayingTone, kindLabel, saveTone, freeSlot, knobsOf, orderedGear, TYPE_GELS, TYPE_NAMES, shortGearName, gelOf } from './tonelib.js';
+import { tonelib, byId, useSlot, useTone, slotKeyWords, nowPlayingTone, saveTone, freeSlot, knobsOf, orderedGear, TYPE_GELS, TYPE_NAMES, shortGearName } from './tonelib.js';
 import { chainEl, gearFaceplate, rotaryKnob, fmtKnob, gearSummary } from './rigui.js';
 import { createTuner } from './tuner.js';
 import { drums, PATTERNS } from './drums.js';
@@ -366,7 +366,6 @@ let lastTempoNotice=0;drums.addEventListener('tempo-locked',()=>{if(Date.now()-l
 
 // ----------------------------------------------------------------- drop --
 const DROP_STEPS = [1, 2, 3, 4, 5, 6, 7, 12];
-const TUNE_NAMES = { 1: 'E♭ Standard', 2: 'D Standard', 3: 'C♯ Standard', 4: 'C Standard', 5: 'B Standard', 6: 'B♭ Standard', 7: 'A Standard', 12: 'an octave down' };
 let changingDropFace = false;
 export function renderDrop() {
   if (changingDropFace) return;

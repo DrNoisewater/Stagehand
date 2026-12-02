@@ -8,7 +8,7 @@ import { state, on, emit } from './store.js';
 import { rig } from './rig.js';
 import { Analyzer, OnsetTracker, Judge, targetsFromTab, tuneShift } from './detect.js';
 import * as stage from './stage.js';
-import { toast } from './ui.js';
+import './ui.js';
 import { breakdown, compact } from './scorecard.js';
 import { setMyTuning, tuningName } from './tuning.js';
 import { checkTuning } from './tuning-check.js';

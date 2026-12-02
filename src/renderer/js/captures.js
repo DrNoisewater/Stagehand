@@ -170,9 +170,3 @@ export function suggestionFor(tone) {
   const c = curatedFor(amp.key);
   return c && !packForCurated(c.key) ? c : null;
 }
-
-/** Short credit line: "Mesa Dual Rectifier · by deathblossomaudio". */
-export function creditOf(pack) {
-  if (!pack) return '';
-  return `${pack.title}${pack.maker ? ` · by ${pack.maker}` : ''}`;
-}

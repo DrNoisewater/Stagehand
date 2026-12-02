@@ -28,7 +28,6 @@ const LEAN = [0, -0.04, 0.04, -0.08, 0.08];
 
 /** Charts mark "no note" in several ways (0, 254, 255); a voice sits between these. */
 export const hasPitch = (p) => Number.isFinite(p) && p >= 36 && p <= 96;
-export const hzToMidi = (hz) => 69 + 12 * Math.log2(hz / 440);
 
 /** How far a sung note is from the target, in cents, whatever the octave (−600…+600; + is sharp). */
 export function foldCents(sung, target) {

@@ -340,17 +340,6 @@ class AudioFinder {
     this.log(`Audio: ${who}: bank found but its audio is missing: ${dead.join('; ') || 'the bank names no audio'}; searched ${searched()}`);
     throw new AudioFindError(`Stagehand found this song’s sound bank (${path.basename(banks[0].path)}), but the audio it plays isn’t in any of your files. If it plays in Rocksmith, send the Activity log so this can be tracked down.`, 'AUDIO_NO_MEDIA');
   }
-
-  /** 4.0.3's call, kept for callers that have the bank: the audio, or null. */
-  async find(song, bank) {
-    if (!bank) return null;
-    try {
-      const r = await this.resolve(song, bank);
-      return same(r.path, song.path) ? null : { path: r.path, entry: r.entry };
-    } catch (_) {
-      return null;
-    }
-  }
 }
 
 module.exports = { AudioFinder, AudioFindError, idsInBank };

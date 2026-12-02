@@ -53,6 +53,7 @@ A session once started from a copy several versions old (3.9 while GitHub had 4.
 - `.github/workflows/ci.yml` runs on every pull request: `npm test` (with `PYTHON=python`), compiles `stagehand-audio.exe` from source with llvm-mingw `20251104`, and builds the small Setup on Linux and runs it for real on Windows (install, second run, resumed downloads, uninstall). CI builds Setup from the pull request's head commit.
 - `.github/workflows/release.yml` is manual (Actions → Release → Run workflow, version e.g. `3.9.1`). It fails unless the version is `X.Y.Z`, equals `"version"` in `package.json`, and tag `v<version>` doesn't exist yet. It builds `Stagehand-Setup-<version>.exe`, pushes tag `v<version>` and publishes the release.
 - Pictures, clips and fonts (≥ 8 KB) are not packed into Setup: `make-payload.py` lists them with a raw.githubusercontent.com address at the exact commit, so build Setup only from a pushed commit. Details in `docs/HISTORY.md` (4.27.0).
+- `.github/workflows/tidy.yml` is manual too (Actions → Tidy GitHub): keeps the newest 3 releases, deletes older releases, tags and old work branches. Cloud sessions can't do this themselves.
 - To release, bump `version` in `package.json` (and the HANDOFF heading) in a commit on the default branch, then run the Release workflow on that branch.
 
 ## Conventions

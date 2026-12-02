@@ -82,7 +82,6 @@ let companion = null; // 4.16: the Quest companion
 let organizer;
 let rsprofiles;
 let rigAudio;
-let glimpseLine; // TEMPORARY (4.32), see TODO.md
 let mb;
 let artistTags = null; // 4.37: the styles of your library's artists, for the Coach
 let discover;
@@ -872,7 +871,6 @@ function registerIpc() {
     if (win && !win.isDestroyed()) win.setFullScreen(!!on);
     return !!(win && win.isFullScreen());
   });
-  handle('win:titlebar', () => null); // the overlay is gone (4.5); kept so old callers don't fail
   handle('win:minimize', () => { if (win && !win.isDestroyed()) win.minimize(); });
   handle('win:maximize', () => {
     if (!win || win.isDestroyed()) return false;
@@ -971,7 +969,6 @@ function registerIpc() {
   handle('setlist:delete', (id) => library.deleteSetlist(id));
   handle('setlist:add', (id, songIds) => library.addToSetlist(id, songIds));
   handle('setlist:remove', (id, songIds) => library.removeFromSetlist(id, songIds));
-  handle('setlist:reorder', (id, songIds) => library.reorderSetlist(id, songIds));
 
   handle('edit:save', (items) => saveEdits(items));
   handle('edit:backups', (songId) => listBackups(songId));
@@ -1068,29 +1065,6 @@ function registerIpc() {
   });
 
   handle('rs:read', () => rsprofiles.read());
-  handle('rs:apply', (ops) => {
-    if (!Array.isArray(ops) || !ops.length) throw new Error('Nothing to change');
-    const clean = ops.map((o) => {
-      if (o.addList) return { addList: true };
-      if (o.removeList !== undefined) return { removeList: Number(o.removeList) };
-      return {
-        list: o.list === 'favorites' ? 'favorites' : Number(o.list),
-        add: Array.isArray(o.add) ? o.add.map(String) : undefined,
-        remove: Array.isArray(o.remove) ? o.remove.map(String) : undefined,
-        set: Array.isArray(o.set) ? o.set.map(String) : undefined,
-      };
-    });
-    return rsprofiles.apply(clean);
-  });
-  handle('rs:rename', (names) => {
-    const clean = {};
-    for (const [k, v] of Object.entries(names || {})) {
-      const i = Number(k);
-      if (Number.isInteger(i) && i >= 0 && i < 20) clean[i] = String(v ?? '').slice(0, 200);
-    }
-    if (!Object.keys(clean).length) throw new Error('Nothing to rename');
-    return rsprofiles.rename(clean);
-  });
   handle('rs:gameDir', async () => {
     const r = await dialog.showOpenDialog(win, { title: 'Find your Rocksmith 2014 folder', properties: ['openDirectory'] });
     if (r.canceled || !r.filePaths.length) return null;
@@ -1109,19 +1083,6 @@ function registerIpc() {
     } catch (err) {
       log(`Audio search reset failed: ${err.message}`);
     }
-    return rsprofiles.read();
-  });
-  handle('rs:backups', () => rsprofiles.backups());
-  handle('rs:restore', (id) => rsprofiles.restore(id));
-  handle('rs:select', (id) => {
-    settings.set({ rocksmith: { profile: id } });
-    return rsprofiles.read();
-  });
-  handle('rs:steamDir', async () => {
-    const r = await dialog.showOpenDialog(win, { title: 'Find your Steam folder', properties: ['openDirectory'] });
-    if (r.canceled || !r.filePaths.length) return null;
-    if (!fs.existsSync(path.join(r.filePaths[0], 'userdata'))) throw new Error('That folder has no "userdata" folder inside. Pick the main Steam folder.');
-    settings.set({ rocksmith: { steamDir: r.filePaths[0] } });
     return rsprofiles.read();
   });
 
@@ -1193,7 +1154,6 @@ function registerIpc() {
     return songFinder;
   };
   handle('finder:open', (item) => theFinder().open(item || null));
-  handle('finder:close', () => songFinder && songFinder.close());
   handle('finder:done', (summary = {}) => (songFinder ? songFinder.done({ title: String((summary && summary.title) || ''), text: String((summary && summary.text) || '') }) : { open: false }));
   handle('finder:updates', () => theFinder().updates());
   handle('discover:customsforge', (opts = {}) => {
@@ -1384,8 +1344,6 @@ app.whenReady().then(async () => {
   art = new ArtService({ cacheDir: D.art });
   tabs = new TabService({ log });
   rigAudio = new RigAudio({ log, appRoot: path.join(__dirname, '..', '..') });
-  // TEMPORARY (4.32): Glimpse, the screen recorder, gets Stagehand's sound (see TODO.md)
-  try { glimpseLine = new (require('./services/glimpse-line').GlimpseLine)({ rigAudio, log }); glimpseLine.start(); } catch (e) { log(`Glimpse sound line: ${e.message}`); }
   toneStore = new ToneStore(path.join(D.roaming, 'tones.json'));
   await toneStore.load();
   multiFxStore = new MultiFxStore(path.join(D.roaming, 'multifx.json'));
@@ -1567,7 +1525,6 @@ app.on('before-quit', async (e) => {
   }, 5000);
   try {
     library.close();
-    if (glimpseLine) glimpseLine.stop();
     const helperGone = rigAudio ? rigAudio.quit() : null;
     if (companion) companion.stop().catch(() => {});
     importer.stop();

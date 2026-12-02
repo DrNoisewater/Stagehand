@@ -52,13 +52,6 @@ export function venueLock(id) {
   // 4.29: every venue is open from the start; levels no longer lock any of them.
   return 0;
 }
-/** XP still needed before a venue opens (0 when it's open). */
-export function venueXpLeft(id) {
-  const st = L.st;
-  const v = st && st.venues && st.venues.find((x) => x.venue === id);
-  if (!v || v.unlocked || !st.levelXp) return 0;
-  return Math.max(0, (st.levelXp[v.level] || 0) - st.xp);
-}
 
 function take(st) {
   if (!st || typeof st.xp !== 'number') return;

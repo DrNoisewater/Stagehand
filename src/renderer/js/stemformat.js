@@ -5,9 +5,9 @@
  */
 import { api } from './api.js';
 import { state, on, emit } from './store.js';
-import { h, icon, esc, toast, modal, fmtBytes } from './ui.js';
+import { h, toast, fmtBytes } from './ui.js';
 import { parseWav } from './audio-engine.js';
-import { encodeFlac, encodeOpus, opusSupported, decodeTo, wavChannels, FORMATS } from './codec.js';
+import { encodeFlac, encodeOpus, opusSupported, decodeTo, FORMATS } from './codec.js';
 import * as stage from './stage.js';
 
 const fmtById = (id) => FORMATS.find((f) => f.id === id) || FORMATS[0];
@@ -73,7 +73,6 @@ function encodeWav(buf) {
 
 // =========================================================== converting
 const Q = { list: [], running: false, done: 0, total: 0, current: null, failed: 0 };
-export const shrinkState = Q;
 
 /** Queue songs to be stored in `format` (only from lossless stems: WAV or FLAC). */
 export function enqueue(items, format) {

@@ -72,11 +72,6 @@ function setPref(k, v) {
     localStorage.setItem(KEY, JSON.stringify(p));
   } catch (_) {}
 }
-/** How strict the scoring is: easy | medium | hard (shared by Sing along and Karaoke). */
-export const singLevel = () => (SING_LEVELS[prefs().level] ? prefs().level : 'medium');
-export function setSingLevel(v) {
-  if (SING_LEVELS[v]) setPref('level', v);
-}
 export const singLook = () => (prefs().look === 'words' ? 'words' : 'bars');
 export function setSingLook(v) {
   setPref('look', v === 'words' ? 'words' : 'bars');

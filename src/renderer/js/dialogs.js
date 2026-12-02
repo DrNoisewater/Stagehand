@@ -1,7 +1,7 @@
 import { decorativeImage } from './menu-art.js';
 /** Settings, stem engine setup, file renaming, backups and the activity pill. */
 import { api } from './api.js';
-import { state, on, emit, bump, loadLibrary, upsertSongs, loadRocksmith } from './store.js';
+import { state, on, emit, loadLibrary, upsertSongs } from './store.js';
 import { h, icon, esc, modal, toast, fmtBytes, fmtDateTime, confirmDialog, debounce, stemsLeft } from './ui.js';
 import * as actions from './actions.js';
 
@@ -421,118 +421,6 @@ const PANES = {
     el.append(setting('Split songs automatically', 'When you open a song without stems, start separating it straight away. Clicking a song once only plays a preview.', toggleCtl(s.stems.auto, (v) => saveSettings({ stems: { auto: v } }), 'Split automatically')));
     el.append(setting('Wait for the stems', 'When you open a song to play, it starts once its stems are split and loaded (they’re split for you), so the mix never changes under you. You can always press Play now.', toggleCtl(s.stems.waitFirst !== false, (v) => saveSettings({ stems: { waitFirst: v } }), 'Wait for the stems')));
     el.append(setting('Switch to stems when ready', 'Play through the stem mixer as soon as a song’s stems load, instead of the full mix.', toggleCtl(s.stems.preferStems, (v) => saveSettings({ stems: { preferStems: v } }), 'Prefer stems')));
-  },
-
-  async rocksmith(el) {
-    el.append(h('p', { text: 'Reading your Rocksmith profile…', style: { color: 'var(--ink-3)' } }));
-    const r = await loadRocksmith();
-    el.innerHTML = '';
-    const draw = async () => {
-      const rs = state.rs;
-      el.innerHTML = '';
-      const pick = h('select.input', { 'aria-label': 'Rocksmith profile', style: { maxWidth: '240px' } });
-      for (const p of rs.profiles || []) {
-        const who = p.name || p.uniqueId;
-        const acct = p.accountName ? `, Steam account ${p.accountName}` : rs.profiles.some((x) => x.account !== p.account) ? `, Steam account ${p.account}` : '';
-        pick.append(h('option', { value: p.id, text: `${who}${acct}`, selected: rs.profile && rs.profile.id === p.id ? true : null }));
-      }
-      pick.onchange = async () => {
-        state.rs = await api.rocksmith.select(pick.value);
-        bump();
-        emit('rocksmith');
-        draw();
-      };
-      const findSteam = h('button.btn.small.ghost', { type: 'button', text: rs.steam ? 'Change Steam folder' : 'Find Steam folder' });
-      findSteam.onclick = async () => {
-        try {
-          const next = await api.rocksmith.pickSteam();
-          if (next) {
-            state.rs = next;
-            bump();
-            emit('rocksmith');
-            draw();
-          }
-        } catch (err) {
-          toast({ title: 'Not a Steam folder', message: err.message, kind: 'err' });
-        }
-      };
-      if (rs.profiles && rs.profiles.length) {
-        const desc = rs.error
-          ? `<span style="color:#ffc1c1">This profile could not be read: ${esc(rs.error)}</span>`
-          : `Stagehand edits Favorites and the ${rs.lists ? rs.lists.length : 6} song lists in this profile.${rs.steam ? `<br><span class="path">${esc(rs.profile.file)}</span>` : ''}`;
-        el.append(setting('Profile', desc, pick, findSteam));
-      } else {
-        el.append(setting('Profile', rs.steam ? `No Rocksmith profile was found in ${esc(rs.steam)}. Start Rocksmith once on this PC to create one.` : 'Steam wasn’t found in its usual place. Point Stagehand at your Steam folder.', findSteam));
-      }
-      const mods = rs.rsmods || {};
-      const chooseGame = h('button.btn.small.ghost', { type: 'button', text: mods.gameDir ? 'Change game folder' : 'Find game folder' });
-      chooseGame.onclick = async () => {
-        if (await actions.pickGameFolder()) draw();
-      };
-      const nameCtl = [];
-      if (mods.gameDir && !mods.installed) {
-        const get = h('button.btn.small', { type: 'button', text: 'Get RSMods' });
-        get.onclick = () => api.shell.openExternal(actions.RSMODS_URL);
-        nameCtl.push(get);
-      }
-      nameCtl.push(chooseGame);
-      const nameDesc = !mods.gameDir
-        ? 'Stagehand couldn’t find your Rocksmith 2014 folder, which is where list names are kept. Choose it to rename lists.'
-        : mods.installed
-          ? `Double-click a song list in the sidebar to rename it, or press + to add one, up to 20. RSMods shows the names and extra lists in the game.<br><span class="path">${esc(mods.gameDir)}</span>`
-          : `Rocksmith always calls its lists SONG LIST 1 to 6. The free RSMods mod lets the game show your own names and up to 20 lists. Stagehand saves names where RSMods reads them, so they appear once it’s installed.<br><span class="path">${esc(mods.gameDir)}</span>`;
-      const pill = h('span', { class: `status-pill ${mods.installed ? 'ok' : 'warn'}`, text: mods.installed ? 'RSMods installed' : mods.gameDir ? 'RSMods not installed' : 'Game not found' });
-      el.append(setting('Song list names and extra lists', nameDesc, pill, ...nameCtl));
-      el.append(
-        setting(
-          'How changes are made',
-          'Rocksmith must be closed while Stagehand changes a list, or the game would overwrite it when it saves. Each change backs up your profile first, changes only the song lists inside it, checks the result, and updates Steam Cloud’s records so the new lists sync instead of being replaced by the old ones.'
-        )
-      );
-      if (!rs.profile) return;
-      const list = await api.rocksmith.backups().catch(() => []);
-      const box = h('div');
-      if (!list.length) {
-        box.append(h('div', { text: 'No backups yet. One is made before every change.', style: { color: 'var(--ink-3)' } }));
-      } else {
-        const t = h('table.plan-table');
-        t.innerHTML = '<thead><tr><th>Saved</th><th>Lists at the time</th><th></th></tr></thead>';
-        const tb = h('tbody');
-        for (const b of list) {
-          const tr = h('tr');
-          const inLists = b.counts.lists.reduce((a, x) => a + x, 0);
-          const counts = `${b.counts.favorites} favorites, ${inLists} song${inLists === 1 ? '' : 's'} across ${b.counts.lists.length} lists`;
-          tr.innerHTML = `<td>${esc(fmtDateTime(b.at))}${b.reason === 'before-restore' ? ' <span style="color:var(--ink-3)">(before a restore)</span>' : ''}</td><td>${esc(counts)}</td>`;
-          const td = h('td', { style: { textAlign: 'right' } });
-          const btn = h('button.btn.small', { type: 'button', text: 'Restore' });
-          btn.onclick = async () => {
-            if (!(await confirmDialog({ title: 'Restore this profile backup?', message: `Your Rocksmith profile goes back to how it was on ${fmtDateTime(b.at)}, including any progress made since. Your current profile is backed up first.`, confirm: 'Restore' }))) return;
-            btn.disabled = true;
-            try {
-              state.rs = await api.rocksmith.restore(b.id);
-              bump();
-              emit('rocksmith');
-              toast({ title: 'Profile restored' });
-              draw();
-            } catch (err) {
-              btn.disabled = false;
-              toast({ title: 'Could not restore', message: err.code === 'RS_RUNNING' ? 'Close Rocksmith first.' : err.message, kind: 'err' });
-            }
-          };
-          td.append(btn);
-          tr.append(td);
-          tb.append(tr);
-        }
-        t.append(tb);
-        box.append(h('div.plan-wrap', null, t));
-      }
-      el.append(h('h3', { text: 'Profile backups', style: { margin: '16px 0 8px', fontSize: '14px', color: 'var(--ink)' } }), box);
-      const open = h('button.btn.small.ghost', { type: 'button', text: 'Open backup folder', style: { marginTop: '8px' } });
-      open.onclick = () => api.shell.openPath(state.info.dirs.profileBackups);
-      el.append(open);
-    };
-    void r;
-    draw();
   },
 
   async saving(el) {

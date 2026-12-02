@@ -3,9 +3,8 @@ import { modesStrip } from './playmodes.js';
 import { artImg, harvest } from './artkeep.js';
 import { api } from './api.js';
 import { state, on, emit, selectedSongs, upsertSongs, setView, splitFirst } from './store.js';
-import { h, icon, esc, fmtDuration, fmtBytes, fmtDate, toast } from './ui.js';
+import { h, icon, esc, fmtDuration, toast } from './ui.js';
 import * as actions from './actions.js';
-import { setPage } from './store.js';
 import { capoOf, capoLabel } from './songbadges.js';
 
 const SONG_GELS = ['#ff6b3d', '#8c7bff', '#ff4d8d', '#33c8e0', '#9bdb5a', '#ffb547'];
@@ -13,29 +12,6 @@ function gelOf(s) {
   let x = 0;
   for (const c of String(s.artist || s.title || s.id || '')) x = (x * 31 + c.charCodeAt(0)) >>> 0;
   return SONG_GELS[x % SONG_GELS.length];
-}
-
-/** The tones a song comes with (read from its parts), cached per song. */
-const tonesCache = new Map();
-async function songTonesOf(s) {
-  const key = `${s.id}|${s.mtimeMs || 0}`;
-  if (tonesCache.has(key)) return tonesCache.get(key);
-  const out = [];
-  const seen = new Set();
-  const parts = (await api.tab.list(s.id)).filter((p) => ['lead', 'rhythm', 'combo', 'bass'].includes(p.type) && !p.bonus);
-  for (const p of parts.slice(0, 3)) {
-    try {
-      const tab = await api.tab.load(s.id, p.id);
-      for (const t of (tab.songTones && tab.songTones.tones) || []) {
-        const k = `${t.kind}|${String(t.key).toLowerCase()}`;
-        if (seen.has(k) || !t.gear || !t.gear.length) continue;
-        seen.add(k);
-        out.push(t);
-      }
-    } catch (_) {}
-  }
-  tonesCache.set(key, out);
-  return out;
 }
 
 const root = document.getElementById('inspector');

@@ -25,7 +25,7 @@ import { caps, loadCaptures, realAmpsOn, setRealAmps, packForCurated, resolveCap
 import { getRealAmp, getAllRealAmps, batch } from './realamps.js';
 import { saveTone, useTone, bySlot, freeSlot, SLOT_COUNT, SLOT_GELS, slotKey, slotKeyWords } from './tonelib.js';
 import { rotaryKnob, gearFaceplate } from './rigui.js';
-import { ampArt, cabArt, pedalArt, gearArt } from './gearart.js';
+import { ampArt, cabArt, gearArt } from './gearart.js';
 
 import { AMPS, STYLES, CABS, PEDALS, ampKnob, buildTone, styleOf, fromStyle, freshChoices } from './tonerecipes.js';
 import { pedalBoard, gateControl } from './pedalboard.js';
@@ -418,12 +418,5 @@ export async function openStepByStep({ kind = null } = {}) {
 
   hear();
   draw();
-}
-
-/** A "Create tone" button, for any page. */
-export function createToneButton({ cls = 'btn.soft', label = 'Create tone', kind = null } = {}) {
-  const b = h(`button.${cls}`, { type: 'button', html: `${icon('plus')}<span>${esc(label)}</span>`, title: 'Make a new tone step by step, hearing each choice as you play' });
-  b.onclick = () => openToneWizard({ kind });
-  return b;
 }
 
