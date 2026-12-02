@@ -1,0 +1,73 @@
+# Tidies the GitHub page by hand: Actions → Tidy GitHub → Run workflow.
+#   - Keeps the newest 3 releases (and their version tags); deletes older releases and tags.
+#     The app's updater only ever uses the newest release.
+#   - Deletes old work branches: every branch except main, one with an open pull request,
+#     or one with a commit in the last 3 days (a session may still be working on it).
+# Tick "Only show what would go" to see the list without deleting anything.
+name: Tidy GitHub
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Only show what would go (delete nothing)'
+        type: boolean
+        default: false
+      keep_releases:
+        description: 'How many of the newest releases to keep'
+        type: number
+        default: 3
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  tidy:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      DRY: ${{ inputs.dry_run }}
+      KEEP: ${{ inputs.keep_releases }}
+    steps:
+      - name: Old releases and tags
+        run: |
+          set -euo pipefail
+          [ "$KEEP" -ge 1 ] || { echo "Keep at least one release"; exit 1; }
+          # newest first, by publish date
+          gh api "repos/$REPO/releases?per_page=100" --paginate --jq '.[] | "\(.published_at // .created_at) \(.tag_name)"' \
+            | sort -r | awk '{print $2}' > releases.txt
+          head -n "$KEEP" releases.txt > keep.txt
+          echo "Keeping: $(tr '\n' ' ' < keep.txt)"
+          tail -n +"$((KEEP + 1))" releases.txt | while read -r tag; do
+            echo "Release $tag"
+            [ "$DRY" = true ] || gh release delete "$tag" --repo "$REPO" --cleanup-tag --yes
+          done
+          # tags left over without a release
+          gh api "repos/$REPO/tags?per_page=100" --paginate --jq '.[].name' | while read -r tag; do
+            grep -qxF "$tag" keep.txt && continue
+            grep -qxF "$tag" releases.txt && continue
+            echo "Tag $tag"
+            [ "$DRY" = true ] || gh api -X DELETE "repos/$REPO/git/refs/tags/$tag" --silent
+          done
+
+      - name: Old work branches
+        run: |
+          set -euo pipefail
+          default=$(gh api "repos/$REPO" --jq .default_branch)
+          gh api "repos/$REPO/pulls?state=open&per_page=100" --paginate --jq '.[].head.ref' > open.txt
+          cutoff=$(date -u -d '3 days ago' +%s)
+          gh api "repos/$REPO/branches?per_page=100" --paginate --jq '.[].name' | while read -r b; do
+            [ "$b" = "$default" ] && continue
+            if grep -qxF "$b" open.txt; then echo "Keeping $b (open pull request)"; continue; fi
+            enc=$(jq -rn --arg b "$b" '$b|@uri')
+            when=$(gh api "repos/$REPO/branches/$enc" --jq .commit.commit.committer.date)
+            if [ "$(date -u -d "$when" +%s)" -gt "$cutoff" ]; then echo "Keeping $b (worked on recently)"; continue; fi
+            echo "Branch $b"
+            [ "$DRY" = true ] || gh api -X DELETE "repos/$REPO/git/refs/heads/$b" --silent
+          done
