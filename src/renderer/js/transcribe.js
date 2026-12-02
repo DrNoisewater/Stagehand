@@ -315,8 +315,53 @@ function clean(ev) {
  * at `speed` while playing and stands still while paused.
  * `delay` (seconds of input delay) is applied here, once.
  */
-export function songTimeMap(marks, sr, delay = 0) {
+/**
+ * Timing marks are stamped when each piece of sound arrives, and arrival wobbles by a few
+ * milliseconds. Taken one by one they pull the recording apart (tiny silent gaps, a choppy
+ * sound) and nudge notes about. Within each steady stretch (same speed, no jump), put every
+ * mark on one straight line fitted through them all; keep about one mark a second.
+ */
+export function steadyMarks(marks, sr) {
   const m = marks.slice().sort((a, b) => a[0] - b[0]);
+  const out = [];
+  let run = [];
+  const flush = () => {
+    if (!run.length) return;
+    const [s0, , sp, on] = run[0];
+    const rate = on ? sp : 0;
+    // time = a + b * (samples since the stretch began); b is the speed, give or take clock drift
+    let mx = 0, my = 0;
+    for (const [s, t] of run) mx += s - s0, my += t;
+    mx /= run.length;
+    my /= run.length;
+    let sxy = 0, sxx = 0;
+    for (const [s, t] of run) sxy += (s - s0 - mx) * (t - my), sxx += (s - s0 - mx) ** 2;
+    let b = sxx > 0 ? sxy / sxx : rate / sr;
+    if (!(Math.abs(b * sr - rate) < 0.002 * Math.max(rate, 1))) b = rate / sr; // too few marks to trust a slope
+    const a = my - b * mx;
+    let last = -Infinity;
+    for (let k = 0; k < run.length; k++) {
+      const s = run[k][0];
+      if (k && k < run.length - 1 && s - last < sr) continue;
+      out.push([s, a + b * (s - s0), sp, on]);
+      last = s;
+    }
+    run = [];
+  };
+  for (const mk of m) {
+    const p = run[run.length - 1];
+    if (p) {
+      const expect = p[1] + (p[3] ? ((mk[0] - p[0]) / sr) * p[2] : 0);
+      if (p[2] !== mk[2] || p[3] !== mk[3] || Math.abs(mk[1] - expect) > 0.25) flush();
+    }
+    run.push(mk);
+  }
+  flush();
+  return out;
+}
+
+export function songTimeMap(marks, sr, delay = 0) {
+  const m = steadyMarks(marks, sr);
   return (sec) => {
     const i0 = sec * sr;
     if (!m.length) return sec;
