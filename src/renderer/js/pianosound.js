@@ -4,11 +4,11 @@
  * silly ones (fart, cat, laser). Every sound is made on the fly: nothing to download.
  * Turn your piano's own speakers down (or its volume to 0) so you hear only this.
  *
- * Plays through its own low-delay sound path (like the guitar rig), to the output you picked for the rig.
+ * Plays through the app's sound bus for extra sounds (engine.extraOut()), so it reaches the sound engine like the song.
  * The sustain pedal holds notes. Settings › Guitar & bass › Piano keyboard, and the Piano chip's menu.
  */
 import { keyboard } from './midi.js';
-import { rig } from './rig.js';
+import { engine } from './stage.js';
 
 const KEY = 'stagehand.pianoSound';
 export const SOUNDS = [
@@ -89,23 +89,22 @@ export const pianoSound = new (class extends EventTarget {
   }
   setVolume(v) {
     this.p.vol = Math.max(0, Math.min(1, Number(v) || 0));
-    if (this.out) this.out.gain.setTargetAtTime(this.p.vol, this.ctx.currentTime, 0.02);
+    if (this.out && this.ctx) this.out.gain.setTargetAtTime(this.p.vol, this.ctx.currentTime, 0.02);
     this._save();
   }
 
+  /** The sound path: built on the app's extra-sounds bus, rebuilt when the song player is. */
   _ctx() {
-    if (this.ctx) {
-      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
-      return this.ctx;
-    }
-    let ctx;
-    try {
-      ctx = new AudioContext({ latencyHint: 0 });
-    } catch (_) {
-      ctx = new AudioContext({ latencyHint: 'interactive' });
-    }
+    if (this.ctx && engine.ctx === this.ctx) return this.ctx;
+    if (!this._building) this._building = this._build().finally(() => (this._building = null));
+    return null;
+  }
+  async _build() {
+    const { ctx, node } = await engine.extraOut();
+    if (this.ctx === ctx) return;
+    this.voices.clear();
+    this.held.clear();
     this.ctx = ctx;
-    if (rig.sinkId && ctx.setSinkId) ctx.setSinkId(rig.sinkId).catch(() => {});
     // a little room around the sound, then a limiter so big chords don't clip
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -10;
@@ -121,14 +120,14 @@ export const pianoSound = new (class extends EventTarget {
     verb.buffer = roomImpulse(ctx, 1.6);
     this.dry.connect(comp);
     this.wet.connect(verb).connect(comp);
-    comp.connect(this.out).connect(ctx.destination);
+    comp.connect(this.out).connect(node);
     this.noise = noiseBuffer(ctx);
-    return ctx;
   }
 
   noteOn(midi, vel = 100) {
     if (!this.p.on && !this._demo) return;
     const ctx = this._ctx();
+    if (!ctx) return; // the sound path is still being made (a moment, the first time)
     const old = this.voices.get(midi);
     if (old) old.stop(ctx.currentTime, 0.03);
     this.held.delete(midi);
@@ -161,7 +160,9 @@ export const pianoSound = new (class extends EventTarget {
     this.held.clear();
   }
   /** A short tune in the chosen sound (Settings' Hear it). */
-  demo() {
+  async demo() {
+    this._ctx();
+    if (this._building) await this._building;
     const notes = [60, 64, 67, 72, 67, 64, 60];
     this._demo = true;
     notes.forEach((m, i) => {
