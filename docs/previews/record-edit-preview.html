@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stagehand · Record and edit, new look (preview)</title>
+<style>
+:root{
+  --bg:#090c12; --panel:rgba(255,255,255,.035); --line:rgba(255,255,255,.08); --line2:rgba(255,255,255,.14);
+  --ink:#eef1f6; --ink2:#a9b1bf; --ink3:#6c7484;
+  --amber:#ffb547; --rec:#ff4b55; --ok:#45d07c; --blue:#3da5ff;
+  --r:14px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(1400px 700px at 15% -10%,#1d1420,transparent),radial-gradient(1000px 600px at 100% 0,#0f1a2a,transparent),var(--bg);
+  color:var(--ink);font:14px/1.4 "Segoe UI Variable","Segoe UI",system-ui,sans-serif;padding:36px 40px 80px}
+h1{font-size:28px;margin:0 0 4px;font-weight:750;letter-spacing:-.01em}
+.lede{color:var(--ink2);margin:0 0 30px;max-width:760px}
+.step{display:flex;align-items:center;gap:10px;margin:40px 0 12px;font-weight:700;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink2)}
+.step b{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--amber);color:#1a1206;letter-spacing:0}
+.note{color:var(--ink3);font-size:13px;margin:10px 2px 0;max-width:900px}
+.i{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button{font:inherit;color:inherit;cursor:pointer;white-space:nowrap}
+.time{white-space:nowrap}
+
+/* shared pieces */
+.glass{background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.02));border:1px solid var(--line);border-radius:var(--r);
+  box-shadow:0 20px 50px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.06);backdrop-filter:blur(14px)}
+.ibtn{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:10px;border:1px solid transparent;background:transparent;color:var(--ink2);transition:.15s}
+.ibtn:hover{background:rgba(255,255,255,.07);color:var(--ink)}
+.pbtn{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 16px;border-radius:11px;border:0;background:var(--amber);color:#1a1206;font-weight:700;box-shadow:0 6px 20px rgba(255,181,71,.28)}
+.gbtn{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px;border-radius:11px;border:1px solid var(--line2);background:rgba(255,255,255,.04);color:var(--ink)}
+.gbtn:hover{background:rgba(255,255,255,.08)}
+.kbd{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 4px;border-radius:5px;border:1px solid var(--line2);border-bottom-width:2px;font-size:10.5px;font-weight:700;color:var(--ink2)}
+.seg{display:inline-flex;padding:3px;border-radius:12px;background:rgba(0,0,0,.35);border:1px solid var(--line)}
+.seg button{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border:0;border-radius:9px;background:transparent;color:var(--ink2);font-weight:600;font-size:13px}
+.seg button.on{background:rgba(255,255,255,.12);color:var(--ink);box-shadow:inset 0 1px 0 rgba(255,255,255,.1)}
+
+/* 1 · recording */
+.stage1{position:relative;height:300px;border-radius:18px;overflow:hidden;border:1px solid var(--line);background:#05070c}
+.stage1 canvas{position:absolute;inset:0;width:100%;height:100%}
+.recpill{position:absolute;left:50%;top:18px;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:8px 8px 8px 16px;border-radius:999px}
+.recdot{width:12px;height:12px;border-radius:50%;background:var(--rec);box-shadow:0 0 0 0 rgba(255,75,85,.7);animation:pulse 1.2s ease-out infinite}
+@keyframes pulse{to{box-shadow:0 0 0 12px rgba(255,75,85,0)}}
+.rectime{font-variant-numeric:tabular-nums;font-weight:700;font-size:18px;letter-spacing:.02em}
+.meter{display:flex;gap:2px;align-items:flex-end;height:22px}
+.meter i{width:4px;border-radius:2px;background:var(--ok);opacity:.25}
+.meter i.lit{opacity:1}
+.stopbtn{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;border-radius:999px;border:0;background:var(--rec);color:#fff;font-weight:700}
+.stopbtn span.sq{width:11px;height:11px;border-radius:2px;background:#fff}
+.livetab{position:absolute;left:24px;right:24px;bottom:18px;height:92px;border-radius:12px;padding:6px 0;overflow:hidden}
+
+/* 2 · your take */
+.takewrap{display:grid;place-items:center;padding:34px;border-radius:18px;border:1px solid var(--line);background:rgba(0,0,0,.35)}
+.take{width:min(760px,100%);padding:0;overflow:hidden}
+.take .bar{height:3px;background:linear-gradient(90deg,#ff4b55,#ffcf3a,#3da5ff,#ff9a3c,#45d07c,#b67dff)}
+.take .in{padding:22px 24px 22px}
+.kicker{display:inline-flex;align-items:center;gap:7px;font-size:11px;font-weight:750;letter-spacing:.12em;text-transform:uppercase;color:var(--rec)}
+.take h2{font-size:26px;margin:4px 0 2px;font-weight:750;letter-spacing:-.01em}
+.sub{color:var(--ink3);font-variant-numeric:tabular-nums}
+.sub span+span::before{content:"·";margin:0 8px}
+.takehead{display:flex;align-items:flex-start;gap:16px}
+.crew{margin-left:auto;width:64px;height:64px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#3a2d4f,#171320);border:1px dashed var(--line2);display:grid;place-items:center;color:var(--ink3);font-size:10px;text-align:center}
+.steps{display:flex;gap:6px;margin:18px 0 14px}
+.steps div{flex:1;display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.03);border:1px solid var(--line);color:var(--ink3);font-size:12.5px;font-weight:600}
+.steps div.done{color:var(--ink2)} .steps div.done .dotc{background:var(--ok);border-color:var(--ok);color:#0c1a12}
+.steps div.now{color:var(--ink);border-color:rgba(255,181,71,.5);box-shadow:0 0 0 3px rgba(255,181,71,.08)}
+.steps div.now .dotc{border-color:var(--amber);border-top-color:transparent;animation:spin .9s linear infinite}
+.dotc{width:16px;height:16px;border-radius:50%;border:2px solid var(--line2);display:grid;place-items:center;flex:none}
+.dotc svg{width:10px;height:10px;stroke-width:3.5}
+@keyframes spin{to{transform:rotate(360deg)}}
+.takeview{position:relative;height:150px;border-radius:12px;background:linear-gradient(180deg,#0c1017,#121722);border:1px solid var(--line);overflow:hidden}
+.takeview canvas{width:100%;height:100%;display:block}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0 18px}
+.stat{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid var(--line)}
+.stat .ic{display:grid;place-items:center;width:34px;height:34px;border-radius:10px}
+.stat b{display:block;font-size:20px;font-variant-numeric:tabular-nums;line-height:1}
+.stat small{color:var(--ink3)}
+.stat.warn{border-color:rgba(255,181,71,.35);background:rgba(255,181,71,.06)}
+.actions{display:flex;gap:10px;align-items:center}
+.actions .grow{flex:1}
+
+/* 3 · edit screen */
+.ed{display:grid;grid-template-rows:auto auto 1fr auto;gap:12px;height:760px;padding:14px;border-radius:18px;border:1px solid var(--line);
+  background:radial-gradient(900px 400px at 10% -20%,#24161c,transparent),#0a0d13;position:relative;overflow:hidden}
+.edtop{display:flex;align-items:center;gap:10px}
+.edtop .title{display:flex;flex-direction:column;line-height:1.15}
+.edtop .title b{font-size:20px;font-weight:750}
+.chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:999px;font-size:11px;font-weight:750;letter-spacing:.08em;text-transform:uppercase}
+.saved{display:inline-flex;align-items:center;gap:7px;color:var(--ink3);font-size:13px;margin:0 6px}
+.saved i{width:8px;height:8px;border-radius:50%;background:var(--amber);box-shadow:0 0 8px var(--amber)}
+.grow{flex:1}
+.vsep{width:1px;height:24px;background:var(--line)}
+.edmid{display:grid;grid-template-columns:1fr 260px;gap:12px;height:240px}
+.hw{position:relative;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:#05070d}
+.hw{min-height:0}.hw canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hwlabel{position:absolute;left:12px;top:10px;font-size:10.5px;font-weight:750;letter-spacing:.12em;text-transform:uppercase;color:rgba(255,255,255,.5)}
+.rail{min-height:0;display:flex;flex-direction:column;padding:14px;gap:10px}
+.ring{display:flex;align-items:center;gap:12px}
+.ring svg{width:52px;height:52px}
+.ring b{font-size:15px} .ring small{display:block;color:var(--ink3)}
+.chk{display:flex;flex-direction:column;gap:6px;overflow:auto}
+.chk div{display:flex;align-items:center;gap:10px;padding:7px 9px;border-radius:9px;font-size:13px;color:var(--ink2);border:1px solid transparent}
+.chk div.sel{background:rgba(255,181,71,.08);border-color:rgba(255,181,71,.35);color:var(--ink)}
+.chk div.ok{color:var(--ink3);text-decoration:line-through}
+.chk .pip{width:9px;height:9px;border-radius:50%;flex:none}
+.chk .t{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--ink3);font-size:12px}
+.tab{position:relative;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:linear-gradient(180deg,#0c1017,#10151e)}
+.tab{min-height:0}.tab canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.pop{position:absolute;display:flex;align-items:center;gap:4px;padding:5px;border-radius:12px;z-index:3}
+.pop .ibtn{width:32px;height:32px}
+.pop .fret{display:flex;align-items:center;gap:2px;padding:0 4px;font-weight:750;font-variant-numeric:tabular-nums}
+.dock{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:16px}
+.playc{width:48px;height:48px;border-radius:50%;border:0;background:var(--amber);color:#1a1206;display:grid;place-items:center;box-shadow:0 6px 24px rgba(255,181,71,.35)}
+.playc .i{width:20px;height:20px;fill:#1a1206;stroke:none}
+.time{font-variant-numeric:tabular-nums;font-weight:700}
+.time small{color:var(--ink3);font-weight:500}
+.fad{display:flex;align-items:center;gap:6px;color:var(--ink3)}
+.fad .knob{position:relative;width:62px;height:6px;border-radius:3px;background:rgba(255,255,255,.1)}
+.fad .knob i{position:absolute;left:0;top:0;bottom:0;border-radius:3px}
+.fad .knob i::after{content:"";position:absolute;right:-6px;top:-4px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.6)}
+.tog{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 12px;border-radius:10px;border:1px solid var(--line2);background:transparent;color:var(--ink2);font-weight:600;font-size:13px}
+.tog.on{border-color:rgba(255,181,71,.55);color:var(--amber);background:rgba(255,181,71,.08)}
+.keys{position:absolute;right:8px;top:4px;z-index:2;padding:2px 8px;border-radius:8px;background:rgba(10,13,19,.85);display:flex;gap:14px;color:var(--ink3);font-size:12px}
+.keys span{display:inline-flex;align-items:center;gap:5px}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:14px}
+.compare div{padding:14px 16px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink2);font-size:13px}
+.compare>div>b{display:block;color:var(--ink);margin-bottom:6px}
+.compare ul{margin:0;padding-left:18px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="play" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/></symbol>
+  <symbol id="redo" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 000 10h3"/></symbol>
+  <symbol id="share" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/></symbol>
+  <symbol id="trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+  <symbol id="hand" viewBox="0 0 24 24"><path d="M8 13V5.5a1.5 1.5 0 013 0V11m0-6.5a1.5 1.5 0 013 0V11m0-5a1.5 1.5 0 013 0v7c0 4-2.5 7-6.5 7-3 0-4.6-1.6-6-4l-2-3.5a1.5 1.5 0 012.6-1.5L8 13"/></symbol>
+  <symbol id="ear" viewBox="0 0 24 24"><path d="M7 9a5 5 0 0110 0c0 3-3 4-3 7a3 3 0 01-6 0"/><path d="M10 9a2 2 0 014 0"/></symbol>
+  <symbol id="guitar" viewBox="0 0 24 24"><path d="M14 10l6-6M17 3l4 4"/><path d="M11.5 9.5c-2-1.5-5-1-6.5 1-1.2 1.6-.3 3-1.5 4.5-1 1.3-.5 3.5 1.5 5s4.2 1.5 5 .5c1.5-1.2 2.9-.3 4.5-1.5 2-1.5 2.5-4.5 1-6.5z"/><circle cx="10" cy="14" r="1.5"/></symbol>
+  <symbol id="drum" viewBox="0 0 24 24"><ellipse cx="12" cy="9" rx="8" ry="3"/><path d="M4 9v6c0 1.7 3.6 3 8 3s8-1.3 8-3V9M8 3l3 5M16 3l-3 5"/></symbol>
+  <symbol id="wave" viewBox="0 0 24 24"><path d="M3 12h2l2-6 3 12 3-9 2 6 2-3h4"/></symbol>
+  <symbol id="notes" viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></symbol>
+  <symbol id="chord" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M5 8h14M5 13h14M10 3v18M14 3v18"/><circle cx="12" cy="10.5" r="1.3" fill="currentColor"/></symbol>
+  <symbol id="flag" viewBox="0 0 24 24"><path d="M5 21V4h11l-2 4 2 4H5"/></symbol>
+  <symbol id="zin" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5M8.5 11h5M11 8.5v5"/></symbol>
+  <symbol id="zout" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5M8.5 11h5"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="loop" viewBox="0 0 24 24"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 014-4h12M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 01-4 4H4"/></symbol>
+</svg>
+
+<h1>Record and edit: the new look</h1>
+<p class="lede">A preview only, nothing in the app has changed yet. Same features you have today, laid out cleaner: fewer words, bigger targets, colour and glow to show what’s going on. Tell me what to change before I build it.</p>
+
+<div class="step"><b>1</b> While you record</div>
+<div class="stage1" id="s1">
+  <canvas id="c1"></canvas>
+  <div class="recpill glass">
+    <span class="recdot"></span><span class="rectime" id="rt">0:12</span>
+    <div class="meter" id="meter"></div>
+    <button class="stopbtn"><span class="sq"></span>Stop <span class="kbd" style="color:#fff;border-color:rgba(255,255,255,.5)">R</span></button>
+  </div>
+  <div class="livetab glass"><canvas id="c1b" style="width:100%;height:100%"></canvas></div>
+</div>
+<p class="note">A small floating bar instead of a chip: red pulse, time, your level as a little meter (green, amber, red if you clip), and the notes Stagehand hears appear live at the bottom so you know it’s catching you.</p>
+
+<div class="step"><b>2</b> Your take, right after Stop</div>
+<div class="takewrap">
+  <div class="take glass">
+    <div class="bar"></div>
+    <div class="in">
+      <div class="takehead">
+        <div>
+          <span class="kicker"><svg class="i" style="width:14px;height:14px"><use href="#wave"/></svg>New riff</span>
+          <h2>Saturday riff</h2>
+          <div class="sub"><span>0:15</span><span>Guitar</span><span>E standard</span><span>98 BPM</span></div>
+        </div>
+        <div class="crew">the crew<br>drops by</div>
+      </div>
+      <div class="steps">
+        <div class="done"><span class="dotc"><svg class="i"><use href="#check"/></svg></span>Listening</div>
+        <div class="done"><span class="dotc"><svg class="i"><use href="#check"/></svg></span>Notes and chords</div>
+        <div class="now"><span class="dotc"></span>Strings and frets</div>
+      </div>
+      <div class="takeview"><canvas id="c2"></canvas></div>
+      <div class="stats">
+        <div class="stat"><span class="ic" style="background:rgba(61,165,255,.14);color:var(--blue)"><svg class="i"><use href="#notes"/></svg></span><div><b>42</b><small>notes</small></div></div>
+        <div class="stat"><span class="ic" style="background:rgba(69,208,124,.14);color:var(--ok)"><svg class="i"><use href="#chord"/></svg></span><div><b>4</b><small>chords</small></div></div>
+        <div class="stat warn"><span class="ic" style="background:rgba(255,181,71,.16);color:var(--amber)"><svg class="i"><use href="#flag"/></svg></span><div><b>3</b><small>to check</small></div></div>
+      </div>
+      <div class="actions">
+        <button class="gbtn"><svg class="i"><use href="#ear"/></svg>Listen</button>
+        <button class="gbtn"><svg class="i"><use href="#hand"/></svg>Check the 3</button>
+        <span class="grow"></span>
+        <button class="pbtn"><svg class="i" style="fill:#1a1206;stroke:none"><use href="#play"/></svg>Play my riff</button>
+      </div>
+    </div>
+  </div>
+</div>
+<p class="note">Three steps light up as Stagehand works, so you see how far along it is. The notes land on the waveform in string colours; anything it wasn’t sure of glows amber, and “Check the 3” jumps straight to them in the edit screen.</p>
+
+<div class="step"><b>3</b> The edit screen</div>
+<div class="ed">
+  <div class="edtop">
+    <button class="ibtn" title="Close"><svg class="i"><use href="#x"/></svg></button>
+    <span class="chip" style="background:rgba(255,75,85,.14);color:var(--rec)">Riff</span>
+    <div class="title"><b>Saturday riff</b><span class="sub"><span>Guitar</span><span>E standard</span></span></div>
+    <span class="grow"></span>
+    <span class="saved"><i></i>Not saved yet</span>
+    <button class="ibtn" title="Undo"><svg class="i"><use href="#undo"/></svg></button>
+    <button class="ibtn" title="Redo"><svg class="i"><use href="#redo"/></svg></button>
+    <span class="vsep"></span>
+    <button class="ibtn" title="Export for Rocksmith"><svg class="i"><use href="#share"/></svg></button>
+    <button class="pbtn"><svg class="i"><use href="#check"/></svg>Save</button>
+  </div>
+  <div class="edmid">
+    <div class="hw"><canvas id="c3"></canvas><span class="hwlabel">On the highway</span></div>
+    <div class="rail glass">
+      <div class="ring">
+        <svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="21" stroke="rgba(255,255,255,.1)" stroke-width="6" fill="none"/>
+          <circle cx="26" cy="26" r="21" stroke="#ffb547" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="44 132" transform="rotate(-90 26 26)"/>
+          <text x="26" y="31" text-anchor="middle" fill="#eef1f6" font-size="14" font-weight="700">1/3</text></svg>
+        <div><b>To check</b><small>Amber notes, oldest first</small></div>
+      </div>
+      <div class="chk">
+        <div class="ok"><span class="pip" style="background:var(--ok)"></span>G string, fret 7<span class="t">0:02.4</span></div>
+        <div class="sel"><span class="pip" style="background:var(--amber);box-shadow:0 0 8px var(--amber)"></span>A string, fret 5<span class="t">0:06.1</span></div>
+        <div><span class="pip" style="background:var(--amber)"></span>Bend or slide?<span class="t">0:11.8</span></div>
+      </div>
+      <span class="grow"></span>
+      <button class="gbtn" style="justify-content:center"><svg class="i"><use href="#check"/></svg>It’s right <span class="kbd">C</span></button>
+    </div>
+  </div>
+  <div class="tab" id="tabbox">
+    <canvas id="c4"></canvas>
+    <div class="keys"><span><span class="kbd">Space</span>play</span><span><span class="kbd">↑</span><span class="kbd">↓</span>fret</span><span><span class="kbd">C</span>it’s right</span><span><span class="kbd">Del</span>remove</span><span>double-click to add</span></div>
+    <div class="pop glass" id="pop">
+      <button class="ibtn" title="A fret down"><svg class="i"><use href="#down"/></svg></button>
+      <span class="fret">5</span>
+      <button class="ibtn" title="A fret up"><svg class="i"><use href="#up"/></svg></button>
+      <span class="vsep"></span>
+      <button class="ibtn" title="It’s right" style="color:var(--ok)"><svg class="i"><use href="#check"/></svg></button>
+      <button class="ibtn" title="Delete" style="color:var(--rec)"><svg class="i"><use href="#trash"/></svg></button>
+    </div>
+  </div>
+  <div class="dock glass">
+    <button class="playc"><svg class="i"><use href="#play"/></svg></button>
+    <div class="time">0:06.1 <small>/ 0:15</small></div>
+    <span class="vsep"></span>
+    <div class="seg"><button class="on"><svg class="i" style="width:15px;height:15px"><use href="#wave"/></svg>My take</button><button>Both</button><button><svg class="i" style="width:15px;height:15px"><use href="#guitar"/></svg>Chart</button></div>
+    <button class="tog on"><svg class="i" style="width:16px;height:16px"><use href="#drum"/></svg>Groove</button>
+    <div class="seg"><button>50%</button><button>75%</button><button class="on">100%</button></div>
+    <button class="tog"><svg class="i" style="width:16px;height:16px"><use href="#loop"/></svg>Loop</button>
+    <span class="grow"></span>
+    <div class="fad" title="Take"><svg class="i" style="width:15px;height:15px"><use href="#wave"/></svg><span class="knob"><i style="width:78%;background:var(--rec)"></i></span></div>
+    <div class="fad" title="Chart"><svg class="i" style="width:15px;height:15px"><use href="#guitar"/></svg><span class="knob"><i style="width:55%;background:var(--blue)"></i></span></div>
+    <div class="fad" title="Groove"><svg class="i" style="width:15px;height:15px"><use href="#drum"/></svg><span class="knob"><i style="width:40%;background:var(--ok)"></i></span></div>
+    <span class="vsep"></span>
+    <button class="tog"><svg class="i" style="width:16px;height:16px"><use href="#hand"/></svg>Fret 5</button>
+    <button class="ibtn" title="Zoom out"><svg class="i"><use href="#zout"/></svg></button>
+    <button class="ibtn" title="Zoom in"><svg class="i"><use href="#zin"/></svg></button>
+  </div>
+</div>
+
+<div class="compare">
+  <div><b>What changes</b><ul>
+    <li>One slim top bar: close, title, save state, undo/redo, Save.</li>
+    <li>“Previous / Next to check” becomes a <b>To check</b> list beside the highway with a progress ring: click one to jump there.</li>
+    <li>Click a note and a small bubble pops up on it: fret down/up, it’s right, delete.</li>
+    <li>Everything you hear sits in one dock at the bottom: play, what you hear, groove, speed, loop, three volume sliders with icons.</li>
+    <li>The long line of instructions becomes small key caps; the ruler shows bars and beats; selected note glows.</li>
+  </ul></div>
+  <div><b>What stays the same</b><ul>
+    <li>Every feature and key you use now: dragging notes, strings by dragging up/down, typing a fret, double-click to add, the Neck choice, Export for Rocksmith.</li>
+    <li>The live highway preview in your own look and venue.</li>
+    <li>The crew dropping by on the take card.</li>
+    <li>Nothing is saved until you press Save.</li>
+  </ul></div>
+</div>
+
+<script>
+const COL=['#ff4b55','#ffcf3a','#3da5ff','#ff9a3c','#45d07c','#b67dff'];
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function fit(c){const r=c.getBoundingClientRect(),d=devicePixelRatio||1;c.width=r.width*d;c.height=r.height*d;const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);return [x,r.width,r.height];}
+function rr(x,X,Y,w,h,r){x.beginPath();x.roundRect(X,Y,w,h,r);}
+// a made-up riff: [time s, string 0..5 (0 = high e), fret, length s, unsure]
+const RIFF=[];(function(){let t=.3;const pat=[[5,5],[5,7],[4,5],[4,7],[3,5],[3,7],[4,7],[4,5]];for(let b=0;b<4;b++){for(const [s,f] of pat){RIFF.push([t,s,f,.28,(b==1&&s==4&&f==5)||(b==3&&s==3&&f==7)]);t+=.42;}t+=.2;}RIFF.push([t,2,7,.9,true]);})();
+const LEN=15;
+function wave(t){return (Math.sin(t*37)*.5+Math.sin(t*91)*.3)*Math.exp(-((t*2.38)%1)*2.2)*.9;}
+
+// 1 · recording
+const meter=document.getElementById('meter');for(let i=0;i<14;i++){const e=document.createElement('i');e.style.height=(6+i*1.1)+'px';e.style.background=i>11?'var(--rec)':i>8?'var(--amber)':'var(--ok)';meter.append(e);}
+function draw1(now){
+  const [x,w,h]=fit(document.getElementById('c1'));
+  // a hint of the highway behind
+  const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,'#0a0e18');g.addColorStop(1,'#03050a');x.fillStyle=g;x.fillRect(0,0,w,h);
+  x.strokeStyle='rgba(255,255,255,.05)';for(let i=0;i<=6;i++){x.beginPath();x.moveTo(w/2+(i-3)*30,40);x.lineTo(w/2+(i-3)*200,h);x.stroke();}
+  const t=now/1000;
+  // live tab
+  const [y,W,H]=fit(document.getElementById('c1b'));
+  const lane=(H-12)/6;
+  for(let s=0;s<6;s++){y.strokeStyle=COL[s]+'40';y.beginPath();y.moveTo(0,6+lane*(s+.5));y.lineTo(W,6+lane*(s+.5));y.stroke();}
+  const head=calm?LEN*.6:(t%LEN), px=70;
+  for(const [nt,s,f,l,u] of RIFF){if(nt>head)continue;const X=W-40-(head-nt)*px;if(X<-60)continue;const Y=6+lane*(s+.5);
+    y.fillStyle=COL[s]+'33';rr(y,X,Y-6,l*px,12,6);y.fill();
+    y.fillStyle=COL[s];y.beginPath();y.arc(X,Y,8,0,7);y.fill();y.fillStyle='#0a0d13';y.font='700 10px Segoe UI,system-ui';y.textAlign='center';y.fillText(f,X,Y+3.5);}
+  y.fillStyle='rgba(255,75,85,.9)';y.fillRect(W-40,0,2,H);
+  document.getElementById('rt').textContent='0:'+String(Math.floor(head)).padStart(2,'0');
+  const lvl=Math.abs(wave(head))*14+2;meter.querySelectorAll('i').forEach((e,i)=>e.classList.toggle('lit',i<lvl));
+}
+
+// 2 · take card
+function draw2(now){
+  const [x,w,h]=fit(document.getElementById('c2'));
+  const mid=h*.42,amp=h*.3;
+  x.fillStyle='rgba(255,255,255,.18)';
+  for(let X=0;X<w;X+=2){const t=X/w*LEN;let m=0;for(let k=0;k<4;k++)m=Math.max(m,Math.abs(wave(t+k*.003)));const a=m*amp*(t<9.6?1:.4);x.fillRect(X,mid-a,1.4,a*2);}
+  const sweep=calm?w*.7:((now/1000*.25)%1)*w;
+  const lg=x.createLinearGradient(sweep-80,0,sweep,0);lg.addColorStop(0,'rgba(255,181,71,0)');lg.addColorStop(1,'rgba(255,181,71,.25)');x.fillStyle=lg;x.fillRect(sweep-80,0,80,h);
+  const lane=(h-mid-amp)/6*0.9, top=mid+amp-4;
+  for(const [nt,s,f,l,u] of RIFF){const X=nt/LEN*w;if(X>sweep&&!calm)continue;const Y=top+(s+.5)*lane+4;
+    x.fillStyle=u?'#ffb547':COL[s];x.globalAlpha=.9;rr(x,X,Y-3,Math.max(6,l/LEN*w),6,3);x.fill();x.globalAlpha=1;
+    if(u){x.shadowColor='#ffb547';x.shadowBlur=10;x.strokeStyle='#ffb547';x.setLineDash([3,2]);rr(x,X-3,Y-6,Math.max(6,l/LEN*w)+6,12,5);x.stroke();x.setLineDash([]);x.shadowBlur=0;}}
+}
+
+// 3 · highway preview
+function draw3(now){
+  const [x,w,h]=fit(document.getElementById('c3'));
+  const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,'#070a14');g.addColorStop(1,'#0d1222');x.fillStyle=g;x.fillRect(0,0,w,h);
+  const hy=h*.08, cx=w/2, bw=w*.62, tw=w*.12;
+  const P=(u,z)=>{const k=z*z;return [cx+(u-.5)*(tw+(bw-tw)*k), hy+(h-30-hy)*k];};
+  x.fillStyle='rgba(255,255,255,.03)';x.beginPath();x.moveTo(...P(0,0));x.lineTo(...P(1,0));x.lineTo(...P(1,1));x.lineTo(...P(0,1));x.fill();
+  for(let s=0;s<6;s++){const u=(s+.5)/6;x.strokeStyle=COL[5-s]+'55';x.lineWidth=1.2;x.beginPath();x.moveTo(...P(u,0));x.lineTo(...P(u,1));x.stroke();}
+  const t=calm?6.1:(6+(now/1000)%6), view=3;
+  const bar=60/98*4;for(let b=Math.ceil(t/bar)*bar;b<t+view;b+=bar){const z=1-(b-t)/view;x.strokeStyle='rgba(255,255,255,.12)';x.beginPath();x.moveTo(...P(0,z));x.lineTo(...P(1,z));x.stroke();}
+  for(const [nt,s,f,l,u] of RIFF){const d=nt-t;if(d<-.15||d>view)continue;const z=1-d/view;const [X,Y]=P((5-s+.5)/6,z);const r=4+z*12;
+    x.shadowColor=COL[s];x.shadowBlur=z*18;x.fillStyle=COL[s];rr(x,X-r*1.3,Y-r*.7,r*2.6,r*1.4,r*.5);x.fill();x.shadowBlur=0;
+    x.fillStyle='#0a0d13';x.font=`700 ${Math.round(r)}px Segoe UI,system-ui`;x.textAlign='center';x.fillText(f,X,Y+r*.35);}
+  const [lx,ly]=P(0,1),[rx]=P(1,1);x.fillStyle='rgba(255,181,71,.9)';x.shadowColor='#ffb547';x.shadowBlur=14;x.fillRect(lx,ly-1,rx-lx,2);x.shadowBlur=0;
+}
+
+// 3 · tab editor
+const SEL=4;
+function draw4(now){
+  const c=document.getElementById('c4');const [x,w,h]=fit(c);
+  const ruler=26, waveH=40, top=ruler+waveH+8, lane=(h-top-14)/6, px=w/9.5, t0=1.2;
+  const X=(t)=>(t-t0)*px+40;
+  // ruler: bars and beats
+  x.fillStyle='rgba(255,255,255,.03)';x.fillRect(0,0,w,ruler);
+  const beat=60/98;for(let b=0;b*beat<LEN;b++){const bx=X(b*beat);if(bx<0||bx>w)continue;const bar=b%4==0;
+    x.strokeStyle=bar?'rgba(255,255,255,.22)':'rgba(255,255,255,.07)';x.beginPath();x.moveTo(bx,bar?6:16);x.lineTo(bx,h);x.stroke();
+    if(bar){x.fillStyle='#a9b1bf';x.font='700 11px Segoe UI,system-ui';x.textAlign='left';x.fillText(b/4+1,bx+5,17);}}
+  // loop region
+  x.fillStyle='rgba(61,165,255,.10)';x.fillRect(X(4.4),ruler,X(7.6)-X(4.4),h-ruler);x.fillStyle='#3da5ff';x.fillRect(X(4.4),ruler,X(7.6)-X(4.4),3);
+  // waveform
+  const wm=ruler+waveH/2+4;x.fillStyle='rgba(255,75,85,.55)';
+  for(let p=0;p<w;p+=2){const t=(p-40)/px+t0;if(t<0)continue;const a=Math.abs(wave(t))*waveH*.45;x.fillRect(p,wm-a,1.4,a*2);}
+  // strings
+  for(let s=0;s<6;s++){const y=top+lane*(s+.5);x.strokeStyle=COL[s]+'38';x.lineWidth=2;x.beginPath();x.moveTo(0,y);x.lineTo(w,y);x.stroke();
+    x.fillStyle=COL[s];x.font='800 11px Segoe UI,system-ui';x.textAlign='center';x.fillText('eBGDAE'[s],14,y+4);}
+  x.lineWidth=1;
+  // notes
+  RIFF.forEach(([nt,s,f,l,u],i)=>{const nx=X(nt),y=top+lane*(s+.5),nw=Math.max(26,l*px),r=Math.min(14,lane*.42);if(nx>w||nx+nw<0)return;
+    const sel=i===SEL;
+    x.fillStyle=COL[s]+(sel?'55':'2e');rr(x,nx,y-r*.55,nw,r*1.1,r*.55);x.fill();
+    x.shadowColor=sel?'#fff':u?'#ffb547':COL[s];x.shadowBlur=sel?18:u?12:6;
+    x.fillStyle=COL[s];x.beginPath();x.arc(nx,y,r,0,7);x.fill();x.shadowBlur=0;
+    if(u){x.strokeStyle='#ffb547';x.lineWidth=2;x.setLineDash([4,3]);x.beginPath();x.arc(nx,y,r+4,0,7);x.stroke();x.setLineDash([]);x.lineWidth=1;}
+    if(sel){x.strokeStyle='#fff';x.lineWidth=2.5;x.beginPath();x.arc(nx,y,r+3,0,7);x.stroke();x.lineWidth=1;
+      x.fillStyle='#fff';rr(x,nx+nw-3,y-7,6,14,3);x.fill();
+      const pop=document.getElementById('pop');pop.style.left=(nx-90)+'px';pop.style.top=(y-r-60)+'px';}
+    x.fillStyle='#0a0d13';x.font=`800 ${Math.round(r*1.05)}px Segoe UI,system-ui`;x.textAlign='center';x.fillText(f,nx,y+r*.38);});
+  // a heard-but-not-charted ghost
+  {const y=top+lane*1.5;x.strokeStyle='rgba(255,255,255,.35)';x.setLineDash([3,3]);x.beginPath();x.arc(X(8.9),y,11,0,7);x.stroke();x.setLineDash([]);}
+  // playhead
+  const ph=X(calm?6.1:6.1+((now/1000)%2)*.05);x.fillStyle='#ffb547';x.shadowColor='#ffb547';x.shadowBlur=12;x.fillRect(ph-1,0,2,h);x.shadowBlur=0;
+  x.beginPath();x.moveTo(ph-7,0);x.lineTo(ph+7,0);x.lineTo(ph,9);x.fill();
+}
+function frame(now){draw1(now);draw2(now);draw3(now);draw4(now);if(!calm)requestAnimationFrame(frame);}
+requestAnimationFrame(frame);addEventListener('resize',()=>frame(performance.now()));
+</script>
+</body>
