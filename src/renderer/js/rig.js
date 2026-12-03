@@ -1,6 +1,6 @@
 import { cabinetFor,prepareCab,cabSamples } from './cabinets.js';
 import { detectPitch, PitchSmoother } from './pitch.js';
-import { tuningPlan, dropStatus } from './tuning.js';
+import { tuningPlan, dropStatus, myTuning } from './tuning.js';
 import { InstrumentSense, reading } from './instrument.js';
 import { instrumentShift } from './detect.js';
 import { loadGear, toSpec, ampGain, describe, labLatch, labVals, gearInfo, LAB_BITS, LAB_KINDS, LAB_WORD0, LAB_VAL0 } from './gearspec.js';

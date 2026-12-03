@@ -6,7 +6,7 @@
 import { did } from './rewards.js';
 import { api } from './api.js';
 import { h, icon, esc, showMenu, toast } from './ui.js';
-import { rig, TUNINGS, openStrings, noteName } from './rig.js';
+import { rig, TUNINGS, openStrings, noteName, TONES } from './rig.js';
 import { describe } from './gearspec.js';
 import { createRepeatBar } from './speedpop.js';
 

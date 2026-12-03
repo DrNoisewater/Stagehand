@@ -71,6 +71,10 @@ const ICONS = {
   repeat: '<path d="M4 11V9a3 3 0 0 1 3-3h12l-3-3M20 13v2a3 3 0 0 1-3 3H5l3 3"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
   levels: '<path d="M5 20v-6M10 20V8M15 20v-9M20 20V4"/>',
+  flag: '<path d="M5 21V4h11l-2 4 2 4H5"/>',
+  wave: '<path d="M3 12h2l2-6 3 12 3-9 2 6 2-3h4"/>',
+  ear: '<path d="M7 9a5 5 0 0 1 10 0c0 3-3 4-3 7a3 3 0 0 1-6 0"/><path d="M10 9a2 2 0 0 1 4 0"/>',
+  hand: '<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11m0-6.5a1.5 1.5 0 0 1 3 0V11m0-5a1.5 1.5 0 0 1 3 0v7c0 4-2.5 7-6.5 7-3 0-4.6-1.6-6-4l-2-3.5a1.5 1.5 0 0 1 2.6-1.5L8 13"/>',
 };
 
 const FILLED = new Set(['play', 'pause', 'prev', 'next', 'more', 'record', 'stop']);

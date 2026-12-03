@@ -20,13 +20,13 @@ module.exports = async ({ page, outDir, check }) => {
   check(rigOn, 'the pretend guitar is plugged in');
   await page.locator('.jam-top .jam-chip:not(.jam-riff)').last().click(); // Drums
   await sleep(600);
-  await page.locator('.jam-riff').click();
+  await page.locator('.jam-chip.jam-riff').click();
   await sleep(1800);
-  const live = await page.evaluate(() => ({ pressed: document.querySelector('.jam-riff').getAttribute('aria-pressed'), time: document.querySelector('.jam-riff .np-rectime')?.textContent, lv: document.querySelector('.jam-riff .np-recmeter')?.style.getPropertyValue('--lv') }));
+  const live = await page.evaluate(() => ({ pressed: document.querySelector('.jam-chip.jam-riff').getAttribute('aria-pressed'), time: document.querySelector('.jam-chip.jam-riff .np-rectime')?.textContent, lv: document.querySelector('.jam-chip.jam-riff .np-recmeter')?.style.getPropertyValue('--lv') }));
   check(live.pressed === 'true' && /^0:0\d$/.test(live.time || ''), `Record riff shows it's recording: the light, the time (${live.time}) and the level (${live.lv})`);
   await shot('recording');
   await sleep(3200);
-  await page.locator('.jam-riff').click(); // Stop
+  await page.locator('.jam-chip.jam-riff').click(); // Stop
   await page.waitForSelector('.tkc', { timeout: 5000 });
   await page.waitForSelector('.tkc.tkc-done, .tkc.tkc-failed', { timeout: 60000 });
   await sleep(1400);
@@ -35,12 +35,12 @@ module.exports = async ({ page, outDir, check }) => {
     title: document.querySelector('.modal .modal-head, .modal h2')?.textContent || '',
     kind: document.querySelector('.tkc-kind')?.textContent,
     status: document.querySelector('.tkc-status')?.textContent,
-    chips: [...document.querySelectorAll('.tkc-chip')].map((c) => c.textContent),
+    chips: [...document.querySelectorAll('.tkc-stat, .tkc-chip')].map((c) => c.innerText.replace(/\s+/g, ' ')),
     play: document.querySelector('.modal .btn.primary')?.textContent,
     crew: !!document.querySelector('.tkc .cameo'),
   }));
   check(card.done && /riff/i.test(card.kind) && /Play my riff/.test(card.play), `the riff card: charted, a riff, Play my riff (${JSON.stringify(card)})`);
-  check(card.chips.some((c) => /\d+ note/.test(c)), `notes heard from the pretend guitar (${card.chips.join(', ')})`);
+  check(card.chips.some((c) => /\d+ note/i.test(c)), `notes heard from the pretend guitar (${card.chips.join(', ')})`);
   await shot('card');
 
   // Play my riff: its own highway, its own groove
@@ -121,7 +121,7 @@ module.exports = async ({ page, outDir, check }) => {
     return { edited: !!p.edited, midis: p.events.filter((e) => e.keep !== false).map((e) => e.midi), tab: p.tab.notes.map((n) => n.f) };
   });
   check(saved.edited && saved.midis.includes(n0.midi + 1), `a note moved up a fret and saved into the chart (${JSON.stringify({ was: n0.midi, now: saved.midis, frets: saved.tab })})`);
-  await page.locator('.ced .btn', { hasText: 'Close' }).click();
+  await page.locator('.ced button[aria-label="Close"]').click();
   await sleep(400);
   check(!(await page.locator('.ced').count()), 'the edit screen closes');
   // a part a song doesn't have, charted from its stems

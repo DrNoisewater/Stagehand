@@ -25,11 +25,11 @@ import { readingBar, tonelib, byId, useTone, saveTone, removeTone, assignSlot, S
 import { shiftToggle } from './slotgrid.js';
 import { multifxPanel } from './multifx.js';
 import { aboutCard, linkSheet, sheetFold } from './gearabout.js';
-import { chainEl, gearLineup, gearFaceplate, gearSummary, demoButton, stopDemo, gearKnob } from './rigui.js';
+import { chainEl, gearLineup, gearFaceplate, gearSummary, demoButton, stopDemo, gearKnob, labStrip } from './rigui.js';
 import { realAmpStrip, realBadge, getAllRealAmps, batch } from './realamps.js';
 import { caps, ampOf, packForCurated, resolveCapture } from './captures.js';
 import { slotChange, slotChangeText, isChanged } from './toneslots.js';
-import { groupSongTones, describeTone } from './tonesongs.js';
+import { groupSongTones, describeTone, CHARACTERS } from './tonesongs.js';
 import { gateControl } from './pedalboard.js';
 import { loopChip, loopFace } from './loopui.js';
 import { LOOP_KEY, LOOP_NAME, hasLoopSwitchGear } from './loopswitch.js';

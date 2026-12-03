@@ -7,7 +7,7 @@ import { api } from './api.js';
 import { state, on, emit } from './store.js';
 import { h, toast, fmtBytes } from './ui.js';
 import { parseWav } from './audio-engine.js';
-import { encodeFlac, encodeOpus, opusSupported, decodeTo, FORMATS } from './codec.js';
+import { encodeFlac, encodeOpus, opusSupported, decodeTo, FORMATS, wavChannels } from './codec.js';
 import * as stage from './stage.js';
 
 const fmtById = (id) => FORMATS.find((f) => f.id === id) || FORMATS[0];
