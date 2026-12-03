@@ -10,7 +10,7 @@ import { rig } from './rig.js';
 import { pedalArt, ampArt } from './gearart.js';
 import { PEDALS, pedalFor, newPedal, pedalKnob, movePedal } from './tonerecipes.js';
 import { aboutCard, linkSheet } from './gearabout.js';
-import { rotaryKnob, gearFaceplate, gearKnob } from './rigui.js';
+import { rotaryKnob, gearFaceplate, gearKnob, labStrip } from './rigui.js';
 import { knobsOf } from './tonelib.js';
 import { gearInfo } from './gearspec.js';
 import { LAB_SECTIONS } from './gearbench.js';

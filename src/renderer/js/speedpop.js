@@ -6,7 +6,7 @@
  */
 import { did } from './rewards.js';
 import { h, icon, esc, showMenu } from './ui.js';
-import { PICKS, MIN_SPEED, MAX_SPEED, clampSpeed, stepSpeed, pct, speedKind, speedWords } from './speed.js';
+import { PICKS, MIN_SPEED, MAX_SPEED, clampSpeed, stepSpeed, pct, speedKind, speedWords, GOALS } from './speed.js';
 
 /** The chip's look: the speed, and a colour when slower (warm) or faster (cool) than 100%. */
 export function paintSpeedChip(chip, s, { label = '' } = {}) {

@@ -488,10 +488,10 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
       ctx.shadowBlur = 0;
       if (n.unsure) {
         ctx.strokeStyle = accent;
-        ctx.lineWidth = 2;
-        ctx.setLineDash([4, 3]);
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([5, 3]);
         ctx.beginPath();
-        ctx.arc(x, y, r + 4, 0, Math.PI * 2);
+        ctx.arc(x, y, r + 5, 0, Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
       }

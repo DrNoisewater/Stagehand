@@ -1,4 +1,4 @@
-import './visuals.js';
+import { SCENES } from './visuals.js';
 /**
  * Venues behind the note highway, and the fire you earn with a streak.
  * Everything is drawn in code (no images), lit by the song's beat, and

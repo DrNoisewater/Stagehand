@@ -16,7 +16,7 @@ import { h, icon, esc, showMenu, toast } from './ui.js';
 import { rig, TONES } from './rig.js';
 import { songToneChoice, saveToneChoice } from './tab.js';
 import { tonelib, useTone, slotKey } from './tonelib.js';
-import { createVenue, createFire } from './venues.js';
+import { createVenue, createFire, VENUES } from './venues.js';
 import { suggestionFor } from './captures.js';
 import { getRealAmp, modelLabel } from './realamps.js';
 import { paintSpeedChip, openSpeedPopover } from './speedpop.js';
