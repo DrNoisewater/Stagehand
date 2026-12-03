@@ -84,6 +84,7 @@ const ink = createFluidDriver({ guitar: false }); // Jam's own guitar ink (fluid
 back.onclick = () => closeJam();
 /** Record riff, start or stop (the chip here, the button on the Jam page and R both use it). */
 export function toggleRiffRec() {
+  if (!J.open && !riffs.recording() && state.page !== 'play') setPage('play');
   if (!riffs.recording() && backingSong) return toast({ title: 'Turn off Play over song first', message: 'A riff is just you (with the drums if they’re on). To add a part to a song, use Record take in Now playing.', kind: 'info' });
   riffs.toggleRiff();
 }
@@ -101,14 +102,6 @@ function renderRiff(btn) {
   btn.querySelector('.np-recmeter').style.setProperty('--lv', String(riffs.recLevel()));
 }
 const riffButtons = new Set([riffBtn]);
-/** A Record riff button for the Jam page (same recording as the chip in the visualizer). */
-export function riffButton() {
-  const b = h('button.btn.jam-riff.page-riff', { type: 'button', title: 'Record a riff (R): play as long as you like, press again to stop. It’s charted and kept in My riffs.' });
-  b.onclick = toggleRiffRec;
-  riffButtons.add(b);
-  renderRiff(b);
-  return b;
-}
 function renderRiffBtn() {
   for (const b of riffButtons) {
     if (b.isConnected || b === riffBtn) renderRiff(b);
@@ -227,8 +220,8 @@ document.addEventListener(
   'keydown',
   (e) => {
     if (!J.open) {
-      // R records a riff on the Jam page too, not only in the visualizer
-      if ((e.key === 'r' || e.key === 'R') && state.page === 'play' && !e.ctrlKey && !e.altKey && !e.metaKey && !isTyping() && !document.querySelector('.highway:not([hidden]), .modal-backdrop')) {
+      // R records a riff from anywhere: it opens Jam and starts listening
+      if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.altKey && !e.metaKey && !isTyping() && !document.querySelector('.highway:not([hidden]), .modal-backdrop')) {
         toggleRiffRec();
         e.preventDefault();
         return;

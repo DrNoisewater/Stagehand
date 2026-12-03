@@ -4,7 +4,8 @@ import './rewards.js';
  * you're on, slots 1–20, the rig with its knobs, the tuner, drums and the looper.
  */
 import { state, on, setPage, emit } from './store.js';
-import { openJam, registerJamControls, jamOpen, backingControls, recordControl, riffButton } from './jam.js';
+import { openJam, registerJamControls, jamOpen, backingControls, recordControl, toggleRiffRec } from './jam.js';
+import { riffCatcher } from './riffcatcher.js';
 import './tuning.js';
 import { dropConsole } from './dropui.js';
 import { h, icon, esc, toast, showMenu, holdButton } from './ui.js';
@@ -37,7 +38,9 @@ const lower=h('div.jam-workbench',null,drumsCard,loopCard);
 const rigColumn=h('div.jam-rig-column',null,rigCard,lower);
 // 4.36: the MX-50 multi-effects unit: presets for people who don't build a chain; it plays through the same rig as everything here
 const floor = multifxPanel();
-root.append(noteHost, headHost, slotsHost, floor, h('div.play-grid', null, rigColumn, side));
+// 4.41: the Riff catcher leads the page: one press and play
+const catcher = riffCatcher({ onToggle: toggleRiffRec });
+root.append(noteHost, catcher, headHost, slotsHost, floor, h('div.play-grid', null, rigColumn, side));
 
 // --------------------------------------------------------------- helpers --
 function current() {
@@ -147,7 +150,7 @@ function renderHead() {
   // 4.1.7: make a new tone step by step, hearing each choice as you play
   const create = h('button.btn.soft', { type: 'button', html: `${icon('plus')}<span>Create tone</span>`, title: 'Make a new tone step by step, hearing each choice as you play' });
   create.onclick = () => import('./tonewizard.js').then((w) => w.openToneWizard());
-  headHost.append(text,riffButton(),jam,calib,create,edit);
+  headHost.append(text,jam,calib,create,edit);
 }
 
 // ---------------------------------------------------------------- slots --

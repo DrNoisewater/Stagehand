@@ -14,6 +14,20 @@ import { updateLabel, openUpdate } from './updates.js';
 import { unreadAll } from './room.js';
 
 const side = document.getElementById('sidebar');
+// Record a riff, in the menu under Jam: red and counting while it records
+const riffNav = h('button.nav-section.nav-riff', { type: 'button', 'data-page': 'riff', style: { '--gel': '#ff4b55' } });
+riffNav.onclick = () => import('./jam.js').then((j) => j.toggleRiffRec());
+function renderRiffNav() {
+  import('./riffs.js').then((r) => {
+    const rec = r.recording();
+    riffNav.classList.toggle('on', rec);
+    riffNav.title = rec ? 'Stop and chart it (R)' : 'Record a riff: one press, then play (R)';
+    const s = Math.floor(r.recSeconds());
+    riffNav.innerHTML = rec ? `<span class="np-recdot"></span><span class="name">Stop riff ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</span>` : `${icon('record')}<span class="name">Record a riff</span>`;
+  });
+}
+on('riff-rec', renderRiffNav);
+renderRiffNav();
 const liveRoot = h('div.nav-scroll');
 export const guitarCardHost = h('div.guitar-card-host');
 side.append(liveRoot, guitarCardHost);
@@ -226,6 +240,8 @@ function build(root) {
   top.append(songsSub);
   // 4.24: Songs is home (every way to play a song starts there); Jam, just playing, comes next
   top.append(section({ page: 'play', label: 'Jam', iconName: 'guitar', gel: 'var(--gel-guitar)' }));
+  // 4.41: one press from anywhere: Jam opens and starts listening for a riff
+  top.append(riffNav);
   // 4.23: Karaoke is no longer a page of its own: it's a list under Songs (and a button on every song)
   top.append(section({ page: 'tones', label: 'Tones', iconName: 'tones', gel: 'var(--gel-bass)' }));
   top.append(section({ page: 'gear', label: 'Gear', iconName: 'amp', gel: 'var(--gel-lead, #ff6b3d)' }));

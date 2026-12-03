@@ -773,11 +773,10 @@ export function hide({ force = false } = {}) {
  * the last release or two, so a fresh install isn't toured through history).
  */
 export const FEATURES = [
-  { id: '4.38-riffs', at: '.nav-section[data-page="play"]', acts: ['conduct'], text: 'New in <em>Jam</em>: press <em>R</em> and play. I chart your riff and it gets its own highway, with your groove behind it. They’re in <em>My riffs</em>.', open: 'play' },
   { id: '4.38-edit', acts: ['sing'], text: 'Got a note wrong? <em>Edit chart</em> on your riff or part: hear your take or the chart, fix it, and watch it on the highway as you go.' },
   { id: '4.38-export', acts: ['present'], text: 'Made a riff you love? <em>Export for Rocksmith</em> and build it with DLC Builder.' },
   { id: '4.40-neck', acts: ['think'], text: 'Played it up the neck but I wrote it down low? In <em>Edit chart</em>, press <em>Neck</em> and tell me where your hand was. Same notes, right frets.' },
-  { id: '4.39-riffpage', at: '.page-riff', acts: ['shred'], text: '<em>Record riff</em> is right on the Jam page now. Press <em>R</em>, play as long as you like, press it again.' },
+  { id: '4.41-catcher', at: '.rc-go', acts: ['shred'], text: 'Got a riff in your head? Hit the big red button and just play. I wait for your first note, and when you stop, I write it down.', open: 'play' },
   { id: '4.37-settings', at: '#btn-settings', acts: ['cackle'], text: 'Too much of me? Tell me in <em>Settings › Display</em>.' },
 ];
 const FSEEN = 'stagehand.encoreFeatures';

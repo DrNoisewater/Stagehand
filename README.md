@@ -184,6 +184,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 
 ## What's new
 
+- **4.41.0:** The Riff catcher leads the Jam page: one press (or R from anywhere, or Record a riff in the menu), play, and it stops when you stop and charts your riff.
 - **4.40.0:** Recorded riffs play back smooth (no more choppy bits), you can tell the edit screen where on the neck you played, and Encore sits still more.
 - **4.39.0:** Encore is calmer (what’s new once per update, a hello that goes by itself), smoother, and has eleven new poses: he shreds, bows, whispers, claps, throws the horns and dozes off. Record riff (R) now works right on the Jam page.
 - **4.38.0:** Jam riffs: press Record riff in Jam, play, and Stagehand charts it (single notes and chords) into a riff with its own highway and your drum groove behind it, kept in My riffs on Jam and Songs. Fix any note in the edit screen, chart a song’s missing guitar or bass from its stems, export for Rocksmith (with DLC Builder), and Watch on the highway. Watch on the highway lights every note as the song plays, nothing scored.

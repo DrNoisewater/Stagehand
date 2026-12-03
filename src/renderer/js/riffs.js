@@ -29,7 +29,24 @@ export const RIFFS = '__riffs__';
 const PRE_SILENCE = 2; // seconds before a riff over nothing
 
 // ------------------------------------------------------------- record --
-const R = { rec: null, t0: 0, ctx: null, info: null, timer: null };
+const R = { rec: null, t0: 0, ctx: null, info: null, timer: null, scan: null };
+const MAX_SECONDS = 600; // ten minutes, then it stops by itself
+const AUTO_KEY = 'stagehand.riffAutoStop';
+
+/** Stop when I stop playing (on unless you turned it off). */
+export const autoStop = () => {
+  try {
+    return localStorage.getItem(AUTO_KEY) !== '0';
+  } catch (_) {
+    return true;
+  }
+};
+export function setAutoStop(v) {
+  try {
+    localStorage.setItem(AUTO_KEY, v ? '1' : '0');
+  } catch (_) {}
+  emit('riff-rec');
+}
 
 export const recording = () => !!R.rec;
 export const recSeconds = () => (R.rec ? R.rec.seconds : 0);
@@ -41,7 +58,88 @@ export const recLevel = () => {
   return Math.max(0, Math.min(1, (20 * Math.log10(Math.sqrt(e / last.length) + 1e-9) + 60) / 54));
 };
 
-/** Starts recording a riff on the drums' own clock (so your notes sit where you heard the beat). */
+// how long a pause ends the riff: 3.5 s, or two bars over the drums if that's longer
+const quietLimit = () => {
+  const g = R.info && R.info.groove;
+  return Math.max(3.5, g ? (60 / g.bpm) * 8 : 0);
+};
+
+/**
+ * What the recorder hears so far: heard (you've played), the notes it caught
+ * (for the live strip), the level history (for the wave) and, once you stop
+ * playing, how long until it stops by itself.
+ */
+export function recState() {
+  const S = R.scan;
+  if (!R.rec || !S) return null;
+  const rate = rig.sampleRate || 48000;
+  const quiet = S.heard ? (S.n - S.last) / rate : 0;
+  const lim = quietLimit();
+  return {
+    heard: S.heard,
+    notes: S.notes,
+    wave: S.wave,
+    quiet,
+    stopIn: autoStop() && S.heard && quiet > 1.2 ? Math.max(0, lim - quiet) : null,
+    limit: lim,
+  };
+}
+
+// reads the new pieces of sound: when you start and stop playing, and the notes
+function scanRec(final = false) {
+  const S = R.scan;
+  const r = R.rec;
+  if (!S || !r) return;
+  const rate = rig.sampleRate || 48000;
+  for (; S.i < r.chunks.length; S.i++) {
+    const c = r.chunks[S.i];
+    let e = 0;
+    let pk = 0;
+    for (let k = 0; k < c.length; k++) {
+      const v = c[k];
+      e += v * v;
+      if (v > pk) pk = v;
+      else if (-v > pk) pk = -v;
+    }
+    const db = 20 * Math.log10(Math.sqrt(e / (c.length || 1)) + 1e-9);
+    // the cable's own hiss, learned as it goes: the quietest moments
+    S.floor = S.floor == null ? db : Math.max(-90, db < S.floor ? db : S.floor + 0.002 * (db - S.floor));
+    const loud = db > Math.max(-50, S.floor + 14);
+    S.n += c.length;
+    if (loud) {
+      if (!S.heard) S.first = S.n - c.length;
+      S.heard = true;
+      S.last = S.n;
+    }
+    S.peak = Math.max(S.peak, pk);
+    S.acc += c.length;
+    if (S.acc >= rate * 0.05) {
+      S.wave.push(Math.min(1, Math.sqrt(S.peak) * 1.15));
+      if (S.wave.length > 240) S.wave.shift();
+      S.acc = 0;
+      S.peak = 0;
+    }
+  }
+  // the note you're on, once it holds for two looks
+  const p = S.heard && S.n - S.last < rate * 0.15 ? rig.pitch() : null;
+  const name = p ? p.note : '';
+  if (name && name === S.cand) {
+    const lastNote = S.notes[S.notes.length - 1];
+    if (!lastNote || lastNote.note !== name || S.gap) S.notes.push({ note: name, midi: p.midi });
+    if (S.notes.length > 24) S.notes.shift();
+    S.gap = false;
+  } else if (!name) S.gap = true;
+  S.cand = name;
+  if (final) return;
+  if (r.seconds >= MAX_SECONDS) return void stopRiff();
+  if (autoStop() && S.heard && (S.n - S.last) / rate >= quietLimit()) stopRiff();
+}
+
+/**
+ * Starts recording a riff on the drums' own clock (so your notes sit where you
+ * heard the beat). One press: it listens, waits for you to play, and (unless
+ * you turned it off) stops by itself when you stop playing.
+ */
 export async function startRiff() {
   if (R.rec) return;
   if (!rig.on) return toast({ title: 'Plug in first', message: 'Record riff records what you play.', kind: 'info' });
@@ -55,25 +153,53 @@ export async function startRiff() {
   R.t0 = t0;
   R.info = { groove, pre, firstBeat: groove ? drums.startTime - t0 + pre : null };
   R.rec = new DiRecorder({ clock: () => [ctx.currentTime - t0 - outLat + pre, 1, true] });
+  R.scan = { i: 0, n: 0, floor: null, heard: false, first: 0, last: 0, notes: [], wave: [], peak: 0, acc: 0, cand: '', gap: true };
   R.rec.start();
   emit('riff-rec');
-  R.timer = setInterval(() => emit('riff-rec'), 90);
+  R.timer = setInterval(() => {
+    scanRec();
+    emit('riff-rec');
+  }, 90);
+}
+
+/**
+ * The silence before your first note and after your last goes. Over the drums
+ * only whole bars go from the front, so your notes stay on the beat.
+ */
+function trimRiff(di, marks, info, S, rate) {
+  const end = Math.min(di.length, S.last + Math.round(rate * 1.0)); // let the last note ring
+  let cut = Math.max(0, S.first / rate - 0.3);
+  if (info.groove) {
+    const bar = (60 / info.groove.bpm) * 4;
+    cut = Math.floor(cut / bar) * bar;
+  }
+  const a = Math.min(Math.round(cut * rate), end - 1);
+  const len = end - a;
+  const out = marks.filter((m) => m[0] - a > 0 && m[0] - a <= len + rate).map((m) => [m[0] - a, m[1] - cut, m[2], m[3]]);
+  return { di: di.slice(a, end), marks: out.length ? out : marks, cut: out.length ? cut : 0 };
 }
 
 /** Stop: the take card, the riff saved (with its backing), then charted. */
 export async function stopRiff() {
   if (!R.rec) return;
   const r = R.rec;
-  const info = R.info;
+  scanRec(true);
+  const S = R.scan;
+  const info = { ...R.info };
   R.rec = null;
+  R.scan = null;
   clearInterval(R.timer);
   emit('riff-rec');
-  const di = r.stop();
+  const raw = r.stop();
   const rate = rig.sampleRate || 48000;
-  if (di.length < rate) return toast({ title: 'Too short to keep', message: 'Play at least a second.', kind: 'info' });
+  if (!S || !S.heard) return toast({ title: 'I didn’t hear anything', message: 'Check your guitar’s volume and the cable, then press Record riff and play.', kind: 'info' });
+  const t = trimRiff(raw, r.marks, info, S, rate);
+  const di = t.di;
+  if (info.firstBeat != null) info.firstBeat -= t.cut;
+  if (di.length < rate * 0.5) return toast({ title: 'Too short to keep', message: 'Play a little longer.', kind: 'info' });
   const kind = rig.instrument === 'bass' ? 'bass' : 'guitar';
   const delay = (rig.latencyMs || 20) / 1000 + 0.03;
-  const marks = thinMarks(r.marks, rate);
+  const marks = thinMarks(t.marks, rate);
   const toRiff = songTimeMap(marks, rate, delay);
   const seconds = Math.max(toRiff(di.length / rate) + 1, info.pre + 1);
   const g = info.groove;
@@ -112,7 +238,7 @@ export async function stopRiff() {
   };
   // your recording through your tone: Listen on the card, and the Learn version
   const toneP = renderTone(rig.tone, di, rate, { ...rig.knobs, volume: Math.max(0.35, rig.knobs.volume ?? 0.7) });
-  const card = finishTake({ di: di.slice(), rate, marks: r.marks, ctx }, { onPlay: (part) => playRiff({ id: part.id, name: part.name, length: seconds }) });
+  const card = finishTake({ di: di.slice(), rate, marks: t.marks, ctx }, { onPlay: (part) => playRiff({ id: part.id, name: part.name, length: seconds }) });
   toneP.then((t) => card.setAudio(t.L, t.R)).catch(() => {});
   emit('riffs');
 }
@@ -148,10 +274,12 @@ export async function playRiff(meta, { learn = false } = {}) {
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 /** My riffs: a card per riff (play, learn it, rename, delete). Refreshes itself. */
-export function riffList({ empty = 'No riffs yet. In Jam, press Record riff and play something.' } = {}) {
+export function riffList({ empty = 'No riffs yet. In Jam, press Record riff and play something.', limit = 0 } = {}) {
   const box = h('div.rf-list');
+  let all = false; // limit: the newest few, with a button for the rest
   const draw = async () => {
-    const list = (await api.parts.list(RIFFS).catch(() => [])).filter((p) => p.status === 'ready').sort((a, b) => b.created - a.created);
+    const every = (await api.parts.list(RIFFS).catch(() => [])).filter((p) => p.status === 'ready').sort((a, b) => b.created - a.created);
+    const list = limit && !all ? every.slice(0, limit) : every;
     box.replaceChildren();
     if (!list.length) {
       box.append(h('p.rf-empty', { html: `${icon('record')}<span>${esc(empty)}</span>` }));
@@ -228,6 +356,11 @@ export function riffList({ empty = 'No riffs yet. In Jam, press Record riff and 
           h('div.rf-actions', null, editB, learn, play, more)
         )
       );
+    }
+    if (limit && every.length > limit) {
+      const more = h('button.btn.soft.small.rf-more', { type: 'button', text: all ? 'Show fewer' : `All ${every.length} riffs` });
+      more.onclick = () => ((all = !all), draw());
+      box.append(more);
     }
   };
   draw();

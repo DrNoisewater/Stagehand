@@ -39,6 +39,22 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
+### 4.41.0 — Riff catcher: one press and play, it waits for you and stops when you stop (2026-12-03; not tried on the user's PC)
+
+**Asked:** recording a riff and having it charted is a major feature: make it easy to reach, one click to start listening, redo the Jam page around it, and make it as seamless and smart as possible.
+
+**Changed:**
+- Jam page: the **Riff catcher** leads the page (`riffcatcher.js`, styles at the end of `takecard.css`): a big red button, what it's doing in words ("Listening…", "Got it. Keep going", "Done? Charting in 3…"), a live wave and the notes it hears as coloured chips, Free time / Over drums chip, a "Stop when I stop playing" box, and the 3 newest riffs under it (`riffList({ limit })` with "All N riffs"). The old Record riff button in the page head is gone (`jam.js` `riffButton`).
+- Reach: **Record a riff** in the menu under Jam (`sidebar.js`, red and counting while it records), and **R from any page** opens Jam and starts (not over a song's highway, a dialog or a text box).
+- Smarter recorder (`riffs.js`): learns the cable's hiss and knows when you're playing (`scanRec`); stops by itself after 3.5 s of quiet (two bars over the drums), on by default (`stagehand.riffAutoStop`); trims the quiet before your first note (whole bars only over the drums, so the beat stays put) and after the last (1 s ring kept) (`trimRiff`); nothing heard means nothing kept, with a toast; 10-minute cap.
+- Encore: `4.41-catcher` replaces the 4.38/4.39 riff entries; guide tip updated.
+
+**Checked:** syntax only. Not run: nothing here can play a guitar into it.
+
+**Not done / open:** naming riffs from their chords or key; a pre-roll so a riff can start before the press.
+
+**Ask the user:** does it start and stop when they expect (is 3.5 s of quiet right, or too quick for slow riffs)? Is the first note ever cut off?
+
 ### 4.40.0 — Recordings no longer choppy, tell the edit screen where your hand was, calmer Encore (2026-12-02; not tried on the user's PC)
 
 **Asked:** a recorded riff came out choppy and bitty; it was played at frets 5–7 on the low strings but charted as open strings and 2nd frets one string over (same notes); Encore swaps animations too much.
@@ -51,17 +67,3 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 **Checked:** the amp render gives the same sound at any chunk size (not the cause); simulated jittery marks: 64k silent samples before, 0 after; the riff 45,47,50,52… fits E5/E7/A5/A7 with Neck at 5 (Auto unchanged). Modules parse.
 
 **Ask the user:** does the riff sound smooth in the edit screen now? Does Neck › Around fret 5 chart it right? Is Encore calm enough?
-
-### 4.39.0 — Encore calmer and smoother with eleven new poses, Record riff on the Jam page (2026-12-02; not tried on the user's PC)
-
-**Asked:** smoke when Encore goes home shows up top, not where he is; R didn't record a riff; Encore's bubble text jitters and looks low quality; he should be smoother, have more moves, and stop showing new features every launch; his one shape and odd fingers; too many places to find controls (highway tools, Settings, Jam).
-
-**Changed:**
-- `encore.js`: going home, he's placed at home before the swirl starts (it was drawn at the top-left), and hidden until placed. Checked in Chromium: old version 5212 smoke draws in the top-left corner, now 0; his first frame is at home. What's new is one line once per update ("N new things", Show me / Later), marked seen when said (before, closing the tour left the rest for the next start, one by one). Daily hello goes by itself (no buttons). Cameos at most every 8 min. Motion follows targets per second (same at any frame rate), eased moves, breathing, squash and stretch; new moves wink, hop, dance, think, windmill. Bubble: whole line laid out first, letters fade in (no growing or shifting), whole-pixel eased placement, no bob. `css/encore.css` text styles.
-- Encore's new whole-body poses (the user's drawings, `art/encore/pose-shred|present|whisper.webp`, 960×877): moves `shred`, `present`, `whisper` (`POSES` in `encore.js`, mouth/hand spots per pose); he melts through smoke into a pose and back (`cur.m`, parts fade, displacement peaks mid-way); the pose's smoky bottom drifts (two masked copies, `encore.css` `.enc-pose`). Used for mastered/best, the what's-new line (psst), the tour, idle moves and pokes. Checked by screenshots in Chromium.
-- Eight more poses (ChatGPT drawings the user sent; the user doesn't like their hands, so redraws just replace `art/encore/pose-<name>.webp`): `thumbsup`, `shrugs`, `cackle`, `doze` (after 4 min at home unclicked), `pointup`, `clap`, `horns`, `hello` (arriving home, daily hello); built with `posed()`. Pose pictures (~2.3 MB) load 1 s after he's built; a pose not loaded yet is skipped.
-- `jam.js` `toggleRiffRec`/`riffButton`, `play.js`: Record riff button on the Jam page header, and R works on the Jam page (it only worked inside the visualizer). `takecard.css` `.page-riff`.
-
-**Checked:** modules parse. Nothing run (visual; the user tries it).
-
-**Not done / open:** more pose drawings would slot straight into `POSES`. The control layout tidy-up: proposal in progress, not built.

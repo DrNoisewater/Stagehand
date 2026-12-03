@@ -513,7 +513,7 @@ const PAGES = [
     group: 'Read more: Stagehand',
     title: 'Jam',
     says: ['No chart. No rules. Just volume.', 'headbang'],
-    show: { title: 'Jam', at: '#page-play .slots', go: () => setPage('play'), tip: 'Your tone slots: keys 1–0 switch between them as you play, and Shift with a key reaches ten more. Above: Set input level, Choose song and Play over song. Below: the rig, the tuner, the Drop, drums and the looper.' },
+    show: { title: 'Jam', at: '#page-play .slots', go: () => setPage('play'), tip: 'Your tone slots: keys 1–0 switch between them as you play, and Shift with a key reaches ten more. At the top: the Riff catcher (one press, play, and your riff is charted). Above the slots: Set input level, Choose song and Play over song. Below: the rig, the tuner, the Drop, drums and the looper.' },
     draw: () =>
       h(
         'div',
