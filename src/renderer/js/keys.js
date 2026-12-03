@@ -12,6 +12,7 @@
 import { api } from './api.js';
 import { h, icon, showMenu } from './ui.js';
 import { keyboard } from './midi.js';
+import { pianoSound, SOUNDS, FUNNY } from './pianosound.js';
 import { arrange, KeysJudge, KEYS_LEVELS, noteName } from './piano-arrange.js';
 import { createSheet } from './piano-sheet.js';
 
@@ -395,6 +396,14 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem })
           ...BACKDROPS.map(([id, label]) => ({ label, hint: P('backdrop', id), keep: true, onClick: look('backdrop', id) })),
           '-',
           { label: 'Note names on the notes', hint: check(() => prefs().names !== false), keep: true, onClick: () => setPref('names', prefs().names === false) },
+        ],
+      },
+      {
+        label: 'Sound',
+        submenu: [
+          { label: 'From the piano', hint: check(() => !pianoSound.on), keep: true, onClick: () => pianoSound.setOn(false) },
+          '-',
+          ...SOUNDS.map(([id, label]) => ({ label: FUNNY.has(id) ? `${label} 🤪` : label, hint: check(() => pianoSound.on && pianoSound.voice === id), keep: true, onClick: () => (pianoSound.setVoice(id), pianoSound.on || pianoSound.setOn(true)) })),
         ],
       },
       { label: 'Piano size', submenu: KEYS_SIZES.map(([id, label]) => ({ label, hint: P('size', id), keep: true, onClick: () => (setPref('size', id), S.arr && rerange()) })) },

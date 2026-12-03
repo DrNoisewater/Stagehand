@@ -5,6 +5,7 @@ import { guitarStatus } from './shell.js';
 import { mic } from './mic.js';
 import { autotune, TUNE_STYLES, TUNE_NOTES, TUNE_LEVELS, TUNE_VOICES } from './autotune.js';
 import { keyboard } from './midi.js';
+import { pianoSound, SOUNDS, FUNNY } from './pianosound.js';
 
 export async function pane(el, setting) {
   const draw = async () => {
@@ -132,6 +133,7 @@ export async function pane(el, setting) {
     el.append(micSetting(setting));
     el.append(tuneSetting(setting));
     el.append(keyboardSetting(setting));
+    el.append(pianoSoundSetting(setting));
   };
   await draw();
 }
@@ -197,6 +199,33 @@ function tuneSetting(setting) {
   );
 }
 
+/** 4.43: your piano played through Stagehand, in the sound you pick. */
+function pianoSoundSetting(setting) {
+  const from = h('select.input', { 'aria-label': 'Piano sound from' });
+  for (const [v, label] of [['piano', 'The piano itself'], ['stagehand', 'Stagehand']]) from.append(h('option', { value: v, text: label, selected: (v === 'stagehand') === pianoSound.on ? true : null }));
+  const pick = h('select.input', { 'aria-label': 'Piano sound' });
+  const group = (label, list) => h('optgroup', { label }, list.map(([id, name]) => h('option', { value: id, text: name, selected: id === pianoSound.voice ? true : null })));
+  pick.append(group('Instruments', SOUNDS.filter(([id]) => !FUNNY.has(id))), group('Just for fun', SOUNDS.filter(([id]) => FUNNY.has(id))));
+  const vol = h('input.glow-range', { type: 'range', min: '0', max: '1', step: '0.05', value: String(pianoSound.volume), 'aria-label': 'Piano volume', style: { '--g': '#33d6f0', '--p': `${Math.round(pianoSound.volume * 100)}%` } });
+  const hear = h('button.btn.small.soft', { type: 'button', text: 'Hear it' });
+  const paint = () => {
+    pick.disabled = vol.disabled = !pianoSound.on;
+  };
+  from.onchange = async () => {
+    const ok = await pianoSound.setOn(from.value === 'stagehand');
+    paint();
+    if (from.value === 'stagehand') toast(ok ? { title: 'Stagehand plays your piano', message: 'Turn the piano’s own volume down so you hear only this.' } : { title: 'No keyboard yet', message: keyboard.error || 'Plug the piano in by USB and turn it on. The sound starts when it’s found.', kind: 'err' });
+  };
+  pick.onchange = () => pianoSound.setVoice(pick.value);
+  vol.oninput = () => {
+    pianoSound.setVolume(Number(vol.value));
+    vol.style.setProperty('--p', `${Math.round(Number(vol.value) * 100)}%`);
+  };
+  hear.onclick = () => pianoSound.demo();
+  paint();
+  return setting('Piano sound', 'Who makes the sound when you play your piano. Pick Stagehand to play it as a grand piano, an organ, a trumpet and more (or a fart). Turn the piano’s own volume down, or plug headphones into the PC.', from, pick, vol, hear);
+}
+
 /** Piano: the keyboard plugged in by USB. Pressing keys here lights them up, to check it's connected. */
 function keyboardSetting(setting) {
   const sel = h('select.input', { 'aria-label': 'Piano keyboard' });
@@ -243,5 +272,5 @@ function keyboardSetting(setting) {
     timer = setTimeout(check, 1000);
   };
   keyboard.addEventListener('change', () => keys.isConnected && fill());
-  return setting('Piano keyboard', 'For the Piano part (the Piano button on the highway). Plug your digital piano or keyboard in by USB. It plays its own sound; Stagehand only listens to which keys you press.', sel, keys, tryBtn);
+  return setting('Piano keyboard', 'For the Piano part (the Piano button on the highway). Plug your digital piano or keyboard in by USB. Stagehand listens to which keys you press; the sound comes from the piano unless you pick Stagehand under Piano sound.', sel, keys, tryBtn);
 }
