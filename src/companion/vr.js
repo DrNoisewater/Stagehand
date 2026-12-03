@@ -9,7 +9,9 @@
  */
 import * as THREE from '/three/three.module.min.js';
 import { nearTargets, anchorAt, beatsBetween, level, sectionAt, FLAG } from './chart.js';
-import { KEY, loadPlace, nudge, nudgeGuitar, resetHighway, resetGuitar, highwayPoint } from './place.js';
+import { KEY, loadPlace, nudge, nudgeGuitar, nudgePiano, resetHighway, resetGuitar, resetPiano, highwayPoint } from './place.js';
+import { createPianoView } from './pianovr.js';
+import { fromTips } from './pianolay.js';
 import { menuModel, layout as menuLayout, hit as menuHit, sortSongs, jumpTo, clampTop, ROWS, W as MW, H as MH } from './menu.js';
 import { JOINTS as JOINT_NAMES, INDEX_TIP, MIDDLE_TIP, palmToward, pinching } from './handpose.js';
 import { createHandsView, controllerShape } from './hands.js';
@@ -542,6 +544,10 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   // ------------------------------------------------- the guitar outline --
   const guitar = createGuitarOutline({ colors: STRING });
   base.add(guitar.root);
+  // 4.43: the piano, when the PC plays piano (falling notes onto a keyboard, on your own piano if lined up)
+  const piano = createPianoView(THREE);
+  piano.root.visible = false;
+  base.add(piano.root);
   const nowNotes = Array.from({ length: 12 }, () => [0, 0, 0]);
 
   // ------------------------------------------------------------ the menu --
@@ -618,6 +624,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
 
   const fmtT = (t) => `${Math.floor(Math.max(0, t) / 60)}:${String(Math.floor(Math.max(0, t) % 60)).padStart(2, '0')}`;
   let matchUntil = 0; // "line it up with my hand": when the hand is read
+  let pmatchUntil = 0; // "line it up with my piano": when the fingertips are read
+  let pmatchMiss = false;
   function menuCtx() {
     const st = getState();
     const ch = getChart();
@@ -636,6 +644,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       speed: st && st.speed,
       phase: st && st.phase,
       aside: !!(ch && ch.aside),
+      piano: !!(ch && ch.piano),
+      pmatchMiss,
       prefs,
       canPassthrough: canPass(),
       leaving: performance.now() < leaveUntil,
@@ -646,13 +656,18 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   function drawMenu() {
     const c = menuCtx();
     const left = matchUntil ? Math.ceil((matchUntil - performance.now()) / 1000) : 0;
-    const sig = `${mm.tab}|${mm.sort}|${mm.top}|${mm.letters}|${mm.placeWhat}|${hoverId}|${c.songId}|${c.title}|${c.playing}|${Math.floor(c.pos)}|${c.len}|${c.partId}|${c.parts.map((p) => p.id).join(',')}|${c.speed}|${c.phase}|${c.aside}|${JSON.stringify(prefs)}|${c.canPassthrough}|${passthrough}|${c.handsSeen}|${c.list.length}|${left}|${c.leaving}`;
+    const pleft = pmatchUntil ? Math.ceil((pmatchUntil - performance.now()) / 1000) : 0;
+    const sig = `${mm.tab}|${mm.sort}|${mm.top}|${mm.letters}|${mm.placeWhat}|${hoverId}|${c.songId}|${c.title}|${c.playing}|${Math.floor(c.pos)}|${c.len}|${c.partId}|${c.parts.map((p) => p.id).join(',')}|${c.speed}|${c.phase}|${c.aside}|${JSON.stringify(prefs)}|${c.canPassthrough}|${passthrough}|${c.handsSeen}|${c.list.length}|${left}|${pleft}|${c.piano}|${pmatchMiss}|${c.leaving}`;
     if (sig === menuSig) return;
     menuSig = sig;
     buttons = menuLayout(mm, c);
     if (left > 0) {
       const b = buttons.find((x) => x.id === 'match');
       if (b) Object.assign(b, { label: `Hold still… ${left}`, sub: 'fretting hand on the 5th fret', off: false });
+    }
+    if (pleft > 0) {
+      const b = buttons.find((x) => x.id === 'pmatch');
+      if (b) Object.assign(b, { label: `Hold still… ${pleft}`, sub: 'index fingers on the end keys', off: false });
     }
     paintMenu(menuTex, buttons, hoverId);
   }
@@ -748,7 +763,12 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       resetHighway(prefs);
       base.position.set(0, 0, 0);
       base.rotation.set(0, 0, 0);
+    } else if (/^p:\w+[-+]$/.test(id)) {
+      const key = id.slice(2, -1);
+      nudgePiano(prefs, key, (id.endsWith('+') ? 1 : -1) * (key === 'z' ? -1 : 1)); // Nearer is towards you
     } else if (k === 'resetGuitar') resetGuitar(prefs);
+    else if (k === 'resetPiano') resetPiano(prefs);
+    else if (k === 'pmatch') (pmatchUntil = performance.now() + 3000), (pmatchMiss = false);
     else if (k === 'match') matchUntil = performance.now() + 3000;
     else if (k === 'pass') setPassthrough(v === 'on');
     else if (k === 'guitar') prefs.guitar.on = v === 'on';
@@ -786,6 +806,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     pill.position.set(-0.36 * prefs.size - 0.12, prefs.height + 0.16, -prefs.dist + 0.05);
     pill.lookAt(base.localToWorld(headP.set(0, 0, 0)));
     guitar.place(prefs.guitar);
+    piano.place(prefs.piano);
   }
 
   // -------------------------------------------------- pointing and pressing --
@@ -971,6 +992,25 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       if (pin && !pointers[wrist].pinch) toggleMenu();
       pointers[wrist].pinch = pin;
     }
+    // "line it up with my piano": after the count, the two index fingertips are on the lowest and highest keys
+    if (pmatchUntil && wall >= pmatchUntil) {
+      pmatchUntil = 0;
+      const ch = getChart();
+      const L = handData.find((d) => d.on && d.side === 'left');
+      const R = handData.find((d) => d.on && d.side === 'right');
+      let got = null;
+      if (L && R && ch && ch.piano) {
+        const tipOf = (d) => base.worldToLocal(new THREE.Vector3(d.pts[INDEX_TIP * 3], d.pts[INDEX_TIP * 3 + 1], d.pts[INDEX_TIP * 3 + 2]));
+        got = fromTips(tipOf(L), tipOf(R), ch.piano.lo, ch.piano.hi);
+      }
+      if (got) {
+        prefs.piano = got;
+        savePrefs();
+        place();
+      }
+      pmatchMiss = !got;
+      menuSig = '';
+    }
     // "line it up with my hand": after the count, the fretting hand's fingertips are the 5th fret
     if (matchUntil && wall >= matchUntil) {
       matchUntil = 0;
@@ -1072,6 +1112,10 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const st = getState();
     const now = songNow() - (prefs.offset || 0) / 1000;
     const show = !!(ch && !ch.aside && st && st.song && st.song.id === ch.song);
+    const pianoOn = !!(ch && ch.piano && st && st.song && st.song.id === ch.song);
+    hw.visible = !pianoOn;
+    piano.root.visible = pianoOn;
+    if (pianoOn) piano.update(ch.piano, now);
     setVenue((ch && ch.venue) || 'warehouse');
     venue.visible = !passthrough;
     // follow the hand along the neck, smoothly
@@ -1225,7 +1269,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     sparks.instanceMatrix.needsUpdate = true;
     if (sparks.instanceColor) sparks.instanceColor.needsUpdate = true;
     // the guitar outline (full VR only: in passthrough you see your own guitar)
-    guitar.root.visible = !passthrough && prefs.guitar.on;
+    guitar.root.visible = !passthrough && prefs.guitar.on && !pianoOn;
     if (guitar.root.visible) {
       let k = 0;
       for (const x of near) {

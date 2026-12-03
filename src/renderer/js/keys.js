@@ -12,6 +12,7 @@
 import { api } from './api.js';
 import { h, icon, showMenu } from './ui.js';
 import { keyboard } from './midi.js';
+import { pianoSound, SOUNDS, FUNNY } from './pianosound.js';
 import { arrange, KeysJudge, KEYS_LEVELS, noteName } from './piano-arrange.js';
 import { createSheet } from './piano-sheet.js';
 
@@ -397,6 +398,14 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem })
           { label: 'Note names on the notes', hint: check(() => prefs().names !== false), keep: true, onClick: () => setPref('names', prefs().names === false) },
         ],
       },
+      {
+        label: 'Sound',
+        submenu: [
+          { label: 'From the piano', hint: check(() => !pianoSound.on), keep: true, onClick: () => pianoSound.setOn(false) },
+          '-',
+          ...SOUNDS.map(([id, label]) => ({ label: FUNNY.has(id) ? `${label} 🤪` : label, hint: check(() => pianoSound.on && pianoSound.voice === id), keep: true, onClick: () => (pianoSound.setVoice(id), pianoSound.on || pianoSound.setOn(true)) })),
+        ],
+      },
       { label: 'Piano size', submenu: KEYS_SIZES.map(([id, label]) => ({ label, hint: P('size', id), keep: true, onClick: () => (setPref('size', id), S.arr && rerange()) })) },
       vocals ? { label: 'Take the singer out of the song', hint: check(() => vocals.muted), keep: true, onClick: () => stage.setStem('vocals', { muted: !vocals.muted }) } : null,
       {
@@ -767,6 +776,12 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem })
     /** Piano is on and showing: the neck steps aside and the guitar isn't scored. */
     get active() {
       return live();
+    },
+    /** 4.43: the part being played, for the headset: { lo, hi, level, notes: [[t, d, midi, hand]] } (hand 0 left, 1 right). */
+    part() {
+      if (!live() || !S.arr || !S.range) return null;
+      const r = (x) => Math.round(x * 1000) / 1000;
+      return { lo: S.range[0], hi: S.range[1], level: prefs().level, notes: S.notes.map((n) => [r(n.t), r(n.d), n.midi, n.hand === 'L' ? 0 : 1]) };
     },
     setSong(song) {
       if (S.song && song && S.song.id === song.id) return;

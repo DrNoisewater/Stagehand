@@ -20,6 +20,7 @@ export const KEYS_LEVELS = {
   easy: { name: 'Easy', hint: 'The tune, right hand only' },
   medium: { name: 'Medium', hint: 'The tune, and the chord roots in your left hand' },
   hard: { name: 'Hard', hint: 'The tune with its chords, and the real bass line' },
+  expert: { name: 'Expert', hint: 'Both hands busy: chords under every strum, the bass in octaves with rolling patterns' },
 };
 
 const NAMES_SHARP = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
@@ -675,6 +676,52 @@ export function arrange({ lead = null, rhythm = null, bass = null, lyrics = [], 
 
   // Hard: the tune with its chord under it, and the bass line
   levels.hard = [...R([...melody, ...harmony, ...hardComp.accomp]), ...L(bassLine)];
+
+  // Expert: both hands busy, as a pianist would play the song (not the sheet-music version)
+  levels.expert = [...R([...melody, ...expertChords(), ...hardComp.harmony.filter((n) => !melodyAt(n.k)), ...hardComp.accomp]), ...L(expertBass())];
+
+  /** Chord notes under the tune on every strum and every beat it sounds on: two or three close under it. */
+  function expertChords() {
+    const out = [];
+    const pts = new Set(pointsFor(false));
+    for (const n of melody) if (n.k % 2 === 0) pts.add(n.k);
+    for (const k of [...pts].sort((a, b) => a - b)) {
+      const c = chordAt(k);
+      const top = melodyAt(k);
+      if (!c || !top || top.k !== k) continue;
+      const want = strong.has(k) || top.len >= TPB ? 3 : 2;
+      const notes = [];
+      for (let m = top.midi - 3; m >= top.midi - 14 && notes.length < want; m--) {
+        if (c.pcs.includes(((m % 12) + 12) % 12) && m >= 53) notes.push(m);
+      }
+      for (const m of notes) out.push({ k, len: Math.max(1, top.len), midi: m, t: top.t, role: 'chord' });
+    }
+    return out;
+  }
+
+  /** The bass line in octaves on the strong beats, with root–fifth–octave rolling through long notes. */
+  function expertBass() {
+    const out = [];
+    for (const n of bassLine) {
+      const c = chordAt(n.k);
+      const strongBeat = n.k % (TPB * 2) === 0;
+      out.push({ ...n });
+      if (strongBeat && n.midi - 12 >= 28) out.push({ ...n, midi: n.midi - 12 });
+      if (n.len < TPB * 2 || !c) continue;
+      // a long note: roll up the chord in eighths after it, as pop piano does
+      const fifth = n.midi + 7;
+      const third = n.midi + (c.pcs.includes((n.midi + 3) % 12) ? 3 : 4);
+      const roll = [fifth, n.midi + 12, third + 12 <= 62 ? third + 12 : fifth];
+      for (let i = 0, k = n.k + 2; k < n.k + n.len; i++, k += 2) {
+        const m = roll[i % roll.length];
+        if (m > 62) continue;
+        out.push({ k, len: 2, midi: m, t: undefined, role: 'bass' });
+      }
+    }
+    // the left hand never overlaps itself on one key
+    out.sort((a, b) => a.k - b.k || a.midi - b.midi);
+    return out.filter((x, i) => !out.slice(Math.max(0, i - 6), i).some((y) => y.midi === x.midi && y.k === x.k));
+  }
 
   for (const list of Object.values(levels)) {
     list.sort((a, b) => a.k - b.k || a.midi - b.midi);

@@ -138,7 +138,7 @@ function onMessage(m) {
     return;
   }
   if (m.type === 'chart') {
-    chart = prepChart(m) || (m.aside ? { song: m.song, aside: true } : null);
+    chart = prepChart(m) || (m.aside ? { song: m.song, aside: true, piano: m.piano && Array.isArray(m.piano.notes) ? m.piano : null } : null);
     marks.clear();
     drawVrNote();
     return;
@@ -425,7 +425,8 @@ function drawVrNote() {
   let t = '';
   if (!id) t = 'Pick a song, then step into the highway.';
   else if (!chart || chart.song !== id) t = 'Open the highway on the PC (it opens by itself when you pick here) to get the notes.';
-  else if (chart.aside) t = 'The PC is playing piano or karaoke: the guitar notes are off.';
+  else if (chart.piano) t = `Piano: ${chart.piano.notes.length} notes ready. In the headset, Place › Piano lines the keys up with your piano.`;
+  else if (chart.aside) t = 'The PC is playing karaoke: the guitar notes are off.';
   else t = `${chart.targets.length} notes ready${chart.part ? ` · ${chart.part}` : ''}`;
   $('vrNote').textContent = t;
 }

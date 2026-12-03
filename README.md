@@ -184,6 +184,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 
 ## What's new
 
+- **4.43.0:** Recorded riffs are charted like a player would (your hand stays put, hammer-ons stay on their string, chords in shapes you know). Piano: an Expert level with both hands busy, falling notes onto your own piano in the Quest headset, and your piano played through Stagehand as a grand, organ, trumpet, strings and more (or a fart).
 - **4.42.0:** A cleaner look for recording and fixing riffs: a floating bar while you record, steps that light up while your take is charted, an edit screen with a To check list that wears whatever appearance you pick. Fixes the Jam page and backgrounds not opening in 4.41.0, and highway settings opening behind the highway.
 - **4.41.0:** All ten moving backgrounds rebuilt in 3D: a real arena light show, a swarm of 65,000 sparks, deeper nebula, glowing strings that light where you play, palm-lined sunset drive, northern lights and more, all moving with the music.
 - **4.40.0:** Recorded riffs play back smooth (no more choppy bits), you can tell the edit screen where on the neck you played, and Encore sits still more.

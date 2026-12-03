@@ -138,6 +138,12 @@ function match(found, truth, tol = 0.03) {
   assert.ok(f.every((p) => p && p.f <= 5), 'stays low: ' + JSON.stringify(f));
   const ev2 = [{ t: 0, dur: 0.2, midi: 20 }];
   assert.equal(fitFrets(ev2, { kind: 'bass' })[0], null, 'too low for the bass: left out, not guessed');
+  const riff = [45, 47, 50, 52].map((midi, i) => ({ t: i * 0.2, dur: 0.18, midi }));
+  assert.deepEqual(fitFrets(riff, { kind: 'guitar', hand: 5 }).map((p) => `${p.s}:${p.f}`), ['0:5', '0:7', '1:5', '1:7'], 'Neck at 5: frets 5 and 7, hand stays put');
+  const leg = [{ t: 0, dur: 0.2, midi: 50 }, { t: 0.2, dur: 0.2, midi: 52, attack: 'legato' }];
+  const fl = fitFrets(leg, { kind: 'guitar' });
+  assert.equal(fl[0].s, fl[1].s, 'a hammer-on stays on its string');
+  assert.notEqual(fitFrets([{ t: 0, dur: 0.4, midi: 50, bend: [[0.1, 1]] }], { kind: 'guitar' })[0].f, 0, 'a bent note is never an open string');
 }
 
 // 7) Song time: a start mid-song, a pause, and the input delay taken off once.

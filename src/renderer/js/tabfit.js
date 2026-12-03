@@ -71,11 +71,42 @@ export function shapesFor(midis, open, { capo = 0, maxFret = 24, span = 4 } = {}
   return out;
 }
 
-/** The ways to play one event: [{ pos: [{ s, f, midi }], hand, dropped: [midi], cost }], best first. */
+// Chord shapes players know (low string first, null = not played). They are about the hand, not the
+// pitches (those are already right), so they count in any tuning. Open shapes are exact frets.
+const OPEN_SHAPES = [
+  [null, 3, 2, 0, 1, 0], [null, 0, 2, 2, 2, 0], [3, 2, 0, 0, 0, 3], [3, 2, 0, 0, 3, 3], [0, 2, 2, 1, 0, 0],
+  [null, null, 0, 2, 3, 2], [null, 0, 2, 2, 1, 0], [0, 2, 2, 0, 0, 0], [null, null, 0, 2, 3, 1], [0, 2, 0, 1, 0, 0],
+  [null, 0, 2, 0, 2, 0], [null, null, 0, 2, 1, 2], [null, 3, 2, 3, 1, 0], [3, 2, 0, 0, 0, 1],
+];
+// Moveable shapes: frets above the barre finger. Full ones sit on fixed strings; short ones start on any string.
+const BARRE_SHAPES = [[0, 2, 2, 1, 0, 0], [0, 2, 2, 0, 0, 0], [0, 2, 0, 1, 0, 0], [null, 0, 2, 2, 2, 0], [null, 0, 2, 2, 1, 0], [null, 0, 2, 0, 2, 0]];
+const SHORT_SHAPES = [[0, 2], [0, 2, 2], [0, 2, 2, 1], [0, 1, 2], [0, 0], [0, 2, 3, 2], [0, null, 0]];
+
+/** Does this chord sit in a shape players know? */
+export function knownShape(pos) {
+  if (pos.length < 2) return false;
+  const on = (sh, base, s0 = 0) => pos.every((p) => sh[p.s - s0] != null && sh[p.s - s0] + base === p.f);
+  if (OPEN_SHAPES.some((sh) => on(sh, 0))) return true;
+  if (pos.some((p) => p.f === 0)) return false;
+  const b = Math.min(...pos.map((p) => p.f));
+  const lo = Math.min(...pos.map((p) => p.s));
+  return BARRE_SHAPES.some((sh) => on(sh, b)) || SHORT_SHAPES.some((sh) => on(sh, b, lo));
+}
+
+const SPAN = 4; // a hand covers four frets (index on the first), a fifth up the neck
+
+/**
+ * The ways to play one event, each with where the hand sits:
+ * [{ pos: [{ s, f, midi }], hand (index finger's fret, null for open strings only), dropped: [midi], cost }].
+ */
 function choices(ev, open, o) {
   const midis = ev.chord ? ev.chord.map((c) => c.midi) : ev.midi == null ? [] : [ev.midi];
   if (!midis.length) return [];
   const amp = new Map((ev.chord || []).map((c) => [c.midi, c.amp ?? 1]));
+  // How the note rang: a bend can't be an open string; a dead-steady, long ring sounds open.
+  const bent = !ev.chord && Array.isArray(ev.bend);
+  const ring = !ev.chord && ev.ring ? ev.ring : null;
+  const openCue = ring ? (ring.wob <= 2 && ring.fade <= 25 ? -0.35 : ring.wob >= 6 ? 0.5 : 0) : 0;
   // All the notes if they fit; else leave out the weakest, one at a time (never more than half).
   const tries = [{ keep: midis, dropped: [] }];
   const byWeak = [...midis].sort((x, y) => (amp.get(x) ?? 1) - (amp.get(y) ?? 1));
@@ -85,89 +116,118 @@ function choices(ev, open, o) {
   }
   const out = [];
   for (const t of tries) {
-    for (const pos of shapesFor(t.keep, open, o)) {
+    for (const pos of shapesFor(t.keep, open, { ...o, span: SPAN })) {
       const fr = pos.filter((p) => p.f > 0).map((p) => p.f);
-      const hand = fr.length ? Math.min(...fr) : null;
       let cost = t.dropped.length * 4;
       for (const p of pos) {
         if (p.f > 12) cost += (p.f - 12) * 0.35;
         cost += p.f === 0 ? 0.05 : p.f * 0.04;
-        // you told us where your hand was: notes outside that four-fret box (or open strings, up the neck) cost more
-        if (o.hand != null) {
-          const far = p.f === 0 ? (o.hand >= 3 ? o.hand : 0) : p.f < o.hand ? o.hand - p.f : p.f > o.hand + 4 ? p.f - o.hand - 4 : 0;
-          cost += far * 0.8;
-        }
+        if (p.f === 0) cost += bent ? 5 : openCue;
       }
       if (fr.length) cost += (Math.max(...fr) - Math.min(...fr)) * 0.15; // a wide stretch is less likely
       // strings in a chord sit together: gaps between used strings are unusual
       if (pos.length > 1) {
         const ss = pos.map((p) => p.s).sort((x, y) => x - y);
         cost += (ss[ss.length - 1] - ss[0] + 1 - ss.length) * 0.4;
+        if (knownShape(pos)) cost -= 0.6;
       }
-      out.push({ pos, hand, dropped: t.dropped, cost, s: pos.reduce((n, p) => n + p.s, 0) / pos.length });
+      const s = pos.reduce((n, p) => n + p.s, 0) / pos.length;
+      if (!fr.length) {
+        if (o.hand != null && o.hand >= 3) cost += o.hand * 0.8; // you said your hand was up the neck
+        out.push({ pos, hand: null, dropped: t.dropped, cost, s });
+        continue;
+      }
+      // every place the hand could sit and still reach these frets
+      const lo = Math.min(...fr);
+      const hi = Math.max(...fr);
+      for (let h = Math.max(1, Math.min(lo, hi - SPAN + 1 - (hi >= 7 ? 1 : 0))); h <= lo; h++) {
+        let c = cost + (lo - h) * 0.05; // the index finger usually takes the lowest fret
+        if (o.hand != null) c += Math.abs(h - Math.max(1, o.hand)) * 0.8; // you told us where your hand was
+        out.push({ pos, hand: h, dropped: t.dropped, cost: c, s });
+      }
     }
     if (out.length) break; // the fullest version that fits wins
   }
-  return out.sort((x, y) => x.cost - y.cost).slice(0, 24);
+  return out.sort((x, y) => x.cost - y.cost).slice(0, 40);
+}
+
+/** What it costs the hand to go from one way of playing to the next. */
+function move(a, b, ha, gap, legato) {
+  let cost = 0;
+  if (b.hand === null) {
+    // open strings only: the hand stays where it was; a long way up the neck it's a small reach back
+    if (ha !== null && ha >= 5) cost += 0.1;
+  } else if (ha !== null && b.hand !== ha) {
+    const d = Math.abs(b.hand - ha);
+    // a shift is a real move: worth it only when the notes ask for it; easier with time to spare
+    cost += (1.2 + d * 0.3) * (gap > 0.3 ? 0.5 : 1);
+  }
+  cost += Math.abs(a.s - b.s) * 0.15;
+  const one = a.pos.length === 1 && b.pos.length === 1;
+  if (one && a.pos[0].s === b.pos[0].s && a.pos[0].f === b.pos[0].f) cost -= 0.3;
+  // a hammer-on or pull-off stays on the string it started on
+  if (legato && one && a.pos[0].s !== b.pos[0].s) cost += 5;
+  return cost;
 }
 
 /**
  * Picks strings and frets for every event across the phrase (single notes and
- * chords), the way a hand moves. events: [{ t, dur, midi } | { t, dur, chord: [{ midi, amp }] }].
+ * chords), following one hand position through it: the hand stays put while the
+ * notes fit under it and shifts only where a player would.
+ * events: [{ t, dur, midi } | { t, dur, chord: [{ midi, amp }] }]; an event with pos (placed by you) keeps it.
  * Returns, per event, { pos: [{ s, f, midi }], dropped: [midi] } or null (out of range).
  */
 export function fitShapes(events, { kind = 'guitar', tuning = [], capo = 0, maxFret = 24, hand = null } = {}) {
   const open = openStrings(kind, tuning, 0);
-  const cands = events.map((ev) => choices(ev, open, { capo, maxFret, hand }));
-  const move = (a, b, gap) => {
-    let cost = 0;
-    if (a.hand !== null && b.hand !== null) {
-      const d = Math.abs(b.hand - a.hand);
-      if (d > 3) cost += (d - 3) * (gap > 0.4 ? 0.5 : 1.2);
-    }
-    cost += Math.abs(a.s - b.s) * 0.15;
-    if (a.pos.length === 1 && b.pos.length === 1 && a.pos[0].s === b.pos[0].s && a.pos[0].f === b.pos[0].f) cost -= 0.3;
-    return cost;
-  };
+  const cands = events.map((ev) => {
+    if (!ev.pos) return choices(ev, open, { capo, maxFret, hand });
+    const fr = ev.pos.filter((p) => p.f > 0).map((p) => p.f);
+    return [{ pos: ev.pos, hand: fr.length ? Math.max(1, Math.max(...fr) - SPAN + 1) : null, dropped: [], cost: 0, s: ev.pos.reduce((n, p) => n + p.s, 0) / ev.pos.length, pinned: true }];
+  });
+  // Each state is a way of playing plus where the hand ends up (open strings carry the hand over).
   const n = events.length;
-  const best = [];
-  const from = [];
+  const states = [];
   for (let i = 0; i < n; i++) {
-    const cs = cands[i];
-    best.push(cs.map((c) => c.cost));
-    from.push(cs.map(() => -1));
     let p = i - 1;
     while (p >= 0 && !cands[p].length) p--;
-    if (p < 0 || !cs.length) continue;
-    const gap = events[i].t - (events[p].t + (events[p].dur || 0));
-    cs.forEach((c, j) => {
-      let m = Infinity;
-      let arg = -1;
-      cands[p].forEach((pc, k) => {
-        const v = best[p][k] + move(pc, c, gap);
-        if (v < m) {
-          m = v;
-          arg = k;
-        }
-      });
-      best[i][j] += m;
-      from[i][j] = arg;
-    });
+    const prev = p >= 0 ? states[p] : null;
+    const gap = p >= 0 ? events[i].t - (events[p].t + (events[p].dur || 0)) : 0;
+    const legato = events[i].attack === 'legato';
+    const cur = [];
+    const keyed = new Map();
+    for (const c of cands[i]) {
+      const add = (handAfter, total, back) => {
+        const key = cands[i].indexOf(c) + ':' + handAfter;
+        const had = keyed.get(key);
+        if (had && had.total <= total) return;
+        const st = { c, handAfter, total, back };
+        if (had) cur[cur.indexOf(had)] = st;
+        else cur.push(st);
+        keyed.set(key, st);
+      };
+      if (!prev || !prev.length) {
+        add(c.hand, c.cost, null);
+        continue;
+      }
+      for (const ps of prev) {
+        const v = ps.total + c.cost + move(ps.c, c, ps.handAfter, gap, legato);
+        add(c.hand === null ? ps.handAfter : c.hand, v, ps);
+      }
+    }
+    // keep the search small: the best few states per event
+    cur.sort((x, y) => x.total - y.total);
+    states.push(cur.slice(0, 60));
   }
   const out = new Array(n).fill(null);
   let i = n - 1;
   while (i >= 0 && !cands[i].length) i--;
   if (i < 0) return out;
-  let j = best[i].indexOf(Math.min(...best[i]));
-  while (i >= 0) {
-    const c = cands[i][j];
-    out[i] = { pos: c.pos, dropped: c.dropped };
-    const k = from[i][j];
-    let p = i - 1;
-    while (p >= 0 && !cands[p].length) p--;
-    if (p < 0 || k < 0) break;
-    i = p;
-    j = k;
+  let st = states[i][0];
+  while (st) {
+    out[i] = { pos: st.c.pos, dropped: st.c.dropped };
+    st = st.back;
+    i--;
+    while (i >= 0 && !cands[i].length) i--;
   }
   return out;
 }

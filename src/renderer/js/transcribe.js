@@ -234,6 +234,13 @@ export function transcribe(x, sr, o = {}) {
     const midi = Math.round(base);
     const cents = Math.round((base - midi) * 100);
     const ev = { t: a * hopS, dur, midi, cents, peakDb: Math.round(peak * 10) / 10, attack: 'pick', keep: true };
+    // How it rang, to tell an open string from a fretted one: an open string has no finger on it, so its
+    // pitch holds dead steady (wob, cents) and it fades slowly (fade, dB a second).
+    if (settled.length >= 6 && dur >= 0.25) {
+      const dev = median(settled.map((f) => Math.abs(f.midi - base) * 100));
+      const endDb = env[Math.max(a + 1, e - 2)];
+      ev.ring = { wob: Math.round(dev * 10) / 10, fade: Math.round(Math.max(0, (peak - endDb) / dur)) };
+    }
     if (settled.length < 2) unsure.pitch = 'Very short note';
     else if (Math.abs(cents) > 35) unsure.pitch = 'Between two notes';
     // How the pitch moves after the attack (a bend, slide or vibrato: we don't guess which).

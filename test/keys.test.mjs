@@ -250,4 +250,17 @@ test('the hands never reach for the same key at once', () => {
   }
 });
 
+test('Expert: busier than Hard in both hands, and still the same tune', () => {
+  const E = song.levels.expert;
+  const H = song.levels.hard;
+  const count = (L, h) => L.filter((n) => n.hand === h).length;
+  assert.ok(count(E, 'R') > count(H, 'R') && count(E, 'L') > count(H, 'L'), `R ${count(E, 'R')}/${count(H, 'R')} L ${count(E, 'L')}/${count(H, 'L')}`);
+  const tune = (L) => L.filter((n) => n.role === 'melody').map((n) => [n.k, n.midi]);
+  assert.deepStrictEqual(tune(E), tune(H));
+  for (const n of E.filter((x) => x.role === 'chord')) {
+    const c = song.chords.find((x) => x.k <= n.k && x.k + x.len > n.k);
+    assert.ok(c && c.pcs.includes(n.midi % 12), 'chord notes belong to the chord');
+  }
+});
+
 console.log(`keys: ${passed} passed`);
