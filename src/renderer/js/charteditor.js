@@ -31,8 +31,11 @@ const WAVE_H = 70;
 let LANE = 34; // grows to fill the screen (layout)
 const RULER = 20;
 
+const fmtT = (s) => `${Math.floor(Math.max(0, s) / 60)}:${(Math.max(0, s) % 60).toFixed(1).padStart(4, '0')}`;
+
 function css(name, fallback) {
-  return getComputedStyle(document.body).getPropertyValue(name).trim() || fallback;
+  // read from the edit screen: it sits inside the app, where your appearance sets the colours
+  return getComputedStyle(document.querySelector('.ced') || document.body).getPropertyValue(name).trim() || fallback;
 }
 
 /** Opens the edit screen for one of your parts or riffs. Resolves when it closes ({ saved }). */
@@ -63,8 +66,10 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
 
   // ---- the screen
   const root = h('div.ced', { role: 'dialog', 'aria-label': 'Edit chart', tabindex: '-1' });
-  const title = h('div.ced-title', null, h('span.ced-kind', { html: `${icon('edit')}<span>${riff ? 'Edit riff' : 'Edit your part'}</span>` }), h('b', { text: part.name }));
-  const playBtn = h('button.btn.primary.ced-play', { type: 'button', html: `${icon('play')}<span>Play</span>`, title: 'Play or pause (Space)' });
+  const title = h('div.ced-title', null, h('b', { text: part.name }), h('span.ced-sub', { text: `${riff ? 'Riff' : 'Your part'} · ${kind === 'bass' ? 'Bass' : 'Guitar'}` }));
+  const tag = h('span.ced-tag', { text: riff ? 'Riff' : 'Part' });
+  const playBtn = h('button.round-play.ced-play', { type: 'button', html: icon('play'), title: 'Play or pause (Space)', 'aria-label': 'Play' });
+  const timeEl = h('span.ced-time');
   const seg = (label, items, get, set) => {
     const g = h('div.gseg.ced-seg', { role: 'group', 'aria-label': label });
     for (const [v, text, tip] of items) {
@@ -103,14 +108,36 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
     };
     return r;
   };
-  const vols = h('div.ced-vols', null, h('span', { text: 'Take' }), vol('Take volume', 'vt'), h('span', { text: 'Chart' }), vol('Chart volume', 'vc'), h('span', { text: riff ? 'Groove' : 'Song' }), vol(riff ? 'Groove volume' : 'Song volume', 'vb'));
-  const prevBtn = h('button.btn.small.ghost', { type: 'button', html: `${icon('chevronLeft')}<span>Previous to check</span>` });
-  const nextBtn = h('button.btn.small.ghost', { type: 'button', html: `<span>Next to check</span>${icon('chevronRight')}` });
-  const checkBtn = h('button.btn.small', { type: 'button', html: `${icon('check')}<span>It’s right</span>`, title: 'Mark the selected pick checked (C)' });
-  const delBtn = h('button.btn.small.ghost', { type: 'button', html: `${icon('trash')}<span>Delete</span>`, title: 'Delete the selected note (Delete)' });
+  const vols = h('div.ced-vols', null, h('label', { html: icon('wave'), title: 'Take volume' }, vol('Take volume', 'vt')), h('label', { html: icon('guitar'), title: 'Chart volume' }, vol('Chart volume', 'vc')), h('label', { html: icon('drum'), title: riff ? 'Groove volume' : 'Song volume' }, vol(riff ? 'Groove volume' : 'Song volume', 'vb')));
+  const loopBtn = h('button.chip.ced-loop', { type: 'button', html: `${icon('repeat')}<span>Loop</span>`, title: 'Drag across the waveform to loop a stretch; click to stop looping' });
+  loopBtn.onclick = () => {
+    loop = null;
+    draw();
+  };
+  const prevBtn = h('button.btn.small.ghost.icon-only', { type: 'button', html: icon('chevronLeft'), title: 'Previous to check', 'aria-label': 'Previous to check' });
+  const nextBtn = h('button.btn.small.ghost.icon-only', { type: 'button', html: icon('chevronRight'), title: 'Next to check', 'aria-label': 'Next to check' });
+  const checkBtn = h('button.btn.soft.ced-right', { type: 'button', html: `${icon('check')}<span>It’s right</span><kbd>C</kbd>`, title: 'Mark the selected note checked (C)' });
+  const delBtn = h('button.btn.small.ghost.icon-only.ced-del', { type: 'button', html: icon('trash'), title: 'Delete the note (Delete)', 'aria-label': 'Delete the note' });
+  // the bubble on the picked note: a fret down or up, it's right, delete
+  const fretDown = h('button.btn.small.ghost.icon-only', { type: 'button', html: icon('chevron'), title: 'A fret down (↓)', 'aria-label': 'A fret down' });
+  const fretUp = h('button.btn.small.ghost.icon-only', { type: 'button', html: icon('chevronUp'), title: 'A fret up (↑)', 'aria-label': 'A fret up' });
+  const fretNum = h('b.ced-fret');
+  const popOk = h('button.btn.small.ghost.icon-only.ced-ok', { type: 'button', html: icon('check'), title: 'It’s right (C)', 'aria-label': 'It’s right' });
+  const pop = h('div.ced-pop', { hidden: true }, fretDown, fretNum, fretUp, h('span.ced-vsep'), popOk, delBtn);
+  fretDown.onclick = () => sel && apply({ kind: 'pitch', ev: sel.ev, s: sel.s, by: -1 });
+  fretUp.onclick = () => sel && apply({ kind: 'pitch', ev: sel.ev, s: sel.s, by: 1 });
+  popOk.onclick = () => checkBtn.click();
+  // To check: the notes Stagehand wasn't sure of, with a ring for how many you've done
+  const firstUnsure = new Set(part.events.map((e, i) => (e.unsure && e.keep !== false ? i : -1)).filter((i) => i >= 0)).size;
+  const ringArc = h('i.ced-ringfill');
+  const ringNum = h('b.ced-ringnum');
+  const ring = h('div.ced-ring', null, ringArc, ringNum);
+  const checkList = h('div.ced-checks');
+  const rail = h('div.card.ced-rail', null, h('div.ced-railhead', null, ring, h('div', null, h('b', { text: 'To check' }), h('small', { text: 'Click one to jump there' })), h('span.grow'), prevBtn, nextBtn), checkList, h('span.grow'), checkBtn);
+  let checkSig = '';
   // where your hand was: the same notes can be played in several places on the neck
-  const handBtn = h('button.btn.small.ghost', { type: 'button', title: 'Where you played it on the neck' });
-  const handLabel = () => (handBtn.innerHTML = `${icon('guitar')}<span>${o.hand == null ? 'Neck: auto' : o.hand === 0 ? 'Neck: open' : `Neck: fret ${o.hand}`}</span>`);
+  const handBtn = h('button.btn.small.soft', { type: 'button', title: 'Where you played it on the neck' });
+  const handLabel = () => (handBtn.innerHTML = `${icon('hand')}<span>${o.hand == null ? 'Neck: auto' : o.hand === 0 ? 'Neck: open' : `Neck: fret ${o.hand}`}</span>`);
   handLabel();
   handBtn.onclick = () => {
     const r = handBtn.getBoundingClientRect();
@@ -128,20 +155,20 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
       ...[3, 5, 7, 9, 12].map((f) => ({ label: `Around fret ${f}`, onClick: pick(f) })),
     ]);
   };
-  const undoBtn = h('button.btn.small.ghost', { type: 'button', html: `${icon('restore')}<span>Undo</span>`, title: 'Undo (Ctrl+Z)' });
-  const zoomIn = h('button.btn.small.ghost.icon-only', { type: 'button', 'aria-label': 'Zoom in', text: '+' });
-  const zoomOut = h('button.btn.small.ghost.icon-only', { type: 'button', 'aria-label': 'Zoom out', text: '−' });
+  const undoBtn = h('button.btn.ghost.icon-only', { type: 'button', html: icon('restore'), title: 'Undo (Ctrl+Z)', 'aria-label': 'Undo' });
+  const zoomIn = h('button.btn.small.ghost.icon-only', { type: 'button', 'aria-label': 'Zoom in', title: 'Zoom in', html: icon('zoomIn') });
+  const zoomOut = h('button.btn.small.ghost.icon-only', { type: 'button', 'aria-label': 'Zoom out', title: 'Zoom out', html: icon('zoomOut') });
   const saveBtn = h('button.btn.primary', { type: 'button', html: `${icon('check')}<span>Save</span>`, title: 'Save (Ctrl+S)' });
-  const closeBtn = h('button.btn.ghost', { type: 'button', text: 'Close' });
-  const exportBtn = h('button.btn.small.ghost', { type: 'button', html: `${icon('external')}<span>Export for Rocksmith</span>`, title: 'Make a Rocksmith song of it (with DLC Builder)' });
+  const closeBtn = h('button.btn.ghost.icon-only', { type: 'button', html: icon('x'), title: 'Close (Esc)', 'aria-label': 'Close' });
+  const exportBtn = h('button.btn.ghost.icon-only', { type: 'button', html: icon('external'), title: 'Export for Rocksmith (with DLC Builder)', 'aria-label': 'Export for Rocksmith' });
   exportBtn.onclick = async () => {
     if (dirty) await saveBtn.onclick();
     (await import('./rsexport.js')).exportForRocksmith(songId, partId);
   };
-  const count = h('span.ced-count');
+  const count = h('span.ced-count', { html: '<i></i><span></span>' });
   const canvas = h('canvas.ced-canvas');
   const head = h('div.ced-playhead', { 'aria-hidden': 'true' });
-  const stageEl = h('div.ced-stage', null, canvas, head);
+  const stageEl = h('div.ced-stage', null, canvas, head, pop);
   const scroller = h('div.ced-scroll', null, stageEl);
   // the highway preview: the chart as it will come at you, live while you edit
   const hwWrap = h('div.ced-hw', null, h('span.ced-hwlabel', { text: 'On the highway' }));
@@ -157,17 +184,18 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
     de.setProperty('--hwp-h', `${r.height}px`);
     if (previewOn) stage.previewResize();
   };
-  const hint = h('div.ced-hint', { text: 'Drag a note to move it · drag up or down for another string · ↑↓ a fret · type a fret number · drag its end to ring longer · double-click to add · Delete · C: it’s right · drag across the waveform to loop · Space plays' });
+  const keys = h('div.ced-keys', { html: '<span><kbd>Space</kbd>play</span><span><kbd>↑</kbd><kbd>↓</kbd>fret</span><span><kbd>Shift</kbd>+<kbd>↑</kbd>string</span><span><kbd>C</kbd>it’s right</span><span><kbd>Del</kbd>remove</span><span>drag to move · double-click to add</span>', title: 'Drag a note to move it, up or down for another string; drag its end to ring longer; type a fret number; double-click to add' });
   const status = h('div.ced-status', { role: 'status', text: 'Getting your take ready…' });
   root.append(
-    h('div.ced-top', null, title, h('span.grow'), count, undoBtn, exportBtn, closeBtn, saveBtn),
-    h('div.ced-bar', null, playBtn, hearSeg, backBtn, speedSeg, vols, h('span.grow'), zoomOut, zoomIn),
-    hwWrap,
-    scroller,
-    h('div.ced-bar.ced-tools', null, prevBtn, nextBtn, checkBtn, delBtn, handBtn, h('span.grow'), status),
-    hint
+    h('div.ced-top', null, closeBtn, tag, title, h('span.grow'), status, count, undoBtn, h('span.ced-vsep'), exportBtn, saveBtn),
+    h('div.ced-mid', null, hwWrap, rail),
+    h('div.ced-tab', null, scroller, keys),
+    h('div.card.ced-dock', null, playBtn, timeEl, h('span.ced-vsep'), hearSeg, backBtn, speedSeg, loopBtn, h('span.grow'), vols, h('span.ced-vsep'), handBtn, zoomOut, zoomIn)
   );
-  document.body.append(root);
+  // inside the app, so your appearance (Settings › Appearance) styles it like everything else
+  (document.getElementById('app') || document.body).append(root);
+  // the appearance's main button colour marks loops, notes to check and the playhead
+  root.style.setProperty('--ced-acc', getComputedStyle(saveBtn).backgroundColor);
   root.focus();
   function paintSegs() {
     hearSeg.paint();
@@ -321,7 +349,10 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
     if (playing) audio.play().catch(() => {});
   }
   playBtn.onclick = () => (audio.paused ? audio.play().catch(() => {}) : audio.pause());
-  audio.onplay = audio.onpause = () => (playBtn.innerHTML = audio.paused ? `${icon('play')}<span>Play</span>` : `${icon('pause')}<span>Pause</span>`);
+  audio.onplay = audio.onpause = () => {
+    playBtn.innerHTML = icon(audio.paused ? 'play' : 'pause');
+    playBtn.setAttribute('aria-label', audio.paused ? 'Play' : 'Pause');
+  };
 
   // ---- drawing
   const ctx = canvas.getContext('2d');
@@ -354,14 +385,22 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
     if (previewOn) stage.previewTab(ptab);
     const w = W();
     ctx.clearRect(0, 0, w, H);
+    const ink = css('--ink', '#eceef6');
+    const rule = css('--rule', '#3b4248');
+    const deck = css('--deck', '#1a1d20');
+    const accent = css('--ced-acc', css('--tungsten', '#ffb547'));
+    ctx.fillStyle = deck;
+    ctx.fillRect(0, 0, w, RULER);
     // the ruler: bars (numbered) and beats from the chart
     ctx.font = `700 10px ${css('--font', 'Archivo, sans-serif')}`;
     ctx.textBaseline = 'middle';
     for (const b of beats) {
       if (b.t < A || b.t > A + span) continue;
       const x = xOf(b.t);
-      ctx.fillStyle = b.m > 0 ? 'rgba(255,255,255,.28)' : 'rgba(255,255,255,.08)';
-      ctx.fillRect(x, RULER, 1, H - RULER);
+      ctx.fillStyle = rule;
+      ctx.globalAlpha = b.m > 0 ? 1 : 0.4;
+      ctx.fillRect(x, b.m > 0 ? 0 : RULER, 1, H - (b.m > 0 ? 0 : RULER));
+      ctx.globalAlpha = 1;
       if (b.m > 0) {
         ctx.fillStyle = css('--ink-3', '#97a3aa');
         ctx.fillText(String(b.m), x + 3, RULER / 2);
@@ -373,9 +412,11 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
     }
     // the loop
     if (loop) {
-      ctx.fillStyle = 'rgba(255,181,71,.12)';
+      ctx.fillStyle = accent;
+      ctx.globalAlpha = 0.1;
       ctx.fillRect(xOf(loop[0]), RULER, xOf(loop[1]) - xOf(loop[0]), H - RULER);
-      ctx.fillStyle = css('--tungsten', '#ffb547');
+      ctx.globalAlpha = 1;
+      ctx.fillRect(xOf(loop[0]), RULER - 3, xOf(loop[1]) - xOf(loop[0]), 3);
       ctx.fillRect(xOf(loop[0]), RULER, 2, H - RULER);
       ctx.fillRect(xOf(loop[1]) - 2, RULER, 2, H - RULER);
     }
@@ -401,6 +442,7 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
     }
     ctx.globalAlpha = 1;
     // notes
+    let pick = null;
     ctx.textAlign = 'center';
     ctx.font = `800 13px ${css('--font', 'Archivo, sans-serif')}`;
     for (const n of flat) {
@@ -421,29 +463,89 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
         ctx.fillRect(x, y - 3, dur * pxs, 6);
         ctx.globalAlpha = 1;
       }
-      const label = String(n.f);
-      const bw = Math.max(22, ctx.measureText(label).width + 10);
-      round(ctx, x - bw / 2, y - 11, bw, 22, 6);
-      ctx.fillStyle = n.maybe ? 'rgba(20,23,29,.4)' : n.unsure ? '#2a2418' : '#14171d';
+      // a coloured disc per string (like the highway), dashed ring when Stagehand wasn't sure, white ring when picked
+      const label = n.maybe ? `+${n.f}` : String(n.f);
+      const r = Math.max(11, Math.min(15, LANE * 0.34, ctx.measureText(label).width / 2 + 5));
+      if (n.maybe) {
+        ctx.strokeStyle = ink;
+        ctx.globalAlpha = 0.5;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = ink;
+        ctx.fillText(label, x, y + 0.5);
+        ctx.globalAlpha = 1;
+        continue;
+      }
+      ctx.shadowColor = picked ? ink : n.unsure ? accent : STRING[s];
+      ctx.shadowBlur = picked ? 16 : n.unsure ? 10 : 5;
+      ctx.fillStyle = STRING[s];
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
-      ctx.lineWidth = picked ? 3 : 1.6;
-      ctx.strokeStyle = picked ? '#fff' : n.maybe ? 'rgba(255,255,255,.45)' : n.unsure ? css('--tungsten', '#ffb547') : STRING[s];
-      if (n.maybe || n.unsure) ctx.setLineDash([4, 3]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = n.maybe ? 'rgba(255,255,255,.55)' : n.unsure ? css('--tungsten', '#ffb547') : '#fff';
-      ctx.fillText(n.maybe ? `+${label}` : label, x, y + 0.5);
+      ctx.shadowBlur = 0;
+      if (n.unsure) {
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.arc(x, y, r + 4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      if (picked) {
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(x, y, r + 3, 0, Math.PI * 2);
+        ctx.stroke();
+        pick = { x, y, r, f: n.f };
+      }
+      ctx.lineWidth = 1;
+      ctx.fillStyle = '#0d0f13';
+      ctx.fillText(label, x, y + 0.5);
     }
     ctx.textAlign = 'left';
     const unsure = new Set(events.map((e, i) => (e.unsure && e.keep !== false ? i : -1)).filter((i) => i >= 0)).size;
     const notes = flat.filter((n) => !n.maybe).length;
-    count.textContent = `${notes} note${notes === 1 ? '' : 's'}${unsure ? ` · ${unsure} to check` : ' · all checked'}${dirty ? ' · not saved' : ''}`;
+    count.lastChild.textContent = dirty ? 'Not saved yet' : `${notes} note${notes === 1 ? '' : 's'} · saved`;
     count.classList.toggle('ced-dirty', dirty);
+    // the bubble sits just above the picked note
+    pop.hidden = !pick;
+    if (pick) {
+      fretNum.textContent = String(pick.f);
+      pop.style.left = `${Math.max(4, pick.x - 80)}px`;
+      pop.style.top = `${Math.max(RULER + 2, pick.y - pick.r - 50)}px`;
+    }
+    loopBtn.setAttribute('aria-pressed', String(!!loop));
+    paintChecks(unsure);
     undoBtn.disabled = !undo.length;
     const hasSel = !!sel;
     checkBtn.disabled = !hasSel;
     delBtn.disabled = !hasSel;
     prevBtn.disabled = nextBtn.disabled = !unsure;
+  }
+  function paintChecks(left) {
+    const done = Math.max(0, firstUnsure - left);
+    const all = Math.max(firstUnsure, left);
+    ring.style.setProperty('--p', all ? done / all : 1);
+    ringNum.textContent = all ? `${done}/${all}` : '';
+    ring.classList.toggle('ced-allgood', !left);
+    const list = events.map((e, i) => ({ e, i })).filter(({ e }) => e.unsure && e.keep !== false);
+    const sig = `${list.map(({ e, i }) => `${i}:${e.t}`).join(',')}|${sel ? sel.ev : ''}`;
+    if (sig === checkSig) return;
+    checkSig = sig;
+    checkList.replaceChildren();
+    if (!list.length) checkList.append(h('p.ced-none', { html: `${icon('check')}<span>All checked</span>` }));
+    for (const { e, i } of list) {
+      const n = flat.find((x) => x.ev === i && !x.maybe);
+      const b = h('button.ced-checkrow', { type: 'button' }, h('i', { style: `background:${n ? STRING[n.s] : 'var(--ink-3)'}` }), h('span', { text: n ? `Fret ${n.f}` : 'A note' }), h('small', { text: fmtT(e.t - A) }));
+      b.classList.toggle('on', !!sel && sel.ev === i);
+      b.onclick = () => goTo(i);
+      checkList.append(b);
+    }
   }
   function round(c, x, y, w, hh, r) {
     c.beginPath();
@@ -488,7 +590,10 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
     const cur = sel ? events[sel.ev].t : audio.currentTime + A;
     const list = events.map((e, i) => ({ e, i })).filter(({ e }) => e.unsure && e.keep !== false);
     const next = dir > 0 ? list.find(({ e }) => e.t > cur + 0.001) || list[0] : [...list].reverse().find(({ e }) => e.t < cur - 0.001) || list[list.length - 1];
-    if (!next) return;
+    if (next) goTo(next.i);
+  };
+  const goTo = (i) => {
+    const next = { i, e: events[i] };
     const n = flatten(events, o).find((x) => x.ev === next.i && !x.maybe);
     sel = n ? { ev: n.ev, s: n.s } : null;
     // loop the bar around it, so you can hear it again and again
@@ -639,6 +744,8 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
     const t = audio.currentTime + A;
     if (loop && !audio.paused && t >= loop[1]) audio.currentTime = loop[0] - A;
     head.style.transform = `translateX(${xOf(t)}px)`;
+    const tt = fmtT(t - A);
+    if (timeEl.textContent !== tt) timeEl.innerHTML = `${tt} <small>/ ${fmtT(span)}</small>`;
 
     if (!audio.paused && !loop) {
       const x = xOf(t);

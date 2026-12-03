@@ -2,7 +2,8 @@
  * The take card: what you see when you press Stop on Record take. Your take's
  * waveform with a light sweeping across while Stagehand listens, then the
  * notes it heard dropping onto a little six-lane (or four-lane) tab under it
- * in string colours, a few chips (notes, chords, to check), and the next
+ * in string colours, three steps lighting up while it works, tiles for notes,
+ * chords and spots to check, and the next
  * steps: Listen, Play my part. One of the crew drops by (bass players on a
  * bass take, the riff scribes on a guitar take).
  *
@@ -62,6 +63,17 @@ export function takeCard({ kind = 'guitar', title = 'Your take', song = '', L, R
   const waveBox = h('div.tkc-wavebox', null, scroller, tape || '');
   const status = h('div.tkc-status', { role: 'status' }, h('span.tkc-dot'), h('span', { text: 'Listening for notes…' }));
   const chips = h('div.tkc-chips');
+  // three steps that light up as Stagehand works: kept, notes and chords, strings and frets
+  const STEPS = [stem ? 'Stem ready' : 'Recording kept', 'Notes and chords', 'Strings and frets'];
+  const stepEls = STEPS.map((t) => h('div.tkc-step', null, h('span.tkc-stepdot'), h('span', { text: t })));
+  const steps = h('div.tkc-steps', { 'aria-hidden': 'true' }, ...stepEls);
+  const setStep = (n) => stepEls.forEach((el, i) => {
+    el.classList.toggle('done', i < n);
+    el.classList.toggle('now', i === n);
+    el.firstChild.innerHTML = i < n ? icon('check') : '';
+  });
+  setStep(0);
+  const stats = h('div.tkc-stats', { hidden: true });
   const crew = cameo(bass ? 'event-take-bass' : 'event-take-guitar', { cls: 'tkc-cameo', enter: 'rise', delay: 150 });
   const body = h('div.tkc', null,
     crew || '',
@@ -70,7 +82,9 @@ export function takeCard({ kind = 'guitar', title = 'Your take', song = '', L, R
       h('b.tkc-title', { text: title }),
       h('span.tkc-sub', { text: [song, fmt(dur)].filter(Boolean).join(' · ') })
     ),
+    steps,
     waveBox,
+    stats,
     status,
     chips
   );
@@ -78,9 +92,9 @@ export function takeCard({ kind = 'guitar', title = 'Your take', song = '', L, R
   // what Listen plays: your take through your tone (it arrives a moment after Stop)
   let aL = null;
   let aR = null;
-  const listen = h('button.btn', { type: 'button', html: `${icon('play')}<span>Listen</span>`, disabled: true, title: 'Your take, as you heard it' });
+  const listen = h('button.btn.soft', { type: 'button', html: `${icon('ear')}<span>Listen</span>`, disabled: true, title: 'Your take, as you heard it' });
   const closeBtn = h('button.btn.ghost', { type: 'button', text: 'Close' });
-  const editBtn = h('button.btn', { type: 'button', html: `${icon('edit')}<span>Edit chart</span>`, title: 'Check and fix the notes', hidden: true });
+  const editBtn = h('button.btn.soft', { type: 'button', html: `${icon('edit')}<span>Edit chart</span>`, title: 'Check and fix the notes', hidden: true });
   const play = h('button.btn.primary', { type: 'button', html: `${icon('play')}<span>${riff ? 'Play my riff' : 'Play my part'}</span>`, disabled: true });
   const m = modal({ title: riff ? 'Riff saved' : stem ? 'Part charted' : 'Take saved', body, footer: [listen, editBtn, closeBtn, play], wide: true, onClose: () => stopListen() });
   closeBtn.onclick = () => m.close();
@@ -202,11 +216,15 @@ export function takeCard({ kind = 'guitar', title = 'Your take', song = '', L, R
     tick();
   };
 
-  function chip(cls, ic, text, title) {
-    return h(`span.tkc-chip${cls ? `.${cls}` : ''}`, { title: title || '', html: `${icon(ic)}<span>${text}</span>` });
+  function stat(cls, ic, n, label, title) {
+    return h(`div.tkc-stat${cls ? `.${cls}` : ''}`, { title: title || '' }, h('span.tkc-static', { html: icon(ic) }), h('div', null, h('b', { text: String(n) }), h('small', { text: label })));
   }
 
   return {
+    /** Which step Stagehand is on (0 keeping the recording, 1 notes and chords, 2 strings and frets). */
+    step(n) {
+      setStep(n);
+    },
     /** Your take through your tone, for Listen. */
     setAudio(L2, R2) {
       aL = L2;
@@ -217,6 +235,7 @@ export function takeCard({ kind = 'guitar', title = 'Your take', song = '', L, R
     done(part, { onPlay } = {}) {
       body.classList.add('tkc-done');
       sweep.hidden = true;
+      setStep(3);
       const tab = part.tab;
       // recording time of each chart note: song time less the take's offset
       const offs = (part.events || []).filter((e) => e.rt !== undefined).map((e) => e.t - e.rt).sort((a, b) => a - b);
@@ -239,12 +258,14 @@ export function takeCard({ kind = 'guitar', title = 'Your take', song = '', L, R
         return;
       }
       status.append(h('span.tkc-ok', { html: icon('check') }), h('span', { text: check ? 'Charted. A few spots are marked to check.' : 'Charted. Ready to play.' }));
-      chips.replaceChildren(
-        ...(nN ? [chip('', 'music', `${nN} note${nN === 1 ? '' : 's'}`)] : []),
-        ...(nC ? [chip('', 'grid', `${nC} chord${nC === 1 ? '' : 's'}`, names.join(', '))] : []),
-        ...names.slice(0, 6).map((n) => h('span.tkc-chip.tkc-name', { text: n })),
-        ...(check ? [chip('tkc-check', 'alert', `${check} to check`, 'Dashed in amber: Stagehand wasn’t sure. You can fix them in the editor (coming next).')] : [])
+      stats.hidden = false;
+      stats.replaceChildren(
+        stat('tkc-notes', 'music', nN, nN === 1 ? 'note' : 'notes'),
+        stat('tkc-chords', 'grid', nC, nC === 1 ? 'chord' : 'chords', names.join(', ')),
+        stat(check ? 'tkc-warn' : 'tkc-good', check ? 'flag' : 'check', check, 'to check', check ? 'Ringed with dashes: Stagehand wasn’t sure. Check them in the edit screen.' : 'Nothing to check')
       );
+      chips.replaceChildren(...names.slice(0, 8).map((n) => h('span.tkc-chip.tkc-name', { text: n })));
+      editBtn.innerHTML = check ? `${icon('hand')}<span>Check the ${check}</span>` : `${icon('edit')}<span>Edit chart</span>`;
       editBtn.hidden = false;
       editBtn.onclick = async () => {
         m.close();

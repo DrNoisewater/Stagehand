@@ -773,6 +773,7 @@ export function hide({ force = false } = {}) {
  * the last release or two, so a fresh install isn't toured through history).
  */
 export const FEATURES = [
+  { id: '4.42-editlook', acts: ['present'], text: 'Recording and fixing riffs got a makeover: a floating bar while you record, steps that light up while I chart it, and an edit screen with a <em>To check</em> list. It wears whatever look you picked.' },
   { id: '4.41-scenes', acts: ['present'], text: 'All ten moving backgrounds are new: a real arena light show, a swarm of sparks, a sunset drive and more. Pick one in <em>Jam</em> or as your venue.' },
   { id: '4.38-riffs', at: '.nav-section[data-page="play"]', acts: ['conduct'], text: 'New in <em>Jam</em>: press <em>R</em> and play. I chart your riff and it gets its own highway, with your groove behind it. They’re in <em>My riffs</em>.', open: 'play' },
   { id: '4.38-edit', acts: ['sing'], text: 'Got a note wrong? <em>Edit chart</em> on your riff or part: hear your take or the chart, fix it, and watch it on the highway as you go.' },

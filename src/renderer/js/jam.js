@@ -17,6 +17,8 @@ import { rig } from './rig.js';
 import { drums } from './drums.js';
 import * as riffs from './riffs.js';
 import { createFluid, guitarInk, hueRGB } from './fluidbg.js';
+import { recBar } from './recbar.js';
+
 
 const J = { open: false, raf: 0, last: 0, t: 0, beat: -1, ink: null, quietAt: 0 };
 
@@ -109,7 +111,14 @@ export function riffButton() {
   renderRiff(b);
   return b;
 }
+let riffBar = null;
 function renderRiffBtn() {
+  // the floating recording bar, while a riff is recording
+  if (riffs.recording() && !riffBar) riffBar = recBar({ label: 'Riff', seconds: () => riffs.recSeconds(), level: () => riffs.recLevel(), onStop: () => riffs.recording() && toggleRiffRec(), key: 'R' });
+  else if (!riffs.recording() && riffBar) {
+    riffBar.close();
+    riffBar = null;
+  }
   for (const b of riffButtons) {
     if (b.isConnected || b === riffBtn) renderRiff(b);
     else riffButtons.delete(b); // a redrawn Jam page made a new one

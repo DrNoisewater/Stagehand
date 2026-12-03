@@ -35,7 +35,7 @@ module.exports = async ({ page, outDir, check }) => {
     title: document.querySelector('.modal .modal-head, .modal h2')?.textContent || '',
     kind: document.querySelector('.tkc-kind')?.textContent,
     status: document.querySelector('.tkc-status')?.textContent,
-    chips: [...document.querySelectorAll('.tkc-chip')].map((c) => c.textContent),
+    chips: [...document.querySelectorAll('.tkc-stat, .tkc-chip')].map((c) => c.textContent),
     play: document.querySelector('.modal .btn.primary')?.textContent,
     crew: !!document.querySelector('.tkc .cameo'),
   }));

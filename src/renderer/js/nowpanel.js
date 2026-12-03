@@ -21,6 +21,8 @@ import './rigui.js';
 import { guitarStatus } from './shell.js';
 import { paintSpeedChip, openSpeedPopover } from './speedpop.js';
 import { createTuner } from './tuner.js';
+import { recBar, chunkLevel } from './recbar.js';
+
 
 const { panel, partChips, guitarPill, scoreLine, recBtn, speedSeg, modeSeg, vol, volIcon } = stage.hosts;
 const engine = stage.engine;
@@ -137,6 +139,8 @@ recBtn.onclick = async () => {
     rec.r.start();
     rec.t0 = engine.position;
     rec.timer = setInterval(renderRec, 90);
+    const r0 = rec.r;
+    rec.bar = recBar({ label: 'Take', seconds: () => r0.seconds, level: () => chunkLevel(r0.chunks), onStop: () => rec.r === r0 && recBtn.click() });
     if (!engine.playing) stage.toggle();
     renderRec();
     return;
@@ -144,6 +148,8 @@ recBtn.onclick = async () => {
   const r = rec.r;
   rec.r = null;
   clearInterval(rec.timer);
+  if (rec.bar) rec.bar.close();
+  rec.bar = null;
   const di = r.stop();
   renderRec();
   const rate = rig.sampleRate || 48000;

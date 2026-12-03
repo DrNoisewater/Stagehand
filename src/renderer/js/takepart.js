@@ -122,7 +122,7 @@ export async function choosePass(songId, id, pass) {
 }
 
 /** Works out the notes and builds the chart. Keeps your corrections (events you changed by hand). */
-export async function chartPart(songId, id, { pcm = null, rate = null } = {}) {
+export async function chartPart(songId, id, { pcm = null, rate = null, onStep = null } = {}) {
   const part = await api.parts.get(songId, id);
   if (!pcm) {
     const a = await api.parts.audio(songId, id);
@@ -131,7 +131,9 @@ export async function chartPart(songId, id, { pcm = null, rate = null } = {}) {
   }
   part.status = 'analysing';
   const open = openStrings(part.kind, part.take.physical);
+  if (onStep) onStep(1);
   const res = await work(pcm, rate, { instrument: part.kind, lowest: open[0], highest: open[open.length - 1] + (part.maxFret || 24) });
+  if (onStep) onStep(2);
   const toSong = songTimeMap(part.take.marks, rate, part.take.delay);
   const events = res.events.map((e) => {
     const t0 = toSong(e.t);
@@ -185,7 +187,7 @@ export function finishTake(args, { onPlay } = {}) {
     if (!part) return card.close();
     const run = async () => {
       try {
-        card.done(await chartPart(part.songId, part.id, { pcm: args.di, rate: args.rate }), { onPlay });
+        card.done(await chartPart(part.songId, part.id, { pcm: args.di, rate: args.rate, onStep: (n) => card.step(n) }), { onPlay });
       } catch (err) {
         card.failed(err.message, run);
       }
