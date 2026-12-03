@@ -1121,6 +1121,8 @@ sup.acc.full { color: #1a1306; background: linear-gradient(135deg, #ffe08a, #ffb
 
 /* windows over the highway (3.13) */
 .modal-backdrop.over-highway { z-index: 320; }
+/* 4.42: any dialog opened while the highway is up (e.g. More highway settings) shows over it, not behind it */
+body:has(> .highway:not([hidden]):not(.hw-preview)) .modal-backdrop { z-index: 320; }
 
 /* Tones, simple view (3.13) */
 .ts-simple { display: flex; flex-direction: column; gap: 14px; margin-top: 18px; max-width: 900px; }
