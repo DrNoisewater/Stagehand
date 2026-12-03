@@ -776,6 +776,7 @@ export const FEATURES = [
   { id: '4.43-pianosound', acts: ['cackle'], text: 'Your piano can sound like a grand, an organ, a trumpet… or a fart. Pick it in the Piano chip’s <em>Sound</em> menu, and turn the piano’s own volume down.' },
   { id: '4.43-expert', acts: ['shred'], text: 'Piano has an <em>Expert</em> level now: chords under every strum and a rolling left hand. Both hands busy.' },
   { id: '4.43-questpiano', acts: ['present'], text: 'Playing piano with the headset on? The notes fall onto the keys. In the headset menu, <em>Place › Piano › Line it up with my piano</em>.' },
+  { id: '4.44-movefret', acts: ['present'], text: 'Fixing a riff is quicker: <em>Move to fret</em> above the tab sends every note (or just the ones you picked) up the neck in one go. Drag a note up or down and it shows the string and fret it lands on. Drag a box round notes to move several at once.' },
   { id: '4.43-frets', acts: ['think'], text: 'I chart your riffs like a player now: your hand stays in one spot and only moves when the notes ask, hammer-ons stay on their string, and chords land in shapes you know.' },
   { id: '4.42-editlook', acts: ['present'], text: 'Recording and fixing riffs got a makeover: a floating bar while you record, steps that light up while I chart it, and an edit screen with a <em>To check</em> list. It wears whatever look you picked.' },
   { id: '4.41-scenes', acts: ['present'], text: 'All ten moving backgrounds are new: a real arena light show, a swarm of sparks, a sunset drive and more. Pick one in <em>Jam</em> or as your venue.' },

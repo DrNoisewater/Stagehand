@@ -19,10 +19,10 @@ import { emit } from './store.js';
 import { h, icon, toast, confirmDialog, showMenu } from './ui.js';
 import { renderTone } from './render.js';
 import { steadyMarks } from './transcribe.js';
-import { buildTab, setNeckHabit } from './tabfit.js';
+import { buildTab, setNeckHabit, openStrings } from './tabfit.js';
 import { parseWav } from './audio-engine.js';
 import { wav16 } from './groove.js';
-import { edit, flatten, soundsOf, synth } from './editmodel.js';
+import { edit, flatten, soundsOf, synth, handOf } from './editmodel.js';
 import * as stage from './stage.js';
 
 const STRING = ['#ff4b55', '#ffcf3a', '#3da5ff', '#ff9a3c', '#45d07c', '#b67dff'];
@@ -46,6 +46,13 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
   const kind = part.kind === 'bass' ? 'bass' : 'guitar';
   const lanes = kind === 'bass' ? 4 : 6;
   const o = { kind, tuning: part.take.physical || [], maxFret: 24, hand: part.hand ?? null }; // hand: the fret you played at (null: Stagehand picks)
+  const openMidi = openStrings(o.kind, o.tuning || [], 0);
+  const NOTE = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+  // a string by its open note, the way players say it ("A string", "Low E")
+  const stringName = (s) => {
+    const nm = NOTE[openMidi[s] % 12];
+    return openMidi.filter((m) => m % 12 === openMidi[s] % 12).length > 1 ? `${s === 0 ? 'Low' : 'High'} ${nm}` : `${nm} string`;
+  };
   const beats = part.tab ? part.tab.beats || [] : part.beats || [];
 
   // ---- the stretch of song on screen
@@ -59,7 +66,8 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
   let events = JSON.parse(JSON.stringify(part.events));
   const undo = [];
   let dirty = false;
-  let sel = null; // { ev, s }
+  let sel = null; // { ev, s }: the note you picked last
+  let many = []; // [{ ev, s }]: several picked notes (Shift-click or a box)
   let pxs = 140; // pixels per second (zoom)
   const hear = { take: true, chart: true, back: true, vt: 0.9, vc: 0.8, vb: 0.6, speed: 1 };
   let loop = null; // [a, b] song seconds
@@ -135,25 +143,30 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
   const checkList = h('div.ced-checks');
   const rail = h('div.card.ced-rail', null, h('div.ced-railhead', null, ring, h('div', null, h('b', { text: 'To check' }), h('small', { text: 'Click one to jump there' })), h('span.grow'), prevBtn, nextBtn), checkList, h('span.grow'), checkBtn);
   let checkSig = '';
-  // where your hand was: the same notes can be played in several places on the neck
-  const handBtn = h('button.btn.small.soft', { type: 'button', title: 'Where you played it on the neck' });
-  const handLabel = () => (handBtn.innerHTML = `${icon('hand')}<span>${o.hand == null ? 'Neck: auto' : o.hand === 0 ? 'Neck: open' : `Neck: fret ${o.hand}`}</span>`);
-  handLabel();
-  handBtn.onclick = () => {
-    const r = handBtn.getBoundingClientRect();
-    const pick = (v) => () => {
-      if (o.hand === v) return;
-      o.hand = v;
-      handLabel();
-      dirty = true;
+  // where your hand was: move every note (or the picked ones) to a spot on the neck in one go
+  const posWhat = h('span.ced-poswhat');
+  const posBtns = [];
+  const posBar = h('div.ced-posbar', { role: 'group', 'aria-label': 'Move notes up or down the neck' }, h('span.ced-poslabel', { html: `${icon('hand')}<span>Move to fret</span>` }));
+  for (const [v, text, tip] of [[0, 'Open', 'Open strings and low frets'], [3, '3'], [5, '5'], [7, '7'], [9, '9'], [12, '12'], [null, 'Auto', 'Stagehand picks']]) {
+    const b = h('button', { type: 'button', text, title: tip || `Around fret ${v}: your hand stays there, shifting only where it has to` });
+    b.onclick = () => {
+      const list = picked();
+      const evs = list.length > 1 ? [...new Set(list.map((p) => p.ev))] : null;
+      if (!apply({ kind: 'place', evs, hand: v })) return;
+      if (!evs) o.hand = v; // the whole part: also where new notes and your next takes start
+      many = [];
+      sel = null;
       draw();
-      remixSoon();
+      toast({ title: `${evs ? `${evs.length} picks` : 'Every note'} moved ${v == null ? 'to where Stagehand thinks' : v === 0 ? 'to open position' : `to around fret ${v}`}`, message: 'Ctrl+Z puts them back.', kind: 'info', timeout: 2200 });
     };
-    showMenu(r.left, r.bottom + 4, [
-      { label: 'Auto (Stagehand picks)', onClick: pick(null) },
-      { label: 'Open strings and low frets', onClick: pick(0) },
-      ...[3, 5, 7, 9, 12].map((f) => ({ label: `Around fret ${f}`, onClick: pick(f) })),
-    ]);
+    b.dataset.v = String(v);
+    posBtns.push(b);
+  }
+  posBar.append(h('span.gseg.ced-seg', null, ...posBtns), posWhat);
+  const paintPos = () => {
+    const n = picked().length;
+    posWhat.textContent = n > 1 ? `the ${n} picked notes` : 'all notes · pick some first to move just those';
+    for (const b of posBtns) b.setAttribute('aria-pressed', String(n <= 1 && String(o.hand) === b.dataset.v));
   };
   const undoBtn = h('button.btn.ghost.icon-only', { type: 'button', html: icon('restore'), title: 'Undo (Ctrl+Z)', 'aria-label': 'Undo' });
   const zoomIn = h('button.btn.small.ghost.icon-only', { type: 'button', 'aria-label': 'Zoom in', title: 'Zoom in', html: icon('zoomIn') });
@@ -184,13 +197,13 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
     de.setProperty('--hwp-h', `${r.height}px`);
     if (previewOn) stage.previewResize();
   };
-  const keys = h('div.ced-keys', { html: '<span><kbd>Space</kbd>play</span><span><kbd>↑</kbd><kbd>↓</kbd>fret</span><span><kbd>Shift</kbd>+<kbd>↑</kbd>string</span><span><kbd>C</kbd>it’s right</span><span><kbd>Del</kbd>remove</span><span>drag to move · double-click to add</span>', title: 'Drag a note to move it, up or down for another string; drag its end to ring longer; type a fret number; double-click to add' });
+  const keys = h('div.ced-keys', { html: '<span><kbd>Space</kbd>play</span><span><kbd>↑</kbd><kbd>↓</kbd>fret</span><span><kbd>Shift</kbd>+<kbd>↑</kbd>string</span><span><kbd>Del</kbd>remove</span><span>drag up or down: another string</span><span>drag a box or <kbd>Shift</kbd>-click: pick several</span>', title: 'Drag a note up or down to play it on another string (same note); sideways to move it in time; drag its end to ring longer; type a fret number; double-click to add. Drag a box round notes, or Shift-click them, to move several at once.' });
   const status = h('div.ced-status', { role: 'status', text: 'Getting your take ready…' });
   root.append(
     h('div.ced-top', null, closeBtn, tag, title, h('span.grow'), status, count, undoBtn, h('span.ced-vsep'), exportBtn, saveBtn),
     h('div.ced-mid', null, hwWrap, rail),
-    h('div.ced-tab', null, scroller, keys),
-    h('div.card.ced-dock', null, playBtn, timeEl, h('span.ced-vsep'), hearSeg, backBtn, speedSeg, loopBtn, h('span.grow'), vols, h('span.ced-vsep'), handBtn, zoomOut, zoomIn)
+    h('div.ced-tab', null, h('div.ced-tabbar', null, posBar, h('span.grow'), keys), scroller),
+    h('div.card.ced-dock', null, playBtn, timeEl, h('span.ced-vsep'), hearSeg, backBtn, speedSeg, loopBtn, h('span.grow'), vols, h('span.ced-vsep'), zoomOut, zoomIn)
   );
   // inside the app, so your appearance (Settings › Appearance) styles it like everything else
   (document.getElementById('app') || document.body).append(root);
@@ -434,13 +447,36 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
       }
       ctx.globalAlpha = 1;
     }
-    // strings
+    // where a dragged note would land (each picked one, when you drag several)
+    const land = drag && drag.mode === 'move' && drag.moved ? landing(drag) : null;
+    const target = new Set(land && drag.s !== undefined ? land.map((l) => l.s) : []);
+    // strings: the one you're dragging onto lights up
     for (let s = 0; s < lanes; s++) {
       ctx.fillStyle = STRING[s];
-      ctx.globalAlpha = 0.35;
-      ctx.fillRect(0, laneY(s), w, 1.5);
+      if (target.has(s)) {
+        ctx.globalAlpha = 0.14;
+        ctx.fillRect(0, laneY(s) - LANE / 2 + 2, w, LANE - 4);
+        ctx.globalAlpha = 0.9;
+        ctx.fillRect(0, laneY(s) - 1.5, w, 3);
+      } else {
+        ctx.globalAlpha = land ? 0.2 : 0.35;
+        ctx.fillRect(0, laneY(s), w, 1.5);
+      }
     }
     ctx.globalAlpha = 1;
+    // a box round notes, to pick them all
+    if (drag && drag.mode === 'box') {
+      ctx.fillStyle = accent;
+      ctx.globalAlpha = 0.12;
+      ctx.fillRect(Math.min(drag.x0, drag.x), Math.min(drag.y0, drag.y), Math.abs(drag.x - drag.x0), Math.abs(drag.y - drag.y0));
+      ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = accent;
+      ctx.setLineDash([4, 3]);
+      ctx.strokeRect(Math.min(drag.x0, drag.x) + 0.5, Math.min(drag.y0, drag.y) + 0.5, Math.abs(drag.x - drag.x0), Math.abs(drag.y - drag.y0));
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+    }
+    let tagAt = null;
     // notes
     let pick = null;
     ctx.textAlign = 'center';
@@ -448,15 +484,29 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
     for (const n of flat) {
       let t = n.t;
       let s = n.s;
+      let f = n.f;
       let dur = n.dur || 0;
-      if (drag && drag.n === n) {
-        if (drag.mode === 'move') t = drag.t;
-        if (drag.mode === 'move' && drag.s !== undefined) s = drag.s;
-        if (drag.mode === 'length') dur = drag.dur;
+      const l = land && land.find((q) => q.n === n);
+      if (l) {
+        // where it was: a faint ring
+        ctx.strokeStyle = STRING[n.s];
+        ctx.globalAlpha = 0.45;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.arc(xOf(n.t), laneY(n.s), 12, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+        t = l.t;
+        s = Math.max(0, Math.min(lanes - 1, l.s));
+        f = l.f;
+        if (n === drag.n) tagAt = { x: xOf(t), y: laneY(s), text: l.why || `${stringName(s)} · fret ${f}`, bad: !!l.why, col: STRING[s] };
       }
+      if (drag && drag.mode === 'length' && drag.n === n) dur = drag.dur;
       const x = xOf(t);
       const y = laneY(s);
-      const picked = sel && sel.ev === n.ev && sel.s === n.s && !n.maybe;
+      const on = !n.maybe && isPicked(n);
+      const bad = l && l.why;
       if (dur >= 0.25 && !n.maybe) {
         ctx.fillStyle = STRING[s];
         ctx.globalAlpha = 0.5;
@@ -464,7 +514,7 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
         ctx.globalAlpha = 1;
       }
       // a coloured disc per string (like the highway), dashed ring when Stagehand wasn't sure, white ring when picked
-      const label = n.maybe ? `+${n.f}` : String(n.f);
+      const label = n.maybe ? `+${n.f}` : bad ? '✕' : String(f);
       const r = Math.max(11, Math.min(15, LANE * 0.34, ctx.measureText(label).width / 2 + 5));
       if (n.maybe) {
         ctx.strokeStyle = ink;
@@ -479,9 +529,10 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
         ctx.globalAlpha = 1;
         continue;
       }
-      ctx.shadowColor = picked ? ink : n.unsure ? accent : STRING[s];
-      ctx.shadowBlur = picked ? 16 : n.unsure ? 10 : 5;
-      ctx.fillStyle = STRING[s];
+      const danger = css('--danger', '#ff4b55');
+      ctx.shadowColor = bad ? danger : on ? ink : n.unsure ? accent : STRING[s];
+      ctx.shadowBlur = on || l ? 16 : n.unsure ? 10 : 5;
+      ctx.fillStyle = bad ? danger : STRING[s];
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
@@ -495,17 +546,35 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
         ctx.stroke();
         ctx.setLineDash([]);
       }
-      if (picked) {
+      if (on) {
         ctx.strokeStyle = ink;
         ctx.lineWidth = 2.5;
         ctx.beginPath();
         ctx.arc(x, y, r + 3, 0, Math.PI * 2);
         ctx.stroke();
-        pick = { x, y, r, f: n.f };
+        if (!many.length && !land) pick = { x, y, r, f: n.f };
       }
       ctx.lineWidth = 1;
       ctx.fillStyle = '#0d0f13';
       ctx.fillText(label, x, y + 0.5);
+    }
+    // while dragging: which string and fret it lands on, in plain words
+    if (tagAt) {
+      ctx.font = `800 12px ${css('--font', 'Archivo, sans-serif')}`;
+      const tw = ctx.measureText(tagAt.text).width + 16;
+      const tx = Math.max(2, Math.min(w - tw - 2, tagAt.x - tw / 2));
+      const ty = tagAt.y - 46 < RULER + WAVE_H ? tagAt.y + 22 : tagAt.y - 46;
+      ctx.fillStyle = tagAt.bad ? css('--danger', '#ff4b55') : '#0d0f13';
+      ctx.globalAlpha = 0.92;
+      round(ctx, tx, ty, tw, 24, 4);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = tagAt.bad ? '#fff' : tagAt.col;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      ctx.fillStyle = '#fff';
+      ctx.fillText(tagAt.text, tx + tw / 2, ty + 12.5);
     }
     ctx.textAlign = 'left';
     const unsure = new Set(events.map((e, i) => (e.unsure && e.keep !== false ? i : -1)).filter((i) => i >= 0)).size;
@@ -522,7 +591,8 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
     loopBtn.setAttribute('aria-pressed', String(!!loop));
     paintChecks(unsure);
     undoBtn.disabled = !undo.length;
-    const hasSel = !!sel;
+    const hasSel = picked().length > 0;
+    paintPos();
     checkBtn.disabled = !hasSel;
     delBtn.disabled = !hasSel;
     prevBtn.disabled = nextBtn.disabled = !unsure;
@@ -558,15 +628,27 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
   }
 
   // ---- edits
-  function apply(op) {
-    const r = edit(events, op, o);
-    if (r.error) {
-      toast({ title: r.error, kind: 'info', timeout: 1800 });
-      return false;
+  // the notes picked now: several (a box or Shift-click), or the one you clicked
+  function picked() {
+    return many.length ? many : sel ? [sel] : [];
+  }
+  function isPicked(n) {
+    return picked().some((p) => p.ev === n.ev && p.s === n.s);
+  }
+  // several corrections as one (one undo); refused whole if any can't be done
+  function apply(...ops) {
+    let next = events;
+    for (const op of ops) {
+      const r = edit(next, op, o);
+      if (r.error) {
+        toast({ title: r.error, kind: 'info', timeout: 1800 });
+        return false;
+      }
+      next = r.events;
     }
     undo.push(events);
     if (undo.length > 100) undo.shift();
-    events = r.events;
+    events = next;
     dirty = true;
     draw();
     remixSoon();
@@ -577,15 +659,28 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
     events = undo.pop();
     dirty = true;
     sel = null;
+    many = [];
     draw();
     remixSoon();
   };
-  checkBtn.onclick = () => sel && apply({ kind: 'checked', ev: sel.ev });
+  checkBtn.onclick = () => picked().length && apply(...[...new Set(picked().map((p) => p.ev))].map((ev) => ({ kind: 'checked', ev })));
   delBtn.onclick = () => {
-    if (!sel) return;
-    if (apply({ kind: 'delete', ev: sel.ev, s: sel.s })) sel = null;
+    const list = [...picked()].sort((a, b) => b.ev - a.ev || b.s - a.s); // from the end, so the others keep their place
+    if (!list.length) return;
+    if (apply(...list.map((p) => ({ kind: 'delete', ev: p.ev, s: p.s })))) {
+      sel = null;
+      many = [];
+    }
     draw();
   };
+  // the picked notes onto the next string up or down (same notes), all together
+  function shiftStrings(d) {
+    const list = [...picked()].sort((a, b) => (d > 0 ? b.s - a.s : a.s - b.s));
+    if (!list.length || !apply(...list.map((p) => ({ kind: 'string', ev: p.ev, s: p.s, to: p.s + d })))) return;
+    many = many.map((p) => ({ ev: p.ev, s: p.s + d }));
+    if (sel) sel = { ev: sel.ev, s: sel.s + d };
+    draw();
+  }
   const jump = (dir) => {
     const cur = sel ? events[sel.ev].t : audio.currentTime + A;
     const list = events.map((e, i) => ({ e, i })).filter(({ e }) => e.unsure && e.keep !== false);
@@ -625,6 +720,19 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
   };
   const endHit = (x, y) => flat.find((n) => !n.maybe && (n.dur || 0) >= 0.25 && Math.abs(xOf(n.t + n.dur) - x) < 7 && Math.abs(laneY(n.s) - y) < 8);
   let drag = null;
+  // where a dragged note would land: each picked note keeps its sound, on the string under the pointer
+  function landing(d) {
+    const ds = d.s === undefined ? 0 : d.s - d.n.s;
+    return d.group.map((p) => {
+      const n = flat.find((q) => !q.maybe && q.ev === p.ev && q.s === p.s);
+      if (!n) return null;
+      const s = n.s + ds;
+      const f = n.midi - openMidi[s];
+      const clash = ds && flat.some((q) => !q.maybe && q.ev === n.ev && q.s === s && !d.group.some((g) => g.ev === q.ev && g.s === q.s));
+      const why = s < 0 || s >= lanes ? 'No string there' : f < 0 ? 'Too low for this string' : f > o.maxFret ? 'Past the last fret' : clash ? 'That string is already played in this chord' : '';
+      return { n, s, f, t: n.t + d.dt, why };
+    }).filter(Boolean);
+  }
   canvas.addEventListener('pointerdown', (e) => {
     const r = canvas.getBoundingClientRect();
     const x = e.clientX - r.left;
@@ -637,29 +745,41 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
     const end = endHit(x, y);
     if (end) {
       sel = { ev: end.ev, s: end.s };
+      many = [];
       drag = { mode: 'length', n: end, dur: end.dur };
       return;
     }
     const n = hit(x, y);
     if (!n) {
-      sel = null;
-      draw();
+      // empty space: drag a box round notes to pick them
+      drag = { mode: 'box', x0: x, y0: y, x, y, add: e.shiftKey || e.ctrlKey || e.metaKey, had: picked() };
       return;
     }
     if (n.maybe) {
       apply({ kind: 'maybe', ev: n.ev, midi: n.midi });
       return;
     }
-    sel = { ev: n.ev, s: n.s };
+    const key = { ev: n.ev, s: n.s };
+    if (e.shiftKey || e.ctrlKey || e.metaKey) {
+      // add to the picked notes, or take it out again
+      const list = picked();
+      many = isPicked(n) ? list.filter((p) => !(p.ev === n.ev && p.s === n.s)) : [...list, key];
+      sel = many.length ? many[many.length - 1] : null;
+      if (many.length < 2) many = [];
+      draw();
+      return;
+    }
+    if (!isPicked(n)) many = [];
+    sel = key;
     if (audio.paused) audio.currentTime = Math.max(0, n.t - A - 0.8); // the highway shows it coming
-    drag = { mode: 'move', n, x0: x, y0: y, t: n.t, moved: false };
+    drag = { mode: 'move', n, x0: x, y0: y, dt: 0, s: undefined, axis: null, group: picked().length > 1 ? picked() : [key], moved: false };
     draw();
   });
   canvas.addEventListener('pointermove', (e) => {
     const r = canvas.getBoundingClientRect();
     const x = e.clientX - r.left;
     const y = e.clientY - r.top;
-    canvas.style.cursor = y < RULER + WAVE_H ? 'col-resize' : endHit(x, y) ? 'ew-resize' : hit(x, y) ? 'grab' : 'default';
+    canvas.style.cursor = drag && drag.mode === 'move' && drag.moved ? 'grabbing' : y < RULER + WAVE_H ? 'col-resize' : endHit(x, y) ? 'ew-resize' : hit(x, y) ? 'grab' : 'crosshair';
     if (!drag) return;
     if (drag.mode === 'loop') {
       const b = tOf(x);
@@ -668,11 +788,22 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
     } else if (drag.mode === 'length') {
       drag.dur = Math.max(0.05, tOf(x) - drag.n.t);
       draw(drag);
+    } else if (drag.mode === 'box') {
+      drag.x = x;
+      drag.y = y;
+      draw(drag);
     } else if (drag.mode === 'move') {
-      if (Math.abs(x - drag.x0) > 3 || Math.abs(y - drag.y0) > 8) drag.moved = true;
-      drag.t = drag.n.t + (x - drag.x0) / pxs;
-      const s = Math.max(0, Math.min(lanes - 1, sOfY(y)));
-      drag.s = Math.abs(y - drag.y0) > LANE / 2 ? s : undefined;
+      const dx = x - drag.x0;
+      const dy = y - drag.y0;
+      // the first clear move decides: up or down changes the string, sideways moves it in time
+      if (!drag.axis && (Math.abs(dx) > 6 || Math.abs(dy) > 8)) drag.axis = Math.abs(dy) * 1.2 > Math.abs(dx) ? 'string' : 'time';
+      if (!drag.axis) return;
+      drag.moved = true;
+      if (drag.axis === 'time') drag.dt = dx / pxs;
+      else {
+        const s = Math.max(0, Math.min(lanes - 1, sOfY(y)));
+        drag.s = s === drag.n.s ? undefined : s;
+      }
       draw(drag);
     }
   });
@@ -684,10 +815,35 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
       if (!loop) audio.currentTime = Math.max(0, d.a - A); // a click on the waveform: play from there
       draw();
     } else if (d.mode === 'length') apply({ kind: 'length', ev: d.n.ev, dur: d.dur });
-    else if (d.mode === 'move' && d.moved) {
-      if (d.s !== undefined && d.s !== d.n.s) {
-        if (apply({ kind: 'string', ev: d.n.ev, s: d.n.s, to: d.s })) sel = { ev: d.n.ev, s: d.s };
-      } else if (Math.abs(d.t - d.n.t) > 0.002) apply({ kind: 'move', ev: d.n.ev, t: d.t });
+    else if (d.mode === 'box') {
+      const [x0, x1] = [Math.min(d.x0, d.x), Math.max(d.x0, d.x)];
+      const [y0, y1] = [Math.min(d.y0, d.y), Math.max(d.y0, d.y)];
+      if (x1 - x0 < 4 && y1 - y0 < 4) {
+        sel = null; // a click on empty space: nothing picked
+        many = [];
+      } else {
+        const inBox = flat.filter((n) => !n.maybe && xOf(n.t) >= x0 && xOf(n.t) <= x1 && laneY(n.s) >= y0 - 10 && laneY(n.s) <= y1 + 10).map((n) => ({ ev: n.ev, s: n.s }));
+        const all = d.add ? [...d.had, ...inBox.filter((p) => !d.had.some((q) => q.ev === p.ev && q.s === p.s))] : inBox;
+        many = all.length > 1 ? all : [];
+        sel = all.length ? all[all.length - 1] : null;
+      }
+      draw();
+    } else if (d.mode === 'move' && d.moved) {
+      if (d.axis === 'string' && d.s !== undefined) {
+        const land = landing(d);
+        const bad = land.find((l) => l.why);
+        if (bad) toast({ title: bad.why, message: 'The note stays where it was.', kind: 'info', timeout: 1800 });
+        else {
+          const ds = d.s - d.n.s;
+          const order = [...d.group].sort((a, b) => (ds > 0 ? b.s - a.s : a.s - b.s));
+          if (apply(...order.map((p) => ({ kind: 'string', ev: p.ev, s: p.s, to: p.s + ds })))) {
+            many = many.map((p) => ({ ev: p.ev, s: p.s + ds }));
+            sel = { ev: d.n.ev, s: d.s };
+          }
+        }
+      } else if (d.axis === 'time' && Math.abs(d.dt) > 0.002) {
+        apply(...[...new Set(d.group.map((p) => p.ev))].map((ev) => ({ kind: 'move', ev, t: events[ev].t + d.dt })));
+      }
       draw();
     }
   });
@@ -716,14 +872,16 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
     else if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'z') undoBtn.click();
     else if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 's') saveBtn.click();
     else if (k === 'Escape') closeBtn.click();
-    else if (!sel) used = false;
+    else if (!picked().length) used = false;
     else if (k === 'Delete' || k === 'Backspace') delBtn.click();
     else if (k === 'c' || k === 'C') checkBtn.click();
-    else if (k === 'ArrowUp' && e.shiftKey) apply({ kind: 'string', ev: sel.ev, s: sel.s, to: sel.s + 1 }) && (sel = { ev: sel.ev, s: sel.s + 1 }) && draw();
-    else if (k === 'ArrowDown' && e.shiftKey) apply({ kind: 'string', ev: sel.ev, s: sel.s, to: sel.s - 1 }) && (sel = { ev: sel.ev, s: sel.s - 1 }) && draw();
-    else if (k === 'ArrowUp') apply({ kind: 'pitch', ev: sel.ev, s: sel.s, by: 1 });
-    else if (k === 'ArrowDown') apply({ kind: 'pitch', ev: sel.ev, s: sel.s, by: -1 });
-    else if (k === 'ArrowLeft' || k === 'ArrowRight') apply({ kind: 'move', ev: sel.ev, t: events[sel.ev].t + (k === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 0.05 : 0.01) });
+    else if (k === 'ArrowUp' && e.shiftKey) shiftStrings(1);
+    else if (k === 'ArrowDown' && e.shiftKey) shiftStrings(-1);
+    else if (k === 'ArrowUp' || k === 'ArrowDown') apply(...picked().map((p) => ({ kind: 'pitch', ev: p.ev, s: p.s, by: k === 'ArrowUp' ? 1 : -1 })));
+    else if (k === 'ArrowLeft' || k === 'ArrowRight') {
+      const by = (k === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 0.05 : 0.01);
+      apply(...[...new Set(picked().map((p) => p.ev))].map((ev) => ({ kind: 'move', ev, t: events[ev].t + by })));
+    } else if (!sel) used = false;
     else if (/^[0-9]$/.test(k)) {
       // type a fret: "1" then "2" quickly is fret 12
       const now = performance.now();
@@ -762,7 +920,7 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
     async function save() {
       part.events = events;
       part.hand = o.hand;
-      setNeckHabit(kind, o.hand); // the next takes start where you said you play
+      setNeckHabit(kind, o.hand ?? handOf(events)); // the next takes start where you play (said, or as you placed the notes)
       part.edited = true;
       part.tab = buildTab({ ...part, physical: part.take.physical, drop: part.take.drop, length: part.take.backing.length });
       part.tab.cents = part.take.cents || 0;

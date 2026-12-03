@@ -128,9 +128,15 @@ body:has(.ced) .modal-backdrop { z-index: 310; }
 .ced-none .i { width: 16px; height: 16px; }
 .ced-right { justify-content: center; }
 .ced-right kbd { margin-left: 4px; }
-.ced-tab { position: relative; min-height: 0; display: flex; }
+.ced-tab { position: relative; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.ced-tabbar { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.ced-posbar { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ced-poslabel { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; color: var(--ink); white-space: nowrap; }
+.ced-poslabel .i { width: 16px; height: 16px; color: var(--ced-acc); }
+.ced-posbar .ced-seg button { min-width: 38px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.ced-poswhat { color: var(--ink-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ced-scroll { flex: 1; min-height: 0; overflow: auto; background: var(--well, var(--deck)); border: 1px solid var(--rule); }
-.ced-keys { position: absolute; right: 10px; top: 1px; z-index: 2; display: flex; align-items: center; gap: 12px; padding: 2px 8px; background: var(--deck); color: var(--ink-3); font-size: 12px; pointer-events: none; }
+.ced-keys { display: flex; align-items: center; gap: 12px; color: var(--ink-3); font-size: 12px; pointer-events: none; overflow: hidden; }
 .ced-keys span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .ced-stage { position: relative; }
 .ced-canvas { display: block; touch-action: none; }
@@ -152,7 +158,8 @@ body:has(.ced) .modal-backdrop { z-index: 310; }
 .ced-vols .i { width: 15px; height: 15px; }
 .ced-vol { width: 64px; accent-color: var(--ced-acc); }
 .ced .btn[disabled] { opacity: .45; }
-@media (max-width: 1100px) { .ced-keys { display: none; } .ced-mid { grid-template-columns: minmax(0, 1fr) 220px; } }
+@media (max-width: 1300px) { .ced-keys { display: none; } }
+@media (max-width: 1100px) { .ced-poswhat { display: none; } .ced-mid { grid-template-columns: minmax(0, 1fr) 220px; } }
 .tkc-passes { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; color: var(--ink-3); font-size: 12px; }
 /* Export for Rocksmith: the steps card (js/rsexport.js) */
 .rxp { position: relative; }

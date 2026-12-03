@@ -47,6 +47,19 @@ assert.equal(r.events[1].unsure, undefined);
 r = edit(evs, { kind: 'string', ev: 0, s: a.s, to: 0 }, o);
 const tab = buildTab({ kind: 'guitar', physical: [0, 0, 0, 0, 0, 0], events: r.events, length: 5 });
 assert.deepEqual([tab.notes[0].s, tab.notes[0].f], [0, 5]);
+// "move to fret 5": every note goes up the neck, even after an edit pinned them low
+{
+  const riff = [45, 45, 50, 52, 55, 57].map((midi, i) => ({ t: i * 0.5, dur: 0.3, midi, keep: true }));
+  let ev2 = edit(riff, { kind: 'checked', ev: 0 }, o).events; // any edit pins every note where it is
+  assert.ok(flatten(ev2, o).some((n) => n.f === 0), 'starts in open position');
+  ev2 = edit(ev2, { kind: 'place', evs: null, hand: 5 }, o).events;
+  const fr = flatten(ev2, o).map((n) => n.f);
+  assert.ok(fr.every((f) => f >= 4 && f <= 9), `around fret 5: ${fr}`);
+  // just some picks: the others stay
+  const ev3 = edit(ev2, { kind: 'place', evs: [0], hand: 0 }, o).events;
+  assert.equal(flatten(ev3, o).find((n) => n.ev === 0).f, 0);
+  assert.equal(flatten(ev3, o).find((n) => n.ev === 3).f, flatten(ev2, o).find((n) => n.ev === 3).f);
+}
 // the chart audition sounds each note where it is
 const snd = soundsOf(evs);
 assert.equal(snd.length, 5);

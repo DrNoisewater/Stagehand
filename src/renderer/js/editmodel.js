@@ -71,6 +71,7 @@ function setNotes(ev, pos) {
  * Returns { events, error? } (an impossible edit is refused with a plain reason).
  */
 export function edit(events0, op, o) {
+  if (op.kind === 'place') return { events: place(events0, op.evs, op.hand, o) };
   const events = JSON.parse(JSON.stringify(events0));
   pin(events, o);
   const open = openStrings(o.kind, o.tuning || [], 0);
@@ -162,6 +163,28 @@ export function edit(events0, op, o) {
       return { events: events0, error: 'Unknown edit' };
   }
   return { events };
+}
+
+/**
+ * Moves notes to where your hand is: every pick in `evs` (all when null) is placed
+ * afresh around fret `hand` (0: open strings and low frets, null: Stagehand picks),
+ * even ones you placed by hand. The others stay exactly where they are.
+ */
+export function place(events0, evs, hand, o) {
+  const events = JSON.parse(JSON.stringify(events0));
+  pin(events, o);
+  const pick = evs ? new Set(evs) : null;
+  for (const [i, e] of events.entries()) if (!pick || pick.has(i)) delete e.pos;
+  pin(events, { ...o, hand });
+  return events;
+}
+
+/** Where your hand sat in the notes you placed: the middle fret of their box (null: open, or none placed). */
+export function handOf(events) {
+  const fr = events.filter((e) => e.pos && e.keep !== false).flatMap((e) => e.pos.map((p) => p.f)).filter((f) => f > 0).sort((a, b) => a - b);
+  if (fr.length < 3) return null;
+  const mid = fr[Math.floor(fr.length / 2)];
+  return mid <= 3 ? 0 : Math.max(1, mid - 1);
 }
 
 /** Where the plucked-string chart audition puts each note: [{ t, dur, midi }]. */

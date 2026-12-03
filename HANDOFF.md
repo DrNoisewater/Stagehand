@@ -43,6 +43,14 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
+### Next (on branch, not released) — Edit screen: move to fret, clear dragging, pick several (2026-12-03)
+
+**Asked:** the user's riff (played at frets 5–7) charted in open position; they moved every note by hand, couldn't tell if drags did anything, and didn't find the Neck button (it was in the bottom dock, and did nothing after any edit because the first edit pins every note).
+
+**Changed:** `editmodel.js` op `place` (re-places all or some picks around a fret, pins cleared) and `handOf` (habit saved from your placements when Neck is auto). `charteditor.js`: a "Move to fret" bar above the tab (Open/3/5/7/9/12/Auto; acts on the picked notes when several are picked); dragging locks to one direction (up/down = string, sideways = time), lights the target string, leaves a faint ring where the note was and shows a tag "D string · fret 7" (red ✕ with the reason if it can't go there); drag a box or Shift/Ctrl-click to pick several, then drag, Shift+↑↓, ↑↓, ←→, Del, C act on all; `apply(...ops)` is one undo. Keys hint moved into the bar row. Encore `4.44-movefret`. Test in `editmodel.test.mjs`.
+
+**Checked:** `editmodel` test passes. Not seen on screen yet.
+
 ### 4.43.0 — Smarter fret placement; piano Expert level, Quest piano, piano sounds (2026-12-03; not tried on the user's PC)
 
 **Asked:** parts 2–5 of the five-part plan (fret placement; piano parts like PianoVision's top level; Quest headset piano; play your piano through Stagehand with a sound picker).
