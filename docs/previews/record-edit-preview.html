@@ -1,218 +1,126 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-look="roadshow" data-decoration="full">
 <head>
 <meta charset="utf-8">
 <title>Stagehand · Record and edit, new look (preview)</title>
+<link rel="stylesheet" href="../../src/renderer/css/app.css">
+<link rel="stylesheet" href="../../src/renderer/css/v3.css">
+<link rel="stylesheet" href="../../src/renderer/css/identity.css">
+<link rel="stylesheet" href="../../src/renderer/css/takecard.css">
+<link rel="stylesheet" href="../../src/renderer/css/roadshow.css">
+<link rel="stylesheet" href="../../src/renderer/css/rockopera.css">
+<link rel="stylesheet" href="../../src/renderer/css/career.css">
+<link rel="stylesheet" href="../../src/renderer/css/coach.css">
+<link rel="stylesheet" href="../../src/renderer/css/encore.css">
+<link rel="stylesheet" href="../../src/renderer/css/rig.css">
+<link rel="stylesheet" href="../../src/renderer/css/rigbuild.css">
+<link rel="stylesheet" href="../../src/renderer/css/stagechrome.css">
+<link rel="stylesheet" href="../../src/renderer/css/cameo.css">
+<link rel="stylesheet" href="../../src/renderer/css/discover.css">
+<link rel="stylesheet" href="../../src/renderer/css/polish.css">
+<link rel="stylesheet" href="../../src/renderer/css/club.css">
+<link rel="stylesheet" href="../../src/renderer/css/multifx.css">
+<link rel="stylesheet" href="../../src/renderer/css/themes.css">
+<link rel="stylesheet" href="../../src/renderer/css/themes-light.css">
+<link rel="stylesheet" href="../../src/renderer/css/themes-more.css">
+<link rel="stylesheet" href="../../src/renderer/css/themes-stage.css">
 <style>
-:root{
-  --bg:#090c12; --panel:rgba(255,255,255,.035); --line:rgba(255,255,255,.08); --line2:rgba(255,255,255,.14);
-  --ink:#eef1f6; --ink2:#a9b1bf; --ink3:#6c7484;
-  --amber:#ffb547; --rec:#ff4b55; --ok:#45d07c; --blue:#3da5ff;
-  --r:14px;
-}
-*{box-sizing:border-box}
-body{margin:0;background:radial-gradient(1400px 700px at 15% -10%,#1d1420,transparent),radial-gradient(1000px 600px at 100% 0,#0f1a2a,transparent),var(--bg);
-  color:var(--ink);font:14px/1.4 "Segoe UI Variable","Segoe UI",system-ui,sans-serif;padding:36px 40px 80px}
-h1{font-size:28px;margin:0 0 4px;font-weight:750;letter-spacing:-.01em}
-.lede{color:var(--ink2);margin:0 0 30px;max-width:760px}
-.step{display:flex;align-items:center;gap:10px;margin:40px 0 12px;font-weight:700;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink2)}
-.step b{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--amber);color:#1a1206;letter-spacing:0}
-.note{color:var(--ink3);font-size:13px;margin:10px 2px 0;max-width:900px}
-.i{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-button{font:inherit;color:inherit;cursor:pointer;white-space:nowrap}
-.time{white-space:nowrap}
-
-/* shared pieces */
-.glass{background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.02));border:1px solid var(--line);border-radius:var(--r);
-  box-shadow:0 20px 50px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.06);backdrop-filter:blur(14px)}
-.ibtn{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:10px;border:1px solid transparent;background:transparent;color:var(--ink2);transition:.15s}
-.ibtn:hover{background:rgba(255,255,255,.07);color:var(--ink)}
-.pbtn{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 16px;border-radius:11px;border:0;background:var(--amber);color:#1a1206;font-weight:700;box-shadow:0 6px 20px rgba(255,181,71,.28)}
-.gbtn{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px;border-radius:11px;border:1px solid var(--line2);background:rgba(255,255,255,.04);color:var(--ink)}
-.gbtn:hover{background:rgba(255,255,255,.08)}
-.kbd{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 4px;border-radius:5px;border:1px solid var(--line2);border-bottom-width:2px;font-size:10.5px;font-weight:700;color:var(--ink2)}
-.seg{display:inline-flex;padding:3px;border-radius:12px;background:rgba(0,0,0,.35);border:1px solid var(--line)}
-.seg button{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border:0;border-radius:9px;background:transparent;color:var(--ink2);font-weight:600;font-size:13px}
-.seg button.on{background:rgba(255,255,255,.12);color:var(--ink);box-shadow:inset 0 1px 0 rgba(255,255,255,.1)}
-
-/* 1 · recording */
-.stage1{position:relative;height:300px;border-radius:18px;overflow:hidden;border:1px solid var(--line);background:#05070c}
-.stage1 canvas{position:absolute;inset:0;width:100%;height:100%}
-.recpill{position:absolute;left:50%;top:18px;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:8px 8px 8px 16px;border-radius:999px}
-.recdot{width:12px;height:12px;border-radius:50%;background:var(--rec);box-shadow:0 0 0 0 rgba(255,75,85,.7);animation:pulse 1.2s ease-out infinite}
-@keyframes pulse{to{box-shadow:0 0 0 12px rgba(255,75,85,0)}}
-.rectime{font-variant-numeric:tabular-nums;font-weight:700;font-size:18px;letter-spacing:.02em}
-.meter{display:flex;gap:2px;align-items:flex-end;height:22px}
-.meter i{width:4px;border-radius:2px;background:var(--ok);opacity:.25}
-.meter i.lit{opacity:1}
-.stopbtn{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;border-radius:999px;border:0;background:var(--rec);color:#fff;font-weight:700}
-.stopbtn span.sq{width:11px;height:11px;border-radius:2px;background:#fff}
-.livetab{position:absolute;left:24px;right:24px;bottom:18px;height:92px;border-radius:12px;padding:6px 0;overflow:hidden}
-
-/* 2 · your take */
-.takewrap{display:grid;place-items:center;padding:34px;border-radius:18px;border:1px solid var(--line);background:rgba(0,0,0,.35)}
-.take{width:min(760px,100%);padding:0;overflow:hidden}
-.take .bar{height:3px;background:linear-gradient(90deg,#ff4b55,#ffcf3a,#3da5ff,#ff9a3c,#45d07c,#b67dff)}
-.take .in{padding:22px 24px 22px}
-.kicker{display:inline-flex;align-items:center;gap:7px;font-size:11px;font-weight:750;letter-spacing:.12em;text-transform:uppercase;color:var(--rec)}
-.take h2{font-size:26px;margin:4px 0 2px;font-weight:750;letter-spacing:-.01em}
-.sub{color:var(--ink3);font-variant-numeric:tabular-nums}
-.sub span+span::before{content:"·";margin:0 8px}
-.takehead{display:flex;align-items:flex-start;gap:16px}
-.crew{margin-left:auto;width:64px;height:64px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#3a2d4f,#171320);border:1px dashed var(--line2);display:grid;place-items:center;color:var(--ink3);font-size:10px;text-align:center}
-.steps{display:flex;gap:6px;margin:18px 0 14px}
-.steps div{flex:1;display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.03);border:1px solid var(--line);color:var(--ink3);font-size:12.5px;font-weight:600}
-.steps div.done{color:var(--ink2)} .steps div.done .dotc{background:var(--ok);border-color:var(--ok);color:#0c1a12}
-.steps div.now{color:var(--ink);border-color:rgba(255,181,71,.5);box-shadow:0 0 0 3px rgba(255,181,71,.08)}
-.steps div.now .dotc{border-color:var(--amber);border-top-color:transparent;animation:spin .9s linear infinite}
-.dotc{width:16px;height:16px;border-radius:50%;border:2px solid var(--line2);display:grid;place-items:center;flex:none}
-.dotc svg{width:10px;height:10px;stroke-width:3.5}
-@keyframes spin{to{transform:rotate(360deg)}}
-.takeview{position:relative;height:150px;border-radius:12px;background:linear-gradient(180deg,#0c1017,#121722);border:1px solid var(--line);overflow:hidden}
-.takeview canvas{width:100%;height:100%;display:block}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0 18px}
-.stat{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid var(--line)}
-.stat .ic{display:grid;place-items:center;width:34px;height:34px;border-radius:10px}
-.stat b{display:block;font-size:20px;font-variant-numeric:tabular-nums;line-height:1}
-.stat small{color:var(--ink3)}
-.stat.warn{border-color:rgba(255,181,71,.35);background:rgba(255,181,71,.06)}
-.actions{display:flex;gap:10px;align-items:center}
-.actions .grow{flex:1}
-
-/* 3 · edit screen */
-.ed{display:grid;grid-template-rows:auto auto 1fr auto;gap:12px;height:780px;padding:14px;border-radius:18px;border:1px solid var(--line);
-  background:radial-gradient(900px 400px at 10% -20%,#24161c,transparent),#0a0d13;position:relative;overflow:hidden}
-.edtop{display:flex;align-items:center;gap:10px}
-.edtop .title{display:flex;flex-direction:column;line-height:1.15}
-.edtop .title b{font-size:20px;font-weight:750}
-.chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:999px;font-size:11px;font-weight:750;letter-spacing:.08em;text-transform:uppercase}
-.saved{display:inline-flex;align-items:center;gap:7px;color:var(--ink3);font-size:13px;margin:0 6px}
-.saved i{width:8px;height:8px;border-radius:50%;background:var(--amber);box-shadow:0 0 8px var(--amber)}
-.grow{flex:1}
-.vsep{width:1px;height:24px;background:var(--line)}
-.edmid{display:grid;grid-template-columns:1fr 260px;gap:12px;height:262px}
-.hw{position:relative;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:#05070d}
-.hw{min-height:0}.hw canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-.hwlabel{position:absolute;left:12px;top:10px;font-size:10.5px;font-weight:750;letter-spacing:.12em;text-transform:uppercase;color:rgba(255,255,255,.5)}
-.rail{min-height:0;display:flex;flex-direction:column;padding:14px;gap:10px}
-.ring{display:flex;align-items:center;gap:12px}
-.ring svg{width:52px;height:52px}
-.ring b{font-size:15px} .ring small{display:block;color:var(--ink3)}
-.chk{display:flex;flex-direction:column;gap:6px;overflow:auto}
-.chk div{display:flex;align-items:center;gap:10px;padding:7px 9px;border-radius:9px;font-size:13px;color:var(--ink2);border:1px solid transparent}
-.chk div.sel{background:rgba(255,181,71,.08);border-color:rgba(255,181,71,.35);color:var(--ink)}
-.chk div.ok{color:var(--ink3);text-decoration:line-through}
-.chk .pip{width:9px;height:9px;border-radius:50%;flex:none}
-.chk .t{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--ink3);font-size:12px}
-.tab{position:relative;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:linear-gradient(180deg,#0c1017,#10151e)}
-.tab{min-height:0}.tab canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-.pop{position:absolute;display:flex;align-items:center;gap:4px;padding:5px;border-radius:12px;z-index:3}
-.pop .ibtn{width:32px;height:32px}
-.pop .fret{display:flex;align-items:center;gap:2px;padding:0 4px;font-weight:750;font-variant-numeric:tabular-nums}
-.dock{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:16px}
-.playc{width:48px;height:48px;border-radius:50%;border:0;background:var(--amber);color:#1a1206;display:grid;place-items:center;box-shadow:0 6px 24px rgba(255,181,71,.35)}
-.playc .i{width:20px;height:20px;fill:#1a1206;stroke:none}
-.time{font-variant-numeric:tabular-nums;font-weight:700}
-.time small{color:var(--ink3);font-weight:500}
-.fad{display:flex;align-items:center;gap:6px;color:var(--ink3)}
-.fad .knob{position:relative;width:62px;height:6px;border-radius:3px;background:rgba(255,255,255,.1)}
-.fad .knob i{position:absolute;left:0;top:0;bottom:0;border-radius:3px}
-.fad .knob i::after{content:"";position:absolute;right:-6px;top:-4px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.6)}
-.tog{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 12px;border-radius:10px;border:1px solid var(--line2);background:transparent;color:var(--ink2);font-weight:600;font-size:13px}
-.tog.on{border-color:rgba(255,181,71,.55);color:var(--amber);background:rgba(255,181,71,.08)}
-.keys{position:absolute;right:8px;top:4px;z-index:2;padding:2px 8px;border-radius:8px;background:rgba(10,13,19,.85);display:flex;gap:14px;color:var(--ink3);font-size:12px}
-.keys span{display:inline-flex;align-items:center;gap:5px}
-.compare{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:14px}
-.compare div{padding:14px 16px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink2);font-size:13px}
-.compare>div>b{display:block;color:var(--ink);margin-bottom:6px}
-.compare ul{margin:0;padding-left:18px}
-
-/* ---- Stagehand's everyday look (Roadshow): flight case, square corners, hard shadows ---- */
-@font-face{font-family:Archivo;src:url('../../src/renderer/fonts/Archivo-Variable.ttf') format('truetype');font-weight:100 900;font-stretch:62% 125%}
-:root{--bg:#171514;--line:#514b40;--line2:#685c49;--ink:#f5edda;--ink2:#cec4b1;--ink3:#aea393;--amber:#f4d36c;--rec:#ff7863;--ok:#6bd49a;--r:2px;--card:#26221d}
-body{font-family:Archivo,'Segoe UI',system-ui,sans-serif;background:linear-gradient(#191714ee,#191714f5),url('../../src/renderer/art/roadshow/flight-case.avif') center/950px}
-h1,.take h2,.edtop .title b,.ring b,.compare>div>b{text-transform:uppercase;font-weight:900;font-stretch:70%;letter-spacing:.02em;color:#f1dfbb}
-h1{font-size:40px;letter-spacing:-.01em}
-.take h2{font-size:34px;margin:6px 0 4px;text-shadow:2px 2px 0 #000}
-.edtop .title b{font-size:24px;text-shadow:2px 2px 0 #000}
-.step{color:#cfbea0;font-weight:900;letter-spacing:.16em}
-.step b{border-radius:2px;background:var(--amber);color:#241c0d;box-shadow:2px 2px 0 #000}
-.glass{background:var(--card);border:1px solid #554a3b;border-radius:2px;backdrop-filter:none;box-shadow:3px 4px 0 #08070666,inset 0 0 0 1px #ffffff06;
-  background-image:radial-gradient(circle at 6px 6px,#a4916f 0 1px,#14120f 1px 2px,transparent 3px),radial-gradient(circle at calc(100% - 6px) 6px,#a4916f 0 1px,#14120f 1px 2px,transparent 3px)}
-.pop.glass,.recpill.glass,.livetab.glass{background-image:none}
-.recpill.glass{border-radius:2px;border-color:#ff7863;box-shadow:3px 4px 0 #000}
-.pbtn{border-radius:2px;background:#f1ce68;border:1px solid #ffe4a0;color:#241c0d;font-weight:750;box-shadow:2px 3px 0 #080704}
-.pbtn:hover{background:#ffe38d;transform:translateY(-1px)}
-.gbtn,.tog{border-radius:2px;border-color:#685c49;background:#302a21;color:#e5d8bf;font-weight:750;box-shadow:0 2px #100e0b}
-.tog.on{background:#54452b;color:#ffe7ac;border-color:#e4bd61;box-shadow:inset 0 -2px #e4bd61}
-.ibtn{border-radius:2px} .ibtn:hover{background:#34302b}
-.seg{border-radius:2px;background:#171510;border-color:#665a47}
-.seg button{border-radius:2px;font-weight:750}
-.seg button.on{background:#54452b;color:#ffe7ac;box-shadow:inset 0 -2px #e4bd61}
-.kbd{border-radius:2px;border-color:#685c49;background:#201e1b;color:#e5d8bf}
-.chip{border-radius:2px;font-weight:900;letter-spacing:.12em}
-.kicker{color:var(--rec);font-weight:900;letter-spacing:.18em}
-.stage1,.takewrap,.ed{border-radius:2px;border:1px solid #554a3b;box-shadow:3px 4px 0 #08070666}
-.takewrap{background:#171410}
-.ed{background:linear-gradient(#171410f2,#171410f8),url('../../src/renderer/art/roadshow/flight-case.avif') center/850px}
-.take .bar{height:4px}
-.steps div,.stat,.chk div,.compare div{border-radius:2px;background:#201e1b;border-color:#3a352e}
-.steps div.now{border-color:#e4bd61;box-shadow:inset 0 -2px #e4bd61;color:#ffe7ac}
-.stat{box-shadow:2px 3px 0 #08070666}
-.stat .ic{border-radius:2px}
-.stat b{font-weight:900;font-stretch:75%;font-size:26px}
-.stat.warn{border-color:#e4bd61;background:#302a1c}
-.stat small,.sub{text-transform:uppercase;letter-spacing:.08em;font-size:11px;font-weight:700}
-.takeview,.hw,.tab{border-radius:2px;border-color:#3a352e;box-shadow:inset 0 2px 12px #000}
-.takeview{background:#12100d}
-.tab{background:#14120f}
-.hw{background:#0b0a08}
-.hwlabel{color:#cfbea0;font-weight:900}
-.chk div.sel{background:#302a1c;border-color:#e4bd61}
-.playc{border-radius:50%;background:#f0ca63;border:2px solid #ffe9ac;box-shadow:2px 2px 0 #000}
-.dock.glass{border-top:3px double #72634b;background:#171410 url('../../src/renderer/art/roadshow/flight-case.avif') center/850px}
-.edtop{padding-bottom:10px;border-bottom:1px dashed #796951}
-.fad .knob{border-radius:1px;background:#0e0d0b;box-shadow:inset 0 1px 2px #000}
-.fad .knob i::after{border-radius:2px;width:10px;height:16px;top:-5px;right:-5px;background:#e5d8bf;box-shadow:1px 2px 0 #000}
-.crew{border:0;background:none;width:96px;height:96px;transform:rotate(-9deg);margin-top:-6px}
-.crew img{width:96px;height:96px;object-fit:contain;filter:drop-shadow(2px 3px 0 #000)}
-.sticker{position:absolute;right:-8px;bottom:-14px;width:120px;transform:rotate(8deg);filter:drop-shadow(2px 3px 0 #000);pointer-events:none}
-.take{position:relative;overflow:visible}
-.lede,.note{color:#cec4b1}
-.stopbtn{border-radius:2px;background:#672923;border:1px solid #ff7863;color:#fff1e9;box-shadow:2px 2px 0 #000}
-.stopbtn span.sq{background:#ff7863}
-
-/* ---- Chalkboard appearance (Settings › Appearance) ---- */
-:root{--cv-bg1:#14110d;--cv-bg2:#080706;--cv-tab:#201e1b;--cv-hw1:#0b0a08;--cv-hw2:#1a1611;--cv-play:#f4d36c}
-body.chalk{--cv-bg1:#26362f;--cv-bg2:#1f2c26;--cv-tab:#2b3d35;--cv-hw1:#1f2c26;--cv-hw2:#2b3d35;--cv-play:#ffe27a;
-  --ink:#f3f1e8;--ink2:#d8dccf;--ink3:#aab4a8;--amber:#ffe27a;--line:#5a6e64;--line2:#5a6e64;--card:transparent;
-  background:radial-gradient(40% 30% at 30% 20%,#ffffff0d,transparent 70%),radial-gradient(35% 25% at 75% 70%,#ffffff0a,transparent 70%),linear-gradient(180deg,#26362f,#1f2c26);background-attachment:fixed}
-body.chalk :is(h1,.take h2,.edtop .title b,.ring b,.compare>div>b){color:#f3f1e8;text-shadow:0 0 1px #fff8,1px 1px 0 #0004}
-body.chalk .step{color:#d8dccf} body.chalk .step b{background:#ffe27a;color:#22302a;border-radius:4px;box-shadow:0 2px 0 #0005}
-body.chalk .glass{background:#ffffff06;background-image:none;border:2px solid #f3f1e8aa;border-radius:12px 4px 14px 5px;box-shadow:none}
-body.chalk .stage1,body.chalk .takewrap,body.chalk .ed{background:radial-gradient(50% 40% at 30% 20%,#ffffff0b,transparent 70%),linear-gradient(180deg,#2b3d35,#22302a);
-  border:10px solid #7a4d2c;border-image:repeating-linear-gradient(90deg,#8a5a34 0 7px,#6e4526 7px 9px) 10;box-shadow:0 6px 0 #0004}
-body.chalk .pbtn{background:#ffe27a;color:#22302a;border:0;border-radius:4px;box-shadow:0 2px 0 #0005}
-body.chalk :is(.gbtn,.tog){background:transparent;color:#f3f1e8;border:2px solid #f3f1e8aa;border-radius:10px 4px 12px 5px;box-shadow:none}
-body.chalk .tog.on,body.chalk .seg button.on{background:#f3f1e8;color:#22302a;border-color:#f3f1e8;box-shadow:none}
-body.chalk .seg{background:#1b2622;border-color:#5a6e64;border-radius:4px}
-body.chalk .kbd{background:transparent;border-color:#f3f1e8aa;color:#f3f1e8;border-radius:4px}
-body.chalk :is(.steps div,.stat,.chk div,.compare div){background:transparent;border:2px solid #f3f1e855;border-radius:10px 4px 12px 5px;box-shadow:none}
-body.chalk .steps div.now,body.chalk .stat.warn,body.chalk .chk div.sel{border-color:#ffe27a;background:#ffe27a14;color:#fff6e4}
-body.chalk :is(.takeview,.hw,.tab){border:2px solid #f3f1e866;border-radius:8px 3px 10px 4px;box-shadow:none}
-body.chalk :is(.takeview,.tab){background:#22302a}
-body.chalk .dock.glass,body.chalk .edtop{background:repeating-linear-gradient(90deg,#00000014 0 2px,transparent 2px 9px),linear-gradient(180deg,#8a5a34,#6e4526);border:0;border-radius:4px;--ink:#fff6e4;color:#fff6e4}
-body.chalk .edtop{padding:8px 10px}
-html:has(body.chalk){background:#1f2c26}body.chalk{min-height:100vh}
-body.chalk .playc{background:#ffe27a;border:0;box-shadow:0 2px 0 #0005}
-body.chalk .recpill.glass{background:#22302a;border-color:#ff8f8f}
-body.chalk .stopbtn{background:transparent;border:2px solid #ff8f8f;color:#ffd6d6;border-radius:10px 4px 12px 5px;box-shadow:none}
-body.chalk .hwlabel{color:#d8dccf}
-body.chalk .fad .knob{background:#1b2622}
-body.chalk .fad .knob i::after{background:#f3f1e8}
-.lookbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;margin:-36px -40px 24px;padding:10px 40px;background:#0d0c0bdd;border-bottom:1px solid #554a3b;backdrop-filter:blur(8px)}
-body.chalk .lookbar{background:#6e4526ee;border-color:#8a5a34}
-.lookbar span{font-size:11px;font-weight:900;letter-spacing:.16em;text-transform:uppercase;color:var(--ink2)}
+html,body{height:auto!important;overflow:auto!important}
+#app{display:block!important;height:auto!important;min-height:100vh;padding:28px 40px 80px;transition:none}
+#app .pv-i{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#pvbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:12px;padding:10px 40px;background:#0d0c0b;border-bottom:1px solid #514b40;color:#cec4b1;font:13px Archivo,Segoe UI,sans-serif}
+#pvbar select{height:32px;padding:0 10px;background:#282521;color:#f5edda;border:1px solid #514b40;font:inherit}
+#pvbar .pv-label{font-size:11px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-2)}
+#app .pv-h1{font-size:34px;font-weight:900;font-stretch:80%;text-transform:uppercase;margin:0 0 4px;color:var(--ink)}
+#app .pv-lede,#app .pv-note{color:var(--ink-2);max-width:820px;margin:0 0 6px}
+#app .pv-note{font-size:13px;margin-top:10px}
+#app .pv-step{display:flex;align-items:center;gap:10px;margin:36px 0 12px;font-weight:800;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-2)}
+#app .pv-step b{display:grid;place-items:center;width:24px;height:24px;background:var(--pv-acc);color:var(--pv-acc-ink);letter-spacing:0}
+#app .pv-frame{position:relative;border:1px solid var(--rule);background:var(--house);overflow:hidden}
+#app .pv-kbd{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 4px;border:1px solid var(--rule);border-bottom-width:2px;border-radius:3px;font-size:10.5px;font-weight:700;color:var(--ink-2)}
+#app .pv-grow{flex:1}
+#app .pv-vsep{width:1px;height:24px;background:var(--rule)}
+#app .pv-sub{color:var(--ink-3);text-transform:uppercase;letter-spacing:.08em;font-size:11px;font-weight:700}
+#app .pv-sub span+span::before{content:"·";margin:0 8px}
+#app .pv-title{font-weight:900;font-stretch:80%;text-transform:uppercase;color:var(--ink);line-height:1.05}
+/* 1 */
+#app .pv-s1{height:300px}
+#app .pv-s1 canvas{position:absolute;inset:0;width:100%;height:100%}
+#app .pv-rec{position:absolute;left:50%;top:18px;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:8px 8px 8px 16px;margin:0;border-color:var(--danger)}
+#app .pv-recdot{width:12px;height:12px;border-radius:50%;background:var(--danger);animation:pvpulse 1.2s ease-out infinite}
+@keyframes pvpulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--danger) 70%,transparent)}100%{box-shadow:0 0 0 12px transparent}}
+#app .pv-rectime{font-variant-numeric:tabular-nums;font-weight:800;font-size:18px}
+#app .pv-meter{display:flex;gap:2px;align-items:flex-end;height:22px}
+#app .pv-meter i{width:4px;opacity:.25}
+#app .pv-meter i.lit{opacity:1}
+#app .pv-stop{color:var(--danger);border-color:var(--danger)}
+#app .pv-stop .sq{width:11px;height:11px;background:currentColor}
+#app .pv-livetab{position:absolute;left:24px;right:24px;bottom:18px;height:92px;margin:0;padding:6px 0;overflow:hidden}
+#app .pv-livetab canvas{position:absolute;inset:0;width:100%;height:100%}
+/* 2 */
+#app .pv-takewrap{display:grid;place-items:center;padding:34px}
+#app .pv-take{position:relative;width:min(760px,100%);padding:0;margin:0}
+#app .pv-take .pv-rainbow{height:4px;background:linear-gradient(90deg,#ff4b55,#ffcf3a,#3da5ff,#ff9a3c,#45d07c,#b67dff)}
+#app .pv-take .pv-in{padding:22px 24px}
+#app .pv-kicker{display:inline-flex;align-items:center;gap:7px;font-size:11px;font-weight:900;letter-spacing:.16em;text-transform:uppercase;color:var(--danger)}
+#app .pv-take .pv-title{font-size:32px;margin:6px 0 4px}
+#app .pv-takehead{display:flex;align-items:flex-start;gap:16px}
+#app .pv-crew{margin-left:auto;width:92px;transform:rotate(-9deg);filter:drop-shadow(2px 3px 0 #0008)}
+#app .pv-steps{display:flex;gap:6px;margin:16px 0 14px}
+#app .pv-steps div{flex:1;display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--rule);background:var(--deck-2);color:var(--ink-3);font-size:12.5px;font-weight:700}
+#app .pv-steps div.done{color:var(--ink-2)}
+#app .pv-steps div.done .pv-dot{background:var(--ok);border-color:var(--ok);color:#0c1a12}
+#app .pv-steps div.now{color:var(--ink);border-color:var(--pv-acc);box-shadow:inset 0 -2px var(--pv-acc)}
+#app .pv-steps div.now .pv-dot{border-color:var(--pv-acc);border-top-color:transparent;animation:pvspin .9s linear infinite}
+#app .pv-dot{width:16px;height:16px;border-radius:50%;border:2px solid var(--rule);display:grid;place-items:center;flex:none}
+#app .pv-dot svg{width:10px;height:10px;stroke-width:3.5}
+@keyframes pvspin{to{transform:rotate(360deg)}}
+#app .pv-well{position:relative;border:1px solid var(--rule);background:var(--pv-well);overflow:hidden}
+#app .pv-well canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#app .pv-takeview{height:150px}
+#app .pv-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0 18px}
+#app .pv-stat{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--rule);background:var(--deck-2)}
+#app .pv-stat .pv-ic{display:grid;place-items:center;width:34px;height:34px}
+#app .pv-stat b{display:block;font-size:26px;font-weight:900;font-stretch:80%;line-height:1;font-variant-numeric:tabular-nums;color:var(--ink)}
+#app .pv-stat small{color:var(--ink-3);text-transform:uppercase;letter-spacing:.08em;font-size:11px;font-weight:700}
+#app .pv-stat.warn{border-color:var(--pv-acc);box-shadow:inset 0 -2px var(--pv-acc)}
+#app .pv-actions{display:flex;gap:10px;align-items:center}
+/* 3 */
+#app .pv-ed{display:grid;grid-template-rows:auto 262px minmax(0,1fr) auto;gap:12px;height:790px;padding:14px}
+#app .pv-edtop{display:flex;align-items:center;gap:10px;padding-bottom:10px;border-bottom:1px dashed var(--rule)}
+#app .pv-edtop .pv-title{font-size:24px}
+#app .pv-tag{display:inline-flex;align-items:center;height:22px;padding:0 8px;font-size:11px;font-weight:900;letter-spacing:.12em;text-transform:uppercase;color:var(--danger);border:1px solid var(--danger)}
+#app .pv-saved{display:inline-flex;align-items:center;gap:7px;color:var(--ink-3);font-size:13px;margin:0 6px}
+#app .pv-saved i{width:8px;height:8px;border-radius:50%;background:var(--pv-acc);box-shadow:0 0 8px var(--pv-acc)}
+#app .pv-edmid{display:grid;grid-template-columns:1fr 260px;gap:12px;min-height:0}
+#app .pv-hwlabel{position:absolute;left:12px;top:10px;z-index:1;font-size:10.5px;font-weight:900;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2)}
+#app .pv-rail{display:flex;flex-direction:column;gap:8px;padding:14px;margin:0;min-height:0}
+#app .pv-ring{display:flex;align-items:center;gap:12px}
+#app .pv-ring svg{width:52px;height:52px}
+#app .pv-ring b{font-weight:900;font-stretch:80%;text-transform:uppercase;font-size:16px;color:var(--ink)}
+#app .pv-ring small{display:block;color:var(--ink-3)}
+#app .pv-chk{display:flex;flex-direction:column;gap:5px}
+#app .pv-chk div{display:flex;align-items:center;gap:10px;padding:6px 9px;font-size:13px;color:var(--ink-2);border:1px solid transparent}
+#app .pv-chk div.sel{border-color:var(--pv-acc);box-shadow:inset 3px 0 var(--pv-acc);color:var(--ink)}
+#app .pv-chk div.ok{color:var(--ink-3);text-decoration:line-through}
+#app .pv-chk .pip{width:9px;height:9px;border-radius:50%;flex:none}
+#app .pv-chk .t{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--ink-3);font-size:12px}
+#app .pv-pop{position:absolute;display:flex;align-items:center;gap:2px;padding:4px;margin:0;z-index:3}
+#app .pv-pop .fret{padding:0 6px;font-weight:900;font-variant-numeric:tabular-nums}
+#app .pv-keys{position:absolute;right:8px;top:4px;z-index:2;display:flex;gap:12px;padding:2px 8px;background:var(--deck);color:var(--ink-3);font-size:12px}
+#app .pv-keys span{display:inline-flex;align-items:center;gap:5px}
+#app .pv-dock{display:flex;align-items:center;gap:10px;padding:8px 10px;margin:0}
+#app .pv-dock .round-play{flex:none}
+#app .pv-time{white-space:nowrap;font-weight:800;font-variant-numeric:tabular-nums;color:var(--ink)}
+#app .pv-time small{color:var(--ink-3);font-weight:500}
+#app .pv-fad{display:flex;align-items:center;gap:6px;color:var(--ink-3)}
+#app .pv-fad input{width:64px}
+#app .pv-compare{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:14px}
+#app .pv-compare .card{margin:0;padding:14px 16px;color:var(--ink-2);font-size:13px}
+#app .pv-compare b{display:block;color:var(--ink);font-weight:900;text-transform:uppercase;margin-bottom:6px}
+#app .pv-compare ul{margin:0;padding-left:18px}
+#app .pv-probe{position:absolute;left:-9999px}
+#app .gseg button{white-space:nowrap}
 </style>
 </head>
 <body>
@@ -238,139 +146,102 @@ body.chalk .lookbar{background:#6e4526ee;border-color:#8a5a34}
   <symbol id="down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
   <symbol id="loop" viewBox="0 0 24 24"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 014-4h12M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 01-4 4H4"/></symbol>
 </svg>
+<div id="pvbar"><span class="pv-label">Your appearance</span><select id="look"><option value="roadshow|">Roadshow (everyday)</option><option value="opera|brown">Brown</option><option value="opera|mahogany">Mahogany</option><option value="opera|recordshop">Record Shop</option><option value="opera|club">Warm Club</option><option value="opera|sunburst">Sunburst</option><option value="opera|desert">Desert Road</option><option value="opera|bluenote">Blue Note</option><option value="opera|surf">Surf Green</option><option value="opera|haze">Purple Haze</option><option value="opera|fret">Fret Lights</option><option value="opera|synthwave">Synthwave</option><option value="opera|tweed">Tweed</option><option value="opera|daylight">Studio Daylight</option><option value="opera|gigposter">Gig Poster</option><option value="opera|blueprint">Blueprint</option><option value="opera|chalk">Chalkboard</option><option value="opera|console">Mixing Desk</option><option value="opera|cassette">Cassette</option><option value="opera|denim">Denim</option><option value="opera|roadcase">Road Case</option><option value="opera|arcade">Arcade</option><option value="opera|greenscreen">Green Screen</option></select>
+<span style="color:#aea393">The app’s own styles: pick any look and these screens follow it, like the rest of Stagehand.</span>
+</div>
+<div id="app">
+<button class="btn primary pv-probe" id="probe">x</button>
+<h1 class="pv-h1">Record and edit: the new look</h1>
+<p class="pv-lede">A preview only, nothing in the app has changed yet. Same features you have today, laid out cleaner: fewer words, bigger targets, colour and glow to show what’s going on.</p>
 
-<div class="lookbar"><span>Your appearance</span><div class="seg" id="looks"><button class="on" data-l="">Everyday (Roadshow)</button><button data-l="chalk">Chalkboard</button></div><span style="letter-spacing:0;text-transform:none;font-weight:500">These screens follow whatever look you pick in Settings › Appearance.</span></div>
-<h1>Record and edit: the new look</h1>
-<p class="lede">A preview only, nothing in the app has changed yet. Same features you have today, laid out cleaner: fewer words, bigger targets, colour and glow to show what’s going on. Tell me what to change before I build it.</p>
-
-<div class="step"><b>1</b> While you record</div>
-<div class="stage1" id="s1">
+<div class="pv-step"><b>1</b> While you record</div>
+<div class="pv-frame pv-s1">
   <canvas id="c1"></canvas>
-  <div class="recpill glass">
-    <span class="recdot"></span><span class="rectime" id="rt">0:12</span>
-    <div class="meter" id="meter"></div>
-    <button class="stopbtn"><span class="sq"></span>Stop <span class="kbd" style="color:#fff;border-color:rgba(255,255,255,.5)">R</span></button>
-  </div>
-  <div class="livetab glass"><canvas id="c1b" style="width:100%;height:100%"></canvas></div>
+  <div class="card pv-rec"><span class="pv-recdot"></span><span class="pv-rectime" id="rt">0:12</span><div class="pv-meter" id="meter"></div>
+    <button class="btn pv-stop"><span class="sq"></span>Stop <span class="pv-kbd">R</span></button></div>
+  <div class="card pv-livetab"><canvas id="c1b"></canvas></div>
 </div>
-<p class="note">A small floating bar instead of a chip: red pulse, time, your level as a little meter (green, amber, red if you clip), and the notes Stagehand hears appear live at the bottom so you know it’s catching you.</p>
+<p class="pv-note">A small floating bar: red pulse, time, your level as a little meter, and the notes Stagehand hears appear live at the bottom so you know it’s catching you.</p>
 
-<div class="step"><b>2</b> Your take, right after Stop</div>
-<div class="takewrap">
-  <div class="take glass">
-    <div class="bar"></div>
-    <div class="in">
-      <div class="takehead">
-        <div>
-          <span class="kicker"><svg class="i" style="width:14px;height:14px"><use href="#wave"/></svg>New riff</span>
-          <h2>Saturday riff</h2>
-          <div class="sub"><span>0:15</span><span>Guitar</span><span>E standard</span><span>98 BPM</span></div>
-        </div>
-        <div class="crew" title="The crew drops by (the riff scribes on a guitar take)"><img src="../../src/renderer/art/roadshow/riff-reaper.avif" alt=""></div>
-      </div>
-      <div class="steps">
-        <div class="done"><span class="dotc"><svg class="i"><use href="#check"/></svg></span>Listening</div>
-        <div class="done"><span class="dotc"><svg class="i"><use href="#check"/></svg></span>Notes and chords</div>
-        <div class="now"><span class="dotc"></span>Strings and frets</div>
-      </div>
-      <div class="takeview"><canvas id="c2"></canvas></div>
-      <div class="stats">
-        <div class="stat"><span class="ic" style="background:rgba(61,165,255,.14);color:var(--blue)"><svg class="i"><use href="#notes"/></svg></span><div><b>42</b><small>notes</small></div></div>
-        <div class="stat"><span class="ic" style="background:rgba(69,208,124,.14);color:var(--ok)"><svg class="i"><use href="#chord"/></svg></span><div><b>4</b><small>chords</small></div></div>
-        <div class="stat warn"><span class="ic" style="background:rgba(255,181,71,.16);color:var(--amber)"><svg class="i"><use href="#flag"/></svg></span><div><b>3</b><small>to check</small></div></div>
-      </div>
-      <div class="actions">
-        <button class="gbtn"><svg class="i"><use href="#ear"/></svg>Listen</button>
-        <button class="gbtn"><svg class="i"><use href="#hand"/></svg>Check the 3</button>
-        <span class="grow"></span>
-        <button class="pbtn"><svg class="i" style="fill:#1a1206;stroke:none"><use href="#play"/></svg>Play my riff</button>
-      </div>
-    </div>
-  </div>
+<div class="pv-step"><b>2</b> Your take, right after Stop</div>
+<div class="pv-frame pv-takewrap">
+  <div class="card pv-take"><div class="pv-rainbow"></div><div class="pv-in">
+    <div class="pv-takehead"><div>
+      <span class="pv-kicker"><svg class="pv-i" style="width:14px;height:14px"><use href="#wave"/></svg>New riff</span>
+      <div class="pv-title">Saturday riff</div>
+      <div class="pv-sub"><span>0:15</span><span>Guitar</span><span>E standard</span><span>98 BPM</span></div></div>
+      <img class="pv-crew" src="../../src/renderer/art/roadshow/riff-reaper.avif" alt="" title="The crew drops by"></div>
+    <div class="pv-steps">
+      <div class="done"><span class="pv-dot"><svg class="pv-i"><use href="#check"/></svg></span>Listening</div>
+      <div class="done"><span class="pv-dot"><svg class="pv-i"><use href="#check"/></svg></span>Notes and chords</div>
+      <div class="now"><span class="pv-dot"></span>Strings and frets</div></div>
+    <div class="pv-well pv-takeview"><canvas id="c2"></canvas></div>
+    <div class="pv-stats">
+      <div class="pv-stat"><span class="pv-ic" style="color:#3da5ff"><svg class="pv-i"><use href="#notes"/></svg></span><div><b>42</b><small>notes</small></div></div>
+      <div class="pv-stat"><span class="pv-ic" style="color:var(--ok)"><svg class="pv-i"><use href="#chord"/></svg></span><div><b>4</b><small>chords</small></div></div>
+      <div class="pv-stat warn"><span class="pv-ic" style="color:var(--pv-acc)"><svg class="pv-i"><use href="#flag"/></svg></span><div><b>3</b><small>to check</small></div></div></div>
+    <div class="pv-actions"><button class="btn soft"><svg class="pv-i"><use href="#ear"/></svg>Listen</button><button class="btn soft"><svg class="pv-i"><use href="#hand"/></svg>Check the 3</button><span class="pv-grow"></span>
+      <button class="btn primary"><svg class="pv-i" style="fill:currentColor;stroke:none"><use href="#play"/></svg>Play my riff</button></div>
+  </div></div>
 </div>
-<p class="note">Three steps light up as Stagehand works, so you see how far along it is. The notes land on the waveform in string colours; anything it wasn’t sure of glows amber, and “Check the 3” jumps straight to them in the edit screen.</p>
+<p class="pv-note">Three steps light up as Stagehand works. Notes land on the waveform in string colours; anything it wasn’t sure of glows, and “Check the 3” jumps straight to them.</p>
 
-<div class="step"><b>3</b> The edit screen</div>
-<div class="ed">
-  <div class="edtop">
-    <button class="ibtn" title="Close"><svg class="i"><use href="#x"/></svg></button>
-    <span class="chip" style="background:rgba(255,75,85,.14);color:var(--rec)">Riff</span>
-    <div class="title"><b>Saturday riff</b><span class="sub"><span>Guitar</span><span>E standard</span></span></div>
-    <span class="grow"></span>
-    <span class="saved"><i></i>Not saved yet</span>
-    <button class="ibtn" title="Undo"><svg class="i"><use href="#undo"/></svg></button>
-    <button class="ibtn" title="Redo"><svg class="i"><use href="#redo"/></svg></button>
-    <span class="vsep"></span>
-    <button class="ibtn" title="Export for Rocksmith"><svg class="i"><use href="#share"/></svg></button>
-    <button class="pbtn"><svg class="i"><use href="#check"/></svg>Save</button>
+<div class="pv-step"><b>3</b> The edit screen</div>
+<div class="pv-frame pv-ed">
+  <div class="pv-edtop">
+    <button class="btn ghost" title="Close"><svg class="pv-i"><use href="#x"/></svg></button><span class="pv-tag">Riff</span>
+    <div><div class="pv-title">Saturday riff</div><div class="pv-sub"><span>Guitar</span><span>E standard</span></div></div>
+    <span class="pv-grow"></span><span class="pv-saved"><i></i>Not saved yet</span>
+    <button class="btn ghost" title="Undo"><svg class="pv-i"><use href="#undo"/></svg></button><button class="btn ghost" title="Redo"><svg class="pv-i"><use href="#redo"/></svg></button><span class="pv-vsep"></span>
+    <button class="btn ghost" title="Export for Rocksmith"><svg class="pv-i"><use href="#share"/></svg></button><button class="btn primary"><svg class="pv-i"><use href="#check"/></svg>Save</button>
   </div>
-  <div class="edmid">
-    <div class="hw"><canvas id="c3"></canvas><span class="hwlabel">On the highway</span></div>
-    <div class="rail glass">
-      <div class="ring">
-        <svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="21" stroke="rgba(255,255,255,.1)" stroke-width="6" fill="none"/>
-          <circle cx="26" cy="26" r="21" stroke="#ffb547" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="44 132" transform="rotate(-90 26 26)"/>
-          <text x="26" y="31" text-anchor="middle" fill="#eef1f6" font-size="14" font-weight="700">1/3</text></svg>
-        <div><b>To check</b><small>Amber notes, oldest first</small></div>
-      </div>
-      <div class="chk">
+  <div class="pv-edmid">
+    <div class="pv-well"><canvas id="c3"></canvas><span class="pv-hwlabel">On the highway</span></div>
+    <div class="card pv-rail">
+      <div class="pv-ring"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="21" stroke="currentColor" opacity=".15" stroke-width="6" fill="none"/>
+        <circle cx="26" cy="26" r="21" stroke="var(--pv-acc)" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="44 132" transform="rotate(-90 26 26)"/>
+        <text x="26" y="31" text-anchor="middle" fill="currentColor" font-size="14" font-weight="800">1/3</text></svg>
+        <div><b>To check</b><small>Click one to jump there</small></div></div>
+      <div class="pv-chk">
         <div class="ok"><span class="pip" style="background:var(--ok)"></span>G string, fret 7<span class="t">0:02.4</span></div>
-        <div class="sel"><span class="pip" style="background:var(--amber);box-shadow:0 0 8px var(--amber)"></span>A string, fret 5<span class="t">0:06.1</span></div>
-        <div><span class="pip" style="background:var(--amber)"></span>Bend or slide?<span class="t">0:11.8</span></div>
-      </div>
-      <span class="grow"></span>
-      <button class="gbtn" style="justify-content:center"><svg class="i"><use href="#check"/></svg>It’s right <span class="kbd">C</span></button>
+        <div class="sel"><span class="pip" style="background:var(--pv-acc)"></span>D string, fret 5<span class="t">0:02.0</span></div>
+        <div><span class="pip" style="background:var(--pv-acc)"></span>Bend or slide?<span class="t">0:11.8</span></div></div>
+      <span class="pv-grow"></span><button class="btn soft"><svg class="pv-i"><use href="#check"/></svg>It’s right <span class="pv-kbd">C</span></button>
     </div>
   </div>
-  <div class="tab" id="tabbox">
-    <canvas id="c4"></canvas>
-    <div class="keys"><span><span class="kbd">Space</span>play</span><span><span class="kbd">↑</span><span class="kbd">↓</span>fret</span><span><span class="kbd">C</span>it’s right</span><span><span class="kbd">Del</span>remove</span><span>double-click to add</span></div>
-    <div class="pop glass" id="pop">
-      <button class="ibtn" title="A fret down"><svg class="i"><use href="#down"/></svg></button>
-      <span class="fret">5</span>
-      <button class="ibtn" title="A fret up"><svg class="i"><use href="#up"/></svg></button>
-      <span class="vsep"></span>
-      <button class="ibtn" title="It’s right" style="color:var(--ok)"><svg class="i"><use href="#check"/></svg></button>
-      <button class="ibtn" title="Delete" style="color:var(--rec)"><svg class="i"><use href="#trash"/></svg></button>
-    </div>
+  <div class="pv-well" id="tabbox"><canvas id="c4"></canvas>
+    <div class="pv-keys"><span><span class="pv-kbd">Space</span>play</span><span><span class="pv-kbd">↑</span><span class="pv-kbd">↓</span>fret</span><span><span class="pv-kbd">C</span>it’s right</span><span><span class="pv-kbd">Del</span>remove</span><span>double-click to add</span></div>
+    <div class="card pv-pop" id="pop"><button class="btn ghost" title="A fret down"><svg class="pv-i"><use href="#down"/></svg></button><span class="fret">5</span><button class="btn ghost" title="A fret up"><svg class="pv-i"><use href="#up"/></svg></button><span class="pv-vsep"></span>
+      <button class="btn ghost" title="It’s right" style="color:var(--ok)"><svg class="pv-i"><use href="#check"/></svg></button><button class="btn ghost" title="Delete" style="color:var(--danger)"><svg class="pv-i"><use href="#trash"/></svg></button></div>
   </div>
-  <div class="dock glass">
-    <button class="playc"><svg class="i"><use href="#play"/></svg></button>
-    <div class="time">0:06.1 <small>/ 0:15</small></div>
-    <span class="vsep"></span>
-    <div class="seg"><button class="on"><svg class="i" style="width:15px;height:15px"><use href="#wave"/></svg>My take</button><button>Both</button><button><svg class="i" style="width:15px;height:15px"><use href="#guitar"/></svg>Chart</button></div>
-    <button class="tog on"><svg class="i" style="width:16px;height:16px"><use href="#drum"/></svg>Groove</button>
-    <div class="seg"><button>50%</button><button>75%</button><button class="on">100%</button></div>
-    <button class="tog"><svg class="i" style="width:16px;height:16px"><use href="#loop"/></svg>Loop</button>
-    <span class="grow"></span>
-    <div class="fad" title="Take"><svg class="i" style="width:15px;height:15px"><use href="#wave"/></svg><span class="knob"><i style="width:78%;background:var(--rec)"></i></span></div>
-    <div class="fad" title="Chart"><svg class="i" style="width:15px;height:15px"><use href="#guitar"/></svg><span class="knob"><i style="width:55%;background:var(--blue)"></i></span></div>
-    <div class="fad" title="Groove"><svg class="i" style="width:15px;height:15px"><use href="#drum"/></svg><span class="knob"><i style="width:40%;background:var(--ok)"></i></span></div>
-    <span class="vsep"></span>
-    <button class="tog"><svg class="i" style="width:16px;height:16px"><use href="#hand"/></svg>Fret 5</button>
-    <button class="ibtn" title="Zoom out"><svg class="i"><use href="#zout"/></svg></button>
-    <button class="ibtn" title="Zoom in"><svg class="i"><use href="#zin"/></svg></button>
+  <div class="card pv-dock">
+    <button class="round-play"><svg class="pv-i" style="fill:currentColor;stroke:none"><use href="#play"/></svg></button>
+    <div class="pv-time">0:06.1 <small>/ 0:15</small></div><span class="pv-vsep"></span>
+    <div class="gseg"><button aria-pressed="true">My take</button><button>Both</button><button>Chart</button></div>
+    <button class="chip" aria-pressed="true"><svg class="pv-i" style="width:15px;height:15px"><use href="#drum"/></svg>Groove</button>
+    <div class="gseg"><button>50%</button><button>75%</button><button aria-pressed="true">100%</button></div>
+    <button class="chip"><svg class="pv-i" style="width:15px;height:15px"><use href="#loop"/></svg>Loop</button>
+    <span class="pv-grow"></span>
+    <label class="pv-fad" title="Take"><svg class="pv-i" style="width:15px;height:15px"><use href="#wave"/></svg><input type="range" value="78"></label>
+    <label class="pv-fad" title="Chart"><svg class="pv-i" style="width:15px;height:15px"><use href="#guitar"/></svg><input type="range" value="55"></label>
+    <label class="pv-fad" title="Groove"><svg class="pv-i" style="width:15px;height:15px"><use href="#drum"/></svg><input type="range" value="40"></label>
+    <span class="pv-vsep"></span><button class="btn soft"><svg class="pv-i"><use href="#hand"/></svg>Fret 5</button>
   </div>
 </div>
-
-<div class="compare">
-  <div><b>What changes</b><ul>
+<div class="pv-compare">
+  <div class="card"><b>What changes</b><ul>
     <li>One slim top bar: close, title, save state, undo/redo, Save.</li>
-    <li>“Previous / Next to check” becomes a <b>To check</b> list beside the highway with a progress ring: click one to jump there.</li>
+    <li>A <em>To check</em> list beside the highway with a progress ring: click one to jump there.</li>
     <li>Click a note and a small bubble pops up on it: fret down/up, it’s right, delete.</li>
-    <li>Everything you hear sits in one dock at the bottom: play, what you hear, groove, speed, loop, three volume sliders with icons.</li>
-    <li>The long line of instructions becomes small key caps; the ruler shows bars and beats; selected note glows.</li>
-  </ul></div>
-  <div><b>What stays the same</b><ul>
-    <li>Every feature and key you use now: dragging notes, strings by dragging up/down, typing a fret, double-click to add, the Neck choice, Export for Rocksmith.</li>
-    <li>The live highway preview in your own look and venue.</li>
-    <li>The crew dropping by on the take card.</li>
-    <li>Nothing is saved until you press Save.</li>
-  </ul></div>
+    <li>Everything you hear sits in one dock at the bottom.</li>
+    <li>The long line of instructions becomes small key caps; the ruler shows bars and beats.</li></ul></div>
+  <div class="card"><b>What stays the same</b><ul>
+    <li>Every feature and key you use now.</li><li>The live highway preview in your own look and venue.</li>
+    <li>The crew dropping by on the take card.</li><li>Nothing is saved until you press Save.</li></ul></div>
 </div>
-
+</div>
 <script>
-const V=(n)=>getComputedStyle(document.body).getPropertyValue(n).trim();
+const APP=document.getElementById('app');const V=(n)=>getComputedStyle(APP).getPropertyValue(n).trim()||getComputedStyle(APP).getPropertyValue('--house').trim()||'#151515';
 const COL=['#ff4b55','#ffcf3a','#3da5ff','#ff9a3c','#45d07c','#b67dff'];
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 function fit(c){const r=c.getBoundingClientRect(),d=devicePixelRatio||1;c.width=r.width*d;c.height=r.height*d;const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);return [x,r.width,r.height];}
@@ -385,7 +256,7 @@ const meter=document.getElementById('meter');for(let i=0;i<14;i++){const e=docum
 function draw1(now){
   const [x,w,h]=fit(document.getElementById('c1'));
   // a hint of the highway behind
-  const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,V('--cv-bg1'));g.addColorStop(1,V('--cv-bg2'));x.fillStyle=g;x.fillRect(0,0,w,h);
+  const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,V('--deck'));g.addColorStop(1,V('--house'));x.fillStyle=g;x.fillRect(0,0,w,h);
   x.strokeStyle='rgba(255,255,255,.05)';for(let i=0;i<=6;i++){x.beginPath();x.moveTo(w/2+(i-3)*30,40);x.lineTo(w/2+(i-3)*200,h);x.stroke();}
   const t=now/1000;
   // live tab
@@ -405,9 +276,9 @@ function draw1(now){
 function draw2(now){
   const [x,w,h]=fit(document.getElementById('c2'));
   const mid=h*.42,amp=h*.3;
-  x.fillStyle='rgba(255,255,255,.18)';
+  x.fillStyle=V('--ink');x.globalAlpha=.25;
   for(let X=0;X<w;X+=2){const t=X/w*LEN;let m=0;for(let k=0;k<4;k++)m=Math.max(m,Math.abs(wave(t+k*.003)));const a=m*amp*(t<9.6?1:.4);x.fillRect(X,mid-a,1.4,a*2);}
-  const sweep=calm?w*.7:((now/1000*.25)%1)*w;
+  x.globalAlpha=1;const sweep=calm?w*.7:((now/1000*.25)%1)*w;
   const lg=x.createLinearGradient(sweep-80,0,sweep,0);lg.addColorStop(0,'rgba(255,181,71,0)');lg.addColorStop(1,'rgba(255,181,71,.25)');x.fillStyle=lg;x.fillRect(sweep-80,0,80,h);
   const lane=(h-mid-amp)/6*0.9, top=mid+amp-4;
   for(const [nt,s,f,l,u] of RIFF){const X=nt/LEN*w;if(X>sweep&&!calm)continue;const Y=top+(s+.5)*lane+4;
@@ -418,17 +289,17 @@ function draw2(now){
 // 3 · highway preview
 function draw3(now){
   const [x,w,h]=fit(document.getElementById('c3'));
-  const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,V('--cv-hw1'));g.addColorStop(1,V('--cv-hw2'));x.fillStyle=g;x.fillRect(0,0,w,h);
+  const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,V('--pv-well'));g.addColorStop(1,V('--deck'));x.fillStyle=g;x.fillRect(0,0,w,h);
   const hy=h*.08, cx=w/2, bw=w*.62, tw=w*.12;
   const P=(u,z)=>{const k=z*z;return [cx+(u-.5)*(tw+(bw-tw)*k), hy+(h-30-hy)*k];};
   x.fillStyle='rgba(255,255,255,.03)';x.beginPath();x.moveTo(...P(0,0));x.lineTo(...P(1,0));x.lineTo(...P(1,1));x.lineTo(...P(0,1));x.fill();
   for(let s=0;s<6;s++){const u=(s+.5)/6;x.strokeStyle=COL[5-s]+'55';x.lineWidth=1.2;x.beginPath();x.moveTo(...P(u,0));x.lineTo(...P(u,1));x.stroke();}
   const t=calm?6.1:(6+(now/1000)%6), view=3;
-  const bar=60/98*4;for(let b=Math.ceil(t/bar)*bar;b<t+view;b+=bar){const z=1-(b-t)/view;x.strokeStyle='rgba(255,255,255,.12)';x.beginPath();x.moveTo(...P(0,z));x.lineTo(...P(1,z));x.stroke();}
+  const bar=60/98*4;for(let b=Math.ceil(t/bar)*bar;b<t+view;b+=bar){const z=1-(b-t)/view;x.strokeStyle=V('--rule');x.beginPath();x.moveTo(...P(0,z));x.lineTo(...P(1,z));x.stroke();}
   for(const [nt,s,f,l,u] of RIFF){const d=nt-t;if(d<-.15||d>view)continue;const z=1-d/view;const [X,Y]=P((5-s+.5)/6,z);const r=4+z*12;
     x.shadowColor=COL[s];x.shadowBlur=z*18;x.fillStyle=COL[s];rr(x,X-r*1.3,Y-r*.7,r*2.6,r*1.4,r*.5);x.fill();x.shadowBlur=0;
     x.fillStyle='#0a0d13';x.font=`700 ${Math.round(r)}px Archivo,Segoe UI,system-ui`;x.textAlign='center';x.fillText(f,X,Y+r*.35);}
-  const [lx,ly]=P(0,1),[rx]=P(1,1);x.fillStyle=V('--cv-play');x.shadowColor=V('--cv-play');x.shadowBlur=14;x.fillRect(lx,ly-1,rx-lx,2);x.shadowBlur=0;
+  const [lx,ly]=P(0,1),[rx]=P(1,1);x.fillStyle=V('--pv-acc');x.shadowColor=V('--pv-acc');x.shadowBlur=14;x.fillRect(lx,ly-1,rx-lx,2);x.shadowBlur=0;
 }
 
 // 3 · tab editor
@@ -438,12 +309,12 @@ function draw4(now){
   const ruler=26, waveH=40, top=ruler+waveH+8, lane=(h-top-14)/6, px=w/9.5, t0=1.2;
   const X=(t)=>(t-t0)*px+40;
   // ruler: bars and beats
-  x.fillStyle=V('--cv-tab');x.fillRect(0,0,w,ruler);
+  x.fillStyle=V('--deck-2');x.fillRect(0,0,w,ruler);
   const beat=60/98;for(let b=0;b*beat<LEN;b++){const bx=X(b*beat);if(bx<0||bx>w)continue;const bar=b%4==0;
-    x.strokeStyle=bar?'rgba(255,255,255,.22)':'rgba(255,255,255,.07)';x.beginPath();x.moveTo(bx,bar?6:16);x.lineTo(bx,h);x.stroke();
-    if(bar){x.fillStyle='#a9b1bf';x.font='700 11px Archivo,Segoe UI,system-ui';x.textAlign='left';x.fillText(b/4+1,bx+5,17);}}
+    x.strokeStyle=V('--rule');x.globalAlpha=bar?1:.4;x.beginPath();x.moveTo(bx,bar?6:16);x.lineTo(bx,h);x.stroke();x.globalAlpha=1;
+    if(bar){x.fillStyle=V('--ink-2');x.font='700 11px Archivo,Segoe UI,system-ui';x.textAlign='left';x.fillText(b/4+1,bx+5,17);}}
   // loop region
-  x.fillStyle='rgba(244,211,108,.07)';x.fillRect(X(4.4),ruler,X(7.6)-X(4.4),h-ruler);x.fillStyle='#e4bd61';x.fillRect(X(4.4),ruler,X(7.6)-X(4.4),3);
+  x.globalAlpha=.08;x.fillStyle=V('--pv-acc');x.fillRect(X(4.4),ruler,X(7.6)-X(4.4),h-ruler);x.globalAlpha=1;x.fillStyle=V('--pv-acc');x.fillRect(X(4.4),ruler,X(7.6)-X(4.4),3);
   // waveform
   const wm=ruler+waveH/2+4;x.fillStyle='rgba(255,75,85,.55)';
   for(let p=0;p<w;p+=2){const t=(p-40)/px+t0;if(t<0)continue;const a=Math.abs(wave(t))*waveH*.45;x.fillRect(p,wm-a,1.4,a*2);}
@@ -465,11 +336,16 @@ function draw4(now){
   // a heard-but-not-charted ghost
   {const y=top+lane*1.5;x.strokeStyle='rgba(255,255,255,.35)';x.setLineDash([3,3]);x.beginPath();x.arc(X(8.9),y,11,0,7);x.stroke();x.setLineDash([]);}
   // playhead
-  const ph0=0;const ph=X(calm?6.1:6.1+((now/1000)%2)*.05);x.fillStyle=V('--cv-play');x.shadowColor=V('--cv-play');x.shadowBlur=12;x.fillRect(ph-1,0,2,h);x.shadowBlur=0;
+  const ph0=0;const ph=X(calm?6.1:6.1+((now/1000)%2)*.05);x.fillStyle=V('--pv-acc');x.shadowColor=V('--pv-acc');x.shadowBlur=12;x.fillRect(ph-1,0,2,h);x.shadowBlur=0;
   x.beginPath();x.moveTo(ph-7,0);x.lineTo(ph+7,0);x.lineTo(ph,9);x.fill();
 }
 function frame(now){draw1(now);draw2(now);draw3(now);draw4(now);if(!calm)requestAnimationFrame(frame);}
-document.querySelectorAll('#looks button').forEach(b=>b.onclick=()=>{document.body.className=b.dataset.l;document.querySelectorAll('#looks button').forEach(x=>x.classList.toggle('on',x===b));frame(performance.now());});
+
+function setLook(v){const [look,skin]=v.split('|');const d=document.documentElement.dataset;d.look=look;if(skin)d.skin=skin;else delete d.skin;
+  setTimeout(()=>{const p=getComputedStyle(document.getElementById('probe'));APP.style.setProperty('--pv-acc',p.backgroundColor);APP.style.setProperty('--pv-acc-ink',p.color);
+  const dk=getComputedStyle(APP).getPropertyValue('--well').trim()||getComputedStyle(APP).getPropertyValue('--house').trim();APP.style.setProperty('--pv-well',dk);frame(performance.now());},60);}
+document.getElementById('look').onchange=(e)=>setLook(e.target.value);setLook('roadshow|');
 requestAnimationFrame(frame);addEventListener('resize',()=>frame(performance.now()));
 </script>
 </body>
+</html>
