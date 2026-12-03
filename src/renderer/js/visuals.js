@@ -207,7 +207,7 @@ export function createVisuals(host, { highway = false } = {}) {
     hs.travel += dt * (0.5 + F.drive * 1.4 + hs.push * 2.2) * (calm ? 0.5 : 1);
     hs.sweep += dt * (0.3 + F.drive * 0.7) * (calm ? 0.5 : 1);
     const k = Math.min(1, dt * 0.4);
-    const sl = [F.energy, Math.max(F.bands[0], F.bands[1]), F.bands[3], F.bands[4]];
+    const sl = [F.energy ?? F.drive ?? 0, Math.max(F.bands[0], F.bands[1]), F.bands[3], F.bands[4]];
     for (let i = 0; i < 4; i++) hs.slow[i] += (sl[i] - hs.slow[i]) * k;
     hs.form += (hs.formTo - hs.form) * Math.min(1, dt * 1.2);
     hs.scheme += (hs.schemeTo - hs.scheme) * Math.min(1, dt * 0.5);
