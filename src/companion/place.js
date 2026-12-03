@@ -21,6 +21,7 @@ export const DEFAULTS = Object.freeze({
   // 4.41 comfort: menu sounds, controller buzz, pause when the headset comes off, the menu follows
   // your gaze, frames a second (0: the smoothest the headset can do), sharpness at the edges
   sounds: true,
+  window: true, // 4.42: look down and see your real guitar while the venue is all around you
   buzz: true,
   autoPause: true,
   follow: true,
@@ -55,7 +56,7 @@ export function loadPlace(text) {
     for (const k of ['height', 'dist', 'tilt', 'size']) p[k] = clamp(num(o[k], DEFAULTS[k]), LIMITS[k]);
     if (HANDS.includes(o.hands)) p.hands = o.hands;
     p.passthrough = !!o.passthrough;
-    for (const k of ['sounds', 'buzz', 'autoPause', 'follow']) if (typeof o[k] === 'boolean') p[k] = o[k];
+    for (const k of ['sounds', 'buzz', 'autoPause', 'follow', 'window']) if (typeof o[k] === 'boolean') p[k] = o[k];
     if ([0, 72, 80, 90, 120].includes(o.fps)) p.fps = o.fps;
     if (o.sharp in SHARP) p.sharp = o.sharp;
     const g = o.guitar && typeof o.guitar === 'object' ? o.guitar : {};

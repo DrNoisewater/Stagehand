@@ -190,6 +190,7 @@ export function layout(m, c) {
     opts('pass', 116, 'Your room', c.canPassthrough ? 'passthrough' : 'this browser can’t show it', [['off', 'Hidden', !c.passthrough], ['on', 'Shown', !!c.passthrough]], !c.canPassthrough);
     opts('guitar', 236, 'Guitar outline', 'shown when your room is hidden', [['off', 'Off', !p.guitar.on], ['on', 'On', !!p.guitar.on]]);
     opts('hands', 356, 'Your hands', 'while a song plays', [['bright', 'Bright', p.hands === 'bright'], ['dim', 'Dim', p.hands === 'dim'], ['faint', 'Faint', p.hands === 'faint']]);
+    opts('window', 476, 'Window to your guitar', c.canPassthrough ? 'your real guitar when you look down' : 'this browser can’t show it', [['off', 'Off', !p.window], ['on', 'On', !!p.window]], !c.canPassthrough || !!c.passthrough);
     b('exit', 16, 600, 992, 140, 'primary', c.leaving ? 'Press again to leave' : 'Leave VR', { sub: c.leaving ? 'or wait and nothing happens' : 'back to the page', warn: true });
   } else if (m.tab === 'comfort') {
     const opts = (id, y, label, sub, list, off) => {

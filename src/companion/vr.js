@@ -334,6 +334,28 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   // the room is drawn before the highway (see-through things are otherwise drawn nearest last, and this floor
   // right under you would cover the highway)
   for (const m of [sky, stars, screen, floor]) m.renderOrder = -10;
+  // 4.42: the window to your guitar. With your room hidden, a bowl around you from the chest down wipes
+  // the venue out again, so the headset's cameras show through: look down and you see your real guitar
+  // and hands, look up and you're on stage. Drawn after the venue and before the highway; it only wipes
+  // what's behind it, so the highway near you stays. Needs a passthrough-capable session.
+  const holeMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.BackSide,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.ZeroFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: THREE.ZeroFactor,
+    blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+    vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    // see-through from a little below the chest down, fading in softly at the edge
+    fragmentShader: 'varying vec3 vD; void main(){ float a = smoothstep(-0.12, -0.32, vD.y); gl_FragColor = vec4(0.0, 0.0, 0.0, a); }',
+  });
+  const hole = new THREE.Mesh(new THREE.SphereGeometry(1.4, 48, 24, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), holeMat);
+  hole.renderOrder = -5;
+  hole.frustumCulled = false;
+  hole.visible = false;
+  scene.add(hole);
   floor.position.y = -1.25;
   venue.add(floor);
   let venueName = null;
@@ -926,6 +948,10 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     else if (k === 'match') matchUntil = performance.now() + 3000;
     else if (k === 'pass') setPassthrough(v === 'on');
     else if (k === 'guitar') prefs.guitar.on = v === 'on';
+    else if (k === 'window') {
+      prefs.window = v === 'on';
+      notice(prefs.window ? 'Look down: there’s your guitar' : 'Window closed');
+    }
     else if (k === 'hands') prefs.hands = v;
     else if (k === 'exit') {
       // a second press within 4 s leaves, so a stray poke doesn't take the headset out of the song
@@ -1336,6 +1362,9 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const show = !!(ch && !ch.aside && st && st.song && st.song.id === ch.song);
     setVenue((ch && ch.venue) || 'warehouse');
     venue.visible = !passthrough;
+    const win = windowOn();
+    hole.visible = win;
+    if (win) viewCam().getWorldPosition(hole.position); // stays level, follows your head
     // follow the hand along the neck, smoothly
     const a = show ? anchorAt(ch, now + 0.4) : { fret: 1, width: 4 };
     const want = -(fretX(a.fret) + ((a.width - 1) * FRET_W) / 2);
@@ -1487,7 +1516,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     sparks.instanceMatrix.needsUpdate = true;
     if (sparks.instanceColor) sparks.instanceColor.needsUpdate = true;
     // the guitar outline (full VR only: in passthrough you see your own guitar)
-    guitar.root.visible = !passthrough && prefs.guitar.on;
+    guitar.root.visible = !passthrough && prefs.guitar.on && !win; // with the window you see your real one
     if (guitar.root.visible) {
       let k = 0;
       for (const x of near) {
@@ -1590,6 +1619,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   const viewCam = () => (renderer.xr.isPresenting ? renderer.xr.getCamera() : camera);
   /** Your room can be shown: in a passthrough-capable session (or before one, if the browser can). */
   const canPass = () => (session ? sessionMode === 'immersive-ar' : !!arOk());
+  /** The window to your guitar is showing: on, your room hidden, in a passthrough-capable session. */
+  const windowOn = () => !!(prefs.window && session && sessionMode === 'immersive-ar' && !passthrough);
   function look() {
     renderer.setClearColor(0x000000, passthrough ? 0 : 1);
     scene.fog = passthrough ? null : fog;
