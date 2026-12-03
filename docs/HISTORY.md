@@ -4,6 +4,21 @@ Everything that used to be in HANDOFF.md below its two newest releases, newest f
 **Search this file for what you need (e.g. "4.19" or a file name); never read it whole: it is very long.**
 The older reference parts near the bottom (Layout, Testing, Packaging from 1.x–3.x) are out of date; CLAUDE.md and the code win.
 
+# 4.41.0 — All ten moving backgrounds rebuilt (2026-12-03; not tried on the user's PC)
+
+**Asked:** overhaul every animated background (Light show was underwhelming); shown first as a preview page, then palms in Sunset drive and the lit strings in Strings fixed.
+
+**Changed:**
+- `scenes/hq.js` rewritten: all ten scenes (Nebula, Swarm, Mandala, Strings, Valhalla, Chrome, Warp, Sunset drive, Northern lights, Light show) in 3D with shared helpers (smooth 3D noise texture, light cones through haze, colour schemes that change every 16 beats, shapes every 8). Light show is a real arena: moving heads, lasers, truss, crowd. Swarm: 65,536 sparks that form sphere/torus/helix/galaxy.
+- `visuals.js` rewritten: one drawing path for every scene (old separate shaders gone), two-size glow, Swarm sparks on the card (falls back to Nebula without float pictures). Kept: building shaders without stalling the highway, rebuild after a lost picture, calm mode.
+- Strings light at the fret you played (same fret mapping as the app's notes).
+
+**Checked:** every scene drawn in Chromium (software graphics), behind the highway and full screen.
+
+**Not done / open:** speed on a real graphics card (scene shares in `SCENE_LIST` `scale` can be lowered if any stutters).
+
+**Ask the user:** do all ten look good and run smoothly on your PC, especially Nebula and Swarm?
+
 # 4.40.0 — Recordings no longer choppy, tell the edit screen where your hand was, calmer Encore (2026-12-02; not tried on the user's PC)
 
 **Asked:** a recorded riff came out choppy and bitty; it was played at frets 5–7 on the low strings but charted as open strings and 2nd frets one string over (same notes); Encore swaps animations too much.

@@ -33,7 +33,7 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 
 The chart editor and parts from stems planned here for after 4.37.0 were built in 4.38.0 (below): edits are kept beside the song (your own parts, `Parts/`), the editor is `charteditor.js`, parts from stems `stempart.js`, polyphony by Basic Pitch with Stagehand's detector for timing. Not done from that plan: editing a song's *own* parts (the editor edits your riffs and parts; a fix to an official part would need its overlay on `tab:load`), and snapping to beats while editing.
 
-**Next:** part 2 of the five-part plan below (smarter fret placement), in a fresh session.
+**Next:** part 3 of the five-part plan below (piano arrangements), in a fresh session. Parts 1 (4.42.0) and 2 (4.43.0) are built.
 
 **Planned next (asked 2026-12-03, nothing built yet):** (1) Record/transcribe and the edit screen: make them look professional, modern and clean; show a preview page first (as with the 4.41 backgrounds). (2) Much smarter fret placement for recorded riffs: plan the whole phrase at once (hand stays in a position, shifts only where a player would), tell open from fretted by how the note rings, know common chord shapes; maybe a guitar-tab model on the vendored onnxruntime (e.g. TabCNN; test on the user's recordings first, check licence). (3) Piano: the user wants any song turned into a piano part that's as accurate as possible and fun to play, like a top-difficulty song in PianoVision (falling notes, both hands busy); print-quality notation is NOT the goal. Falling notes, levels (`KEYS_LEVELS`) and the arranger (`piano-arrange.js`, from tabs/lyrics/vocal line) already exist: make the arrangement richer and truer to the recording. Candidates: Tonal (small MIT music-theory library: chord reading, voicings; the user said yes), an audio-to-piano model such as Pop2Piano (PyTorch, already installed for stems; check licence and quality). MMA (backing band from chords, GPL, runs beside the app) explained to the user, no decision. (4) Quest headset piano: the companion has no piano mode yet (`src/companion/app.js` only says "The PC is playing piano"). The user wants a glow-up like PianoVision: easy to pick your piano and start, falling notes onto the keyboard in the headset. (5) Play your piano through Stagehand: the user's piano is a Williams Allegro IV (USB-MIDI). `midi.js` only listens today ("the piano plays its own sound"). Wanted: Stagehand makes the sound, with a sound picker (piano, trumpet and other instruments, fun ones like fart noises). Ideas: a free General MIDI sound set (e.g. FluidR3, MIT) plus CC0 fun samples; play through the low-delay sound path the guitar rig uses; the user turns the piano's own speakers off.
 
@@ -42,6 +42,21 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 **Open from 4.37.0 (the user hasn't tried any of it yet):** how the bends look, the Coach, Encore, the App tour, Lessons (real scoring with a guitar, and how strictly bends are judged), and the lessons' backing sound.
 
 ## Latest releases
+
+### 4.43.0 — Smarter fret placement for recorded riffs (2026-12-03; not tried on the user's PC)
+
+**Asked:** part 2 of the five-part plan: plan the whole phrase, hand stays in a position, open vs fretted by how the note rings, common chord shapes.
+
+**Changed:**
+- `tabfit.js` `fitShapes`: follows an explicit hand position (index finger's fret, four-fret box, five up the neck) through the phrase; open strings carry the hand over; a shift costs more than a stretch and less with time to spare. Hammer-ons/pull-offs stay on their string; a bent note is never open; notes you placed by hand anchor their neighbours. `knownShape`: open chords, barre shapes and power chords get a small bonus (any tuning, it's about the hand). Neck set to a fret now keeps open strings out too.
+- `transcribe.js`: each note gets `ring { wob (cents), fade (dB/s) }`; dead-steady, slow-fading notes lean open, wobbly ones lean fretted. Thresholds are guesses (wob ≤ 2, fade ≤ 25 open; wob ≥ 6 fretted), a gentle nudge only. Old takes have no ring and work as before.
+- Encore `4.43-frets` (dropped `4.37-settings`). Test 6 in `test/transcribe.test.mjs` extended.
+
+**Checked:** `transcribe`, `editmodel`, `chord-transcribe` tests pass. Made-up riffs: 45,47,50,52 with Neck 5 → E5 E7 A5 A7; C chord → open C shape; a run at fret 12 moves one fret.
+
+**Not done / open:** the ring thresholds need the user's own recording (a riff played open and the same riff fretted). No guitar-tab model (TabCNN etc.): not needed yet; revisit if the rules still miss.
+
+**Ask the user:** record one riff twice, once with open strings and once up the neck: does Auto tell them apart? Do chords land in the shapes you'd play?
 
 ### 4.42.0 — New look for record, take card and edit screen; 4.41 missing-pieces fix (2026-12-03; not tried on the user's PC)
 
@@ -53,18 +68,3 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 **Not done / open:** live notes in the recording bar (no live note feed; it shows a level strip). Volume sliders look plain in some looks.
 
 **Ask the user:** do Jam and the backgrounds work again? Does the edit screen look right in Chalkboard? Does More highway settings open on top?
-
-### 4.41.0 — All ten moving backgrounds rebuilt (2026-12-03; not tried on the user's PC)
-
-**Asked:** overhaul every animated background (Light show was underwhelming); shown first as a preview page, then palms in Sunset drive and the lit strings in Strings fixed.
-
-**Changed:**
-- `scenes/hq.js` rewritten: all ten scenes (Nebula, Swarm, Mandala, Strings, Valhalla, Chrome, Warp, Sunset drive, Northern lights, Light show) in 3D with shared helpers (smooth 3D noise texture, light cones through haze, colour schemes that change every 16 beats, shapes every 8). Light show is a real arena: moving heads, lasers, truss, crowd. Swarm: 65,536 sparks that form sphere/torus/helix/galaxy.
-- `visuals.js` rewritten: one drawing path for every scene (old separate shaders gone), two-size glow, Swarm sparks on the card (falls back to Nebula without float pictures). Kept: building shaders without stalling the highway, rebuild after a lost picture, calm mode.
-- Strings light at the fret you played (same fret mapping as the app's notes).
-
-**Checked:** every scene drawn in Chromium (software graphics), behind the highway and full screen.
-
-**Not done / open:** speed on a real graphics card (scene shares in `SCENE_LIST` `scale` can be lowered if any stutters).
-
-**Ask the user:** do all ten look good and run smoothly on your PC, especially Nebula and Swarm?
