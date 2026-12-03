@@ -127,12 +127,14 @@ function sendChart() {
   const venue = hw.venue ? hw.venue() : null;
   const lowTop = hw.lowTop ? hw.lowTop() : true;
   const aside = hw.aside ? hw.aside() : false;
-  const key = `${song.id}|${tab.type}|${tab.name}|${targets.length}|${venue}|${lowTop}|${aside}`;
+  const piano = aside && hw.piano ? hw.piano() : null;
+  const pk = piano ? `${piano.level}|${piano.notes.length}|${piano.lo}|${piano.hi}` : '';
+  const key = `${song.id}|${tab.type}|${tab.name}|${targets.length}|${venue}|${lowTop}|${aside}|${pk}`;
   if (key === chartKey && targets === chartTargets) return;
   chartKey = key;
   chartTargets = targets;
   try {
-    api.companion.chart(aside ? { song: song.id, aside: true } : chartOf(song, tab, targets, { venue, lowTop }));
+    api.companion.chart(aside ? { song: song.id, aside: true, piano: piano || undefined } : chartOf(song, tab, targets, { venue, lowTop }));
   } catch (_) {}
 }
 

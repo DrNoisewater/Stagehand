@@ -19,6 +19,8 @@ export const DEFAULTS = Object.freeze({
   hands: 'dim', // your hands while a song plays: bright, dim or faint
   passthrough: false,
   guitar: Object.freeze({ on: true, x: -0.34, y: -0.5, z: -0.24, angle: 55 }),
+  // 4.43: the piano's keyboard (its middle), turned by yaw (radians), sized by scale (your piano's keys)
+  piano: Object.freeze({ x: 0, y: -0.5, z: -0.45, yaw: 0, scale: 1 }),
 });
 // 4.16's spot (a little below the eyes): a placement left there moves to the new one once
 export const OLD = Object.freeze({ height: -0.42, dist: 0.75 });
@@ -27,6 +29,8 @@ export const LIMITS = { height: [-1.2, 0.1], dist: [0.3, 1.6], tilt: [0, 35], si
 export const GLIMITS = { x: [-0.9, 0.5], y: [-1.1, 0.1], z: [-0.8, 0.1], angle: [0, 90] };
 export const STEP = { height: 0.04, dist: 0.05, tilt: 3, size: 0.1, offset: 10 };
 export const GSTEP = { x: 0.02, y: 0.02, z: 0.02, angle: 5 };
+export const PLIMITS = { x: [-1, 1], y: [-1.2, 0.2], z: [-1.2, 0], yaw: [-Math.PI, Math.PI], scale: [0.8, 1.25] };
+export const PSTEP = { x: 0.02, y: 0.01, z: 0.02 };
 const HANDS = ['bright', 'dim', 'faint'];
 
 const clamp = (v, [lo, hi]) => Math.max(lo, Math.min(hi, v));
@@ -40,7 +44,7 @@ export function loadPlace(text) {
     o = JSON.parse(text || '{}') || {};
   } catch (_) {}
   if (typeof o !== 'object' || Array.isArray(o)) o = {};
-  const p = { ...DEFAULTS, guitar: { ...DEFAULTS.guitar } };
+  const p = { ...DEFAULTS, guitar: { ...DEFAULTS.guitar }, piano: { ...DEFAULTS.piano } };
   p.offset = clamp(num(o.offset, 0), LIMITS.offset);
   if (o.v === 2) {
     for (const k of ['height', 'dist', 'tilt', 'size']) p[k] = clamp(num(o[k], DEFAULTS[k]), LIMITS[k]);
@@ -49,6 +53,9 @@ export function loadPlace(text) {
     const g = o.guitar && typeof o.guitar === 'object' ? o.guitar : {};
     p.guitar.on = g.on !== false;
     for (const k of ['x', 'y', 'z', 'angle']) p.guitar[k] = clamp(num(g[k], DEFAULTS.guitar[k]), GLIMITS[k]);
+    const pi = o.piano && typeof o.piano === 'object' ? o.piano : {};
+    p.piano = { ...DEFAULTS.piano };
+    for (const k of Object.keys(PLIMITS)) p.piano[k] = clamp(num(pi[k], DEFAULTS.piano[k]), PLIMITS[k]);
     return p;
   }
   // saved by 4.16: the old spot (or anything higher, towards eye level) moves to the new one;
@@ -70,6 +77,16 @@ export function nudge(p, key, dir) {
 export function nudgeGuitar(p, key, dir) {
   if (!(key in GSTEP)) return p;
   p.guitar[key] = round(clamp(num(p.guitar[key], DEFAULTS.guitar[key]) + dir * GSTEP[key], GLIMITS[key]));
+  return p;
+}
+/** The same for the piano: x (left/right), y (height), z (nearer/farther). */
+export function nudgePiano(p, key, dir) {
+  if (!(key in PSTEP)) return p;
+  p.piano[key] = round(clamp(num(p.piano[key], DEFAULTS.piano[key]) + dir * PSTEP[key], PLIMITS[key]));
+  return p;
+}
+export function resetPiano(p) {
+  p.piano = { ...DEFAULTS.piano };
   return p;
 }
 export function resetHighway(p) {

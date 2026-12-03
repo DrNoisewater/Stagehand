@@ -768,6 +768,12 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem })
     get active() {
       return live();
     },
+    /** 4.43: the part being played, for the headset: { lo, hi, level, notes: [[t, d, midi, hand]] } (hand 0 left, 1 right). */
+    part() {
+      if (!live() || !S.arr || !S.range) return null;
+      const r = (x) => Math.round(x * 1000) / 1000;
+      return { lo: S.range[0], hi: S.range[1], level: prefs().level, notes: S.notes.map((n) => [r(n.t), r(n.d), n.midi, n.hand === 'L' ? 0 : 1]) };
+    },
     setSong(song) {
       if (S.song && song && S.song.id === song.id) return;
       if (live()) end();

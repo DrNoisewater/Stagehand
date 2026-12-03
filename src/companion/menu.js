@@ -130,9 +130,27 @@ export function layout(m, c) {
     b('sooner', 448, 656, 270, 92, 'btn', 'Notes sooner');
     b('later', 730, 656, 278, 92, 'btn', 'Notes later');
   } else if (m.tab === 'place') {
-    b('what:highway', 16, 116, 240, 64, 'btn', 'Highway', { on: m.placeWhat !== 'guitar' });
+    b('what:highway', 16, 116, 240, 64, 'btn', 'Highway', { on: m.placeWhat !== 'guitar' && m.placeWhat !== 'piano' });
     b('what:guitar', 268, 116, 300, 64, 'btn', 'Guitar outline', { on: m.placeWhat === 'guitar' });
+    b('what:piano', 580, 116, 240, 64, 'btn', 'Piano', { on: m.placeWhat === 'piano' });
     const cm = (v) => `${Math.round(Math.abs(v) * 100)} cm`;
+    if (m.placeWhat === 'piano') {
+      const pp = p.piano || { x: 0, y: -0.5, z: -0.45 };
+      [
+        ['p:y', 'Height', `${cm(pp.y)} below your eyes`, 'Lower', 'Higher'],
+        ['p:z', 'Distance', `${cm(pp.z)} in front`, 'Nearer', 'Farther'],
+        ['p:x', 'Left or right', pp.x < 0 ? `${cm(pp.x)} to the left` : `${cm(pp.x)} to the right`, 'Left', 'Right'],
+      ].forEach(([key, label, val, minus, plus], i) => {
+        const y = 196 + i * 104;
+        b(`${key}Label`, 16, y, 300, 92, 'label', label, { sub: val });
+        b(`${key}-`, 330, y, 330, 92, 'btn', minus);
+        b(`${key}+`, 672, y, 336, 92, 'btn', plus);
+      });
+      const sub = !c.piano ? 'play piano on the PC first' : !c.handsSeen ? 'needs your hands in view' : c.pmatchMiss ? 'missed: both index fingers on the end keys, try again' : 'index fingers on your lowest and highest keys';
+      b('pmatch', 16, 512, 992, 92, 'primary', 'Line it up with my piano', { sub, off: !c.piano || !c.handsSeen });
+      b('resetPiano', 668, 616, 340, 132, 'btn', 'Start over', { sub: 'in front of you' });
+      return out;
+    }
     const rows =
       m.placeWhat === 'guitar'
         ? [
