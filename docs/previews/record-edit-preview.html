@@ -181,6 +181,38 @@ h1{font-size:40px;letter-spacing:-.01em}
 .lede,.note{color:#cec4b1}
 .stopbtn{border-radius:2px;background:#672923;border:1px solid #ff7863;color:#fff1e9;box-shadow:2px 2px 0 #000}
 .stopbtn span.sq{background:#ff7863}
+
+/* ---- Chalkboard appearance (Settings › Appearance) ---- */
+:root{--cv-bg1:#14110d;--cv-bg2:#080706;--cv-tab:#201e1b;--cv-hw1:#0b0a08;--cv-hw2:#1a1611;--cv-play:#f4d36c}
+body.chalk{--cv-bg1:#26362f;--cv-bg2:#1f2c26;--cv-tab:#2b3d35;--cv-hw1:#1f2c26;--cv-hw2:#2b3d35;--cv-play:#ffe27a;
+  --ink:#f3f1e8;--ink2:#d8dccf;--ink3:#aab4a8;--amber:#ffe27a;--line:#5a6e64;--line2:#5a6e64;--card:transparent;
+  background:radial-gradient(40% 30% at 30% 20%,#ffffff0d,transparent 70%),radial-gradient(35% 25% at 75% 70%,#ffffff0a,transparent 70%),linear-gradient(180deg,#26362f,#1f2c26);background-attachment:fixed}
+body.chalk :is(h1,.take h2,.edtop .title b,.ring b,.compare>div>b){color:#f3f1e8;text-shadow:0 0 1px #fff8,1px 1px 0 #0004}
+body.chalk .step{color:#d8dccf} body.chalk .step b{background:#ffe27a;color:#22302a;border-radius:4px;box-shadow:0 2px 0 #0005}
+body.chalk .glass{background:#ffffff06;background-image:none;border:2px solid #f3f1e8aa;border-radius:12px 4px 14px 5px;box-shadow:none}
+body.chalk .stage1,body.chalk .takewrap,body.chalk .ed{background:radial-gradient(50% 40% at 30% 20%,#ffffff0b,transparent 70%),linear-gradient(180deg,#2b3d35,#22302a);
+  border:10px solid #7a4d2c;border-image:repeating-linear-gradient(90deg,#8a5a34 0 7px,#6e4526 7px 9px) 10;box-shadow:0 6px 0 #0004}
+body.chalk .pbtn{background:#ffe27a;color:#22302a;border:0;border-radius:4px;box-shadow:0 2px 0 #0005}
+body.chalk :is(.gbtn,.tog){background:transparent;color:#f3f1e8;border:2px solid #f3f1e8aa;border-radius:10px 4px 12px 5px;box-shadow:none}
+body.chalk .tog.on,body.chalk .seg button.on{background:#f3f1e8;color:#22302a;border-color:#f3f1e8;box-shadow:none}
+body.chalk .seg{background:#1b2622;border-color:#5a6e64;border-radius:4px}
+body.chalk .kbd{background:transparent;border-color:#f3f1e8aa;color:#f3f1e8;border-radius:4px}
+body.chalk :is(.steps div,.stat,.chk div,.compare div){background:transparent;border:2px solid #f3f1e855;border-radius:10px 4px 12px 5px;box-shadow:none}
+body.chalk .steps div.now,body.chalk .stat.warn,body.chalk .chk div.sel{border-color:#ffe27a;background:#ffe27a14;color:#fff6e4}
+body.chalk :is(.takeview,.hw,.tab){border:2px solid #f3f1e866;border-radius:8px 3px 10px 4px;box-shadow:none}
+body.chalk :is(.takeview,.tab){background:#22302a}
+body.chalk .dock.glass,body.chalk .edtop{background:repeating-linear-gradient(90deg,#00000014 0 2px,transparent 2px 9px),linear-gradient(180deg,#8a5a34,#6e4526);border:0;border-radius:4px;--ink:#fff6e4;color:#fff6e4}
+body.chalk .edtop{padding:8px 10px}
+html:has(body.chalk){background:#1f2c26}body.chalk{min-height:100vh}
+body.chalk .playc{background:#ffe27a;border:0;box-shadow:0 2px 0 #0005}
+body.chalk .recpill.glass{background:#22302a;border-color:#ff8f8f}
+body.chalk .stopbtn{background:transparent;border:2px solid #ff8f8f;color:#ffd6d6;border-radius:10px 4px 12px 5px;box-shadow:none}
+body.chalk .hwlabel{color:#d8dccf}
+body.chalk .fad .knob{background:#1b2622}
+body.chalk .fad .knob i::after{background:#f3f1e8}
+.lookbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;margin:-36px -40px 24px;padding:10px 40px;background:#0d0c0bdd;border-bottom:1px solid #554a3b;backdrop-filter:blur(8px)}
+body.chalk .lookbar{background:#6e4526ee;border-color:#8a5a34}
+.lookbar span{font-size:11px;font-weight:900;letter-spacing:.16em;text-transform:uppercase;color:var(--ink2)}
 </style>
 </head>
 <body>
@@ -207,6 +239,7 @@ h1{font-size:40px;letter-spacing:-.01em}
   <symbol id="loop" viewBox="0 0 24 24"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 014-4h12M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 01-4 4H4"/></symbol>
 </svg>
 
+<div class="lookbar"><span>Your appearance</span><div class="seg" id="looks"><button class="on" data-l="">Everyday (Roadshow)</button><button data-l="chalk">Chalkboard</button></div><span style="letter-spacing:0;text-transform:none;font-weight:500">These screens follow whatever look you pick in Settings › Appearance.</span></div>
 <h1>Record and edit: the new look</h1>
 <p class="lede">A preview only, nothing in the app has changed yet. Same features you have today, laid out cleaner: fewer words, bigger targets, colour and glow to show what’s going on. Tell me what to change before I build it.</p>
 
@@ -337,6 +370,7 @@ h1{font-size:40px;letter-spacing:-.01em}
 </div>
 
 <script>
+const V=(n)=>getComputedStyle(document.body).getPropertyValue(n).trim();
 const COL=['#ff4b55','#ffcf3a','#3da5ff','#ff9a3c','#45d07c','#b67dff'];
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 function fit(c){const r=c.getBoundingClientRect(),d=devicePixelRatio||1;c.width=r.width*d;c.height=r.height*d;const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);return [x,r.width,r.height];}
@@ -351,7 +385,7 @@ const meter=document.getElementById('meter');for(let i=0;i<14;i++){const e=docum
 function draw1(now){
   const [x,w,h]=fit(document.getElementById('c1'));
   // a hint of the highway behind
-  const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,'#14110d');g.addColorStop(1,'#080706');x.fillStyle=g;x.fillRect(0,0,w,h);
+  const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,V('--cv-bg1'));g.addColorStop(1,V('--cv-bg2'));x.fillStyle=g;x.fillRect(0,0,w,h);
   x.strokeStyle='rgba(255,255,255,.05)';for(let i=0;i<=6;i++){x.beginPath();x.moveTo(w/2+(i-3)*30,40);x.lineTo(w/2+(i-3)*200,h);x.stroke();}
   const t=now/1000;
   // live tab
@@ -384,7 +418,7 @@ function draw2(now){
 // 3 · highway preview
 function draw3(now){
   const [x,w,h]=fit(document.getElementById('c3'));
-  const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,'#0b0a08');g.addColorStop(1,'#1a1611');x.fillStyle=g;x.fillRect(0,0,w,h);
+  const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,V('--cv-hw1'));g.addColorStop(1,V('--cv-hw2'));x.fillStyle=g;x.fillRect(0,0,w,h);
   const hy=h*.08, cx=w/2, bw=w*.62, tw=w*.12;
   const P=(u,z)=>{const k=z*z;return [cx+(u-.5)*(tw+(bw-tw)*k), hy+(h-30-hy)*k];};
   x.fillStyle='rgba(255,255,255,.03)';x.beginPath();x.moveTo(...P(0,0));x.lineTo(...P(1,0));x.lineTo(...P(1,1));x.lineTo(...P(0,1));x.fill();
@@ -394,7 +428,7 @@ function draw3(now){
   for(const [nt,s,f,l,u] of RIFF){const d=nt-t;if(d<-.15||d>view)continue;const z=1-d/view;const [X,Y]=P((5-s+.5)/6,z);const r=4+z*12;
     x.shadowColor=COL[s];x.shadowBlur=z*18;x.fillStyle=COL[s];rr(x,X-r*1.3,Y-r*.7,r*2.6,r*1.4,r*.5);x.fill();x.shadowBlur=0;
     x.fillStyle='#0a0d13';x.font=`700 ${Math.round(r)}px Archivo,Segoe UI,system-ui`;x.textAlign='center';x.fillText(f,X,Y+r*.35);}
-  const [lx,ly]=P(0,1),[rx]=P(1,1);x.fillStyle='#f4d36c';x.shadowColor='#f4d36c';x.shadowBlur=14;x.fillRect(lx,ly-1,rx-lx,2);x.shadowBlur=0;
+  const [lx,ly]=P(0,1),[rx]=P(1,1);x.fillStyle=V('--cv-play');x.shadowColor=V('--cv-play');x.shadowBlur=14;x.fillRect(lx,ly-1,rx-lx,2);x.shadowBlur=0;
 }
 
 // 3 · tab editor
@@ -404,7 +438,7 @@ function draw4(now){
   const ruler=26, waveH=40, top=ruler+waveH+8, lane=(h-top-14)/6, px=w/9.5, t0=1.2;
   const X=(t)=>(t-t0)*px+40;
   // ruler: bars and beats
-  x.fillStyle='#201e1b';x.fillRect(0,0,w,ruler);
+  x.fillStyle=V('--cv-tab');x.fillRect(0,0,w,ruler);
   const beat=60/98;for(let b=0;b*beat<LEN;b++){const bx=X(b*beat);if(bx<0||bx>w)continue;const bar=b%4==0;
     x.strokeStyle=bar?'rgba(255,255,255,.22)':'rgba(255,255,255,.07)';x.beginPath();x.moveTo(bx,bar?6:16);x.lineTo(bx,h);x.stroke();
     if(bar){x.fillStyle='#a9b1bf';x.font='700 11px Archivo,Segoe UI,system-ui';x.textAlign='left';x.fillText(b/4+1,bx+5,17);}}
@@ -431,10 +465,11 @@ function draw4(now){
   // a heard-but-not-charted ghost
   {const y=top+lane*1.5;x.strokeStyle='rgba(255,255,255,.35)';x.setLineDash([3,3]);x.beginPath();x.arc(X(8.9),y,11,0,7);x.stroke();x.setLineDash([]);}
   // playhead
-  const ph0=0;const ph=X(calm?6.1:6.1+((now/1000)%2)*.05);x.fillStyle='#f4d36c';x.shadowColor='#f4d36c';x.shadowBlur=12;x.fillRect(ph-1,0,2,h);x.shadowBlur=0;
+  const ph0=0;const ph=X(calm?6.1:6.1+((now/1000)%2)*.05);x.fillStyle=V('--cv-play');x.shadowColor=V('--cv-play');x.shadowBlur=12;x.fillRect(ph-1,0,2,h);x.shadowBlur=0;
   x.beginPath();x.moveTo(ph-7,0);x.lineTo(ph+7,0);x.lineTo(ph,9);x.fill();
 }
 function frame(now){draw1(now);draw2(now);draw3(now);draw4(now);if(!calm)requestAnimationFrame(frame);}
+document.querySelectorAll('#looks button').forEach(b=>b.onclick=()=>{document.body.className=b.dataset.l;document.querySelectorAll('#looks button').forEach(x=>x.classList.toggle('on',x===b));frame(performance.now());});
 requestAnimationFrame(frame);addEventListener('resize',()=>frame(performance.now()));
 </script>
 </body>
