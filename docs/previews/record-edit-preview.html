@@ -80,7 +80,7 @@ button{font:inherit;color:inherit;cursor:pointer;white-space:nowrap}
 .actions .grow{flex:1}
 
 /* 3 · edit screen */
-.ed{display:grid;grid-template-rows:auto auto 1fr auto;gap:12px;height:760px;padding:14px;border-radius:18px;border:1px solid var(--line);
+.ed{display:grid;grid-template-rows:auto auto 1fr auto;gap:12px;height:780px;padding:14px;border-radius:18px;border:1px solid var(--line);
   background:radial-gradient(900px 400px at 10% -20%,#24161c,transparent),#0a0d13;position:relative;overflow:hidden}
 .edtop{display:flex;align-items:center;gap:10px}
 .edtop .title{display:flex;flex-direction:column;line-height:1.15}
@@ -90,7 +90,7 @@ button{font:inherit;color:inherit;cursor:pointer;white-space:nowrap}
 .saved i{width:8px;height:8px;border-radius:50%;background:var(--amber);box-shadow:0 0 8px var(--amber)}
 .grow{flex:1}
 .vsep{width:1px;height:24px;background:var(--line)}
-.edmid{display:grid;grid-template-columns:1fr 260px;gap:12px;height:240px}
+.edmid{display:grid;grid-template-columns:1fr 260px;gap:12px;height:262px}
 .hw{position:relative;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:#05070d}
 .hw{min-height:0}.hw canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .hwlabel{position:absolute;left:12px;top:10px;font-size:10.5px;font-weight:750;letter-spacing:.12em;text-transform:uppercase;color:rgba(255,255,255,.5)}
@@ -126,6 +126,61 @@ button{font:inherit;color:inherit;cursor:pointer;white-space:nowrap}
 .compare div{padding:14px 16px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink2);font-size:13px}
 .compare>div>b{display:block;color:var(--ink);margin-bottom:6px}
 .compare ul{margin:0;padding-left:18px}
+
+/* ---- Stagehand's everyday look (Roadshow): flight case, square corners, hard shadows ---- */
+@font-face{font-family:Archivo;src:url('../../src/renderer/fonts/Archivo-Variable.ttf') format('truetype');font-weight:100 900;font-stretch:62% 125%}
+:root{--bg:#171514;--line:#514b40;--line2:#685c49;--ink:#f5edda;--ink2:#cec4b1;--ink3:#aea393;--amber:#f4d36c;--rec:#ff7863;--ok:#6bd49a;--r:2px;--card:#26221d}
+body{font-family:Archivo,'Segoe UI',system-ui,sans-serif;background:linear-gradient(#191714ee,#191714f5),url('../../src/renderer/art/roadshow/flight-case.avif') center/950px}
+h1,.take h2,.edtop .title b,.ring b,.compare>div>b{text-transform:uppercase;font-weight:900;font-stretch:70%;letter-spacing:.02em;color:#f1dfbb}
+h1{font-size:40px;letter-spacing:-.01em}
+.take h2{font-size:34px;margin:6px 0 4px;text-shadow:2px 2px 0 #000}
+.edtop .title b{font-size:24px;text-shadow:2px 2px 0 #000}
+.step{color:#cfbea0;font-weight:900;letter-spacing:.16em}
+.step b{border-radius:2px;background:var(--amber);color:#241c0d;box-shadow:2px 2px 0 #000}
+.glass{background:var(--card);border:1px solid #554a3b;border-radius:2px;backdrop-filter:none;box-shadow:3px 4px 0 #08070666,inset 0 0 0 1px #ffffff06;
+  background-image:radial-gradient(circle at 6px 6px,#a4916f 0 1px,#14120f 1px 2px,transparent 3px),radial-gradient(circle at calc(100% - 6px) 6px,#a4916f 0 1px,#14120f 1px 2px,transparent 3px)}
+.pop.glass,.recpill.glass,.livetab.glass{background-image:none}
+.recpill.glass{border-radius:2px;border-color:#ff7863;box-shadow:3px 4px 0 #000}
+.pbtn{border-radius:2px;background:#f1ce68;border:1px solid #ffe4a0;color:#241c0d;font-weight:750;box-shadow:2px 3px 0 #080704}
+.pbtn:hover{background:#ffe38d;transform:translateY(-1px)}
+.gbtn,.tog{border-radius:2px;border-color:#685c49;background:#302a21;color:#e5d8bf;font-weight:750;box-shadow:0 2px #100e0b}
+.tog.on{background:#54452b;color:#ffe7ac;border-color:#e4bd61;box-shadow:inset 0 -2px #e4bd61}
+.ibtn{border-radius:2px} .ibtn:hover{background:#34302b}
+.seg{border-radius:2px;background:#171510;border-color:#665a47}
+.seg button{border-radius:2px;font-weight:750}
+.seg button.on{background:#54452b;color:#ffe7ac;box-shadow:inset 0 -2px #e4bd61}
+.kbd{border-radius:2px;border-color:#685c49;background:#201e1b;color:#e5d8bf}
+.chip{border-radius:2px;font-weight:900;letter-spacing:.12em}
+.kicker{color:var(--rec);font-weight:900;letter-spacing:.18em}
+.stage1,.takewrap,.ed{border-radius:2px;border:1px solid #554a3b;box-shadow:3px 4px 0 #08070666}
+.takewrap{background:#171410}
+.ed{background:linear-gradient(#171410f2,#171410f8),url('../../src/renderer/art/roadshow/flight-case.avif') center/850px}
+.take .bar{height:4px}
+.steps div,.stat,.chk div,.compare div{border-radius:2px;background:#201e1b;border-color:#3a352e}
+.steps div.now{border-color:#e4bd61;box-shadow:inset 0 -2px #e4bd61;color:#ffe7ac}
+.stat{box-shadow:2px 3px 0 #08070666}
+.stat .ic{border-radius:2px}
+.stat b{font-weight:900;font-stretch:75%;font-size:26px}
+.stat.warn{border-color:#e4bd61;background:#302a1c}
+.stat small,.sub{text-transform:uppercase;letter-spacing:.08em;font-size:11px;font-weight:700}
+.takeview,.hw,.tab{border-radius:2px;border-color:#3a352e;box-shadow:inset 0 2px 12px #000}
+.takeview{background:#12100d}
+.tab{background:#14120f}
+.hw{background:#0b0a08}
+.hwlabel{color:#cfbea0;font-weight:900}
+.chk div.sel{background:#302a1c;border-color:#e4bd61}
+.playc{border-radius:50%;background:#f0ca63;border:2px solid #ffe9ac;box-shadow:2px 2px 0 #000}
+.dock.glass{border-top:3px double #72634b;background:#171410 url('../../src/renderer/art/roadshow/flight-case.avif') center/850px}
+.edtop{padding-bottom:10px;border-bottom:1px dashed #796951}
+.fad .knob{border-radius:1px;background:#0e0d0b;box-shadow:inset 0 1px 2px #000}
+.fad .knob i::after{border-radius:2px;width:10px;height:16px;top:-5px;right:-5px;background:#e5d8bf;box-shadow:1px 2px 0 #000}
+.crew{border:0;background:none;width:96px;height:96px;transform:rotate(-9deg);margin-top:-6px}
+.crew img{width:96px;height:96px;object-fit:contain;filter:drop-shadow(2px 3px 0 #000)}
+.sticker{position:absolute;right:-8px;bottom:-14px;width:120px;transform:rotate(8deg);filter:drop-shadow(2px 3px 0 #000);pointer-events:none}
+.take{position:relative;overflow:visible}
+.lede,.note{color:#cec4b1}
+.stopbtn{border-radius:2px;background:#672923;border:1px solid #ff7863;color:#fff1e9;box-shadow:2px 2px 0 #000}
+.stopbtn span.sq{background:#ff7863}
 </style>
 </head>
 <body>
@@ -178,7 +233,7 @@ button{font:inherit;color:inherit;cursor:pointer;white-space:nowrap}
           <h2>Saturday riff</h2>
           <div class="sub"><span>0:15</span><span>Guitar</span><span>E standard</span><span>98 BPM</span></div>
         </div>
-        <div class="crew">the crew<br>drops by</div>
+        <div class="crew" title="The crew drops by (the riff scribes on a guitar take)"><img src="../../src/renderer/art/roadshow/riff-reaper.avif" alt=""></div>
       </div>
       <div class="steps">
         <div class="done"><span class="dotc"><svg class="i"><use href="#check"/></svg></span>Listening</div>
@@ -296,7 +351,7 @@ const meter=document.getElementById('meter');for(let i=0;i<14;i++){const e=docum
 function draw1(now){
   const [x,w,h]=fit(document.getElementById('c1'));
   // a hint of the highway behind
-  const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,'#0a0e18');g.addColorStop(1,'#03050a');x.fillStyle=g;x.fillRect(0,0,w,h);
+  const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,'#14110d');g.addColorStop(1,'#080706');x.fillStyle=g;x.fillRect(0,0,w,h);
   x.strokeStyle='rgba(255,255,255,.05)';for(let i=0;i<=6;i++){x.beginPath();x.moveTo(w/2+(i-3)*30,40);x.lineTo(w/2+(i-3)*200,h);x.stroke();}
   const t=now/1000;
   // live tab
@@ -306,7 +361,7 @@ function draw1(now){
   const head=calm?LEN*.6:(t%LEN), px=70;
   for(const [nt,s,f,l,u] of RIFF){if(nt>head)continue;const X=W-40-(head-nt)*px;if(X<-60)continue;const Y=6+lane*(s+.5);
     y.fillStyle=COL[s]+'33';rr(y,X,Y-6,l*px,12,6);y.fill();
-    y.fillStyle=COL[s];y.beginPath();y.arc(X,Y,8,0,7);y.fill();y.fillStyle='#0a0d13';y.font='700 10px Segoe UI,system-ui';y.textAlign='center';y.fillText(f,X,Y+3.5);}
+    y.fillStyle=COL[s];y.beginPath();y.arc(X,Y,8,0,7);y.fill();y.fillStyle='#0a0d13';y.font='700 10px Archivo,Segoe UI,system-ui';y.textAlign='center';y.fillText(f,X,Y+3.5);}
   y.fillStyle='rgba(255,75,85,.9)';y.fillRect(W-40,0,2,H);
   document.getElementById('rt').textContent='0:'+String(Math.floor(head)).padStart(2,'0');
   const lvl=Math.abs(wave(head))*14+2;meter.querySelectorAll('i').forEach((e,i)=>e.classList.toggle('lit',i<lvl));
@@ -329,7 +384,7 @@ function draw2(now){
 // 3 · highway preview
 function draw3(now){
   const [x,w,h]=fit(document.getElementById('c3'));
-  const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,'#070a14');g.addColorStop(1,'#0d1222');x.fillStyle=g;x.fillRect(0,0,w,h);
+  const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,'#0b0a08');g.addColorStop(1,'#1a1611');x.fillStyle=g;x.fillRect(0,0,w,h);
   const hy=h*.08, cx=w/2, bw=w*.62, tw=w*.12;
   const P=(u,z)=>{const k=z*z;return [cx+(u-.5)*(tw+(bw-tw)*k), hy+(h-30-hy)*k];};
   x.fillStyle='rgba(255,255,255,.03)';x.beginPath();x.moveTo(...P(0,0));x.lineTo(...P(1,0));x.lineTo(...P(1,1));x.lineTo(...P(0,1));x.fill();
@@ -338,8 +393,8 @@ function draw3(now){
   const bar=60/98*4;for(let b=Math.ceil(t/bar)*bar;b<t+view;b+=bar){const z=1-(b-t)/view;x.strokeStyle='rgba(255,255,255,.12)';x.beginPath();x.moveTo(...P(0,z));x.lineTo(...P(1,z));x.stroke();}
   for(const [nt,s,f,l,u] of RIFF){const d=nt-t;if(d<-.15||d>view)continue;const z=1-d/view;const [X,Y]=P((5-s+.5)/6,z);const r=4+z*12;
     x.shadowColor=COL[s];x.shadowBlur=z*18;x.fillStyle=COL[s];rr(x,X-r*1.3,Y-r*.7,r*2.6,r*1.4,r*.5);x.fill();x.shadowBlur=0;
-    x.fillStyle='#0a0d13';x.font=`700 ${Math.round(r)}px Segoe UI,system-ui`;x.textAlign='center';x.fillText(f,X,Y+r*.35);}
-  const [lx,ly]=P(0,1),[rx]=P(1,1);x.fillStyle='rgba(255,181,71,.9)';x.shadowColor='#ffb547';x.shadowBlur=14;x.fillRect(lx,ly-1,rx-lx,2);x.shadowBlur=0;
+    x.fillStyle='#0a0d13';x.font=`700 ${Math.round(r)}px Archivo,Segoe UI,system-ui`;x.textAlign='center';x.fillText(f,X,Y+r*.35);}
+  const [lx,ly]=P(0,1),[rx]=P(1,1);x.fillStyle='#f4d36c';x.shadowColor='#f4d36c';x.shadowBlur=14;x.fillRect(lx,ly-1,rx-lx,2);x.shadowBlur=0;
 }
 
 // 3 · tab editor
@@ -349,18 +404,18 @@ function draw4(now){
   const ruler=26, waveH=40, top=ruler+waveH+8, lane=(h-top-14)/6, px=w/9.5, t0=1.2;
   const X=(t)=>(t-t0)*px+40;
   // ruler: bars and beats
-  x.fillStyle='rgba(255,255,255,.03)';x.fillRect(0,0,w,ruler);
+  x.fillStyle='#201e1b';x.fillRect(0,0,w,ruler);
   const beat=60/98;for(let b=0;b*beat<LEN;b++){const bx=X(b*beat);if(bx<0||bx>w)continue;const bar=b%4==0;
     x.strokeStyle=bar?'rgba(255,255,255,.22)':'rgba(255,255,255,.07)';x.beginPath();x.moveTo(bx,bar?6:16);x.lineTo(bx,h);x.stroke();
-    if(bar){x.fillStyle='#a9b1bf';x.font='700 11px Segoe UI,system-ui';x.textAlign='left';x.fillText(b/4+1,bx+5,17);}}
+    if(bar){x.fillStyle='#a9b1bf';x.font='700 11px Archivo,Segoe UI,system-ui';x.textAlign='left';x.fillText(b/4+1,bx+5,17);}}
   // loop region
-  x.fillStyle='rgba(61,165,255,.10)';x.fillRect(X(4.4),ruler,X(7.6)-X(4.4),h-ruler);x.fillStyle='#3da5ff';x.fillRect(X(4.4),ruler,X(7.6)-X(4.4),3);
+  x.fillStyle='rgba(244,211,108,.07)';x.fillRect(X(4.4),ruler,X(7.6)-X(4.4),h-ruler);x.fillStyle='#e4bd61';x.fillRect(X(4.4),ruler,X(7.6)-X(4.4),3);
   // waveform
   const wm=ruler+waveH/2+4;x.fillStyle='rgba(255,75,85,.55)';
   for(let p=0;p<w;p+=2){const t=(p-40)/px+t0;if(t<0)continue;const a=Math.abs(wave(t))*waveH*.45;x.fillRect(p,wm-a,1.4,a*2);}
   // strings
   for(let s=0;s<6;s++){const y=top+lane*(s+.5);x.strokeStyle=COL[s]+'38';x.lineWidth=2;x.beginPath();x.moveTo(0,y);x.lineTo(w,y);x.stroke();
-    x.fillStyle=COL[s];x.font='800 11px Segoe UI,system-ui';x.textAlign='center';x.fillText('eBGDAE'[s],14,y+4);}
+    x.fillStyle=COL[s];x.font='800 11px Archivo,Segoe UI,system-ui';x.textAlign='center';x.fillText('eBGDAE'[s],14,y+4);}
   x.lineWidth=1;
   // notes
   RIFF.forEach(([nt,s,f,l,u],i)=>{const nx=X(nt),y=top+lane*(s+.5),nw=Math.max(26,l*px),r=Math.min(14,lane*.42);if(nx>w||nx+nw<0)return;
@@ -372,11 +427,11 @@ function draw4(now){
     if(sel){x.strokeStyle='#fff';x.lineWidth=2.5;x.beginPath();x.arc(nx,y,r+3,0,7);x.stroke();x.lineWidth=1;
       x.fillStyle='#fff';rr(x,nx+nw-3,y-7,6,14,3);x.fill();
       const pop=document.getElementById('pop');pop.style.left=(nx-90)+'px';pop.style.top=(y-r-60)+'px';}
-    x.fillStyle='#0a0d13';x.font=`800 ${Math.round(r*1.05)}px Segoe UI,system-ui`;x.textAlign='center';x.fillText(f,nx,y+r*.38);});
+    x.fillStyle='#0a0d13';x.font=`800 ${Math.round(r*1.05)}px Archivo,Segoe UI,system-ui`;x.textAlign='center';x.fillText(f,nx,y+r*.38);});
   // a heard-but-not-charted ghost
   {const y=top+lane*1.5;x.strokeStyle='rgba(255,255,255,.35)';x.setLineDash([3,3]);x.beginPath();x.arc(X(8.9),y,11,0,7);x.stroke();x.setLineDash([]);}
   // playhead
-  const ph=X(calm?6.1:6.1+((now/1000)%2)*.05);x.fillStyle='#ffb547';x.shadowColor='#ffb547';x.shadowBlur=12;x.fillRect(ph-1,0,2,h);x.shadowBlur=0;
+  const ph0=0;const ph=X(calm?6.1:6.1+((now/1000)%2)*.05);x.fillStyle='#f4d36c';x.shadowColor='#f4d36c';x.shadowBlur=12;x.fillRect(ph-1,0,2,h);x.shadowBlur=0;
   x.beginPath();x.moveTo(ph-7,0);x.lineTo(ph+7,0);x.lineTo(ph,9);x.fill();
 }
 function frame(now){draw1(now);draw2(now);draw3(now);draw4(now);if(!calm)requestAnimationFrame(frame);}
