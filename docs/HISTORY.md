@@ -4,6 +4,19 @@ Everything that used to be in HANDOFF.md below its two newest releases, newest f
 **Search this file for what you need (e.g. "4.19" or a file name); never read it whole: it is very long.**
 The older reference parts near the bottom (Layout, Testing, Packaging from 1.x–3.x) are out of date; CLAUDE.md and the code win.
 
+# 4.40.0 — Recordings no longer choppy, tell the edit screen where your hand was, calmer Encore (2026-12-02; not tried on the user's PC)
+
+**Asked:** a recorded riff came out choppy and bitty; it was played at frets 5–7 on the low strings but charted as open strings and 2nd frets one string over (same notes); Encore swaps animations too much.
+
+**Changed:**
+- Choppy: timing marks are stamped when each piece of sound arrives, which wobbles by milliseconds; the edit screen placed each piece by its own mark, leaving silent holes (1.3 s of holes in a 15 s riff, simulated). `transcribe.js` `steadyMarks` fits one straight line per steady stretch (used by `songTimeMap` and `takepart.js` `thinMarks`, so note timing steadies too); `charteditor.js` `placeByMarks` fills every sample (0 holes). Old riffs are fixed when opened.
+- Fingering: pitch alone can't tell open A from low E fret 5. `tabfit.js` takes `hand` (a fret; open strings and notes outside the four-fret box cost more); the edit screen's **Neck** button (Auto, Open, around fret 3/5/7/9/12), saved as `part.hand` and remembered per instrument (`neckHabit`, localStorage) so new takes start there. Encore entry `4.40-neck`. Next: hear open vs fretted from the recording (open strings ring steadier and longer); waiting for the user's riff recording to tune it.
+- `encore.js`: idle moves every 60–120 s (was 9–21 s), only nod/wink/think/wave; whole-body poses only for real moments.
+
+**Checked:** the amp render gives the same sound at any chunk size (not the cause); simulated jittery marks: 64k silent samples before, 0 after; the riff 45,47,50,52… fits E5/E7/A5/A7 with Neck at 5 (Auto unchanged). Modules parse.
+
+**Ask the user:** does the riff sound smooth in the edit screen now? Does Neck › Around fret 5 chart it right? Is Encore calm enough?
+
 # 4.39.0 — Encore calmer and smoother with eleven new poses, Record riff on the Jam page (2026-12-02; not tried on the user's PC)
 
 **Asked:** smoke when Encore goes home shows up top, not where he is; R didn't record a riff; Encore's bubble text jitters and looks low quality; he should be smoother, have more moves, and stop showing new features every launch; his one shape and odd fingers; too many places to find controls (highway tools, Settings, Jam).
