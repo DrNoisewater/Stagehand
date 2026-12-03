@@ -53,6 +53,7 @@ function send(m) {
   if (sock && sock.readyState === 1) sock.send(JSON.stringify(m));
 }
 
+let lostPc = false; // the link dropped while paired (the headset says when it's back)
 function connect() {
   const s = new WebSocket(`wss://${location.host}/ws`);
   sock = s;
@@ -72,6 +73,8 @@ function connect() {
   };
   s.onclose = () => {
     if (sock !== s) return;
+    if (paired && stage) stage.notice('Lost the PC: trying again…', 4000);
+    lostPc = lostPc || paired;
     sock = null;
     paired = false;
     clearTimeout(pingTimer);
@@ -117,6 +120,9 @@ function onMessage(m) {
     return;
   }
   if (m.type === 'welcome') {
+    // 4.41: in the headset, say so when the PC comes back after a drop
+    if (lostPc && stage) stage.notice(`Back with ${(m.pc && m.pc.name) || 'your PC'}`);
+    lostPc = false;
     paired = true;
     pcName = (m.pc && m.pc.name) || 'your PC';
     if (m.token) {

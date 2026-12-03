@@ -9,8 +9,8 @@
  */
 import * as THREE from '/three/three.module.min.js';
 import { nearTargets, anchorAt, beatsBetween, level, sectionAt, FLAG } from './chart.js';
-import { KEY, loadPlace, nudge, nudgeGuitar, resetHighway, resetGuitar, highwayPoint } from './place.js';
-import { menuModel, layout as menuLayout, hit as menuHit, sortSongs, jumpTo, clampTop, ROWS, W as MW, H as MH } from './menu.js';
+import { KEY, loadPlace, nudge, nudgeGuitar, resetHighway, resetGuitar, highwayPoint, LIMITS, SHARP } from './place.js';
+import { menuModel, layout as menuLayout, hit as menuHit, sortSongs, filterSongs, jumpTo, clampTop, ROWS, W as MW, H as MH } from './menu.js';
 import { JOINTS as JOINT_NAMES, INDEX_TIP, MIDDLE_TIP, palmToward, pinching } from './handpose.js';
 import { createHandsView, controllerShape } from './hands.js';
 import { createGuitarOutline } from './guitar.js';
@@ -79,67 +79,107 @@ function digitAtlas() {
 const PART_GEL = { lead: '#ff6b3d', combo: '#ff6b3d', rhythm: '#ff6b3d', bass: '#8c7bff', vocals: '#33c8e0' }; // the page's own colours
 const PART_TAG = { lead: 'LEAD', combo: 'LEAD', rhythm: 'RHY', bass: 'BASS', vocals: 'VOX' };
 /** Paints the menu's buttons on its picture (only when something on it changed). */
-function paintMenu({ g, c, t }, buttons, hoverId) {
+// 4.41: the modern look: dark glass, soft light edges, a lit pill for the page you're on, buttons that
+// glow when you point at them and flash when pressed
+const INK = '#f2f4f8';
+const INK2 = '#a3adb8';
+function grad(g, b, top, bottom) {
+  const gr = g.createLinearGradient(0, b.y, 0, b.y + b.h);
+  gr.addColorStop(0, top);
+  gr.addColorStop(1, bottom);
+  return gr;
+}
+function paintMenu({ g, c, t }, buttons, hoverId, pressId = null) {
   const F = 'Archivo, system-ui, sans-serif';
   g.clearRect(0, 0, c.width, c.height);
-  g.fillStyle = 'rgba(17,19,22,.95)';
-  g.strokeStyle = 'rgba(255,181,71,.55)';
-  g.lineWidth = 4;
+  // the glass panel
+  g.fillStyle = grad(g, { y: 0, h: c.height }, 'rgba(30,34,44,.95)', 'rgba(12,14,19,.95)');
   g.beginPath();
-  g.roundRect(3, 3, c.width - 6, c.height - 6, 30);
+  g.roundRect(3, 3, c.width - 6, c.height - 6, 40);
   g.fill();
+  g.strokeStyle = 'rgba(255,255,255,.14)';
+  g.lineWidth = 3;
   g.stroke();
-  const box = (b, fill, r = 18) => {
+  g.strokeStyle = 'rgba(255,255,255,.22)'; // light along the top edge
+  g.beginPath();
+  g.moveTo(44, 5);
+  g.lineTo(c.width - 44, 5);
+  g.stroke();
+  // the tab track
+  g.fillStyle = 'rgba(255,255,255,.05)';
+  g.beginPath();
+  g.roundRect(10, 10, 916, 96, 34);
+  g.fill();
+  const box = (b, fill, r = 24) => {
     g.fillStyle = fill;
     g.beginPath();
     g.roundRect(b.x, b.y, b.w, b.h, r);
     g.fill();
   };
+  const ring = (b, color, w = 3, r = 24) => {
+    g.strokeStyle = color;
+    g.lineWidth = w;
+    g.beginPath();
+    g.roundRect(b.x + w / 2, b.y + w / 2, b.w - w, b.h - w, r);
+    g.stroke();
+  };
+  const glow = (on, color = 'rgba(255,190,90,.55)') => {
+    g.shadowColor = on ? color : 'transparent';
+    g.shadowBlur = on ? 26 : 0;
+  };
   for (const b of buttons) {
     const hov = hoverId === b.id && !b.off;
-    g.globalAlpha = b.off ? 0.32 : 1;
+    const pressed = pressId === b.id && !b.off;
+    g.globalAlpha = b.off ? 0.3 : 1;
     g.textBaseline = 'middle';
     if (b.kind === 'tab') {
-      box(b, b.on ? '#ffb547' : hov ? '#3a4249' : '#24292d');
-      g.fillStyle = b.on ? '#2a1c05' : '#eceef6';
-      g.font = `800 36px ${F}`;
+      glow(b.on, 'rgba(255,170,60,.5)');
+      box(b, b.on ? grad(g, b, '#ffd27a', '#ff9f2e') : hov ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,0)', 30);
+      glow(false);
+      g.fillStyle = b.on ? '#2a1a04' : hov ? INK : INK2;
+      g.font = `800 32px ${F}`;
       g.textAlign = 'center';
       g.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2 + 2, b.w - 16);
     } else if (b.kind === 'btn' || b.kind === 'primary') {
       const prim = b.kind === 'primary';
-      box(b, prim ? (b.warn ? (hov ? '#f07a6c' : '#d9574a') : hov ? '#ffc978' : '#ffb547') : b.on ? (hov ? '#2a6370' : '#1f505b') : hov ? '#3a4249' : '#2c3135');
-      if (b.on && !prim) {
-        g.strokeStyle = '#5fe3ff';
-        g.lineWidth = 4;
-        g.beginPath();
-        g.roundRect(b.x + 2, b.y + 2, b.w - 4, b.h - 4, 16);
-        g.stroke();
-      }
+      glow(hov, prim && b.warn ? 'rgba(255,90,80,.55)' : b.on ? 'rgba(95,227,255,.45)' : 'rgba(255,190,90,.45)');
+      if (prim) box(b, b.warn ? grad(g, b, hov ? '#ff8a7c' : '#f06b5c', '#c4402f') : grad(g, b, hov ? '#ffdb8f' : '#ffcb6b', '#ff9f2e'));
+      else if (b.on) box(b, grad(g, b, hov ? '#2b7d8f' : '#23687a', '#174b58'));
+      else box(b, hov ? 'rgba(255,255,255,.16)' : 'rgba(255,255,255,.075)');
+      glow(false);
+      if (b.on && !prim) ring(b, '#5fe3ff');
+      else if (!prim) ring(b, hov ? 'rgba(255,200,110,.7)' : 'rgba(255,255,255,.08)', 2);
+      if (pressed) box(b, 'rgba(255,255,255,.3)');
       g.textAlign = 'center';
-      g.fillStyle = prim ? '#21170a' : '#eceef6';
-      const big = b.label.length <= 1 ? 54 : prim ? 40 : 32;
+      g.fillStyle = prim ? (b.warn ? '#fff' : '#26170a') : INK;
+      const big = b.label.length <= 1 ? 54 : prim ? 38 : 31;
       g.font = `${prim ? 800 : 700} ${big}px ${F}`;
       const ty = b.sub ? b.y + b.h / 2 - 14 : b.y + b.h / 2 + 2;
       g.fillText(b.label, b.x + b.w / 2, ty, b.w - 20);
       if (b.sub) {
-        g.font = `500 24px ${F}`;
-        g.fillStyle = prim ? 'rgba(33,23,10,.75)' : '#9fb0b8';
+        g.font = `500 23px ${F}`;
+        g.fillStyle = prim ? (b.warn ? 'rgba(255,255,255,.8)' : 'rgba(38,23,10,.75)') : INK2;
         g.fillText(b.sub, b.x + b.w / 2, b.y + b.h / 2 + 24, b.w - 20);
       }
     } else if (b.kind === 'row') {
-      box(b, b.on ? '#2a3238' : hov ? '#30373d' : '#1e2226', 16);
+      glow(hov, 'rgba(255,190,90,.35)');
+      box(b, b.on ? 'rgba(255,181,71,.14)' : hov ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,.05)', 22);
+      glow(false);
+      if (pressed) box(b, 'rgba(255,255,255,.25)', 22);
       if (b.on) {
         g.fillStyle = '#ffb547';
-        g.fillRect(b.x, b.y + 12, 8, b.h - 24);
+        g.beginPath();
+        g.roundRect(b.x + 6, b.y + 16, 8, b.h - 32, 4);
+        g.fill();
       }
       g.textAlign = 'left';
-      g.fillStyle = '#eceef6';
-      g.font = `700 36px ${F}`;
+      g.fillStyle = INK;
+      g.font = `700 35px ${F}`;
       const chipsW = (b.parts || []).filter((p) => PART_TAG[p]).length * 92;
-      g.fillText(b.label, b.x + 28, b.y + 36, b.w - 56 - chipsW);
-      g.fillStyle = '#97a3aa';
-      g.font = `500 26px ${F}`;
-      g.fillText(b.sub || '', b.x + 28, b.y + 76, b.w - 56 - chipsW);
+      g.fillText(b.label, b.x + 30, b.y + 36, b.w - 60 - chipsW);
+      g.fillStyle = INK2;
+      g.font = `500 25px ${F}`;
+      g.fillText(b.sub || '', b.x + 30, b.y + 76, b.w - 60 - chipsW);
       let x = b.x + b.w - 20;
       const seen = new Set();
       for (const p of [...(b.parts || [])].reverse()) {
@@ -149,25 +189,33 @@ function paintMenu({ g, c, t }, buttons, hoverId) {
         x -= 84;
         g.fillStyle = PART_GEL[p];
         g.beginPath();
-        g.roundRect(x, b.y + b.h / 2 - 20, 76, 40, 10);
+        g.roundRect(x, b.y + b.h / 2 - 20, 76, 40, 20);
         g.fill();
         g.fillStyle = '#111';
-        g.font = `800 22px ${F}`;
+        g.font = `800 21px ${F}`;
         g.textAlign = 'center';
         g.fillText(tag, x + 38, b.y + b.h / 2 + 1);
         g.textAlign = 'left';
         x -= 8;
       }
     } else if (b.kind === 'label') {
+      if (b.field) {
+        // the search box
+        box(b, 'rgba(0,0,0,.35)', 22);
+        ring(b, 'rgba(95,227,255,.6)', 3, 22);
+      }
       g.textAlign = b.right ? 'right' : 'left';
-      const x = b.right ? b.x + b.w - 8 : b.x + 8;
-      g.fillStyle = '#eceef6';
-      g.font = `${b.big ? 800 : 700} ${b.big ? 42 : 32}px ${F}`;
-      g.fillText(b.label, x, b.sub ? b.y + b.h / 2 - 16 : b.y + b.h / 2, b.w - 16);
+      const x = b.right ? b.x + b.w - 8 : b.x + (b.field ? 24 : 8);
+      g.fillStyle = INK;
+      g.font = `${b.big ? 800 : 700} ${b.big ? 42 : b.field ? 36 : 31}px ${F}`;
+      g.fillText(b.label, x, b.sub && !b.field ? b.y + b.h / 2 - 16 : b.y + b.h / 2, b.w - 32);
       if (b.sub) {
-        g.fillStyle = '#97a3aa';
-        g.font = `500 ${b.big ? 28 : 24}px ${F}`;
-        g.fillText(b.sub, x, b.y + b.h / 2 + 22, b.w - 16);
+        g.fillStyle = INK2;
+        g.font = `500 ${b.big ? 28 : 23}px ${F}`;
+        if (b.field) {
+          g.textAlign = 'right';
+          g.fillText(b.sub, b.x + b.w - 24, b.y + b.h / 2, 240);
+        } else g.fillText(b.sub, x, b.y + b.h / 2 + 22, b.w - 16);
       }
     } else if (b.kind === 'value') {
       g.textAlign = 'center';
@@ -176,22 +224,46 @@ function paintMenu({ g, c, t }, buttons, hoverId) {
       g.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2 + 2, b.w - 8);
     } else if (b.kind === 'bar') {
       const y = b.y + b.h / 2;
-      g.fillStyle = hov ? '#3a4249' : '#2c3135';
+      const v = b.value || 0;
+      g.fillStyle = 'rgba(255,255,255,.1)';
       g.beginPath();
-      g.roundRect(b.x, y - 9, b.w, 18, 9);
+      g.roundRect(b.x, y - 8, b.w, 16, 8);
       g.fill();
-      g.fillStyle = '#ffb547';
+      g.fillStyle = grad(g, { y: y - 8, h: 16 }, '#ffd27a', '#ff9f2e');
       g.beginPath();
-      g.roundRect(b.x, y - 9, Math.max(18, b.w * (b.value || 0)), 18, 9);
+      g.roundRect(b.x, y - 8, Math.max(16, b.w * v), 16, 8);
       g.fill();
-      g.fillStyle = '#eceef6';
+      glow(true, 'rgba(255,190,90,.6)');
+      g.fillStyle = '#fff';
       g.beginPath();
-      g.arc(b.x + Math.max(9, b.w * (b.value || 0)), y, 20, 0, Math.PI * 2);
+      g.arc(b.x + Math.max(8, b.w * v), y, hov ? 24 : 18, 0, Math.PI * 2);
       g.fill();
+      glow(false);
     }
   }
   g.globalAlpha = 1;
+  g.shadowBlur = 0;
   g.textBaseline = 'alphabetic';
+  t.needsUpdate = true;
+}
+
+/** A text pill (the headset's messages, the grab handles). */
+function paintPill({ g, c, t }, text, { border = 'rgba(255,190,90,.7)', size = 48, fill = 'rgba(20,23,30,.94)' } = {}) {
+  g.clearRect(0, 0, c.width, c.height);
+  g.fillStyle = fill;
+  g.beginPath();
+  g.roundRect(4, 4, c.width - 8, c.height - 8, (c.height - 8) / 2);
+  g.fill();
+  g.strokeStyle = border;
+  g.lineWidth = 4;
+  g.stroke();
+  if (text) {
+    g.fillStyle = INK;
+    g.font = `800 ${size}px Archivo, system-ui, sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(text, c.width / 2, c.height / 2 + 2, c.width - 60);
+  }
   t.needsUpdate = true;
 }
 
@@ -206,7 +278,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.xr.enabled = true;
   renderer.xr.setReferenceSpaceType('local');
-  renderer.xr.setFoveation(0.4); // a little saving at the edges, the middle stays sharp
+  renderer.xr.setFoveation(SHARP[prefs.sharp] ?? 0.4); // a little saving at the edges, the middle stays sharp (Comfort › Sharp edges)
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0x05070c, 6, 13);
   const camera = new THREE.PerspectiveCamera(72, 1, 0.02, 60); // the flat preview's view (the headset sets its own)
@@ -553,6 +625,68 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   menuMesh.renderOrder = 20; // always over the highway
   menuMesh.visible = false;
   scene.add(menuMesh);
+  // 4.41: a handle under the panel: grab it (pinch, trigger or grip) and the panel comes with your hand
+  const grabTex = textCanvas(512, 64);
+  paintPill(grabTex, '', { border: 'rgba(255,255,255,.0)', fill: 'rgba(235,240,248,.9)' });
+  const grabBar = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 0.019), new THREE.MeshBasicMaterial({ map: grabTex.t, transparent: true, opacity: 0.5, depthTest: false, depthWrite: false, fog: false }));
+  grabBar.position.set(0, -MENU_H / 2 - 0.028, 0.001);
+  grabBar.renderOrder = 21;
+  menuMesh.add(grabBar);
+  // and one by the highway while Placement is open: grab it to move the highway up, down, nearer, farther
+  const hwGrabTex = textCanvas(512, 112);
+  paintPill(hwGrabTex, '✥  Grab to move', { size: 44 });
+  const hwGrab = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.044), new THREE.MeshBasicMaterial({ map: hwGrabTex.t, transparent: true, depthTest: false, depthWrite: false, fog: false }));
+  hwGrab.renderOrder = 21;
+  hwGrab.visible = false;
+  base.add(hwGrab);
+  const HW_GRAB = { y: -0.08, z: 0.1 }; // the handle, from where the strings are: a little below and nearer you
+  // messages: a pill that floats in front of you for a moment ("Paused", "Recentred", "Lost the PC")
+  const toastTex = textCanvas(1024, 128);
+  const toastMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.05), new THREE.MeshBasicMaterial({ map: toastTex.t, transparent: true, depthTest: false, depthWrite: false, fog: false }));
+  toastMesh.renderOrder = 24;
+  toastMesh.visible = false;
+  scene.add(toastMesh);
+  let toastUntil = 0;
+  function toastSpot(out) {
+    const cam = viewCam();
+    cam.getWorldPosition(headP);
+    cam.getWorldDirection(fwd);
+    return out.copy(headP).addScaledVector(fwd, 0.85).add(tv2.set(0, -0.14, 0));
+  }
+  function notice(text, ms = 2600) {
+    paintPill(toastTex, text);
+    toastUntil = performance.now() + ms;
+    if (!toastMesh.visible) toastSpot(toastMesh.position);
+    toastMesh.visible = true;
+  }
+  // a soft click from the headset's own speakers, and a buzz in the controller (Comfort turns them off)
+  let actx = null;
+  function click(kind = 'press') {
+    if (!prefs.sounds) return;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state === 'suspended') actx.resume();
+      const t0 = actx.currentTime;
+      const o = actx.createOscillator();
+      const gn = actx.createGain();
+      const press = kind === 'press';
+      o.type = 'sine';
+      o.frequency.setValueAtTime(press ? 1320 : 2400, t0);
+      if (press) o.frequency.exponentialRampToValueAtTime(860, t0 + 0.05);
+      gn.gain.setValueAtTime(press ? 0.07 : 0.02, t0);
+      gn.gain.exponentialRampToValueAtTime(0.0001, t0 + (press ? 0.07 : 0.03));
+      o.connect(gn).connect(actx.destination);
+      o.start(t0);
+      o.stop(t0 + 0.08);
+    } catch (_) {}
+  }
+  function buzz(p, strength, ms) {
+    if (!prefs.buzz || !p || p.isHand || !p.source || !p.source.gamepad) return;
+    const hp = p.source.gamepad.hapticActuators && p.source.gamepad.hapticActuators[0];
+    try {
+      if (hp && hp.pulse) hp.pulse(strength, ms);
+    } catch (_) {}
+  }
   const mm = menuModel();
   let leaveUntil = 0; // Leave VR pressed once: a second press leaves
   let menuOpen = false;
@@ -567,10 +701,10 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   let sorted = [];
   const songList = () => {
     const songs = getSongs() || [];
-    const key = `${mm.sort}|${songs.length}`;
+    const key = `${mm.sort}|${songs.length}|${mm.query}`;
     if (sortedFor !== songs || sorted.key !== key) {
       sortedFor = songs;
-      sorted = sortSongs(songs, mm.sort, recent);
+      sorted = filterSongs(sortSongs(songs, mm.sort, recent), mm.query);
       sorted.key = key;
     }
     return sorted;
@@ -641,12 +775,17 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       leaving: performance.now() < leaveUntil,
       passthrough,
       handsSeen: handsSeen(),
+      rates: supportedRates(),
+      fps: session && session.frameRate ? Math.round(session.frameRate) : 0,
     };
   }
+  let pressId = null;
+  let pressUntil = 0;
   function drawMenu() {
     const c = menuCtx();
     const left = matchUntil ? Math.ceil((matchUntil - performance.now()) / 1000) : 0;
-    const sig = `${mm.tab}|${mm.sort}|${mm.top}|${mm.letters}|${mm.placeWhat}|${hoverId}|${c.songId}|${c.title}|${c.playing}|${Math.floor(c.pos)}|${c.len}|${c.partId}|${c.parts.map((p) => p.id).join(',')}|${c.speed}|${c.phase}|${c.aside}|${JSON.stringify(prefs)}|${c.canPassthrough}|${passthrough}|${c.handsSeen}|${c.list.length}|${left}|${c.leaving}`;
+    const pr = performance.now() < pressUntil ? pressId : null;
+    const sig = `${mm.tab}|${mm.sort}|${mm.top}|${mm.letters}|${mm.keys}|${mm.query}|${pr}|${c.fps}|${c.rates.join(',')}|${mm.placeWhat}|${hoverId}|${c.songId}|${c.title}|${c.playing}|${Math.floor(c.pos)}|${c.len}|${c.partId}|${c.parts.map((p) => p.id).join(',')}|${c.speed}|${c.phase}|${c.aside}|${JSON.stringify(prefs)}|${c.canPassthrough}|${passthrough}|${c.handsSeen}|${c.list.length}|${left}|${c.leaving}`;
     if (sig === menuSig) return;
     menuSig = sig;
     buttons = menuLayout(mm, c);
@@ -654,12 +793,10 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       const b = buttons.find((x) => x.id === 'match');
       if (b) Object.assign(b, { label: `Hold still… ${left}`, sub: 'fretting hand on the 5th fret', off: false });
     }
-    paintMenu(menuTex, buttons, hoverId);
+    paintMenu(menuTex, buttons, hoverId, pr);
   }
-  function openMenu(tab) {
-    if (tab) mm.tab = tab;
-    menuOpen = true;
-    // in front of you, where you look (but never above your eyes, nor down in your lap), turned to face you
+  // where the menu goes: in front of you, where you look (but never above your eyes, nor down in your lap)
+  function menuSpot(out) {
     const cam = viewCam();
     cam.getWorldPosition(headP);
     cam.getWorldDirection(fwd);
@@ -668,9 +805,20 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, -1);
     fwd.normalize();
     const far = renderer.xr.isPresenting ? 0.5 : 0.62;
-    menuMesh.position.copy(headP).addScaledVector(fwd, far * Math.cos(down));
-    menuMesh.position.y -= far * Math.sin(down);
-    menuMesh.lookAt(headP);
+    out.copy(headP).addScaledVector(fwd, far * Math.cos(down));
+    out.y -= far * Math.sin(down);
+    return out;
+  }
+  let menuPinned = false; // you moved it yourself: it stays put until it's opened again
+  let awayFor = 0;
+  let following = false;
+  function openMenu(tab) {
+    if (tab) mm.tab = tab;
+    menuOpen = true;
+    menuPinned = false;
+    following = false;
+    menuSpot(menuMesh.position);
+    menuMesh.lookAt(headP); // turned to face you
     menuMesh.visible = true;
     menuSig = '';
   }
@@ -678,7 +826,9 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     menuOpen = false;
     menuMesh.visible = false;
     mm.letters = false;
+    mm.keys = false;
     hoverId = null;
+    for (const p of pointers) if (p.grab && p.grab.what === 'menu') p.grab = null;
   }
   let toggledAt = 0;
   function toggleMenu() {
@@ -698,9 +848,33 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const pos = st ? songNow() : 0;
     const len = st && st.song ? st.song.length : 0;
     const speedTo = (s) => send({ type: 'speed', to: Math.round(Math.max(0.25, Math.min(1.5, s)) * 100) / 100 });
+    pressId = id;
+    pressUntil = performance.now() + 160;
+    click('press');
     if (k === 'tab') {
       mm.tab = v;
       mm.letters = false;
+      mm.keys = false;
+    } else if (k === 'search') {
+      mm.keys = true;
+      mm.letters = false;
+    } else if (k === 'key') {
+      if (v === 'done') mm.keys = false;
+      else if (v === 'back') mm.query = mm.query.slice(0, -1);
+      else if (v === 'clear') mm.query = '';
+      else if (v === 'space') {
+        if (mm.query && !mm.query.endsWith(' ')) mm.query += ' ';
+      } else if (mm.query.length < 24) mm.query += v.toLowerCase();
+      mm.top = 0;
+    } else if (k === 'fps') {
+      prefs.fps = Number(v) || 0;
+      applyRate();
+    } else if (k === 'sharp') {
+      prefs.sharp = v in SHARP ? v : 'balanced';
+      renderer.xr.setFoveation(SHARP[prefs.sharp]);
+    } else if (k === 'follow' || k === 'autoPause' || k === 'sounds' || k === 'buzz') {
+      prefs[k] = v === 'on';
+      if (k === 'buzz' && prefs.buzz) for (const p of pointers) buzz(p, 0.5, 40);
     } else if (k === 'close') closeMenu();
     else if (k === 'sort') {
       mm.sort = v;
@@ -785,6 +959,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     hudMesh.scale.setScalar(1.6);
     pill.position.set(-0.36 * prefs.size - 0.12, prefs.height + 0.16, -prefs.dist + 0.05);
     pill.lookAt(base.localToWorld(headP.set(0, 0, 0)));
+    hwGrab.position.set(0, prefs.height + HW_GRAB.y, -prefs.dist + HW_GRAB.z);
+    hwGrab.lookAt(base.localToWorld(headP.set(0, 0, 0)));
     guitar.place(prefs.guitar);
   }
 
@@ -815,7 +991,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     scene.add(dot);
     const shape = controllerShape();
     grip.add(shape);
-    const p = { i, ctrl, grip, hand, line, dot, shape, source: null, isHand: false, side: 'none', aim: null, buttons: [false, false], stickAt: 0, poked: false, pinch: false };
+    const p = { i, ctrl, grip, hand, line, dot, shape, source: null, isHand: false, side: 'none', aim: null, buttons: [false, false], stickAt: 0, poked: false, pinch: false, grab: null, hov: null };
     ctrl.addEventListener('connected', (e) => {
       p.source = e.data;
       p.isHand = !!(e.data && e.data.hand);
@@ -827,12 +1003,60 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     });
     ctrl.addEventListener('selectstart', () => {
       const a = aim(p);
-      if (a) a.press();
+      if (!a) return;
+      if (a.grab) startGrab(p, a.grab);
+      else {
+        a.press();
+        buzz(p, 0.6, 30);
+      }
     });
+    // the grip button grabs the panel anywhere on it (or the highway's handle)
+    ctrl.addEventListener('squeezestart', () => {
+      const a = aim(p);
+      if (a && (a.grab || a.obj === menuMesh)) startGrab(p, a.grab || 'menu');
+    });
+    const letGo = () => {
+      if (!p.grab) return;
+      if (p.grab.what === 'highway') savePrefs();
+      p.grab = null;
+      buzz(p, 0.3, 20);
+    };
+    ctrl.addEventListener('selectend', letGo);
+    ctrl.addEventListener('squeezeend', letGo);
     scene.add(ctrl, grip, hand);
     return p;
   });
-  const hitRes = { press: null, point: new THREE.Vector3(), dist: 0, id: null };
+  const hitRes = { press: null, point: new THREE.Vector3(), dist: 0, id: null, grab: null, obj: null };
+  /** Starts carrying the panel or the highway with a pointer (it keeps its distance along the ray). */
+  function startGrab(p, what) {
+    const obj = what === 'menu' ? menuMesh : hwGrab;
+    obj.getWorldPosition(tv);
+    p.grab = { what, dist: hitRes.dist, off: tv.clone().sub(hitRes.point) };
+    if (what === 'menu') menuPinned = true;
+    following = false;
+    buzz(p, 0.5, 25);
+    click('press');
+  }
+  /** Each frame while something is carried: it follows the ray, and faces you. */
+  function carry(p) {
+    tmpM.identity().extractRotation(p.ctrl.matrixWorld);
+    ray.ray.origin.setFromMatrixPosition(p.ctrl.matrixWorld);
+    ray.ray.direction.set(0, 0, -1).applyMatrix4(tmpM);
+    tv.copy(ray.ray.origin).addScaledVector(ray.ray.direction, p.grab.dist).add(p.grab.off);
+    p.line.visible = true;
+    p.line.scale.z = p.grab.dist;
+    if (p.grab.what === 'menu') {
+      menuMesh.position.copy(tv);
+      menuMesh.lookAt(headP);
+    } else {
+      base.worldToLocal(tv);
+      const lim = (v, [lo, hi]) => Math.max(lo, Math.min(hi, v));
+      prefs.height = Math.round(lim(tv.y - HW_GRAB.y, LIMITS.height) * 1000) / 1000;
+      prefs.dist = Math.round(lim(-(tv.z - HW_GRAB.z), LIMITS.dist) * 1000) / 1000;
+      place();
+      menuSig = '';
+    }
+  }
   /** What a pointer's ray is on: the menu's buttons, the Menu button, the wrist button (or null). */
   function aim(p) {
     tmpM.identity().extractRotation(p.ctrl.matrixWorld);
@@ -842,7 +1066,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   }
   function aimRay() {
     targets.length = 0;
-    if (menuMesh.visible) targets.push(menuMesh);
+    if (menuMesh.visible) targets.push(menuMesh, grabBar);
+    if (hwGrab.visible) targets.push(hwGrab);
     if (pill.visible) targets.push(pill);
     if (wristBtn.visible) targets.push(wristBtn);
     if (!targets.length) return null;
@@ -850,7 +1075,12 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     if (!h) return null;
     hitRes.point.copy(h.point);
     hitRes.dist = h.distance;
-    if (h.object === menuMesh) {
+    hitRes.obj = h.object;
+    hitRes.grab = h.object === grabBar ? 'menu' : h.object === hwGrab ? 'highway' : null;
+    if (hitRes.grab) {
+      hitRes.id = '#grab';
+      hitRes.press = () => {};
+    } else if (h.object === menuMesh) {
       const b = menuHit(buttons, h.uv.x * MW, (1 - h.uv.y) * MH);
       hitRes.id = b ? b.id : null;
       const fx = b ? (h.uv.x * MW - b.x) / b.w : 0;
@@ -991,6 +1221,12 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       const live = renderer.xr.isPresenting && p.source;
       // the controller drawn when there's no hand
       p.shape.visible = !!(live && !p.isHand);
+      if (p.grab) {
+        if (live) carry(p);
+        else p.grab = null;
+        p.dot.visible = false;
+        continue;
+      }
       let a = null;
       if (live && (menuOpen || !playing || !p.isHand)) a = aim(p);
       const d = handData[p.i];
@@ -1003,19 +1239,45 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       }
       if (poked) hov = poked;
       else if (a && a.id && !hov) hov = a.id;
+      // a light tick in the controller as the pointer moves onto something new
+      const mine = poked || (a && a.id) || null;
+      if (mine && mine !== p.hov) buzz(p, 0.15, 10);
+      p.hov = mine;
       // the ray shows only while there's something to point at
       const showRay = !!(live && a) || !!(live && menuOpen && !p.isHand);
       p.line.visible = showRay;
       p.line.scale.z = a ? a.dist : 1.2;
       p.dot.visible = !!(live && a);
       if (a) p.dot.position.copy(a.point);
-      // controller buttons: A/B or X/Y open and close the menu; the stick scrolls the songs
+      // controller buttons: A or X plays and pauses, B or Y opens and closes the menu; with the menu shut
+      // the stick left and right jumps 10 s, with the songs open it scrolls them
       const gp = live && !p.isHand && p.source.gamepad;
       if (gp) {
         for (let b = 0; b < 2; b++) {
           const down = !!(gp.buttons[4 + b] && gp.buttons[4 + b].pressed);
-          if (down && !p.buttons[b]) toggleMenu();
+          if (down && !p.buttons[b]) {
+            buzz(p, 0.4, 20);
+            if (b === 1) toggleMenu();
+            else {
+              const st = getState();
+              if (!(st && st.song)) openMenu('songs');
+              else {
+                send({ type: 'toggle' });
+                notice(st.playing ? 'Paused' : 'Playing');
+                if (!st.playing && menuOpen) closeMenu();
+              }
+            }
+          }
           p.buttons[b] = down;
+        }
+        const x = gp.axes[2] || 0;
+        const stSong = getState();
+        if (!menuOpen && stSong && stSong.song && Math.abs(x) > 0.7 && wall > p.stickAt) {
+          const at = songNow();
+          send({ type: 'seek', t: Math.max(0, at + (x > 0 ? 10 : -10)) });
+          notice(x > 0 ? '+10 s' : '−10 s', 900);
+          buzz(p, 0.3, 15);
+          p.stickAt = wall + 450;
         }
         const y = gp.axes[3] || 0;
         if (menuOpen && mm.tab === 'songs' && !mm.letters && Math.abs(y) > 0.6 && wall > p.stickAt) {
@@ -1251,8 +1513,37 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       openMenu(openSoon.tab);
       openSoon = null;
     }
+    hwGrab.visible = menuOpen && mm.tab === 'place' && mm.placeWhat !== 'guitar';
     pointing(wall, playing);
     if (menuOpen) drawMenu();
+    // the handle lights while it's pointed at or carried
+    grabBar.material.opacity = hoverId === '#grab' || pointers.some((p) => p.grab && p.grab.what === 'menu') ? 1 : 0.5;
+    // the menu follows you when you look away for a moment (unless you put it somewhere yourself)
+    if (menuOpen && prefs.follow && !menuPinned && renderer.xr.isPresenting) {
+      viewCam().getWorldDirection(fwd);
+      fwd.y = 0;
+      tv.copy(menuMesh.position).sub(headP);
+      tv.y = 0;
+      const ang = fwd.lengthSq() > 1e-4 && tv.lengthSq() > 1e-4 ? fwd.angleTo(tv) : 0;
+      awayFor = ang > 40 * DEG ? awayFor + dt : 0;
+      if (awayFor > 0.7) following = true;
+      if (following) {
+        menuSpot(tv2);
+        menuMesh.position.lerp(tv2, Math.min(1, dt * 5));
+        menuMesh.lookAt(headP);
+        if (menuMesh.position.distanceTo(tv2) < 0.01) following = false;
+      }
+    }
+    // the message in front of you: drifts after your gaze, then fades
+    if (toastMesh.visible) {
+      const left = toastUntil - wall;
+      if (left <= 0) toastMesh.visible = false;
+      else {
+        toastMesh.material.opacity = Math.min(1, left / 300);
+        toastMesh.position.lerp(toastSpot(tv), Math.min(1, dt * 6));
+        toastMesh.lookAt(headP);
+      }
+    }
     pill.visible = !menuOpen && !playing;
     const bright = menuOpen || !playing || matchUntil;
     handsView.update(handData, bright ? 0.9 : HAND_LEVEL[prefs.hands] || 0.38, dt);
@@ -1283,6 +1574,17 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   let sessionMode = null;
   let wasPlaying = false;
   let openSoon = null;
+  let awayPaused = false;
+  const supportedRates = () => (session && session.supportedFrameRates ? [...session.supportedFrameRates].filter((r) => r <= 120).sort((a, b) => a - b) : []);
+  /** The frame rate: the one picked in Comfort, or the smoothest the headset can do (Quest 3: 90 or 120). */
+  async function applyRate() {
+    if (!session || !session.updateTargetFrameRate) return;
+    const rates = supportedRates();
+    const want = prefs.fps && rates.includes(prefs.fps) ? prefs.fps : rates[rates.length - 1];
+    try {
+      if (want) await session.updateTargetFrameRate(want);
+    } catch (_) {}
+  }
   const fog = scene.fog;
   /** The camera you see through: the headset's, or the flat preview's. */
   const viewCam = () => (renderer.xr.isPresenting ? renderer.xr.getCamera() : camera);
@@ -1312,6 +1614,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     renderer,
     stats,
     prefs,
+    /** A message in front of you for a moment (the page uses it when the PC link drops or comes back). */
+    notice: (text, ms) => notice(text, ms),
     /** Presses a menu button by its name (as the headset's menu does). */
     press: (id, fx) => act(OLD_IDS[id] || id, fx),
     menu: {
@@ -1395,12 +1699,30 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       // the menu, ready, unless the song is already playing (opened on the first frames, once the headset knows where you look)
       const st = getState();
       if (!(st && st.playing)) openSoon = { tab: st && st.song ? 'play' : 'songs', frames: 3 };
-      // the smoothest the headset can do (Quest 3: 90 or 120 frames a second)
-      try {
-        const rates = session.supportedFrameRates ? [...session.supportedFrameRates] : [];
-        const best = rates.filter((r) => r <= 120).sort((a, b) => b - a)[0];
-        if (best && session.updateTargetFrameRate) await session.updateTargetFrameRate(best);
-      } catch (_) {}
+      await applyRate();
+      renderer.xr.setFoveation(SHARP[prefs.sharp] ?? 0.4);
+      // headset off, or the Quest's own menu up: the song pauses (Comfort › Pause when it's off)
+      session.addEventListener('visibilitychange', () => {
+        if (!session) return;
+        const st = getState();
+        if (session.visibilityState !== 'visible') {
+          if (prefs.autoPause && st && st.playing) {
+            send({ type: 'pause' });
+            awayPaused = true;
+          }
+        } else if (awayPaused) {
+          awayPaused = false;
+          openMenu('play');
+          notice('Paused while you were away');
+        }
+      });
+      // holding the Quest button recentres your view: the highway comes back in front of you
+      const ref = renderer.xr.getReferenceSpace();
+      if (ref && ref.addEventListener) ref.addEventListener('reset', () => {
+        recenter();
+        if (menuOpen) openMenu();
+        notice('Recentred');
+      });
     },
     exit() {
       if (session) session.end().catch(() => {});

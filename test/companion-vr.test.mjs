@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadPlace, DEFAULTS, OLD, LIMITS, nudge, nudgeGuitar, resetHighway, resetGuitar, highwayPoint, lookDown, fretDist, neckLayout, stringAcross } from '../src/companion/place.js';
-import { menuModel, layout, hit, sortSongs, letterOf, jumpTo, clampTop, orderParts, partLabel, W, H, ROWS, TABS } from '../src/companion/menu.js';
+import { menuModel, layout, hit, filterSongs, sortSongs, letterOf, jumpTo, clampTop, orderParts, partLabel, W, H, ROWS, TABS } from '../src/companion/menu.js';
 import { pretendHand, palmNormal, palmToward, pinching, joint, dist, JOINTS, BONES, INDEX_TIP, THUMB_TIP } from '../src/companion/handpose.js';
 
 test('the highway sits low: a glance down, not eye level', () => {
@@ -142,6 +142,7 @@ test('every menu page: buttons big enough for a finger, on the panel, not on top
   const pages = [];
   for (const t of TABS) pages.push([t.id, { ...menuModel(), tab: t.id }]);
   pages.push(['letters', { ...menuModel(), letters: true }]);
+  pages.push(['keyboard', { ...menuModel(), keys: true, query: 'ab' }]);
   pages.push(['guitar', { ...menuModel(), tab: 'place', placeWhat: 'guitar' }]);
   // the panel is 64 cm wide: 1024 px is 0.625 mm a pixel; a fingertip needs about 2.5 cm
   const MIN = 0.025 / (0.64 / W);
@@ -220,4 +221,12 @@ test('hands: 25 joints, the bones join them, the palm and a pinch', () => {
   h[THUMB_TIP * 3] = t[0] + 0.024;
   assert.equal(pinching(h, false), false, 'not yet a pinch');
   assert.equal(pinching(h, true), true, 'still held');
+});
+
+test('search in the headset: every word typed, in the title or the artist, any case', () => {
+  const list = [{ title: 'Back in Black', artist: 'AC/DC' }, { title: 'Black Dog', artist: 'Led Zeppelin' }, { title: 'Paranoid', artist: 'Black Sabbath' }];
+  assert.equal(filterSongs(list, '').length, 3);
+  assert.equal(filterSongs(list, 'black').length, 3);
+  assert.deepEqual(filterSongs(list, 'black zep').map((s) => s.title), ['Black Dog']);
+  assert.equal(filterSongs(list, 'nothing').length, 0);
 });

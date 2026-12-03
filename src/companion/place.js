@@ -18,6 +18,14 @@ export const DEFAULTS = Object.freeze({
   offset: 0, // ms: notes sooner (-) or later (+), for the headset's own delay
   hands: 'dim', // your hands while a song plays: bright, dim or faint
   passthrough: false,
+  // 4.41 comfort: menu sounds, controller buzz, pause when the headset comes off, the menu follows
+  // your gaze, frames a second (0: the smoothest the headset can do), sharpness at the edges
+  sounds: true,
+  buzz: true,
+  autoPause: true,
+  follow: true,
+  fps: 0,
+  sharp: 'balanced',
   guitar: Object.freeze({ on: true, x: -0.34, y: -0.5, z: -0.24, angle: 55 }),
 });
 // 4.16's spot (a little below the eyes): a placement left there moves to the new one once
@@ -28,6 +36,7 @@ export const GLIMITS = { x: [-0.9, 0.5], y: [-1.1, 0.1], z: [-0.8, 0.1], angle: 
 export const STEP = { height: 0.04, dist: 0.05, tilt: 3, size: 0.1, offset: 10 };
 export const GSTEP = { x: 0.02, y: 0.02, z: 0.02, angle: 5 };
 const HANDS = ['bright', 'dim', 'faint'];
+export const SHARP = { sharp: 0, balanced: 0.4, fast: 1 }; // how much the edges are saved (foveation)
 
 const clamp = (v, [lo, hi]) => Math.max(lo, Math.min(hi, v));
 const round = (v, d = 1000) => Math.round(v * d) / d;
@@ -46,6 +55,9 @@ export function loadPlace(text) {
     for (const k of ['height', 'dist', 'tilt', 'size']) p[k] = clamp(num(o[k], DEFAULTS[k]), LIMITS[k]);
     if (HANDS.includes(o.hands)) p.hands = o.hands;
     p.passthrough = !!o.passthrough;
+    for (const k of ['sounds', 'buzz', 'autoPause', 'follow']) if (typeof o[k] === 'boolean') p[k] = o[k];
+    if ([0, 72, 80, 90, 120].includes(o.fps)) p.fps = o.fps;
+    if (o.sharp in SHARP) p.sharp = o.sharp;
     const g = o.guitar && typeof o.guitar === 'object' ? o.guitar : {};
     p.guitar.on = g.on !== false;
     for (const k of ['x', 'y', 'z', 'angle']) p.guitar[k] = clamp(num(g[k], DEFAULTS.guitar[k]), GLIMITS[k]);

@@ -775,6 +775,7 @@ export function hide({ force = false } = {}) {
 export const FEATURES = [
   { id: '4.38-edit', acts: ['sing'], text: 'Got a note wrong? <em>Edit chart</em> on your riff or part: hear your take or the chart, fix it, and watch it on the highway as you go.' },
   { id: '4.38-export', acts: ['present'], text: 'Made a riff you love? <em>Export for Rocksmith</em> and build it with DLC Builder.' },
+  { id: '4.41-quest', acts: ['present'], text: 'Got a Quest? The headset’s had a makeover: grab the menu and put it anywhere, search your songs, and it pauses when you take it off. Have a look in <em>Comfort</em> too.' },
   { id: '4.40-neck', acts: ['think'], text: 'Played it up the neck but I wrote it down low? In <em>Edit chart</em>, press <em>Neck</em> and tell me where your hand was. Same notes, right frets.' },
   { id: '4.41-catcher', at: '.rc-go', acts: ['shred'], text: 'Got a riff in your head? Hit the big red button and just play. I wait for your first note, and when you stop, I write it down.', open: 'play' },
   { id: '4.37-settings', at: '#btn-settings', acts: ['cackle'], text: 'Too much of me? Tell me in <em>Settings › Display</em>.' },

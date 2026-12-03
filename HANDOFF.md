@@ -39,7 +39,7 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
-### 4.41.0 — Riff catcher: one press and play, it waits for you and stops when you stop (2026-12-03; not tried on the user's PC)
+### 4.41.0 — Riff catcher: one press and play, it waits for you and stops when you stop; the Quest headset made modern (2026-12-03; not tried on the user's PC or Quest)
 
 **Asked:** recording a riff and having it charted is a major feature: make it easy to reach, one click to start listening, redo the Jam page around it, and make it as seamless and smart as possible.
 
@@ -51,9 +51,19 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 **Checked:** syntax only. Not run: nothing here can play a guitar into it.
 
-**Not done / open:** naming riffs from their chords or key; a pre-roll so a riff can start before the press.
+**Not done / open:** naming riffs from their chords or key; a pre-roll so a riff can start before the press. Quest: curved panels, a left-handed mirror, recording riffs from the headset.
 
-**Ask the user:** does it start and stop when they expect (is 3.5 s of quiet right, or too quick for slow riffs)? Is the first note ever cut off?
+**Quest overhaul (asked the same day: "a modern overhaul on the oculus side, with all the normal features of modern VR apps"):**
+- Look (`src/companion/vr.js` `paintMenu`, `paintPill`): dark glass panel, lit pill for the page you're on, glow on what you point at, a flash on press; the start page in the Quest browser matches (`app.css`, end).
+- Grab and move: a handle under the menu (pinch, trigger, or grip anywhere on the panel) carries it; Placement shows a "Grab to move" handle by the highway (height and distance, saved). Moving the menu yourself stops it following you until it's opened again.
+- Feel: a buzz in the controller on point and press, a soft click from the headset (both can be turned off).
+- Controllers: A/X play/pause, B/Y menu, stick left/right ±10 s (menu shut), stick up/down scrolls songs.
+- Search: a Search button on Songs opens a keyboard (every word, title or artist: `menu.js` `filterSongs`).
+- Comfort page (5th tab): Smoothness (Best or the headset's rates), Sharp edges (foveation), Menu follows you, Pause when it's off, Menu sounds, Controller buzz. Saved with the placement (`place.js`).
+- Pauses the song when the headset comes off or the Quest menu opens, says so when you're back; recentres on the Quest button's recentre; messages float in front of you ("Paused", "Recentred", "Lost the PC", "Back with …", from `app.js`).
+- Checked: `node test/companion-vr.test.mjs` (10 pass, with the keyboard page and search added). Not run: the picture and audit scripts; nothing tried on a real Quest.
+
+**Ask the user:** does it start and stop when they expect (is 3.5 s of quiet right, or too quick for slow riffs)? Is the first note ever cut off? On the Quest: is grabbing the menu natural, is the buzz or click too much, does it pause when the headset comes off?
 
 ### 4.40.0 — Recordings no longer choppy, tell the edit screen where your hand was, calmer Encore (2026-12-02; not tried on the user's PC)
 
