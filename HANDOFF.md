@@ -43,7 +43,9 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
-**Not released yet (2026-12-04): piano sound quicker, sustain pedal clean.** The user played PianoVision with Stagehand making the piano's sound: "worked great", wanted less delay; the far-right (sustain) pedal "really messed up the sound". `pianosound.js`: with no song playing, notes go through a quick path of its own (`AudioContext({ latencyHint: 'interactive' })`, the song's speakers via `engine.sinkId`, closed when Stagehand's sound is switched off); while a song plays, the song's bus as before (`paths.song` / `paths.live`, each voice keeps its own ctx). Pedal: the 4.46 half-pedal fades are gone (notes faded for seconds after the pedal was up); now down past 60%, up below 35%, lifting damps cleanly. Soft and middle pedals unchanged. `keys.test.mjs` ok; not heard.
+### 4.49.0 — Piano sound quicker with no song playing, clean sustain pedal (2026-12-04; not tried on the user's PC)
+
+ The user played PianoVision with Stagehand making the piano's sound: "worked great", wanted less delay; the far-right (sustain) pedal "really messed up the sound". `pianosound.js`: with no song playing, notes go through a quick path of its own (`AudioContext({ latencyHint: 'interactive' })`, the song's speakers via `engine.sinkId`, closed when Stagehand's sound is switched off); while a song plays, the song's bus as before (`paths.song` / `paths.live`, each voice keeps its own ctx). Pedal: the 4.46 half-pedal fades are gone (notes faded for seconds after the pedal was up); now down past 60%, up below 35%, lifting damps cleanly. Soft and middle pedals unchanged. `keys.test.mjs` ok; not heard.
 
 ### 4.48.0 — Enter VR on the highway, VR menu fix, Play on piano in the headset, the window always shows (2026-12-04; not tried on the user's PC)
 
@@ -51,15 +53,3 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 **Enter VR on the highway.** Asked: a button with Sing & play, Karaoke, Piano and Watch that says Enter VR and, if not connected, shows what page to open, seamlessly. `vrbutton.js` (`vrChip`, after Watch in `highway.js`; glows when a headset is online): switches the companion on if off; headset online → `companion:askVr` (`companion.js askVr()`) → the headset page shows a full-screen pulsing Enter VR (`#askVr`, `app.js` `ask-vr`; the one tap WebXR needs) + Passthrough; not connected → "Connect your Quest" window with the address and code big, closes by itself when a headset joins and asks it. CSS `v3.css` end, `companion/app.css` end. Encore `4.48-entervr`. Checked: files parse, `css-names` ok; not run on screen or with a headset.
 **Then (same day): VR fixes.** "Playing guitar keeps bringing up the menu": the wrist button showed over the fretting hand (palm faces you on the neck) and any pinch there (fretting) toggled it. While a song plays: hand must be higher (−0.25 m from the eyes, was −0.42) and turned further (0.85, was 0.6), pinches never toggle, the other fingertip must rest 0.5 s (`vr.js` pointing). "No easy way to play a piano song from VR": Play page has **Play on piano** (`menu.js`, `vr.js` act → `{type:'mode', mode:'piano', id}` → `companion.js` → `companion-link.js` `runMode(id,'piano')`). Companion tests pass. Open: "I can't see" (asked the user what exactly).
-
-### 4.47.0 — Song finder: red box on Mac files, presses the file host's Download (2026-12-04; not tried on the user's PC)
-
-**Asked:** a red box and warning on files that aren't the PC version (_m and others) on Drive and the like; click downloads automatically where allowed; MediaFire is common; check CustomsForge's updated rules.
-
-**Changed:** `finder/filewarn.js` (run on every page of the finder window and its pop-ups, `finder.js` guard, dom-ready): names ending _m or a console ending (_ps3, _xbox360…) get a pulsing red box and "get the one ending in _p (PC)"; _p a green tick. `finder/autoget.js`: on file hosts only (never CustomsForge) Download is pressed: Drive file pages (→ drive.usercontent, confirm=t; the virus-warning form), Dropbox (dl=1), MediaFire (button link, plain or `data-scrambled-url`, up to three looks), Pixeldrain; Mac/console names skipped; once per page (`autoTried`), `wc.downloadURL`. Drive folders and Mega stay manual. Encore `4.47-filewarn`.
-
-**CustomsForge rules (read 2026-12-04, "last updated Jun 13 2026"):** no bots/scrapers on CustomsForge or Ignition without staff approval ("unauthorized desktop apps", permanent ban). Told the user the finder's Ignition search, update checks and ad hiding fall under it; **the user's decision: keep every feature; change things only if problems come up.** Don't remove or re-ask. The file-host part is outside CustomsForge.
-
-**Checked:** both scripts in a Chromium test page; `test/finder.test.js` ok. Not tried on real hosts.
-
-**Ask the user:** do the boxes show on real Drive/MediaFire pages, and do downloads start by themselves.
