@@ -21,6 +21,7 @@ const fs = require('fs');
 const fsp = fs.promises;
 const { isAdHost, AD_CSS } = require('../finder/adblock');
 const { FILE_WARN_JS } = require('../finder/filewarn');
+const { LOOK_JS, downloadFor } = require('../finder/autoget');
 const { readPage, markPage, settler, clickText, verdict, simplerSearch } = require('../finder/results');
 
 const HOME = 'https://ignition4.customsforge.com/';
@@ -583,6 +584,7 @@ function createFinder(o) {
     });
   }
 
+  const autoTried = new Set(); // (each file host page is pressed once)
   function guard(wc, isPop) {
     // 4.25: when did the player last click or press a key here? A move to another site right after
     // is theirs (offered as "Open in my browser"); any other is the page's own doing (stopped)
@@ -634,6 +636,19 @@ function createFinder(o) {
     wc.on('did-create-window', (child) => popup(child));
     // 4.46: Mac and console song files get a red box and "get the _p one" (Drive, CustomsForge, any file host)
     wc.on('dom-ready', () => wc.executeJavaScript(FILE_WARN_JS, false).catch(() => {}));
+    // 4.46: on a file host (never CustomsForge), its Download button is pressed for you; Mac files are left
+    wc.on('did-finish-load', async () => {
+      const url = wc.getURL();
+      if (!onFileHost(url) || autoTried.has(url)) return;
+      const look = await Promise.race([wc.executeJavaScript(LOOK_JS, false).catch(() => null), nap(3000).then(() => null)]);
+      if (wc.isDestroyed()) return;
+      const go = downloadFor(url, look || {});
+      if (!go || autoTried.has(url)) return;
+      autoTried.add(url);
+      log(`Finder: pressing ${go.host}'s download for you`);
+      say(`Downloading it from ${go.host} for you…`);
+      wc.downloadURL(go.url);
+    });
     if (isPop) return;
     wc.on('did-navigate', () => {
       st.offer = null; // (an offer is for the page it was made on)

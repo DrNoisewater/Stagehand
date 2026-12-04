@@ -43,7 +43,7 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
-**Not released yet (2026-12-04):** song finder: file names ending _m (Mac) or a console ending (_ps3, _xbox360…) get a red box and "get the one ending in _p (PC)"; _p files a green tick. `finder/filewarn.js`, run on every page of the finder window and its pop-ups (`finder.js` guard, dom-ready). Checked in a test page in Chromium; not on real Drive or CustomsForge pages. Encore `4.46-filewarn`.
+**Not released yet (2026-12-04):** song finder: file names ending _m (Mac) or a console ending (_ps3, _xbox360…) get a red box and "get the one ending in _p (PC)"; _p files a green tick. `finder/filewarn.js`, run on every page of the finder window and its pop-ups (`finder.js` guard, dom-ready). Checked in a test page in Chromium; not on real Drive or CustomsForge pages. Encore `4.46-filewarn`. Then (asked: "downloading could be clicked automatically"): on file hosts only (never CustomsForge), `finder/autoget.js` presses Download: Drive file pages (→ drive.usercontent download, confirm=t; the virus-warning form), Dropbox (dl=1), MediaFire's button, Pixeldrain; Mac/console names skipped; once per page (`autoTried`), `wc.downloadURL`. Drive folders and Mega stay manual. `test/finder.test.js` ok; not tried on real hosts.
 
 ### 4.45.0 — Backgrounds overhaul, smarter Discover search, Encore goes by himself (2026-12-04; not tried on the user's PC)
 
