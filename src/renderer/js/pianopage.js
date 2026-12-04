@@ -51,9 +51,12 @@ const range = () => (P.size === 'mine' ? [P.lo, P.hi] : (SIZES.find((x) => x[0] 
 // ---- what's down right now: from the piano, the screen, the computer's keys, a recording playing back
 const down = new Map(); // midi → { vel, src }
 let pedal = false;
+let pedalDepth = 0; // how far down, 0–1 (half-pedalling)
+let soft = false;
+let mid = false;
 let lastVel = 0;
 const bars = []; // notes rising above the keys: { m, t0, t1, col }
-const rec = { on: false, t0: 0, ev: [] }; // ev: [ms, 1 on / 0 off / 2 pedal, midi, vel]
+const rec = { on: false, t0: 0, ev: [] }; // ev: [ms, 1 on / 0 off / 2 sustain (0–127; old takes 0/1) / 4 soft / 5 middle, midi or value, vel]
 let learn = 0; // learning your piano's size: 2 = waiting for the lowest key, 1 = the highest
 let learnLo = 0;
 
@@ -83,14 +86,34 @@ function release(m, src) {
   paintKey(m);
   paintNow();
 }
+/** The sustain pedal: true/false or how far down (0–1). */
 function setPedal(d, src) {
-  pedal = d;
-  if (src !== 'piano') pianoSound.setPedal(d);
-  if (rec.on && src !== 'play') rec.ev.push([Math.round(performance.now() - rec.t0), 2, d ? 1 : 0, 0]);
+  const v = typeof d === 'number' ? d : d ? 1 : 0;
+  const was = pedalDepth;
+  pedalDepth = v;
+  pedal = v >= 0.5;
+  if (src !== 'piano') pianoSound.setPedal(v);
+  // recorded as 0–127 (never 1, which older takes used for "down")
+  const val = Math.round(v * 127);
+  if (rec.on && src !== 'play' && Math.round(was * 127) !== val) rec.ev.push([Math.round(performance.now() - rec.t0), 2, val === 1 ? 0 : val, 0]);
+  paintNow();
+}
+function setSoft(d, src) {
+  soft = !!d;
+  if (src !== 'piano') pianoSound.setSoft(soft);
+  if (rec.on && src !== 'play') rec.ev.push([Math.round(performance.now() - rec.t0), 4, soft ? 127 : 0, 0]);
+  paintNow();
+}
+function setMid(d, src) {
+  mid = !!d;
+  if (src !== 'piano') pianoSound.setSostenuto(mid);
+  if (rec.on && src !== 'play') rec.ev.push([Math.round(performance.now() - rec.t0), 5, mid ? 127 : 0, 0]);
   paintNow();
 }
 keyboard.addEventListener('note', (e) => (shown() ? (e.on ? press(e.midi, e.vel, 'piano') : release(e.midi, 'piano')) : null));
-keyboard.addEventListener('pedal', (e) => shown() && setPedal(e.down, 'piano'));
+keyboard.addEventListener('pedal', (e) => shown() && setPedal(Number.isFinite(e.value) ? e.value : e.down, 'piano'));
+keyboard.addEventListener('softpedal', (e) => shown() && setSoft(e.down, 'piano'));
+keyboard.addEventListener('midpedal', (e) => shown() && setMid(e.down, 'piano'));
 keyboard.addEventListener('change', () => shown() && paintHead());
 pianoSound.addEventListener('change', () => shown() && paintSound());
 
@@ -223,7 +246,11 @@ function paintNow() {
   nowEl.replaceChildren(
     h('b.pn-chord', { text: c ? chordName(c) : held.length === 1 ? nameOf(held[0]) : held.length ? '—' : '' }),
     h('span.pn-held', { text: held.length > 1 ? held.map(nameOf).join(' ') : held.length ? '' : 'Play something' }),
-    h(`span.pn-pedal${pedal ? '.on' : ''}`, { text: 'Pedal', title: 'The sustain pedal' }),
+    h('span.pn-pedals', null,
+      h(`span.pn-pedal.pn-soft${soft ? '.on' : ''}`, { text: 'Soft', title: 'The soft pedal (left)' }),
+      h(`span.pn-pedal.pn-mid${mid ? '.on' : ''}`, { text: 'Middle', title: 'The middle pedal: holds only the notes already down' }),
+      h(`span.pn-pedal${pedal ? '.on' : pedalDepth > 0.08 ? '.half' : ''}`, { text: 'Pedal', title: 'The sustain pedal (lights part way when it’s half down)', style: `--depth:${Math.round(pedalDepth * 100)}%` })
+    ),
     h('span.pn-vel', { title: 'How hard you played the last note' }, h('i', { style: `width:${Math.round((lastVel / 127) * 100)}%` }))
   );
 }
@@ -432,7 +459,7 @@ function paintRec() {
   midiBtn.onclick = () => saveMidi(take);
   const n = take ? take.ev.filter((x) => x[1] === 1).length : 0;
   recBox.replaceChildren(
-    h('div.pn-row', null, recBtn, h('span.pn-hint', { text: rec.on ? 'Recording: play away. The pedal is kept too.' : take ? `Last take: ${n} notes, ${fmt(take.ev[take.ev.length - 1][0])}` : 'Press Record and play. Nothing is kept until you do.' })),
+    h('div.pn-row', null, recBtn, h('span.pn-hint', { text: rec.on ? 'Recording: play away. The pedals are kept too.' : take ? `Last take: ${n} notes, ${fmt(take.ev[take.ev.length - 1][0])}` : 'Press Record and play. Nothing is kept until you do.' })),
     h('div.pn-row', null, playBtn, midiBtn)
   );
 }
@@ -445,7 +472,9 @@ function playBack() {
         setTimeout(() => {
           if (k === 1) press(m, v, 'play');
           else if (k === 0) release(m, 'play');
-          else setPedal(!!m, 'play');
+          else if (k === 4) setSoft(m >= 64, 'play');
+          else if (k === 5) setMid(m >= 64, 'play');
+          else setPedal(m === 1 ? 1 : m / 127, 'play');
         }, t)
       );
     }
@@ -457,7 +486,9 @@ function stopPlayback() {
   for (const id of playing) clearTimeout(id);
   playing = [];
   for (const [m, d] of [...down]) if (d.src === 'play') release(m, 'play');
-  if (pedal) setPedal(false, 'play');
+  if (pedalDepth) setPedal(false, 'play');
+  if (soft) setSoft(false, 'play');
+  if (mid) setMid(false, 'play');
   if (shown()) paintRec();
 }
 /** A standard MIDI file (one track, 120 beats a minute, 480 ticks a beat: a tick is 1/960 s). */
@@ -476,7 +507,9 @@ export function midiFile(ev) {
     last = Math.max(last, tick);
     if (k === 1) trk.push(0x90, m & 0x7f, Math.max(1, v & 0x7f));
     else if (k === 0) trk.push(0x80, m & 0x7f, 0);
-    else trk.push(0xb0, 64, m ? 127 : 0);
+    else if (k === 4) trk.push(0xb0, 67, m >= 64 ? 127 : 0);
+    else if (k === 5) trk.push(0xb0, 66, m >= 64 ? 127 : 0);
+    else trk.push(0xb0, 64, m === 1 ? 127 : Math.max(0, Math.min(127, m)));
   }
   trk.push(0, 0xff, 0x2f, 0);
   const u32 = (n) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
@@ -578,6 +611,9 @@ on('page', () => {
     down.clear();
     bars.length = 0;
     pedal = false;
+    pedalDepth = 0;
+    soft = false;
+    mid = false;
     keyboard.stop('pianopage');
   }
 });

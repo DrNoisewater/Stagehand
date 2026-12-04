@@ -346,7 +346,8 @@ export function createSheet(canvas) {
   const g = canvas.getContext('2d');
   const S = { bars: { R: [], L: [] }, chords: [], grid: null, key: null, pps: 160, judgeOf: null };
 
-  function set({ notes, grid, key, chords, feel, words }) {
+  function set({ notes, grid, key, chords, feel, words, pedals }) {
+    S.pedals = pedals || []; // sustain pedal marks: { t, d }
     S.grid = grid;
     S.words = words || []; // words with no notes of their own (shown under the treble on their own)
     S.feel = feel || 'straight';
@@ -465,6 +466,33 @@ export function createSheet(canvas) {
         g.fillText(w.text, wx, trebleBot + s * 4.7);
         right = wx + g.measureText(w.text).width;
       }
+    }
+    // the sustain pedal under the bass staff, as sheet music writes it: "Ped." then a line to where it lifts
+    if (S.pedals && S.pedals.length) {
+      const py = bassBot + s * 2.3;
+      g.save();
+      g.font = `italic 700 ${Math.round(s * 1.15)}px 'DejaVu Serif', Georgia, serif`;
+      g.textBaseline = 'middle';
+      g.lineWidth = Math.max(1, s * 0.13);
+      for (const pd of S.pedals) {
+        const x0 = X(pd.t);
+        const x1 = X(pd.t + pd.d);
+        if (x1 < head - 10) continue;
+        if (x0 > W + 10) break;
+        const on = t >= pd.t && t < pd.t + pd.d;
+        g.fillStyle = g.strokeStyle = on ? '#f1ce68' : 'rgba(239, 230, 210, 0.7)';
+        const tw = g.measureText('Ped.').width;
+        if (x0 >= head - tw) g.fillText('Ped.', x0, py);
+        const a = Math.max(head, x0 + tw + s * 0.3);
+        if (x1 > a) {
+          g.beginPath();
+          g.moveTo(a, py + s * 0.4);
+          g.lineTo(x1, py + s * 0.4);
+          g.lineTo(x1, py - s * 0.5); // the lift
+          g.stroke();
+        }
+      }
+      g.restore();
     }
     // the notes
     for (const [hand, bottomStep, top, bottom] of [['R', TREBLE_BOTTOM, trebleTop, trebleBot], ['L', BASS_BOTTOM, bassTop, bassBot]]) {

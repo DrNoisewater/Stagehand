@@ -24,6 +24,7 @@ export const SCENE_LIST = [
   { id: 'strings', name: 'Strings', desc: 'A real guitar neck under a stage light: frets, dots and six strings that ring when the notes are played', scale: 0.8 },
   { id: 'valhalla', name: 'Valhalla', desc: 'The end of the road: a rune gate in the sky that blazes on the kick, a rainbow bridge, lightning on the snare', scale: 0.7 },
   { id: 'chrome', name: 'Liquid chrome', desc: 'A blob of liquid metal that grows spikes with the bass, in front of a ring light that dances to the song', scale: 0.7 },
+  { id: 'space', name: 'Deep space', desc: 'Drift slowly through the stars; play faster and you speed into a wormhole', scale: 0.7 },
   { id: 'warp', name: 'Light tunnel', desc: 'Race down a tunnel of light that changes shape every 8 beats, rings rushing past on the beat', scale: 0.85 },
   { id: 'sunset', name: 'Sunset drive', desc: 'Drive into a neon sunset past palm trees and a city on the horizon', scale: 0.7 },
   { id: 'borealis', name: 'Northern lights', desc: 'Northern lights that leap with the music over snowy mountains, a forest, a cabin and a still lake', scale: 0.7 },
@@ -50,7 +51,7 @@ uniform vec4 uBands;
 uniform vec4 uGuitar;
 uniform vec4 uHits[8];
 uniform sampler2D uSpec, uWave, uPrev;
-uniform float uPush, uTravel, uSince, uSweep, uCalm, uForm, uScheme;
+uniform float uPush, uTravel, uSince, uSweep, uCalm, uForm, uScheme, uRush, uSpace;
 uniform vec4 uSlow;
 uniform sampler3D uNoise3;
 #define PI 3.14159265
@@ -767,6 +768,97 @@ void main() {
   o = vec4(mix(prevAt(vUv), col, 0.85), 1.0);
 }`;
 
+const SPACE = `
+// a field of stars in layers, coming toward us; long streaks when we go fast
+vec3 starLayers(vec2 p, float trav, float rush) {
+  vec3 acc = vec3(0.0);
+  for (int k = 0; k < 5; k++) {
+    float fk = float(k);
+    float z = fract(fk / 5.0 - trav * 0.05);
+    float depth = mix(14.0, 0.6, z);
+    float fade = smoothstep(0.0, 0.3, z) * smoothstep(1.0, 0.85, z);
+    // streaks: look along the way out from the middle, stretched as we speed up
+    float len = 1.0 + rush * rush * 22.0 * z;
+    vec2 g = p * depth;
+    float r = length(g);
+    vec2 dir = g / max(r, 1e-4);
+    vec2 cell = floor(g + fk * 31.0);
+    float best = 0.0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 id = cell + vec2(i, j);
+      float h = hash(id + fk * 7.3);
+      if (h < 0.84) continue;
+      vec2 sp = id + vec2(hash(id + 1.3), hash(id + 2.7)) - fk * 31.0;
+      vec2 d = g - sp;
+      vec2 sd = normalize(sp + 1e-4);
+      float along = dot(d, sd), across = dot(d, vec2(-sd.y, sd.x));
+      along = along < 0.0 ? along * len : along;
+      float b = exp(-(along * along + across * across) * 900.0 / (1.0 + 30.0 * (1.0 - z)));
+      best = max(best, b * (0.4 + 0.6 * hash(id + 5.5)));
+    }
+    vec3 tint = mix(vec3(0.65, 0.78, 1.0), vec3(1.0, 0.86, 0.7), hash(cell + 9.1));
+    acc += tint * best * fade * (0.6 + z * 1.4);
+  }
+  return acc;
+}
+void main() {
+  vec2 p = cen(gl_FragCoord.xy);
+  vec2 c = vec2(0.0, 0.06 + 0.12 * uHighway);
+  vec2 q = p - c;
+  float rush = uRush * (1.0 - uCalm * 0.5);
+  float worm = smoothstep(0.3, 0.85, rush);
+  q *= rot(uSpace * 0.01 + worm * uSpace * 0.05);
+  float r = length(q), a = atan(q.y, q.x);
+  float sch = uScheme * 0.08;
+  // deep space: a faint band of the galaxy across the sky, and dust far away
+  vec2 gq = q * rot(0.45);
+  float bandD = exp(-gq.y * gq.y * 9.0);
+  float dust = fbm(gq * vec2(1.6, 4.0) + vec2(uSpace * 0.02, 0.0));
+  vec3 sky = vec3(0.004, 0.006, 0.014);
+  sky += hueShift(vec3(0.25, 0.18, 0.45), sch * 6.0) * bandD * dust * 0.22;
+  sky += vec3(0.9, 0.75, 0.6) * bandD * pow(dust, 3.0) * 0.12;
+  // a far-off galaxy right ahead that we slowly drift toward
+  vec2 gp = q * rot(uSpace * 0.004) * vec2(1.0, 2.6);
+  float ga = atan(gp.y, gp.x), gr = length(gp);
+  float arms = pow(0.5 + 0.5 * cos(ga * 2.0 - log(gr + 1e-3) * 4.0), 3.0);
+  float gsize = 0.12 + 0.05 * sin(uSpace * 0.02);
+  vec3 gcol = mix(vec3(0.55, 0.6, 1.0), vec3(1.0, 0.78, 0.55), exp(-gr * 30.0));
+  sky += gcol * (exp(-gr / gsize * 2.5) * (0.25 + arms * 0.6) + exp(-gr * 70.0) * 0.8) * (0.6 + uSlow.x * 0.6) * (1.0 - worm);
+  vec3 col = sky + starLayers(q, uSpace, rush) * (0.8 + uBands.w * 0.8);
+  // the wormhole: as you play faster the stars bend into a tunnel that swirls past
+  if (worm > 0.001) {
+    float z = 0.25 / max(r, 1e-3);
+    float w = z + uSpace * 1.2;
+    float tw = a / (2.0 * PI) + w * 0.12;
+    vec2 tp = vec2(tw * 6.0, w * 0.9);
+    float n = fbm(vec2(cos(tw * 2.0 * PI), sin(tw * 2.0 * PI)) * 1.5 + vec2(0.0, w * 0.6));
+    float fil = pow(1.0 - abs(fbm(tp) * 2.0 - 1.0), 6.0);
+    float fog = exp(-z * 0.09);
+    vec3 wa = hueShift(vec3(0.2, 0.45, 1.0), sch * 6.0);
+    vec3 wb = hueShift(vec3(0.85, 0.3, 1.0), sch * 6.0);
+    vec3 wall = mix(wa, wb, n) * (0.15 + n * 0.5) + vec3(0.85, 0.92, 1.0) * fil * 0.9;
+    wall = mix(wall, hue(uGuitar.z) * 0.9, uGuitar.x * uGuitar.w * 0.35);
+    // rings of light rushing by on the beat
+    float ring = exp(-abs(fract(w * 0.25) - 0.5) * 18.0) * (0.25 + uPush * 0.8 + uSlow.x * 0.4);
+    vec3 tunnel = (wall + wa * ring) * fog * smoothstep(0.02, 0.12, r);
+    // the bright way out at the end
+    tunnel += vec3(1.0, 0.96, 0.92) * (exp(-r * 22.0) * 0.6 + exp(-r * 6.0) * 0.12);
+    col = mix(col, tunnel + col * 0.35, worm);
+  }
+  // notes you play spark at the edges of the view, in their string's colour
+  for (int i = 0; i < 8; i++) {
+    vec4 h = uHits[i];
+    if (h.z > 1.2) continue;
+    float ha = (h.x - 0.5) * 2.4 - PI / 2.0;
+    float da = abs(mod(a - ha + PI, 2.0 * PI) - PI);
+    float dr = abs(r - (0.12 + h.z * 0.9));
+    col += stringRGB(h.y) * exp(-da * 5.0 - dr * 14.0) * exp(-h.z * 2.5) * (0.3 + 0.4 * h.w);
+  }
+  // calmer behind the highway (the middle and the bottom)
+  col *= 1.0 - 0.35 * uHighway * smoothstep(0.1, -0.45, p.y) * smoothstep(0.7, 0.0, abs(p.x));
+  o = vec4(mix(prevAt(vUv), col, 0.6 + 0.2 * (1.0 - rush)), 1.0);
+}`;
+
 const WARP = `
 float polyR(float a, float n) { float seg = 2.0 * PI / n; return cos(PI / n) / cos(mod(a + seg * 0.5, seg) - seg * 0.5); }
 float sidesOf(float f) { f = mod(f, 4.0); return f < 1.0 ? 8.0 : f < 2.0 ? 4.0 : f < 3.0 ? 6.0 : 0.0; }
@@ -1342,7 +1434,7 @@ void main() {
   o = vec4(vCol * a, 1.0);
 }`;
 
-const SOURCES = { nebula: NEBULA, mandala: MANDALA, strings: STRINGS, valhalla: VALHALLA, chrome: CHROME, warp: WARP, sunset: SUNSET, borealis: BOREALIS, lightshow: LIGHT_SHOW, swarm: SWARM_FADE };
+const SOURCES = { nebula: NEBULA, mandala: MANDALA, strings: STRINGS, valhalla: VALHALLA, chrome: CHROME, space: SPACE, warp: WARP, sunset: SUNSET, borealis: BOREALIS, lightshow: LIGHT_SHOW, swarm: SWARM_FADE };
 /** The fragment shader of scene `id`. */
 export const sceneSource = (id) => HEAD + SOURCES[id];
 
