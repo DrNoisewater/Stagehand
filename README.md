@@ -184,7 +184,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 
 ## What's new
 
-- **4.45.0:** Piano parts follow the singer: the tune in your right hand with the guitar’s licks between lines, lighter two-note chords, and a simpler bass in your left hand. Lessons light up just where your hand is on the neck, not the whole highway.
+- **4.45.0:** Piano parts follow the singer: the tune in your right hand with the guitar’s licks between lines, lighter two-note chords, and a simpler bass in your left hand. Lessons light up just where your hand is on the neck, not the whole highway. A new Deep space background that speeds into a wormhole the faster you play.
 - **4.44.0:** A new Piano tab: your keys light up as you play, chord names, recording and MIDI files, and any song on piano. 33 piano sounds (a much better fart and cat), and louder. Fixing riffs: Move to fret in one click, and dragging shows where a note lands. Enter VR right at the top in the headset.
 - **4.43.0:** Recorded riffs are charted like a player would (your hand stays put, hammer-ons stay on their string, chords in shapes you know). Piano: an Expert level with both hands busy, falling notes onto your own piano in the Quest headset, and your piano played through Stagehand as a grand, organ, trumpet, strings and more (or a fart).
 - **4.42.0:** A cleaner look for recording and fixing riffs: a floating bar while you record, steps that light up while your take is charted, an edit screen with a To check list that wears whatever appearance you pick. Fixes the Jam page and backgrounds not opening in 4.41.0, and highway settings opening behind the highway.
