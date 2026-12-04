@@ -43,6 +43,8 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
+**Not released yet (2026-12-04):** song finder: file names ending _m (Mac) or a console ending (_ps3, _xbox360…) get a red box and "get the one ending in _p (PC)"; _p files a green tick. `finder/filewarn.js`, run on every page of the finder window and its pop-ups (`finder.js` guard, dom-ready). Checked in a test page in Chromium; not on real Drive or CustomsForge pages. Encore `4.46-filewarn`.
+
 ### 4.45.0 — Backgrounds overhaul, smarter Discover search, Encore goes by himself (2026-12-04; not tried on the user's PC)
 
 **Asked:** Swarm was better before; Valhalla, Light show, Liquid chrome, Northern lights "trash", need a major overhaul and much more reaction to the music; Strings should look like a real fretboard; Light tunnel (favourite) has odd warping, level it up. Discover: search bar not obvious, "guns and roses" not found / error, no animation while searching, songs listed before artists, can't reorder. Encore's lines should go by themselves.

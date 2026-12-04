@@ -20,6 +20,7 @@ const path = require('path');
 const fs = require('fs');
 const fsp = fs.promises;
 const { isAdHost, AD_CSS } = require('../finder/adblock');
+const { FILE_WARN_JS } = require('../finder/filewarn');
 const { readPage, markPage, settler, clickText, verdict, simplerSearch } = require('../finder/results');
 
 const HOME = 'https://ignition4.customsforge.com/';
@@ -631,6 +632,8 @@ function createFinder(o) {
       return { action: 'deny' };
     });
     wc.on('did-create-window', (child) => popup(child));
+    // 4.46: Mac and console song files get a red box and "get the _p one" (Drive, CustomsForge, any file host)
+    wc.on('dom-ready', () => wc.executeJavaScript(FILE_WARN_JS, false).catch(() => {}));
     if (isPop) return;
     wc.on('did-navigate', () => {
       st.offer = null; // (an offer is for the page it was made on)
