@@ -19,9 +19,9 @@ import { STRING_RGB } from '../music-features.js';
 
 export const SCENE_LIST = [
   { id: 'nebula', name: 'Nebula', desc: 'Fly through glowing gas clouds, lit by a star that beats with the kick', scale: 0.6 },
-  { id: 'swarm', name: 'Swarm', desc: '65,000 sparks in 3D that gather into shapes every 8 beats', scale: 0.85 },
+  { id: 'swarm', name: 'Swarm', desc: 'Thousands of sparks flowing like smoke, thrown out by the kick and swirled by your notes', scale: 0.85 },
   { id: 'mandala', name: 'Mandala', desc: 'A cathedral rose window, the music shining through it', scale: 0.75 },
-  { id: 'strings', name: 'Strings', desc: 'A neck of light: six strings that ring when the notes are played', scale: 0.8 },
+  { id: 'strings', name: 'Strings', desc: 'A real guitar neck under a stage light: frets, dots and six strings that ring when the notes are played', scale: 0.8 },
   { id: 'valhalla', name: 'Valhalla', desc: 'The end of the road: a rune gate in the sky, fire, aurora and a sea of lights', scale: 0.7 },
   { id: 'chrome', name: 'Liquid chrome', desc: 'Liquid metal in a photo studio, a ring of light dancing to the song in its reflection', scale: 0.7 },
   { id: 'warp', name: 'Light tunnel', desc: 'Race down a tunnel of light that changes shape every 8 beats', scale: 0.85 },
@@ -369,12 +369,84 @@ float bokeh(vec2 p, float layer) {
   float d = length(f - c);
   return step(0.6, h) * smoothstep(rr, rr - 0.03, d) * (0.6 + 0.4 * smoothstep(rr - 0.08, rr, d)) * h;
 }
+float neckW(float x) { return mix(0.53, 0.62, sat((x - NUT) / 4.6)); }
+// a real guitar seen from above: rosewood board, nickel frets, pearl dots, bone nut, a dark body with two pickups and a bridge
+vec3 board(vec3 hp, float tp, float F, float light, out float onB) {
+  onB = 0.0;
+  float pw = tp / (F * uRes.y) * 1.6;
+  float x = hp.x, z = hp.z;
+  float end = fretX(24.0) + 0.1;
+  float hw = neckW(x);
+  vec3 c = vec3(0.0);
+  if (x < end && x > NUT - 0.9 && abs(z) < hw) {
+    onB = 1.0;
+    // rosewood: dark grain that runs along the neck
+    float gr = fbm3(vec2(x * 0.7, z * 24.0 + fbm3(vec2(x * 0.45, z * 3.0)) * 5.0));
+    float fine = noise(vec2(x * 9.0, z * 140.0));
+    fine = mix(fine, 0.5, sat(pw * 60.0));
+    vec3 wood = mix(vec3(0.07, 0.035, 0.02), vec3(0.26, 0.13, 0.06), smoothstep(0.25, 0.75, gr)) * (0.8 + 0.4 * fine);
+    if (x < NUT - 0.07) wood = mix(vec3(0.05, 0.025, 0.015), vec3(0.16, 0.07, 0.03), gr); // the headstock
+    c = wood * light;
+    // a cream binding along both edges
+    c = mix(c, vec3(0.85, 0.8, 0.65) * light * 0.8, smoothstep(pw, -pw, abs(abs(z) - hw + 0.012) - 0.01));
+    // the nut, white bone
+    float nut = smoothstep(pw, -pw, abs(x - NUT + 0.035) - 0.035);
+    c = mix(c, vec3(0.92, 0.88, 0.76) * (0.55 + 0.5 * light), nut);
+    if (x > NUT) {
+      // the pearl dots: 3, 5, 7, 9, two at 12, and again up the neck
+      float n = -12.0 * log2(max(1e-4, 1.0 - (x - NUT) / SCALE));
+      float nf = floor(n) + 1.0;
+      float mm = mod(nf, 12.0);
+      float xi = (fretX(nf - 1.0) + fretX(nf)) * 0.5;
+      float rd0 = 0.052 - nf * 0.0008;
+      float d = (mm == 3.0 || mm == 5.0 || mm == 7.0 || mm == 9.0) ? length(vec2(x - xi, z)) : 1e3;
+      if (mm == 0.0) d = min(length(vec2(x - xi, z - 0.2)), length(vec2(x - xi, z + 0.2)));
+      vec3 pearl = mix(vec3(0.85, 0.88, 0.92), hue(fract(x * 0.4 + z * 2.0 + uSweep * 0.05)), 0.25 + 0.2 * noise(vec2(x, z) * 40.0));
+      c = mix(c, pearl * (0.45 + 0.6 * light + uBands.x * 0.4), smoothstep(rd0 + pw, rd0 - pw, d));
+      // the frets: nickel wire with a bright crown, closer together up the neck
+      float n0 = clamp(floor(n + 0.5), 1.0, 24.0);
+      float dx = x - fretX(n0);
+      float fw = 0.014;
+      float cov = smoothstep(fw + pw, fw - pw, abs(dx));
+      float crown = sqrt(sat(1.0 - (dx / fw) * (dx / fw)));
+      float hit = 0.0;
+      for (int i = 0; i < 8; i++) { vec4 h = uHits[i]; if (h.z < 1.2) hit += exp(-abs(n0 - fretOf(h.x)) * 3.0) * exp(-h.z * 3.0); }
+      vec3 metal = vec3(0.78, 0.77, 0.74) * (0.15 + 0.35 * light + pow(crown, 6.0) * (0.5 + light * 0.9)) + vec3(1.0, 0.85, 0.6) * hit * 0.8;
+      c = mix(c, metal, cov * smoothstep(hw, hw - 0.02, abs(z)));
+      c *= 1.0 - 0.35 * smoothstep(0.05, 0.0, dx) * step(0.0, dx) * (1.0 - cov); // the fret's little shadow
+    }
+  } else if (x >= end - 0.02 && abs(z) < 1.5 - 0.15 * (x - end)) {
+    // the body: deep cherry lacquer with a soft reflection of the stage light
+    onB = 1.0;
+    float rr = length(vec2((x - 2.4) * 0.8, z));
+    c = mix(vec3(0.22, 0.02, 0.015), vec3(0.015, 0.005, 0.004), smoothstep(0.3, 1.3, rr)) * (0.5 + light);
+    c += vec3(1.0, 0.9, 0.8) * exp(-pow(z + 0.3 - 0.3 * sin(uSweep * 0.1), 2.0) * 30.0) * 0.06 * light;
+    // two pickups with their pole pieces
+    for (int k = 0; k < 2; k++) {
+      float px = k == 0 ? 1.85 : 2.65;
+      vec2 bd = abs(vec2(x - px, z)) - vec2(0.13, 0.56);
+      float inP = smoothstep(pw, -pw, max(bd.x, bd.y) - 0.02);
+      vec3 pc = vec3(0.025) + vec3(0.9, 0.85, 0.75) * smoothstep(pw, -pw, abs(max(bd.x, bd.y) + 0.01) - 0.008) * 0.25 * light;
+      for (int j = 0; j < 6; j++) {
+        float dp = length(vec2(x - px, z - stringZ(float(j))));
+        pc += vec3(0.8) * smoothstep(0.03 + pw, 0.03 - pw, dp) * (0.25 + 0.6 * light);
+      }
+      c = mix(c, pc, inP);
+    }
+    // the bridge with six saddles
+    vec2 bb = abs(vec2(x - 3.03, z)) - vec2(0.06, 0.58);
+    float inB = smoothstep(pw, -pw, max(bb.x, bb.y));
+    float sad = 0.6 + 0.4 * smoothstep(0.06, 0.02, abs(fract((z + 0.57) / 0.19) - 0.5) * 0.19);
+    c = mix(c, vec3(0.7, 0.7, 0.68) * (0.25 + 0.7 * light) * sad, inB);
+  }
+  return c;
+}
 void main() {
   vec2 p = cen(gl_FragCoord.xy);
-  vec3 ro = vec3(0.35 * sin(uSweep * 0.1), 3.1 + 0.15 * sin(uSweep * 0.07), -1.9);
-  vec3 ta = vec3(0.2 * sin(uSweep * 0.08), -0.9 * uHighway, 0.3);
+  vec3 ro = vec3(-0.75 + 0.3 * sin(uSweep * 0.1), 2.75 + 0.12 * sin(uSweep * 0.07), -1.75);
+  vec3 ta = vec3(-0.65 + 0.2 * sin(uSweep * 0.08), -0.9 * uHighway, 0.25);
   vec3 uu, vv, ww;
-  const float F = 1.5;
+  const float F = 1.4;
   vec3 rd = camRay(p, ro, ta, F, uu, vv, ww);
   // the background: soft out-of-focus lights in the string colours
   vec3 col = vec3(0.004, 0.005, 0.012);
@@ -385,31 +457,16 @@ void main() {
     float k = floor(hash(floor(g) + 9.0) * 6.0);
     col += stringRGB(k) * b * (0.025 + spec(0.05 + k * 0.15) * 0.06 + uKick * 0.03) * (1.0 - fl * 0.25);
   }
-  // the fretboard: dark glass with frets of light
-  float tp = (-0.03 - ro.y) / rd.y;
+  // the guitar, lit by a warm stage light that drifts along it and swells with the kick and the song
+  float tp = (-0.06 - ro.y) / rd.y;
   if (tp > 0.0) {
     vec3 hp = ro + rd * tp;
-    float inNeck = step(abs(hp.z), 0.58) * step(NUT, hp.x) * step(hp.x, fretX(24.0));
-    if (inNeck > 0.0) {
-      col = mix(col, vec3(0.006, 0.006, 0.01), 0.85);
-      float n = -12.0 * log2(max(1e-4, 1.0 - (hp.x - NUT) / SCALE));
-      float n0 = floor(n + 0.5);
-      float dfx = abs(hp.x - fretX(n0)) / tp * F;
-      float lit = 0.0;
-      for (int i = 0; i < 8; i++) { vec4 h = uHits[i]; if (h.z < 1.2) lit += exp(-abs(n0 - fretOf(h.x)) * 3.0) * exp(-h.z * 3.0); }
-      vec3 fc = n0 < 0.5 ? vec3(1.0, 0.95, 0.85) * 0.9 : vec3(0.75, 0.72, 0.68);
-      col += fc * (exp(-dfx * dfx * 4e5) * 0.18 + exp(-dfx * 140.0) * 0.02) * (0.5 + uKick * 0.6 + lit * 3.0);
-      // inlays
-      float nf = floor(n) + 1.0;
-      float mm = mod(nf, 12.0);
-      float xi = (fretX(nf - 1.0) + fretX(nf)) * 0.5;
-      float dot1 = (mm == 3.0 || mm == 5.0 || mm == 7.0 || mm == 9.0) ? length(vec2(hp.x - xi, hp.z)) : 1e3;
-      if (mm == 0.0) dot1 = min(length(vec2(hp.x - xi, hp.z - 0.17)), length(vec2(hp.x - xi, hp.z + 0.17)));
-      vec3 pearl = mix(vec3(0.8, 0.9, 1.0), hue(fract(hp.x * 0.3 + uTime * 0.05)), 0.35);
-      col += pearl * smoothstep(0.05, 0.035, dot1) * (0.06 + uBands.x * 0.2) + pearl * exp(-dot1 * 30.0) * 0.02;
-      // edges of the neck
-      col += vec3(0.4, 0.45, 0.6) * exp(-abs(abs(hp.z) - 0.58) / tp * F * 900.0) * 0.08;
-    }
+    vec2 spot = vec2(-0.8 + 1.4 * sin(uSweep * 0.13), 0.1 * cos(uSweep * 0.1));
+    float light = 0.32 + 0.55 * exp(-dot(hp.xz - spot, hp.xz - spot) * 0.35) + uPush * 0.45 + uSlow.x * 0.25 + uSnap * 0.1;
+    float onB;
+    vec3 bc = board(hp, tp, F, light, onB);
+    bc *= mix(vec3(1.0), 0.6 + 0.8 * colA(), 0.22);
+    col = mix(col, bc, onB);
   }
   // the six strings: a thin line at rest; a plucked string opens into a glowing eye from the fret to the
   // bridge (a ringing string spends most of its time at the edges of its swing), closing as the note fades
@@ -438,16 +495,17 @@ void main() {
     float sway = sin(x * 2.0 + uPhase * (0.7 + fk * 0.13) + fk) * (0.002 + band * 0.006);
     vec3 rp = ro + rd * nr.y;
     float dpx = length(rp - vec3(x, 0.0, zk + sway)) / nr.y * F;
-    float wk = mix(0.0024, 0.0012, fk / 5.0);
-    float onNeck = smoothstep(NUT - 0.02, NUT + 0.02, x) * smoothstep(3.25, 3.15, x);
+    float wk = mix(0.0036, 0.0011, fk / 5.0);
+    float onNeck = smoothstep(NUT - 0.02, NUT + 0.02, x) * smoothstep(3.06, 3.0, x);
     float wound = 1.0;
     if (k < 3) { float sx = x * 240.0; wound = mix(0.7 + 0.3 * cos(sx - uTime * 2.0), 0.85, sat(fwidth(sx) * 0.5)); }
     vec3 sc = stringRGB(fk);
     float rest = 0.1 + band * 0.35 + uKick * 0.08;
     float on = sat(lit * 1.3 + mine);
-    vec3 coreC = mix(vec3(0.75, 0.75, 0.8) * rest, mix(sc, vec3(1.0), 0.3) * (0.9 + on * 1.6), on);
+    vec3 metalC = k < 3 ? vec3(0.85, 0.74, 0.55) : vec3(0.85, 0.87, 0.92);
+    vec3 coreC = mix(metalC * (rest + 0.25), mix(sc, vec3(1.0), 0.3) * (0.9 + on * 1.6), on);
     float core = exp(-(dpx * dpx) / (wk * wk)) * wound;
-    float glow = exp(-dpx / 0.005) * 0.12;
+    float glow = exp(-dpx / 0.005) * 0.08;
     col += (coreC * core + sc * glow * (rest + on * 1.2)) * onNeck;
     // the eye of the swing: soft inside, brighter edges
     if (amp > wk) {
@@ -457,7 +515,7 @@ void main() {
     }
     col += mix(sc, vec3(1.0), 0.6) * run * exp(-dpx / 0.003) * 1.4 * onNeck;
     // the strings light the board under them
-    if (tp > 0.0) { vec3 hp = ro + rd * tp; col += sc * exp(-abs(hp.z - zk) * 40.0) * 0.025 * (rest + on * 2.0) * step(abs(hp.z), 0.58) * step(NUT, hp.x); }
+    if (tp > 0.0) { vec3 hp = ro + rd * tp; col += sc * exp(-abs(hp.z - zk) * 40.0) * 0.03 * on * step(abs(hp.z), 0.6) * step(NUT, hp.x) * step(hp.x, 3.0); }
   }
   // sparks thrown up from each note
   for (int i = 0; i < 8; i++) {
@@ -809,7 +867,8 @@ void main() {
 
 const WARP = `
 float polyR(float a, float n) { float seg = 2.0 * PI / n; return cos(PI / n) / cos(mod(a + seg * 0.5, seg) - seg * 0.5); }
-float sidesOf(float f) { f = mod(f, 4.0); return f < 1.0 ? 8.0 : f < 2.0 ? 4.0 : f < 3.0 ? 6.0 : 48.0; }
+float sidesOf(float f) { f = mod(f, 4.0); return f < 1.0 ? 8.0 : f < 2.0 ? 4.0 : f < 3.0 ? 6.0 : 0.0; }
+float shapeR(float a, float n) { return n < 1.0 ? 1.0 : polyR(a, n); }
 vec4 hexCell(vec2 p) {
   const vec2 s = vec2(1.0, 1.7320508);
   vec4 hC = floor(vec4(p, p - vec2(0.5, 1.0)) / s.xyxy) + 0.5;
@@ -820,67 +879,83 @@ float hexD(vec2 p) { p = abs(p); return max(dot(p, vec2(0.5, 0.8660254)), p.x); 
 void main() {
   vec2 p = cen(gl_FragCoord.xy);
   vec2 c = vec2(0.0, 0.05 + 0.12 * uHighway);
-  vec2 q = p - c;
-  float r0 = length(q);
-  float bend = 1.0 - exp(-0.35 / max(r0, 0.01) * 0.06);
-  q -= vec2(sin(uTravel * 0.13), cos(uTravel * 0.09) * 0.6) * 0.09 * bend;
-  q *= rot(uTravel * 0.015 + sin(uTravel * 0.05) * 0.3);
+  // the far end drifts gently round (the whole tunnel bends a little, smoothly, on a slow clock)
+  vec2 drift = vec2(sin(uSweep * 0.21), cos(uSweep * 0.17) * 0.6) * 0.05 * (1.0 - uCalm * 0.7);
+  vec2 q0 = p - c;
+  float r0 = length(q0);
+  vec2 q = q0 - drift * exp(-r0 * 3.0);
+  // a steady roll, never jerked by the kick
+  q *= rot(uSweep * 0.05);
   float a = atan(q.y, q.x);
-  // the tunnel changes shape every 8 beats: eight sides, square, hexagon, round
+  float rq = length(q);
+  // the tunnel changes shape every 8 beats (eight sides, square, hexagon, round), always by way of round, so it never buckles
   float f0 = floor(uForm), fb = smoothstep(0.0, 1.0, fract(uForm));
-  float pr = mix(polyR(a + PI * 0.5, sidesOf(f0)), polyR(a + PI * 0.5, sidesOf(f0 + 1.0)), fb);
-  float r = length(q) / pr;
+  float sA = sidesOf(f0), sB = sidesOf(f0 + 1.0);
+  float pr = fb < 0.5 ? mix(shapeR(a + PI * 0.5, sA), 1.0, fb * 2.0) : mix(1.0, shapeR(a + PI * 0.5, sB), fb * 2.0 - 1.0);
+  float r = rq / pr;
   float z = 0.32 / max(r, 1e-3);
   float w = z + uTravel;
-  float fog = exp(-z * 0.13);
+  float fog = exp(-z * 0.11);
   float sch = uScheme * 0.11;
-  float band = abs(fract((a + PI / 2.0) / (2.0 * PI) + 0.5) - 0.5) * 2.0;
+  float beatC = floor(uBeats) * 0.137;
+  float flash = exp(-uSince * 5.0) * (1.0 - uCalm * 0.6);
+  float pa = fract((a + PI) / (2.0 * PI));
+  float band = abs(pa - 0.5) * 2.0;
   float lvl = spec(0.03 + band * 0.85);
-  float pa = (a + PI) / (2.0 * PI);
-  vec3 col = vec3(0.01, 0.013, 0.026) * fog;
+  // size of one pixel on the walls, worked out without the seam the angle has on the left
+  float pxA = (1.0 / uRes.y) / max(rq, 1e-3);
+  float pxW = fwidth(w);
+  vec3 col = vec3(0.012, 0.014, 0.03) * fog;
   // hexagon panels on the walls, lit like a level meter by their part of the music
   vec2 hp = vec2(pa * 30.0, w * 2.4);
   vec4 hc = hexCell(hp);
   float hd = hexD(hc.xy);
-  float px = fwidth(hp.y) + fwidth(hp.x);
+  float px = pxW * 2.4 + pxA * 30.0 / (2.0 * PI);
   float far = sat(1.0 - px * 1.2);
   float edgeL = smoothstep(0.5 - 0.04 - px, 0.5, hd);
   float tileOn = step(hash(hc.zw), lvl * 1.25 - 0.3) * (0.7 + 0.3 * sin(uTime * 6.0 + hash(hc.zw + 3.0) * 20.0));
   vec3 pc = pal(band * 0.45 + sch + 0.1 * hash(hc.zw));
-  col += pc * (edgeL * (0.03 + lvl * 0.12) + tileOn * smoothstep(0.45, 0.2, hd) * (0.06 + lvl * 0.3)) * fog * far;
+  pc = mix(pc, pal(band * 0.45 + sch + beatC), flash * 0.6);
+  col += pc * (edgeL * (0.03 + lvl * 0.12 + flash * 0.08) + tileOn * smoothstep(0.45, 0.2, hd) * (0.06 + lvl * 0.3)) * fog * far;
   col += pc * lvl * 0.02 * fog * (1.0 - far);
-  // streaks of light rushing past, longer the faster we go
+  // speed lines rushing past, longer and brighter the louder it gets
   float si = floor(pa * 90.0);
+  float len = 0.25 + uSlow.x * 0.35 + uPush * 0.3;
   float sl = fract((w + uTravel * 1.5) * 0.06 + hash(vec2(si, 2.0)) * 9.0);
   float across = abs(fract(pa * 90.0) - 0.5);
-  float streak = step(0.8, hash(vec2(si, 1.0))) * smoothstep(0.0, 0.5, sl) * step(sl, 0.55) * exp(-across * 8.0);
-  col += mix(vec3(0.7, 0.85, 1.0), pc, 0.4) * streak * (0.05 + uSlow.x * 0.35 + uPush * 0.3) * fog;
+  float streak = step(0.78 - uPush * 0.1, hash(vec2(si, 1.0))) * smoothstep(0.0, len, sl) * step(sl, len + 0.04) * exp(-across * 8.0);
+  col += mix(vec3(0.7, 0.85, 1.0), pc, 0.4) * streak * (0.06 + uSlow.x * 0.4 + uPush * 0.4) * fog * far;
   // gates every two steps along the tunnel, split into colour at the edges
   float rw = w * 0.5;
   float id = floor(rw + 0.5);
   float dd = rw - id;
-  float pxr = fwidth(rw);
+  float pxr = pxW * 0.5;
   float thin = sat(1.0 - pxr * 3.0);
   float e = 0.012 * (1.0 + uPush * 1.5);
   vec3 dds = abs(vec3(dd - e, dd, dd + e));
   vec3 core = exp(-dds / (0.01 + pxr * 1.2)) * thin;
   float halo = exp(-abs(dd) / (0.08 + pxr * 3.0)) * thin;
   float ringLvl = spec(fract(id * 0.137) * 0.9 + 0.03);
-  float pulse = exp(-abs(z - uSince * 16.0) * 0.5) * exp(-uSince * 1.6) * (1.0 - uCalm * 0.6);
   vec3 rc = pal(id * 0.11 + sch);
   rc = mix(rc, hue(uGuitar.z), uGuitar.x * uGuitar.w * 0.6 * exp(-z * 0.25));
   float dash = 0.35 + 0.65 * step(0.25, fract(pa * 12.0 + id * 0.37 + uSweep * 0.1 * (mod(id, 2.0) - 0.5)));
-  float ringB = (0.14 + ringLvl * 1.0 + pulse * 2.0 + uPush * 0.5) * dash;
+  float ringB = (0.14 + ringLvl * 1.0 + uPush * 0.5) * dash;
   col += (rc * core * 1.3 + rc * halo * 0.2) * ringB * fog * (0.55 + 0.45 * lvl);
   col += rc * exp(-abs(dd) * 2.5) * 0.05 * ringB * fog * thin;
-  // the light at the end of the tunnel, with rays
-  float rays = pow(0.5 + 0.5 * cos(a * 14.0 + uTime * 0.4) * cos(a * 9.0 - uTime * 0.3), 6.0);
+  // on every beat a ring of light is born far away and rushes past us, in the beat's own colour
+  float zk = 14.0 * exp(-uSince * 2.2);
+  float kz = (z - zk) / (0.15 + zk * 0.06);
+  vec3 kc = pal(beatC + sch + 0.3);
+  col += kc * exp(-kz * kz) * (0.5 + uPush * 2.5) * smoothstep(0.0, 1.5, zk) * (1.0 - uCalm * 0.6);
+  // the light at the end of the tunnel, with rays, breathing with the bass
+  float rays = pow(0.5 + 0.5 * cos(a * 14.0 + uSweep * 0.6) * cos(a * 9.0 - uSweep * 0.45), 6.0);
   vec3 endC = mix(vec3(1.0, 0.95, 0.9), pal(0.55 + sch), 0.4);
-  col += endC * (exp(-r * 18.0) * 0.35 + exp(-r * 5.0) * rays * 0.08) * (0.4 + uSlow.x * 0.8 + uPush * 0.6);
+  float core0 = 18.0 - uBands.x * 6.0 - uPush * 4.0;
+  col += endC * (exp(-r * core0) * 0.4 + exp(-r * 5.0) * rays * 0.1) * (0.4 + uSlow.x * 0.8 + uPush * 0.8);
   // sparks on the walls twinkle with the highs
-  vec2 sg = vec2((a + PI) * 6.0, w * 3.0);
+  vec2 sg = vec2(pa * 36.0, w * 3.0);
   float sh = hash(floor(sg));
-  col += vec3(0.85, 0.9, 1.0) * smoothstep(0.975, 1.0, sh) * exp(-length(fract(sg) - 0.5) * 7.0) * (0.1 + uBands.w * 1.5 + uSnap * 0.4) * fog;
+  col += vec3(0.85, 0.9, 1.0) * smoothstep(0.975, 1.0, sh) * exp(-length(fract(sg) - 0.5) * 7.0) * (0.1 + uBands.w * 1.5 + uSnap * 0.6) * fog * far;
   for (int i = 0; i < 8; i++) {
     vec4 h = uHits[i];
     if (h.z > 1.2) continue;
@@ -889,7 +964,10 @@ void main() {
     float dz = abs(z - (2.0 + h.z * 9.0));
     col += stringRGB(h.y) * exp(-da * 6.0 - dz * 0.9) * exp(-h.z * 2.0) * (0.4 + 0.4 * h.w);
   }
-  o = vec4(mix(prevAt(vUv), col, 0.7), 1.0);
+  // a short trail that moves outward with us (motion blur that follows the tunnel, not a ghost)
+  vec2 cu = vec2(0.5 + c.x * uRes.y / uRes.x, 0.5 + c.y);
+  float zoom = 0.985 - uPush * 0.012;
+  o = vec4(mix(prevAt(cu + (vUv - cu) * zoom), col, 0.72), 1.0);
 }`;
 
 const SUNSET = `
@@ -1460,140 +1538,84 @@ void main() {
   o = vec4(mix(prevAt(vUv), col, 0.82), 1.0);
 }`;
 
-// Swarm: 65,536 sparks; where each is and how it moves live in two float pictures (256 × 256).
+// Swarm (the pre-4.41 one, back by request): 65,536 sparks flowing like smoke on a slow swirl of
+// noise. Where each is and how it moves live in one float picture (256 × 256: x, y, speed x, speed y).
 export const SWARM_N = 256;
 export const SWARM_STEP = HEAD + `
-layout(location = 1) out vec4 o2;
-uniform sampler2D uPos, uVel;
+uniform sampler2D uState;
 uniform float uSeed;
-vec3 curl3(vec3 p) {
-  const float e = 0.15;
-  vec3 dx = vec3(e, 0.0, 0.0), dy = vec3(0.0, e, 0.0), dz = vec3(0.0, 0.0, e);
-  vec3 A = vec3(0.0), B = vec3(31.4, 7.1, 2.2), C = vec3(71.7, 13.3, 5.9);
-  float x = (n3(p + dy + C) - n3(p - dy + C)) - (n3(p + dz + B) - n3(p - dz + B));
-  float y = (n3(p + dz + A) - n3(p - dz + A)) - (n3(p + dx + C) - n3(p - dx + C));
-  float z = (n3(p + dx + B) - n3(p - dx + B)) - (n3(p + dy + A) - n3(p - dy + A));
-  return vec3(x, y, z) / (2.0 * e);
-}
-vec3 shape(float m, vec2 uv, float id) {
-  float a = uv.x * 2.0 * PI, b = uv.y;
-  if (m < 1.0) {
-    float ph = acos(b * 2.0 - 1.0);
-    float R = 1.15 + uBands.x * 0.45 + uPush * 0.35 + (hash(uv * 7.3) - 0.5) * 0.08;
-    return vec3(sin(ph) * cos(a), cos(ph), sin(ph) * sin(a)) * R;
-  }
-  if (m < 2.0) {
-    float c = b * 2.0 * PI + uSweep * 0.6;
-    float r2 = 0.32 + uBands.z * 0.2;
-    vec3 q = vec3((1.35 + r2 * cos(c)) * cos(a), r2 * sin(c), (1.35 + r2 * cos(c)) * sin(a));
-    q.xy *= rot(0.5); q.yz *= rot(0.3 * sin(uSweep * 0.2));
-    return q;
-  }
-  if (m < 3.0) {
-    float t = b * 2.0 - 1.0;
-    float s = step(0.5, uv.x) * PI;
-    float ang = t * 7.0 + uSweep * 0.8 + s;
-    vec3 q = vec3(cos(ang) * 0.65, t * 1.9, sin(ang) * 0.65);
-    q += (vec3(hash(uv * 3.1), hash(uv * 5.3), hash(uv * 9.7)) - 0.5) * 0.12;
-    if (fract(uv.x * 4.0) < 0.12) q.xz *= fract(uv.x * 33.0);
-    return q;
-  }
-  float arm = floor(uv.x * 3.0) * 2.0 * PI / 3.0;
-  float r = pow(b, 0.6) * 2.1;
-  float ang = arm + r * 2.4 - uSweep * 0.35 + (hash(uv * 4.1) - 0.5) * 0.5 * (1.0 - b * 0.5);
-  return vec3(cos(ang) * r, (hash(uv * 6.6) - 0.5) * 0.12 * (1.0 - b), sin(ang) * r);
+vec2 curl(vec2 p) {
+  float e = 0.02;
+  float n1 = fbm(p + vec2(0, e)), n2 = fbm(p - vec2(0, e));
+  float n3 = fbm(p + vec2(e, 0)), n4 = fbm(p - vec2(e, 0));
+  return vec2(n1 - n2, -(n3 - n4)) / (2.0 * e);
 }
 void main() {
   ivec2 c = ivec2(gl_FragCoord.xy);
-  vec4 ps = texelFetch(uPos, c, 0), vs = texelFetch(uVel, c, 0);
-  vec3 pos = ps.xyz, vel = vs.xyz;
-  vec2 uv = (vec2(c) + 0.5) / 256.0;
+  vec4 st = texelFetch(uState, c, 0);
+  vec2 pos = st.xy, vel = st.zw;
   float id = hash(vec2(c) * 0.731);
-  float dt = min(uDt, 0.05);
-  vec3 flow = curl3(pos * 0.7 + vec3(0.0, -uPhase * 0.08, uPhase * 0.05)) * (0.35 + uEnergy * 0.9 + uBands.y * 0.5);
-  vel = mix(vel, flow, 0.05);
-  // every 8 beats a new shape: off, sphere, ring, double helix, galaxy (some sparks stay free)
-  float m = mod(floor(uForm), 5.0);
-  float pull = step(0.5, m) * step(0.15, id) * (1.4 + uSlow.x * 1.2);
-  if (pull > 0.0) {
-    vec3 tgt = shape(m - 1.0, uv, id);
-    vel += (tgt - pos) * pull * dt * 3.0;
-    vel *= 1.0 - dt * 1.6;
-  }
-  // kick: a shock wave out from the middle
+  float aspect = uRes.x / uRes.y;
+  float calm = 1.0 - uCalm * 0.5;
+  vec2 flow = curl(pos * 0.9 + vec2(uPhase * 0.05, -uPhase * 0.03)) * (0.12 + uEnergy * 0.35 + uBands.y * 0.2) * calm;
+  vel = mix(vel, flow, 0.06);
+  // kick: a shock wave from the middle
   float r = length(pos) + 1e-3;
-  vel += pos / r * uKick * 3.5 * dt * (0.4 + id) * exp(-r * 0.4);
-  // snare: a scatter
-  vel += (vec3(hash(vec2(c) + uSeed), hash(vec2(c) * 1.3 + uSeed), hash(vec2(c) * 1.7 + uSeed)) - 0.5) * uSnap * 6.0 * dt * step(0.7, id);
-  // your notes pull a whirl toward them
-  vec3 gp = vec3((uGuitar.z - 0.5) * 3.0, 0.4, -0.5);
-  vec3 dg = gp - pos;
-  vel += (dg * 0.6 + cross(dg, vec3(0.0, 1.0, 0.0)) * 1.4) * uGuitar.y * uGuitar.w * dt * 4.0 / (0.3 + dot(dg, dg));
-  vel *= 1.0 - dt * 0.4;
-  pos += vel * dt;
-  float life = ps.w - dt * (0.05 + 0.1 * id);
-  if (life < 0.0 || r > 5.0) {
-    float a = hash(vec2(c) * 1.7 + uSeed) * 6.2831, b = acos(hash(vec2(c) * 2.3 + uSeed) * 2.0 - 1.0), rr = pow(hash(vec2(c) * 3.1 + uSeed), 0.33) * 2.2;
-    pos = vec3(sin(b) * cos(a), cos(b), sin(b) * sin(a)) * rr;
-    vel = vec3(0.0);
-    life = 1.0;
+  vel += pos / r * uKick * 0.06 * exp(-r * 0.8) * (0.5 + id);
+  // your notes pull a swirl toward the note's spot
+  vec2 gp = vec2((uGuitar.z - 0.5) * aspect * 0.8, 0.1);
+  vec2 dg = gp - pos;
+  vel += (dg * 0.4 + vec2(-dg.y, dg.x) * 0.8) * uGuitar.y * uGuitar.w * 0.05 / (0.2 + dot(dg, dg));
+  vel *= 0.985;
+  pos += vel * min(uDt, 0.05);
+  // old sparks are reborn somewhere new, and off-screen ones come back
+  float h = hash(vec2(c) + uSeed);
+  bool out_ = abs(pos.x) > aspect * 0.55 + 0.1 || abs(pos.y) > 0.62;
+  if (out_ || h < 0.004 + uSnap * 0.01) {
+    float a = hash(vec2(c) * 1.7 + uSeed) * 6.2831, rr = sqrt(hash(vec2(c) * 3.1 + uSeed));
+    pos = vec2(cos(a) * aspect * 0.5, sin(a) * 0.5) * rr;
+    vel = vec2(0.0);
   }
-  o = vec4(pos, life);
-  o2 = vec4(vel, id);
+  o = vec4(pos, vel);
 }`;
+// the trails: last frame a little darker and drawn a touch larger (outward on the kick)
 const SWARM_FADE = `
 void main() {
   vec2 p = cen(gl_FragCoord.xy);
-  vec2 uv = vUv + (p * vec2(uRes.y / uRes.x, 1.0)) * (0.003 + uKick * 0.004);
-  o = vec4(texture(uPrev, uv).rgb * (0.72 - 0.05 * uHighway), 1.0);
+  vec2 uv = vUv + (p * vec2(uRes.y / uRes.x, 1.0)) * (-0.002 - uKick * 0.006);
+  o = vec4(texture(uPrev, uv).rgb * (0.88 - 0.04 * uHighway), 1.0);
 }`;
 export const SWARM_VERT = `#version 300 es
 precision highp float;
-uniform sampler2D uPos, uVel, uSpec;
+uniform sampler2D uState, uSpec;
 uniform vec2 uRes;
-uniform float uEnergy, uKick, uSize, uTravel, uSweep, uHighway, uScheme, uPush;
+uniform float uEnergy, uKick, uHue, uSize, uScheme;
 uniform vec4 uGuitar;
 out vec3 vCol;
-out float vSoft;
+vec3 pal(float t) { return 0.5 + 0.5 * cos(6.2831 * (t + vec3(0.0, 0.33, 0.67) + uHue)); }
 vec3 hue(float h) { return clamp(abs(mod(h * 6.0 + vec3(0, 4, 2), 6.0) - 3.0) - 1.0, 0.0, 1.0); }
-vec3 schA(float i) { i = mod(i, 5.0); return i < 1.0 ? vec3(1.0, 0.14, 0.5) : i < 2.0 ? vec3(1.0, 0.5, 0.1) : i < 3.0 ? vec3(0.12, 0.3, 1.0) : i < 4.0 ? vec3(0.1, 1.0, 0.45) : vec3(0.72, 0.16, 1.0); }
-vec3 schB(float i) { i = mod(i, 5.0); return i < 1.0 ? vec3(0.1, 0.78, 1.0) : i < 2.0 ? vec3(1.0, 0.9, 0.75) : i < 3.0 ? vec3(1.0, 0.1, 0.2) : i < 4.0 ? vec3(0.6, 0.2, 1.0) : vec3(1.0, 0.68, 0.12); }
 void main() {
-  ivec2 c = ivec2(gl_VertexID % 256, gl_VertexID / 256);
-  vec4 ps = texelFetch(uPos, c, 0), vs = texelFetch(uVel, c, 0);
-  float a = uTravel * 0.06 + 0.4;
-  vec3 ro = vec3(sin(a) * 6.2, 1.1 + 0.6 * sin(uSweep * 0.1), -cos(a) * 6.2) * (1.0 - uPush * 0.06);
-  vec3 ta = vec3(0.0, -0.75 * uHighway, 0.0);
-  vec3 ww = normalize(ta - ro), uu = normalize(cross(vec3(0.0, 1.0, 0.0), ww)), vv = cross(ww, uu);
-  vec3 v = ps.xyz - ro;
-  float z = dot(v, ww);
-  vec2 s = vec2(dot(v, uu), dot(v, vv)) * 1.6 / max(z, 0.05);
+  ivec2 c = ivec2(gl_VertexID % ${SWARM_N}, gl_VertexID / ${SWARM_N});
+  vec4 st = texelFetch(uState, c, 0);
   float aspect = uRes.x / uRes.y;
-  gl_Position = z < 0.1 ? vec4(2.0, 2.0, 2.0, 1.0) : vec4(s.x * 2.0 / aspect, s.y * 2.0, 0.0, 1.0);
-  float k = vs.w;
-  float band = texture(uSpec, vec2(0.04 + k * 0.85, 0.5)).r;
-  float blur = abs(z - 6.2) * 0.7;
-  float size = uSize * (3.0 / z) * (0.7 + band * 0.8) + blur * uSize * 1.4;
-  gl_PointSize = clamp(size, 1.0, 40.0);
-  vSoft = blur;
-  float f = floor(uScheme), bl = smoothstep(0.0, 1.0, fract(uScheme));
-  vec3 cA = mix(schA(f), schA(f + 1.0), bl), cB = mix(schB(f), schB(f + 1.0), bl);
-  float speed = length(vs.xyz);
-  vec3 col = mix(cA, cB, smoothstep(0.2, 1.2, speed + k * 0.4));
-  col = mix(col, vec3(1.0, 0.95, 0.85), step(0.985, k) * 0.8);
+  gl_Position = vec4(st.x / aspect * 2.0, st.y * 2.0, 0.0, 1.0);
+  float k = float(gl_VertexID) / float(${SWARM_N * SWARM_N});
+  float band = texture(uSpec, vec2(0.05 + k * 0.8, 0.5)).r;
+  float speed = length(st.zw);
+  gl_PointSize = uSize * (0.8 + band * 1.2);
+  // the old rainbow, nudged round the colour wheel every 16 beats
+  vec3 col = pal(k * 0.6 + speed * 0.4 + uScheme * 0.21);
   col = mix(col, hue(uGuitar.z), uGuitar.x * uGuitar.w * 0.5 * step(0.7, fract(k * 7.0)));
-  float bright = (0.02 + band * 0.035 + speed * 0.02 + uKick * 0.02 + uEnergy * 0.012) * (1.0 + step(0.985, k) * 5.0);
-  vCol = col * bright / (1.0 + blur * blur * 1.5) * min(1.0, ps.w * 4.0);
+  // a soft glow even when it's quiet; brighter with the music and your playing
+  vCol = col * (0.08 + band * 0.12 + speed * 0.1 + uKick * 0.05 + uEnergy * 0.05 + uGuitar.x * uGuitar.w * 0.05) * 0.4;
 }`;
 export const SWARM_FRAG = `#version 300 es
 precision highp float;
 in vec3 vCol;
-in float vSoft;
 out vec4 o;
 void main() {
   vec2 d = gl_PointCoord - 0.5;
-  float r2 = dot(d, d) * 4.0;
-  float a = mix(exp(-r2 * 3.5), smoothstep(1.0, 0.75, r2) * (0.6 + 0.4 * r2), clamp(vSoft * 0.8, 0.0, 1.0));
+  float a = exp(-dot(d, d) * 14.0);
   o = vec4(vCol * a, 1.0);
 }`;
 
