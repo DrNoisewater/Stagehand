@@ -285,19 +285,17 @@ export function createVisuals(host, { highway = false } = {}) {
   function swarmSetup() {
     if (swarm) return swarm;
     const N = SWARM_N;
-    const pos = new Float32Array(N * N * 4);
-    const vel = new Float32Array(N * N * 4);
+    const init = new Float32Array(N * N * 4);
+    const aspect = W / H || 16 / 9;
     for (let i = 0; i < N * N; i++) {
-      const a = Math.random() * Math.PI * 2, b = Math.acos(Math.random() * 2 - 1), r = Math.cbrt(Math.random()) * 2;
-      pos.set([Math.sin(b) * Math.cos(a) * r, Math.cos(b) * r, Math.sin(b) * Math.sin(a) * r, Math.random()], i * 4);
-      vel[i * 4 + 3] = Math.random();
+      const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random());
+      init[i * 4] = Math.cos(a) * r * aspect * 0.5;
+      init[i * 4 + 1] = Math.sin(a) * r * 0.5;
     }
     const mk = () => {
-      const t = target(N, N, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST, 2);
-      gl.bindTexture(gl.TEXTURE_2D, t.texs[0]);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, N, N, gl.RGBA, gl.FLOAT, pos);
-      gl.bindTexture(gl.TEXTURE_2D, t.texs[1]);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, N, N, gl.RGBA, gl.FLOAT, vel);
+      const t = target(N, N, gl.RGBA32F, gl.RGBA, gl.FLOAT, gl.NEAREST);
+      gl.bindTexture(gl.TEXTURE_2D, t.tex);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, N, N, gl.RGBA, gl.FLOAT, init);
       return t;
     };
     swarm = { st: [mk(), mk()], cur: 0 };
@@ -316,8 +314,7 @@ export function createVisuals(host, { highway = false } = {}) {
       const a = P.st[P.cur], b = P.st[1 - P.cur];
       pass(program('swarm-step', SWARM_STEP), b, SWARM_N, SWARM_N, (u) => {
         common(u, F, now, dt, W, H, calm);
-        bindTex(u, 'uPos', 4, a.texs[0]);
-        bindTex(u, 'uVel', 5, a.texs[1]);
+        bindTex(u, 'uState', 4, a.tex);
         gl.uniform1f(u.uSeed, (now % 10000) * 0.0137);
       });
       P.cur = 1 - P.cur;
@@ -328,8 +325,7 @@ export function createVisuals(host, { highway = false } = {}) {
       const dots = program('swarm-dots', SWARM_FRAG, SWARM_VERT);
       gl.useProgram(dots.p);
       common(dots.u, F, now, dt, T.w, T.h, calm);
-      bindTex(dots.u, 'uPos', 4, b.texs[0]);
-      bindTex(dots.u, 'uVel', 5, b.texs[1]);
+      bindTex(dots.u, 'uState', 4, b.tex);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE);
       gl.drawArrays(gl.POINTS, 0, SWARM_N * SWARM_N);
