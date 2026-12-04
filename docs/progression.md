@@ -34,7 +34,7 @@ days played in the last 7 → ×1.00/1.04/1.08/1.12/1.15. Missing a day never re
 ## Venues
 1 Soundcheck, Warehouse, Plain · 3 Cellar · 5 Jazz club · 10 Studio · 15 Rooftop ·
 20 Festival ★ · 25 Strings · 30 Opera house · 40 Swarm · 50 Fluid ★ · 60 Canyon ·
-70 Astral · 80 Nebula ★ · 90 Mandala (rebuilt) · 100 Valhalla ★ (new, legendary).
+70 Astral · 80 Nebula ★ · 90 Mandala (rebuilt) · 100: no venue (Valhalla taken out in 4.50).
 Profiles from 4.4 keep every venue they could already use (`legacy` in levels.json) until
 progression is reset.
 

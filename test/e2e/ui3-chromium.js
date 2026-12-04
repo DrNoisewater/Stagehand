@@ -1562,7 +1562,7 @@ class FakePortMain extends EventEmitter {
   await global.__levels.unlockAll(true);
   await page.evaluate(async () => (await import('/src/renderer/js/rewards.js')).loadLevels());
   await page.getByLabel('Jam look').focus();
-  for (const id of ['nebula', 'swarm', 'mandala', 'strings', 'valhalla', 'chrome', 'warp', 'sunset', 'borealis', 'lightshow']) {
+  for (const id of ['nebula', 'swarm', 'mandala', 'strings', 'chrome', 'space', 'fractal', 'warp', 'sunset', 'borealis']) {
     await page.getByLabel('Jam look').selectOption(id);
     await page.waitForTimeout(2500);
     check(await page.evaluate(() => !!document.querySelector('.jam canvas.hw-visual') && !document.querySelector('.jam iframe.hw-fluid')), `Jam shows ${id}`);

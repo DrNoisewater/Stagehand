@@ -1,5 +1,5 @@
 /**
- * The moving backgrounds (4.41 overhaul): ten scenes drawn on the graphics card, behind the highway or
+ * The moving backgrounds (4.41 overhaul; Valhalla and Light show taken out in 4.50): scenes drawn on the graphics card, behind the highway or
  * filling the Jam screen. visuals.js draws every one the same way: the scene into its own picture
  * (a share of the window, `scale`) that also sees its last frame, then a soft glow round the bright
  * parts (two sizes) and a film-like finish.
@@ -22,14 +22,12 @@ export const SCENE_LIST = [
   { id: 'swarm', name: 'Swarm', desc: 'Thousands of sparks flowing like smoke, thrown out by the kick and swirled by your notes', scale: 0.85 },
   { id: 'mandala', name: 'Mandala', desc: 'A cathedral rose window, the music shining through it', scale: 0.75 },
   { id: 'strings', name: 'Strings', desc: 'A real guitar neck under a stage light: frets, dots and six strings that ring when the notes are played', scale: 0.8 },
-  { id: 'valhalla', name: 'Valhalla', desc: 'The end of the road: a rune gate in the sky that blazes on the kick, a rainbow bridge, lightning on the snare', scale: 0.7 },
   { id: 'chrome', name: 'Liquid chrome', desc: 'A blob of liquid metal that grows spikes with the bass, in front of a ring light that dances to the song', scale: 0.7 },
   { id: 'space', name: 'Deep space', desc: 'Drift slowly through the stars; play faster and you speed into a wormhole', scale: 0.7 },
   { id: 'fractal', name: 'Spiral fractals', desc: 'Fall forever into glowing spirals that twist and change shape with the song; the kick pulls you in', scale: 0.6 },
   { id: 'warp', name: 'Light tunnel', desc: 'Race down a tunnel of light that changes shape every 8 beats, rings rushing past on the beat', scale: 0.85 },
   { id: 'sunset', name: 'Sunset drive', desc: 'Drive into a neon sunset past palm trees and a city on the horizon', scale: 0.7 },
   { id: 'borealis', name: 'Northern lights', desc: 'Northern lights that leap with the music over snowy mountains, a forest, a cabin and a still lake', scale: 0.7 },
-  { id: 'lightshow', name: 'Light show', desc: 'An arena show: moving heads on a truss, an LED wall of the song, lasers, blinders and strobes on the beat', scale: 0.75 },
 ];
 
 export const VERT = `#version 300 es
@@ -537,114 +535,6 @@ void main() {
   // glow drifts up off the strings like smoke
   vec3 prev = prevAt(vUv - vec2(0.0, 0.0015)) * 0.6;
   o = vec4(max(col, prev), 1.0);
-}`;
-
-const VALHALLA = `
-float rune(vec2 u, float id) {
-  vec2 P[6] = vec2[6](vec2(0.3, 0.1), vec2(0.7, 0.1), vec2(0.3, 0.5), vec2(0.7, 0.5), vec2(0.3, 0.9), vec2(0.7, 0.9));
-  int st = hash(vec2(id, 1.0)) < 0.5 ? 0 : 1;
-  float d = sdSeg(u, P[st], P[4 + st]);
-  for (int k = 0; k < 2; k++) {
-    int a = int(hash(vec2(id, 3.0 + float(k))) * 5.99), b = int(hash(vec2(id, 9.0 + float(k))) * 5.99);
-    if (a != b) d = min(d, sdSeg(u, P[a], P[b]));
-  }
-  return d;
-}
-float ridgeY(float x, float s, float base, float h) { return base + h * (fbm3(vec2(x * s, s * 3.7)) - 0.35) + abs(fract(x * s * 0.7) - 0.5) * h * 0.4; }
-// a lightning bolt from the gate down to the mountains (on the snare)
-float bolt(vec2 p, vec2 a, float seed) {
-  float t = sat((a.y - p.y) / (a.y + 0.2));
-  float bx = a.x + (fbm3(vec2(p.y * 7.0, seed)) - 0.5) * 0.35 * t + (noise(vec2(p.y * 40.0, seed)) - 0.5) * 0.04 * t;
-  bx += (seed - 0.5) * 0.9 * t;
-  return exp(-abs(p.x - bx) * 260.0) * step(p.y, a.y) * step(-0.2, p.y);
-}
-void main() {
-  vec2 p = cen(gl_FragCoord.xy);
-  float calm = 1.0 - uCalm * 0.65;
-  vec3 A = colA(), Bc = colB();
-  vec3 gold = vec3(1.0, 0.72, 0.32);
-  vec2 G = vec2(0.0, 0.2 + 0.06 * uHighway);
-  vec2 g = p - G;
-  float r = length(g), an = atan(g.y, g.x);
-  float R = 0.25 * (1.0 + uPush * 0.07 * calm);
-  float pulse = exp(-uSince * 4.0) * calm;
-  // the sky: deep night up high, warming toward the gate
-  vec3 col = mix(vec3(0.02, 0.025, 0.07), vec3(0.002, 0.004, 0.018), sat(p.y * 1.5 + 0.3));
-  col += mix(gold, A, 0.35) * exp(-r * 3.0) * (0.12 + uSlow.x * 0.15 + uPush * 0.15);
-  // stars that twinkle with the highs
-  vec2 sg = p * 90.0; float st = hash(floor(sg));
-  col += vec3(0.9, 0.92, 1.0) * smoothstep(0.985, 1.0, st) * exp(-length(fract(sg) - 0.5) * 8.0) * (0.25 + uBands.w * 1.2) * smoothstep(-0.05, 0.2, p.y);
-  // rays of light from the gate, punched out on the kick
-  float ray = pow(noise(vec2(an * 9.0, uSweep * 0.3)) * 0.6 + noise(vec2(an * 23.0, -uSweep * 0.2)) * 0.4, 3.0);
-  col += mix(gold, Bc, 0.3) * ray * exp(-max(r - R, 0.0) * 2.2) * smoothstep(R * 0.9, R * 1.2, r) * (0.15 + uPush * 0.9 * calm + uSlow.x * 0.25);
-  // a shock wave out of the gate on every beat
-  col += mix(A, vec3(1.0), 0.4) * exp(-abs(r - R - uSince * 1.4) * 40.0) * exp(-uSince * 2.5) * (0.3 + uPush) * calm;
-  // inside the gate: a swirling portal
-  if (r < R * 0.86) {
-    float sw = an + 2.5 / (r + 0.06) * 0.25 - uSweep * 0.8;
-    float v = fbm3(vec2(cos(sw), sin(sw)) * 2.0 + vec2(r * 8.0 - uTravel * 0.7, 0.0));
-    vec3 pc = mix(A * 0.6, Bc, smoothstep(0.3, 0.7, v)) * (0.08 + v * v * 0.6) * (0.5 + uSlow.x * 0.5 + uPush * 0.9);
-    pc += mix(vec3(1.0, 0.9, 0.7), Bc, 0.3) * exp(-r * (22.0 - uBands.x * 8.0 - uPush * 6.0)) * (0.35 + uPush * 0.9);
-    col = mix(col, pc, smoothstep(R * 0.86, R * 0.8, r));
-  }
-  // the ring of the gate: stone with 24 runes, each lit by its part of the music
-  float ringD = abs(r - R) - 0.045;
-  if (ringD < 0.02) {
-    float seg = (an + PI) / (2.0 * PI) * 24.0;
-    float id = floor(seg);
-    float lv = spec(0.03 + abs(fract(id / 24.0 + 0.25) - 0.5) * 1.8);
-    vec2 ru = vec2(fract(seg), (r - R + 0.04) / 0.08);
-    float rd0 = rune(vec2(ru.x, ru.y), id);
-    float stone = smoothstep(0.004, -0.004, ringD);
-    vec3 sc = vec3(0.05, 0.045, 0.05) * (0.6 + 0.4 * noise(vec2(an * 30.0, r * 80.0)));
-    vec3 runeC = mix(gold, A, 0.25 + 0.5 * lv);
-    float glyph = exp(-rd0 * 30.0) * step(0.08, ru.y) * step(ru.y, 0.92);
-    col = mix(col, sc, stone * 0.9);
-    col += runeC * glyph * stone * (0.2 + lv * 2.2 + pulse * 0.8);
-    col += mix(gold, A, 0.5) * exp(-abs(abs(r - R) - 0.045) * 300.0) * (0.25 + uPush * 0.8 + uSlow.x * 0.3);
-  }
-  // lightning on the snare
-  float seed = hash(vec2(floor(uBeats * 2.0), 7.0));
-  float bl = bolt(p, G + vec2(0.0, -R), seed);
-  col += vec3(0.75, 0.82, 1.0) * bl * uSnap * 2.5 * calm;
-  col += vec3(0.4, 0.45, 0.7) * uSnap * 0.08 * calm;
-  // the mountains, rimmed by the gate's light
-  float m1 = ridgeY(p.x, 2.2, -0.05, 0.32);
-  float m2 = ridgeY(p.x + 3.1, 4.0, -0.2, 0.2);
-  vec3 rim = mix(gold, A, 0.4) * (0.3 + uPush * 0.6 + uSlow.x * 0.3);
-  if (p.y < m1) {
-    col = mix(vec3(0.02, 0.018, 0.035), vec3(0.006, 0.006, 0.014), sat((m1 - p.y) * 4.0)) + rim * exp(-(m1 - p.y) * 45.0) * 0.6 * exp(-abs(p.x) * 1.2);
-  }
-  if (p.y < m2) {
-    col = vec3(0.004, 0.004, 0.01) + rim * exp(-(m2 - p.y) * 90.0) * 0.25 * exp(-abs(p.x) * 2.0);
-  }
-  // the rainbow bridge rising from below to the gate, a beat of light running up it
-  float yb = (p.y + 0.55) / (G.y - R + 0.55);
-  if (yb > 0.0 && yb < 1.0) {
-    float hw = mix(0.32, 0.03, pow(yb, 0.7));
-    float u = p.x / hw;
-    if (abs(u) < 1.0) {
-      vec3 rb = hue(fract(u * 0.5 + 0.5 + uScheme * 0.1)) * 0.85 + 0.15;
-      float run = exp(-abs(yb - fract(uSince * 0.9)) * 14.0) * exp(-uSince * 1.2);
-      float br = (0.08 + uBands.x * 0.25 + run * 1.2 * calm) * smoothstep(1.0, 0.75, abs(u)) * (1.0 - 0.6 * uHighway);
-      col += rb * br * (0.6 + 0.4 * noise(vec2(u * 3.0, yb * 20.0 - uTravel * 2.0)));
-    }
-  }
-  // embers rising, more with the highs
-  vec2 eg = vec2(p.x * 22.0, p.y * 22.0 - uTime * (1.2 + uSlow.w * 2.0));
-  vec2 ei = floor(eg);
-  float eh = hash(ei);
-  vec2 ef = fract(eg) - 0.5 - (vec2(hash(ei + 3.1), hash(ei + 5.7)) - 0.5) * 0.6;
-  col += vec3(1.0, 0.55, 0.2) * step(0.975 - uBands.w * 0.06, eh) * exp(-abs(p.x) * 1.5) * smoothstep(0.35, -0.1, p.y) * exp(-dot(ef, ef) * 160.0) * (0.3 + uBands.w * 1.5) * calm;
-  // notes you play light their rune
-  for (int i = 0; i < 8; i++) {
-    vec4 h = uHits[i];
-    if (h.z > 1.2) continue;
-    float ha = (h.x - 0.5) * 2.0 * PI;
-    vec2 hp = G + vec2(cos(ha), sin(ha)) * R;
-    col += stringRGB(h.y) * exp(-length(p - hp) * 30.0) * exp(-h.z * 2.5) * (0.6 + 0.6 * h.w);
-  }
-  o = vec4(col, 1.0);
 }`;
 
 const CHROME = `
@@ -1256,104 +1146,6 @@ void main() {
   o = vec4(mix(prevAt(vUv), col, 0.8), 1.0);
 }`;
 
-const LIGHT_SHOW = `
-// a beam of light on screen: from s, pointing at angle a, widening as it goes, fading with distance
-float beam2(vec2 p, vec2 s, float a, float w0, float spread, float len) {
-  vec2 d = vec2(sin(a), -cos(a));
-  vec2 v = p - s;
-  float along = dot(v, d);
-  if (along < 0.0) return 0.0;
-  float across = abs(v.x * d.y - v.y * d.x);
-  float w = w0 + along * spread;
-  return smoothstep(w, w * 0.35, across) * exp(-along / len) * (0.5 + 0.5 * w0 / w);
-}
-void main() {
-  vec2 p = cen(gl_FragCoord.xy);
-  float asp = uRes.x / uRes.y;
-  float calm = 1.0 - uCalm * 0.65;
-  vec3 A = colA(), Bc = colB();
-  float beat = floor(uBeats);
-  float flash = exp(-uSince * 6.0) * calm;
-  float haze = 0.75 + 0.25 * fbm3(p * 3.0 + vec2(uTime * 0.05, -uTime * 0.03));
-  vec3 col = vec3(0.006, 0.006, 0.012);
-  // the LED wall behind the stage: the song's spectrum as tall bars, in the show's colours
-  vec2 wl = vec2(p.x / (asp * 0.42), (p.y + 0.02) / 0.22);
-  if (abs(wl.x) < 1.0 && abs(wl.y) < 1.0) {
-    float bx = (wl.x * 0.5 + 0.5) * 32.0;
-    float bi = floor(bx);
-    float lv = spec(0.03 + abs(bi - 15.5) / 16.0 * 0.85);
-    float bar = step(abs(fract(bx) - 0.5), 0.38) * step(wl.y * 0.5 + 0.5, lv * 1.1 + 0.03);
-    float px = smoothstep(0.0, 0.2, 1.0 - abs(fract(wl.y * 14.0) - 0.5) * 2.0);
-    vec3 wc = mix(A, Bc, wl.y * 0.5 + 0.5);
-    col = vec3(0.012, 0.012, 0.02) + (wc * bar * px * (0.35 + uPush * 0.6) + wc * 0.03 * (1.0 + flash * 3.0)) * (1.0 - 0.45 * uHighway);
-  }
-  // the truss across the top, and the stage deck at the bottom
-  float ty = 0.42;
-  float trussD = abs(p.y - ty) - 0.022;
-  if (trussD < 0.0) {
-    float lat = abs(fract(p.x * 18.0 + (p.y - ty) * 18.0) - 0.5);
-    col = vec3(0.035, 0.035, 0.04) * (0.6 + 0.4 * step(0.4, lat)) + vec3(0.1) * step(0.018, abs(p.y - ty));
-  }
-  float deck = -0.26;
-  if (p.y < deck) col = vec3(0.01, 0.009, 0.012) + A * 0.03 * flash;
-  // eight moving heads on the truss; the pattern changes every 8 beats (fan, cross, straight down, sweeping)
-  float pat = mod(floor(uForm), 4.0);
-  vec3 beams = vec3(0.0);
-  for (int i = 0; i < 8; i++) {
-    float fi = float(i);
-    float sx = (fi - 3.5) / 3.5 * asp * 0.42;
-    vec2 s = vec2(sx, ty - 0.03);
-    float side = sign(fi - 3.5);
-    float a;
-    if (pat < 1.0) a = side * (0.15 + abs(fi - 3.5) * 0.12) + sin(uSweep * 0.7) * 0.15;
-    else if (pat < 2.0) a = -side * (0.35 + 0.2 * sin(uSweep * 0.8 + fi));
-    else if (pat < 3.0) a = sin(uSweep * 1.1 + fi * 0.9) * 0.18;
-    else a = sin(uSweep * 0.9 + fi * 0.785) * 0.6;
-    a += uPush * 0.06 * side * calm;
-    float lv = spec(0.05 + fi * 0.11);
-    vec3 bc = mod(fi + beat, 2.0) < 1.0 ? A : Bc;
-    float b = beam2(p, s, a, 0.006, 0.07, 0.6);
-    beams += bc * b * (0.18 + lv * 0.6 + uPush * 0.7);
-    // the fixture's lens
-    beams += mix(bc, vec3(1.0), 0.6) * exp(-length(p - s) * 120.0) * (0.6 + lv + uPush);
-  }
-  col += beams * haze;
-  // lasers from the middle of the stage, fired on the beat
-  vec2 ls = vec2(0.0, deck + 0.02);
-  float on = exp(-uSince * 3.0) * step(0.4, uSlow.x) * calm;
-  vec2 lvec = p - ls;
-  if (lvec.y > 0.0) {
-    float la = atan(lvec.x, lvec.y);
-    float fan = abs(fract(la / 0.12 + uSweep * 0.3) - 0.5) * 0.12 * length(lvec);
-    vec3 lc = mix(vec3(0.2, 1.0, 0.3), Bc, step(0.5, fract(beat / 8.0)));
-    col += lc * exp(-fan * 1200.0) * on * 0.6 * step(abs(la), 1.1) * (1.0 - 0.7 * uHighway);
-  }
-  // blinders at the sides: a warm hit on the kick
-  for (int k = 0; k < 2; k++) {
-    vec2 bp = vec2((float(k) * 2.0 - 1.0) * asp * 0.46, deck + 0.05);
-    float d = length(p - bp);
-    col += vec3(1.0, 0.8, 0.5) * (exp(-d * 60.0) * 1.5 + exp(-d * 6.0) * 0.12) * uKick * uKick * calm;
-  }
-  // strobe on the snare
-  col += vec3(0.9, 0.95, 1.0) * uSnap * uSnap * 0.25 * calm * (1.0 - 0.6 * uHighway);
-  // the crowd in front, hands up, lit from behind
-  float cx = p.x * 26.0;
-  float ci = floor(cx);
-  float head = -0.36 + 0.035 * hash(vec2(ci, 1.0)) + 0.01 * sin(uBeats * PI + ci) * uSlow.x;
-  float hd = length(vec2((fract(cx) - 0.5) / 26.0, p.y - head)) - 0.016;
-  float arm = hash(vec2(ci, 3.0)) > 0.55 ? sdSeg(vec2(p.x, p.y), vec2((ci + 0.5) / 26.0, head), vec2((ci + 0.5) / 26.0 + 0.02 * (hash(vec2(ci, 5.0)) - 0.5), head + 0.09 + 0.02 * uPush)) - 0.005 : 1.0;
-  float crowd = min(min(hd, arm), p.y - head + 0.01);
-  if (crowd < 0.0) col = vec3(0.004) + (A + Bc) * 0.02 * smoothstep(-0.01, 0.0, crowd) * (1.0 + flash * 4.0);
-  // notes you play flash the matching moving head
-  for (int i = 0; i < 8; i++) {
-    vec4 h = uHits[i];
-    if (h.z > 1.0) continue;
-    vec2 s = vec2((h.x - 0.5) * 2.0 * asp * 0.42, ty - 0.03);
-    col += stringRGB(h.y) * beam2(p, s, 0.0, 0.01, 0.05, 0.5) * exp(-h.z * 3.0) * (0.6 + 0.6 * h.w);
-  }
-  o = vec4(mix(prevAt(vUv), col, 0.85), 1.0);
-}`;
-
 // Swarm (the pre-4.41 one, back by request): 65,536 sparks flowing like smoke on a slow swirl of
 // noise. Where each is and how it moves live in one float picture (256 × 256: x, y, speed x, speed y).
 export const SWARM_N = 256;
@@ -1501,7 +1293,7 @@ void main() {
   o = vec4(mix(prevAt(vUv), col, 0.55), 1.0);
 }`;
 
-const SOURCES = { nebula: NEBULA, mandala: MANDALA, strings: STRINGS, valhalla: VALHALLA, chrome: CHROME, space: SPACE, fractal: FRACTAL, warp: WARP, sunset: SUNSET, borealis: BOREALIS, lightshow: LIGHT_SHOW, swarm: SWARM_FADE };
+const SOURCES = { nebula: NEBULA, mandala: MANDALA, strings: STRINGS, chrome: CHROME, space: SPACE, fractal: FRACTAL, warp: WARP, sunset: SUNSET, borealis: BOREALIS, swarm: SWARM_FADE };
 /** The fragment shader of scene `id`. */
 export const sceneSource = (id) => HEAD + SOURCES[id];
 

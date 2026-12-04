@@ -43,9 +43,10 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
-### Not released yet — Spiral fractals background (2026-12-04)
+### Not released yet — Spiral fractals background; Valhalla and Light show gone (2026-12-04)
 
 **Asked:** a new background of spiraling fractals. **Changed:** `scenes/hq.js` new scene `fractal` ("Spiral fractals"): a Julia set whose shape wanders through the seahorse spirals, view centred on the hub the arms spiral into, two copies crossfading so you fall in forever while it twists; kick pulls in and brightens, treble lights the threads, notes spark in string colours. Swatch `.sc-fractal` in `career.css`, Encore `4.50-fractal`. **Checked:** shader compiles in Chromium; one still picture looked right. **Ask the user:** how it looks and moves, too bright/dark, speed. Version not bumped.
+**Then:** the user: Light show and Valhalla "just look like crap": both taken out (`hq.js`, swatches in `career.css`, e2e lists). Valhalla was the level-100 venue; the user chose no level-100 venue (`progression-config.js`, `rewards.js` line, `progress.js` picture now Nebula, `career.test.js` updated, passes). Saved picks of either fall to Spiral fractals (`VENUE_ALIAS`); Jam falls back to Fluid. Encore's old 4.41 entry (boasted the light show) dropped.
 
 ### 4.49.0 — Piano sound quicker with no song playing, clean sustain pedal (2026-12-04; not tried on the user's PC)
 
