@@ -25,6 +25,7 @@ export const SCENE_LIST = [
   { id: 'valhalla', name: 'Valhalla', desc: 'The end of the road: a rune gate in the sky that blazes on the kick, a rainbow bridge, lightning on the snare', scale: 0.7 },
   { id: 'chrome', name: 'Liquid chrome', desc: 'A blob of liquid metal that grows spikes with the bass, in front of a ring light that dances to the song', scale: 0.7 },
   { id: 'space', name: 'Deep space', desc: 'Drift slowly through the stars; play faster and you speed into a wormhole', scale: 0.7 },
+  { id: 'fractal', name: 'Spiral fractals', desc: 'Fall forever into glowing spirals that twist and change shape with the song; the kick pulls you in', scale: 0.6 },
   { id: 'warp', name: 'Light tunnel', desc: 'Race down a tunnel of light that changes shape every 8 beats, rings rushing past on the beat', scale: 0.85 },
   { id: 'sunset', name: 'Sunset drive', desc: 'Drive into a neon sunset past palm trees and a city on the horizon', scale: 0.7 },
   { id: 'borealis', name: 'Northern lights', desc: 'Northern lights that leap with the music over snowy mountains, a forest, a cabin and a still lake', scale: 0.7 },
@@ -1434,7 +1435,73 @@ void main() {
   o = vec4(vCol * a, 1.0);
 }`;
 
-const SOURCES = { nebula: NEBULA, mandala: MANDALA, strings: STRINGS, valhalla: VALHALLA, chrome: CHROME, space: SPACE, warp: WARP, sunset: SUNSET, borealis: BOREALIS, lightshow: LIGHT_SHOW, swarm: SWARM_FADE };
+const FRACTAL = `
+// one Julia set: x = how long a point stays (1 = it never leaves: the set itself), y = how near it came to a ring (glowing threads)
+vec2 julia(vec2 z, vec2 c) {
+  float trap = 1e3, n = 0.0, m2 = 0.0;
+  for (int i = 0; i < 80; i++) {
+    z = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
+    m2 = dot(z, z);
+    trap = min(trap, abs(sqrt(m2) - 0.6));
+    if (m2 > 256.0) break;
+    n += 1.0;
+  }
+  float e = n >= 80.0 ? 1.0 : sat((n - log2(log2(m2)) + 4.0) / 80.0);
+  return vec2(e, trap);
+}
+vec2 csqrt(vec2 z) { float r = length(z); return vec2(sqrt(0.5 * (r + z.x)), (z.y < 0.0 ? -1.0 : 1.0) * sqrt(max(0.5 * (r - z.x), 0.0))); }
+void main() {
+  vec2 p = cen(gl_FragCoord.xy);
+  vec2 q = p - vec2(0.0, 0.06 + 0.12 * uHighway);
+  float r = length(q), a = atan(q.y, q.x);
+  // the shape: c wanders slowly through the seahorse spirals, nudged by the kick
+  float ang = 2.7 + 0.2 * sin(uTravel * 0.021) + 0.06 * sin(uTravel * 0.057) + uKick * 0.01;
+  vec2 c = 0.7885 * vec2(cos(ang), sin(ang));
+  // the hub the arms spiral into (the gentle fixed point, where z*z + c = z)
+  vec2 hub = 0.5 * (vec2(1.0, 0.0) - csqrt(vec2(1.0, 0.0) - 4.0 * c));
+  vec3 ca = colA(), cb = colB();
+  float twist = 0.35 + 0.25 * uSlow.x;
+  float zt = uTravel * 0.045;
+  vec3 col = vec3(0.0);
+  // falling in: two copies a step apart in size, each grows and turns as it comes in, then hands over to the other
+  for (int k = 0; k < 2; k++) {
+    float f = fract(zt + float(k) * 0.5);
+    float w = sin(f * PI); w *= w;
+    float s = 1.7 * exp(-f * 1.6) * (1.0 - 0.06 * uPush);
+    vec2 z = hub + q * rot(f * 1.45 + uTravel * 0.01 + log(r + 0.05) * twist) * s;
+    vec2 j = julia(z, c);
+    float e = j.x;
+    vec3 lc;
+    if (e >= 1.0) {
+      // inside: dark velvet with faint threads
+      lc = mix(ca, cb, 0.5) * 0.05 + pal(j.y * 2.0 + uTravel * 0.004) * exp(-j.y * 12.0) * 0.35;
+    } else {
+      float g = sat(e * 2.2);
+      lc = mix(ca, cb, g) * pow(g, 1.6) * 1.3;
+      lc += pal(e * 0.8 + uTravel * 0.004) * pow(g, 5.0) * 0.7;
+      lc += cb * exp(-j.y * 22.0) * 0.35 * (0.5 + uBands.w);
+    }
+    col += lc * w;
+  }
+  col *= 0.7 + uBands.x * 0.45 + uKick * 0.25;
+  // a soft glow at the hub, brighter on the kick
+  col += cb * exp(-r * 14.0) * (0.06 + uKick * 0.25);
+  col = mix(col, col + hue(uGuitar.z) * 0.15 * length(col), uGuitar.x * uGuitar.w * 0.5);
+  // notes you play spark around the spiral, in their string's colour
+  for (int i = 0; i < 8; i++) {
+    vec4 h = uHits[i];
+    if (h.z > 1.2) continue;
+    float ha = (h.x - 0.5) * 2.4 - PI / 2.0;
+    float da = abs(mod(a - ha + PI, 2.0 * PI) - PI);
+    float dr = abs(r - (0.12 + h.z * 0.9));
+    col += stringRGB(h.y) * exp(-da * 5.0 - dr * 14.0) * exp(-h.z * 2.5) * (0.3 + 0.4 * h.w);
+  }
+  // calmer behind the highway (the middle and the bottom)
+  col *= 1.0 - 0.35 * uHighway * smoothstep(0.1, -0.45, p.y) * smoothstep(0.7, 0.0, abs(p.x));
+  o = vec4(mix(prevAt(vUv), col, 0.55), 1.0);
+}`;
+
+const SOURCES = { nebula: NEBULA, mandala: MANDALA, strings: STRINGS, valhalla: VALHALLA, chrome: CHROME, space: SPACE, fractal: FRACTAL, warp: WARP, sunset: SUNSET, borealis: BOREALIS, lightshow: LIGHT_SHOW, swarm: SWARM_FADE };
 /** The fragment shader of scene `id`. */
 export const sceneSource = (id) => HEAD + SOURCES[id];
 

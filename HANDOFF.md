@@ -43,6 +43,10 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
+### Not released yet — Spiral fractals background (2026-12-04)
+
+**Asked:** a new background of spiraling fractals. **Changed:** `scenes/hq.js` new scene `fractal` ("Spiral fractals"): a Julia set whose shape wanders through the seahorse spirals, view centred on the hub the arms spiral into, two copies crossfading so you fall in forever while it twists; kick pulls in and brightens, treble lights the threads, notes spark in string colours. Swatch `.sc-fractal` in `career.css`, Encore `4.50-fractal`. **Checked:** shader compiles in Chromium; one still picture looked right. **Ask the user:** how it looks and moves, too bright/dark, speed. Version not bumped.
+
 ### 4.49.0 — Piano sound quicker with no song playing, clean sustain pedal (2026-12-04; not tried on the user's PC)
 
  The user played PianoVision with Stagehand making the piano's sound: "worked great", wanted less delay; the far-right (sustain) pedal "really messed up the sound". `pianosound.js`: with no song playing, notes go through a quick path of its own (`AudioContext({ latencyHint: 'interactive' })`, the song's speakers via `engine.sinkId`, closed when Stagehand's sound is switched off); while a song plays, the song's bus as before (`paths.song` / `paths.live`, each voice keeps its own ctx). Only while the song player goes to ordinary speakers (`!engine.native`): with the sound engine sending the mix it may hold the speakers, so the piano goes through it (CI's `sound-route.test.js` caught this; pianosound.js is now allowed its own player there, with a check for `engine.native`). Pedal: the 4.46 half-pedal fades are gone (notes faded for seconds after the pedal was up); now down past 60%, up below 35%, lifting damps cleanly. Soft and middle pedals unchanged. `keys.test.mjs` ok; not heard.
