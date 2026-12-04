@@ -4,6 +4,35 @@ Everything that used to be in HANDOFF.md below its two newest releases, newest f
 **Search this file for what you need (e.g. "4.19" or a file name); never read it whole: it is very long.**
 The older reference parts near the bottom (Layout, Testing, Packaging from 1.x–3.x) are out of date; CLAUDE.md and the code win.
 
+# 4.43.0 — Smarter fret placement; piano Expert level, Quest piano, piano sounds (2026-12-03; not tried on the user's PC)
+
+**Asked:** parts 2–5 of the five-part plan (fret placement; piano parts like PianoVision's top level; Quest headset piano; play your piano through Stagehand with a sound picker).
+
+**Changed:**
+- `tabfit.js` `fitShapes`: follows an explicit hand position (index finger's fret, four-fret box, five up the neck) through the phrase; open strings carry the hand over; a shift costs more than a stretch and less with time to spare. Hammer-ons/pull-offs stay on their string; a bent note is never open; notes you placed by hand anchor their neighbours. `knownShape`: open chords, barre shapes and power chords get a small bonus (any tuning, it's about the hand). Neck set to a fret now keeps open strings out too.
+- `transcribe.js`: each note gets `ring { wob (cents), fade (dB/s) }`; dead-steady, slow-fading notes lean open, wobbly ones lean fretted. Thresholds are guesses (wob ≤ 2, fade ≤ 25 open; wob ≥ 6 fretted), a gentle nudge only. Old takes have no ring and work as before.
+- Encore `4.43-frets` (dropped `4.37-settings`). Test 6 in `test/transcribe.test.mjs` extended.
+- Piano Expert (`piano-arrange.js` `levels.expert`, `KEYS_LEVELS.expert`): 2–3 chord notes under the tune on every strum and sung beat, the rest-filling chords, left hand the bass line doubled in octaves on strong beats with root–fifth–octave eighths through long notes. Tonal not needed (voicing was already here); Pop2Piano not tried (big model, quality and licence unchecked). Test in `keys.test.mjs`.
+- Quest piano: `keys.part()` → `__shHighway.piano()` → `companion-link.js` sends `{ aside, piano: { lo, hi, level, notes: [[t,d,midi,hand]] } }`. Headset: `pianolay.js` (real key sizes, `fromTips` lines up from both index fingertips on the end keys, scale 0.8–1.25), `pianovr.js` (keyboard, falling bars, lit keys; right teal, left orange), `vr.js` hides the highway and guitar outline then; menu Place › Piano (height, distance, left/right, Line it up with my piano, Start over); `place.js` `piano`. Test `companion-piano.test.mjs` (added to npm test).
+- Piano sound: `pianosound.js`, ten voices made with Web Audio (grand, electric piano, organ, strings, trumpet, synth, 8-bit, fart, cat, laser), sustain pedal, 40 voices, small room + limiter, through the extra-sounds bus (`engine.extraOut()`, the sound-route rule; delay is the song player's, ask the user if it feels late). Settings › Guitar & bass › Piano sound (from the piano / Stagehand, sound, volume, Hear it) and the Piano chip's Sound menu. Keeps the keyboard open while on (`keyboard.start('sound')`). Encore `4.43-pianosound`, `4.43-expert`, `4.43-questpiano`.
+
+**Checked:** `transcribe`, `editmodel`, `chord-transcribe`, `keys`, companion tests pass; the headset piano draws in a Node run with three.js; all ten sounds play without errors in Chromium. Made-up riffs: 45,47,50,52 with Neck 5 → E5 E7 A5 A7; C chord → open C shape; a run at fret 12 moves one fret.
+
+**Not done / open:** the ring thresholds need the user's own recording (a riff played open and the same riff fretted). No guitar-tab model (TabCNN etc.): not needed yet; revisit if the rules still miss.
+
+**Ask the user:** record one riff twice, open and up the neck: does Auto tell them apart? Is Expert fun and playable? In the headset, does Line it up with my piano land on the keys? How do the sounds feel (delay, the grand piano's tone)?
+
+# 4.42.0 — New look for record, take card and edit screen; 4.41 missing-pieces fix (2026-12-03; not tried on the user's PC)
+
+**Asked:** part 1 of the five-part plan (record/transcribe and edit screens professional and clean, preview first, following Settings › Appearance); highway settings opened behind the highway.
+
+**Changed:**
+- the record/take/edit look from `docs/previews/record-edit-preview.html` (approved). Edit screen (`charteditor.js`) now mounts inside `#app` so every appearance styles it, uses `.btn/.gseg/.chip/.card/.round-play` and theme colours (canvas reads them from `.ced`; `--ced-acc` = the look's primary button colour): top bar, highway + To check rail (ring, list, prev/next), note bubble (fret ↓↑, it's right, delete), bottom dock (time, loop chip, volume icons), key caps. Take card: three steps (`card.step(n)`, fed by `chartPart` `onStep`) and stat tiles; "Check the N". New `recbar.js`: floating recording bar for takes (`nowpanel.js`) and riffs (`jam.js`), on `body` (above the highway) with colours copied from `#app`; shows a scrolling level strip, not live notes (no live note feed exists). Encore `4.42-editlook`. Also fixed: dialogs opened while the highway is up (More highway settings) showed behind it: `v3.css` raises `.modal-backdrop` to 320 then. **4.41.0 bug found by the riff check:** the 2026-12-02 clean-up removed imports still used after `...` (spread), so 11 names were undefined in released 4.41.0: `SCENES` (venues.js, jam.js: backgrounds list and Jam broke), `MICS` (gearabout), `VENUES` (highway-classic), `ambient` (jam), `labStrip` (pedalboard, tonespage), `myTuning` (rig), `GOALS` (speedpop), `wavChannels` (stemformat), `TONES` (tab), `CHARACTERS` (tonespage). All restored; a sweep over that commit's removed names finds no more. Release soon. Checked: `riff-audit.js` (updated for two record buttons, the tiles, the icon Close) passes: recording bar, take card, edit screen drawn.
+
+**Not done / open:** live notes in the recording bar (no live note feed; it shows a level strip). Volume sliders look plain in some looks.
+
+**Ask the user:** do Jam and the backgrounds work again? Does the edit screen look right in Chalkboard? Does More highway settings open on top?
+
 # 4.41.0 — All ten moving backgrounds rebuilt (2026-12-03; not tried on the user's PC)
 
 **Asked:** overhaul every animated background (Light show was underwhelming); shown first as a preview page, then palms in Sunset drive and the lit strings in Strings fixed.

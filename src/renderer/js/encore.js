@@ -774,7 +774,7 @@ export function hide({ force = false } = {}) {
  */
 export const FEATURES = [
   { id: '4.43-pianosound', acts: ['cackle'], text: 'Your piano can sound like a grand, an organ, a trumpet… or a fart. Pick it in the Piano chip’s <em>Sound</em> menu, and turn the piano’s own volume down.' },
-  { id: '4.43-expert', acts: ['shred'], text: 'Piano has an <em>Expert</em> level now: chords under every strum and a rolling left hand. Both hands busy.' },
+  { id: '4.45-pianovoice', acts: ['sing'], text: 'Piano parts follow the singer now: the tune in your right hand, the guitar’s licks between the lines, lighter chords, and a simpler bass in your left hand.' },
   { id: '4.43-questpiano', acts: ['present'], text: 'Playing piano with the headset on? The notes fall onto the keys. In the headset menu, <em>Place › Piano › Line it up with my piano</em>.' },
   { id: '4.44-piano', at: '.nav-section[data-page="piano"]', acts: ['present'], text: 'The <em>Piano</em> has its own tab: your keys light up as you play, the chord you hold is named, and you can pick the sound, record yourself, save it as a MIDI file, and start any song on piano.', open: 'piano' },
   { id: '4.44-movefret', acts: ['present'], text: 'Fixing a riff is quicker: <em>Move to fret</em> above the tab sends every note (or just the ones you picked) up the neck in one go. Drag a note up or down and it shows the string and fret it lands on. Drag a box round notes to move several at once.' },
