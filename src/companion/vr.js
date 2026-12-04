@@ -746,6 +746,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     else if (k === 'fwd10') send({ type: 'seek', t: pos + 10 });
     else if (k === 'bar') len && send({ type: 'seek', t: Math.max(0, Math.min(1, fx)) * len });
     else if (k === 'part') send({ type: 'part', id: v });
+    else if (k === 'piano' && st && st.song && st.song.id) send({ type: 'mode', mode: 'piano', id: st.song.id });
     else if (k === 'speed-') speedTo(((st && st.speed) || 1) - 0.05);
     else if (k === 'speed+') speedTo(((st && st.speed) || 1) + 0.05);
     else if (k === 'speed1') speedTo(1);
@@ -956,6 +957,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   const tip = [0, 0, 0];
   const eye = [0, 0, 0];
   let wristTouch = false;
+  let wristSince = 0; // (when the fingertip first touched the wrist button)
   /** Pointers, fingertips, the wrist button and controller buttons, once a frame. */
   function pointing(wall, playing) {
     readHands();
@@ -968,7 +970,10 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     let wrist = -1;
     for (let i = 0; i < 2; i++) {
       const d = handData[i];
-      if (d.on && d.pts[1] - headP.y > -0.42 && palmToward(d.pts, d.side, eye) > 0.6) wrist = i;
+      // (while a song plays, your fretting hand faces you on the neck: then only a clearly raised, turned hand counts)
+      const high = playing ? -0.25 : -0.42;
+      const facing = playing ? 0.85 : 0.6;
+      if (d.on && d.pts[1] - headP.y > high && palmToward(d.pts, d.side, eye) > facing) wrist = i;
     }
     wristBtn.visible = wrist >= 0;
     if (wrist >= 0) {
@@ -985,10 +990,16 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
         const dy = o.pts[INDEX_TIP * 3 + 1] - wristBtn.position.y;
         const dz = o.pts[INDEX_TIP * 3 + 2] - wristBtn.position.z;
         const touch = Math.hypot(dx, dy, dz) < 0.028;
-        if (touch && !wristTouch) toggleMenu();
-        wristTouch = touch;
+        // the user (2026-12-04): playing guitar kept opening the menu. While a song plays, the
+        // fingertip has to rest on the wrist button for half a second, and pinches never count
+        // (fretting a note is a pinch)
+        if (!touch) wristSince = 0;
+        else if (!wristSince) wristSince = wall;
+        const held = touch && (!playing || wall - wristSince > 500);
+        if (held && !wristTouch) toggleMenu();
+        wristTouch = held;
       }
-      const pin = pinching(handData[wrist].pts, pointers[wrist].pinch);
+      const pin = !playing && pinching(handData[wrist].pts, pointers[wrist].pinch);
       if (pin && !pointers[wrist].pinch) toggleMenu();
       pointers[wrist].pinch = pin;
     }

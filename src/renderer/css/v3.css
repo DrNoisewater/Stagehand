@@ -2499,3 +2499,17 @@ button.sg-label:hover { color: var(--ink); }
 /* 4.44: the parts (Lead, Rhythm, Bass…) on the left, the ways to play (Sing & play, Karaoke, Piano, Watch…) apart on the right */
 .hw-chip.hw-sing-chip { margin-left: 30px; position: relative; overflow: visible; }
 .hw-chip.hw-sing-chip::before { content: ''; position: absolute; left: -16px; top: 18%; bottom: 18%; width: 2px; border-radius: 1px; background: var(--rule, #3b4248); pointer-events: none; }
+/* 4.48: Enter VR on the highway; glows when a headset is connected */
+.hw-chip.hw-vr svg { width: 18px; height: 18px; }
+.hw-chip.hw-vr.live { color: #1a1206; background: var(--tungsten, #ffb547); box-shadow: 0 0 14px rgba(255, 181, 71, .55); }
+/* the Connect your Quest window: address and code big enough to read from across the room */
+.vrc { display: grid; gap: 18px; padding: 4px 2px 6px; }
+.vrc-step { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: start; }
+.vrc-n { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: var(--tungsten, #ffb547); color: #1a1206; }
+.vrc-k { font-weight: 600; margin: 4px 0 6px; }
+.vrc-addr { font: 800 26px/1.2 ui-monospace, Consolas, monospace; color: var(--tungsten-hi, #ffd28a); user-select: all; word-break: break-all; }
+.vrc-code { font: 800 44px/1 ui-monospace, Consolas, monospace; letter-spacing: .25em; color: #fff; }
+.vrc-wait { display: flex; align-items: center; gap: 10px; color: var(--ink-2, #c9ced6); }
+.vrc-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--tungsten, #ffb547); animation: vrcPulse 1.2s ease-in-out infinite; }
+@keyframes vrcPulse { 50% { opacity: .25; transform: scale(.7); } }
+@media (prefers-reduced-motion: reduce) { .vrc-dot { animation: none; } }

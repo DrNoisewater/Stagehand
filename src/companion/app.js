@@ -143,6 +143,12 @@ function onMessage(m) {
     drawVrNote();
     return;
   }
+  if (m.type === 'ask-vr') {
+    // 4.48: the PC's Enter VR: a big button fills the page; one tap and the song is in the headset
+    $('askArGo').hidden = !arOk;
+    $('askVr').hidden = false;
+    return;
+  }
   if (m.type === 'state') {
     const before = state && state.song && state.song.id;
     if (m.judge) marks.apply(m.judge, performance.now());
@@ -403,6 +409,9 @@ async function enter(mode) {
   }
 }
 $('preview').onclick = () => enter('preview');
+$('askVrGo').onclick = () => (($('askVr').hidden = true), enter('vr'));
+$('askArGo').onclick = () => (($('askVr').hidden = true), enter('ar'));
+$('askVrNo').onclick = () => ($('askVr').hidden = true);
 $('enterVr').onclick = $('topVr').onclick = () => enter('vr');
 $('enterAr').onclick = $('topAr').onclick = () => enter('ar');
 // 4.44: straight into the headset from the highway preview too (the stage is already running)

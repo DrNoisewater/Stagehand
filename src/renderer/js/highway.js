@@ -30,6 +30,7 @@ import { drawerLooks } from './hwlooks-pane.js';
 import { createFluid } from './fluidbg.js';
 import { tuningName, tuningPlan, myTuning, myCents, refLabel } from './tuning.js';
 import { tuningGuide, checkTuning } from './tuning-check.js';
+import { vrChip } from './vrbutton.js';
 import { dropSection, dropInUse } from './dropui.js';
 import { capoLabel } from './songbadges.js';
 import { createTuner } from './tuner.js';
@@ -204,7 +205,7 @@ export function createHighway(stage) {
   const rep = stage.repeat || createRepeat({ engine: stage.engine, setLoop: (l) => stage.setLoop(l), getLoop: () => (stage.getLoop ? stage.getLoop() : null) });
   speedChip.onclick = () => openSpeedPopover(speedChip, { engine: stage.engine, repeat: rep });
   const transport = h('div.hw-transport', null, playBtn, time, speedChip);
-  top.append(back, goBtn, titleBox, transport, h('span.grow'), score, h('span.grow'), views, parts, editBtn, watchBtn, playAlong, rigBox);
+  top.append(back, goBtn, titleBox, transport, h('span.grow'), score, h('span.grow'), views, parts, editBtn, watchBtn, vrChip(), playAlong, rigBox);
   const msg = h('div.hw-msg', { hidden: true });
   // what the song is doing when it isn't playing yet: loading, waiting for stems, or failed (with a way out)
   const statusBox = h('div.hw-status', { hidden: true, role: 'status' });

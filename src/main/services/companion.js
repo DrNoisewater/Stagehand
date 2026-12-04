@@ -343,6 +343,14 @@ class Companion extends EventEmitter {
     for (const c of this.conns) if (c.device) c.send(text);
   }
 
+  /** 4.48: the highway's Enter VR: every connected headset shows its big Enter VR (one tap there starts it). */
+  askVr() {
+    const text = JSON.stringify({ type: 'ask-vr', at: Date.now() });
+    let n = 0;
+    for (const c of this.conns) if (c.device) c.send(text), n++;
+    return n;
+  }
+
   /** The notes of the part the PC's highway shows (once per song and part), for the VR highway. */
   pushChart(chart) {
     if (!chart || typeof chart !== 'object' || !chart.song) return;
@@ -599,6 +607,7 @@ exit 0`;
     if (m.type === 'seek' && Number.isFinite(Number(m.t))) return this.emit('cmd', { type: 'seek', t: Math.max(0, Number(m.t)) });
     // 4.19: everything from inside the headset: start over, the part, the speed
     if (m.type === 'restart') return this.emit('cmd', { type: 'seek', t: 0 });
+    if (m.type === 'mode' && m.mode === 'piano' && typeof m.id === 'string' && this.library.get(m.id)) return this.emit('cmd', { type: 'mode', mode: 'piano', id: m.id });
     if (m.type === 'part' && typeof m.id === 'string' && this.parts && this.parts.list.some((p) => p.id === m.id)) return this.emit('cmd', { type: 'part', id: m.id });
     if (m.type === 'speed' && Number.isFinite(Number(m.to))) return this.emit('cmd', { type: 'speed', to: Math.max(0.25, Math.min(1.5, Number(m.to))) });
     if (m.type === 'library') return c.send(JSON.stringify(this._libraryMsg()));

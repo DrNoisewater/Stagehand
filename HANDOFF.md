@@ -43,6 +43,13 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
+### 4.48.0 — Enter VR on the highway, VR menu fix, Play on piano in the headset, the window always shows (2026-12-04; not tried on the user's PC)
+
+**Window never showing** (user on 4.47.0: "the app does not show up, I hear the speaker click"; a PC restart fixed it, so likely a stuck earlier launch). Cause not found: 4.45→4.47 renderer files all parse and every named import resolves; main window code unchanged. Safety nets in `main.js`: window shown after 6 s even if `ready-to-show` never fires (logged), page reloaded if its process dies, opening Stagehand again shows a hidden window and centres one that's off every screen. 
+
+**Enter VR on the highway.** Asked: a button with Sing & play, Karaoke, Piano and Watch that says Enter VR and, if not connected, shows what page to open, seamlessly. `vrbutton.js` (`vrChip`, after Watch in `highway.js`; glows when a headset is online): switches the companion on if off; headset online → `companion:askVr` (`companion.js askVr()`) → the headset page shows a full-screen pulsing Enter VR (`#askVr`, `app.js` `ask-vr`; the one tap WebXR needs) + Passthrough; not connected → "Connect your Quest" window with the address and code big, closes by itself when a headset joins and asks it. CSS `v3.css` end, `companion/app.css` end. Encore `4.48-entervr`. Checked: files parse, `css-names` ok; not run on screen or with a headset.
+**Then (same day): VR fixes.** "Playing guitar keeps bringing up the menu": the wrist button showed over the fretting hand (palm faces you on the neck) and any pinch there (fretting) toggled it. While a song plays: hand must be higher (−0.25 m from the eyes, was −0.42) and turned further (0.85, was 0.6), pinches never toggle, the other fingertip must rest 0.5 s (`vr.js` pointing). "No easy way to play a piano song from VR": Play page has **Play on piano** (`menu.js`, `vr.js` act → `{type:'mode', mode:'piano', id}` → `companion.js` → `companion-link.js` `runMode(id,'piano')`). Companion tests pass. Open: "I can't see" (asked the user what exactly).
+
 ### 4.47.0 — Song finder: red box on Mac files, presses the file host's Download (2026-12-04; not tried on the user's PC)
 
 **Asked:** a red box and warning on files that aren't the PC version (_m and others) on Drive and the like; click downloads automatically where allowed; MediaFire is common; check CustomsForge's updated rules.
@@ -54,12 +61,3 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 **Checked:** both scripts in a Chromium test page; `test/finder.test.js` ok. Not tried on real hosts.
 
 **Ask the user:** do the boxes show on real Drive/MediaFire pages, and do downloads start by themselves.
-
-### 4.46.0 — Piano parts lean on the vocals, lighter chords and bass (2026-12-04; not tried on the user's PC)
-- **Asked:** generated piano parts focus too much on the bass; want the vocal tune blended with the main guitar parts, bass kept simple (like PianoVision).
-- **Changed** (`piano-arrange.js`, `test/keys.test.mjs`): lead guitar licks now fill gaps between sung lines (a beat clear of the voice) instead of being dropped for any bar with singing; Hard/Expert left hand plays only the bass notes that start on a beat, repeats held (Expert: octaves, a fifth on long notes, no rolling patterns). Level hints updated.
-- **Then asked:** less emphasis on three- and four-note chords. Right hand now plays one chord note under the tune (Hard/Medium), one or two on Expert; where the tune rests, two notes (root and third; a power chord's fifth) instead of the full stack.
-- **Also:** lesson songs' highway lane covered the whole span of frets the lesson uses (one anchor lowest→highest fret). `lessons.js` now builds a four-fret anchor per hand position (a chord is one position, slides count where they land). Checked: `node test/lessons.test.mjs`.
-- **Also:** new background **Deep space** (`scenes/hq.js` SPACE, `visuals.js` new `uRush`/`uSpace`: notes you played in the last 2 s, eased; slow star drift + galaxy, bending into a wormhole as you play faster; swatch in `career.css`). Checked: shader compiles in headless Chromium; not seen moving. **Ask:** speed of the ramp (how fast you must play), wormhole look.
-- **Also (pedals):** `midi.js` sends sustain depth + `softpedal` (CC67) / `midpedal` (CC66); `pianosound.js` half-pedal (let-go notes fade 0.2–3.2 s between 15–75% down), soft (velocity ×0.68), sostenuto; `pianopage.js` Soft/Middle/Pedal chips (half fill), recorded (ev kinds 2 = sustain 0–127, old takes 0/1; 4 soft; 5 middle) and saved to MIDI. `piano-arrange.js` returns `pedals[level]` (Medium+: down per chord ≥2 beats, bass not running, lifted before the next); shown as a gold lane on the left in `keys.js` and "Ped." brackets in `piano-sheet.js`. Not scored. Checked: `keys.test.mjs` 18 pass. **Ask:** which pedals their piano has, does half-pedal feel right.
-- **Checked:** `node test/keys.test.mjs` (17 pass). **Ask the user:** does Hard/Expert feel right now; too much or too little guitar between lines?

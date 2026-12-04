@@ -246,6 +246,12 @@ async function command(c) {
     waitPlay = 0;
     return actions.playAlong(c.id, { autoplay: false });
   }
+  // 4.48: the headset's Play on piano: the song opens in piano mode (falling notes onto your keys)
+  if (c.type === 'mode' && c.mode === 'piano') {
+    clearTimeout(waitPlay);
+    waitPlay = 0;
+    return (await import('./playmodes.js')).runMode(c.id, 'piano');
+  }
   const wantPlay = c.type === 'play' || (c.type === 'toggle' && !(engine && engine.playing) && !waitPlay);
   if (wantPlay) {
     if (training()) return; // the timing check song is yours to play on the PC
