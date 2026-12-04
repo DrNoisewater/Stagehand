@@ -24,7 +24,7 @@ export const SCENE_LIST = [
   { id: 'strings', name: 'Strings', desc: 'A real guitar neck under a stage light: frets, dots and six strings that ring when the notes are played', scale: 0.8 },
   { id: 'chrome', name: 'Liquid chrome', desc: 'A blob of liquid metal that grows spikes with the bass, in front of a ring light that dances to the song', scale: 0.7 },
   { id: 'space', name: 'Deep space', desc: 'Drift slowly through the stars; play faster and you speed into a wormhole', scale: 0.7 },
-  { id: 'fractal', name: 'Spiral fractals', desc: 'Fall forever into glowing spirals that twist and change shape with the song; the kick pulls you in', scale: 0.6 },
+  { id: 'fractal', name: 'Spiral fractals', desc: 'Fly down a twisting shaft through an endless 3D fractal that changes shape with the song; the kick lights the way down', scale: 0.55 },
   { id: 'warp', name: 'Light tunnel', desc: 'Race down a tunnel of light that changes shape every 8 beats, rings rushing past on the beat', scale: 0.85 },
   { id: 'sunset', name: 'Sunset drive', desc: 'Drive into a neon sunset past palm trees and a city on the horizon', scale: 0.7 },
   { id: 'borealis', name: 'Northern lights', desc: 'Northern lights that leap with the music over snowy mountains, a forest, a cabin and a still lake', scale: 0.7 },
@@ -1228,58 +1228,78 @@ void main() {
 }`;
 
 const FRACTAL = `
-// one Julia set: x = how long a point stays (1 = it never leaves: the set itself), y = how near it came to a ring (glowing threads)
-vec2 julia(vec2 z, vec2 c) {
-  float trap = 1e3, n = 0.0, m2 = 0.0;
-  for (int i = 0; i < 80; i++) {
-    z = vec2(z.x * z.x - z.y * z.y, 2.0 * z.x * z.y) + c;
-    m2 = dot(z, z);
-    trap = min(trap, abs(sqrt(m2) - 0.6));
-    if (m2 > 256.0) break;
-    n += 1.0;
+// an endless 3D fractal (spheres carved inside spheres, forever smaller); orb = where each point went, for colour
+float apo(vec3 p, float s, out vec4 orb) {
+  float k = 1.0;
+  orb = vec4(1000.0);
+  for (int i = 0; i < 7; i++) {
+    p = -1.0 + 2.0 * fract(0.5 * p + 0.5);
+    float r2 = dot(p, p);
+    orb = min(orb, vec4(abs(p), r2));
+    float f = s / max(r2, 1e-4);
+    p *= f;
+    k *= f;
   }
-  float e = n >= 80.0 ? 1.0 : sat((n - log2(log2(m2)) + 4.0) / 80.0);
-  return vec2(e, trap);
+  return 0.25 * abs(p.y) / k;
 }
-vec2 csqrt(vec2 z) { float r = length(z); return vec2(sqrt(0.5 * (r + z.x)), (z.y < 0.0 ? -1.0 : 1.0) * sqrt(max(0.5 * (r - z.x), 0.0))); }
+float gTwist, gShape;
+// a shaft down through it that twists as it goes, so the walls spiral round you
+float fmap(vec3 p, out vec4 orb) {
+  p.xz *= rot(p.y * gTwist);
+  float d = apo(p, gShape, orb);
+  float a = atan(p.z, p.x);
+  float rad = 0.3 + 0.07 * sin(a * 3.0 + p.y * 2.1);
+  return max(d, rad - length(p.xz)) * 0.8;
+}
 void main() {
-  vec2 p = cen(gl_FragCoord.xy);
-  vec2 q = p - vec2(0.0, 0.06 + 0.12 * uHighway);
-  float r = length(q), a = atan(q.y, q.x);
-  // the shape: c wanders slowly through the seahorse spirals, nudged by the kick
-  float ang = 2.7 + 0.2 * sin(uTravel * 0.021) + 0.06 * sin(uTravel * 0.057) + uKick * 0.01;
-  vec2 c = 0.7885 * vec2(cos(ang), sin(ang));
-  // the hub the arms spiral into (the gentle fixed point, where z*z + c = z)
-  vec2 hub = 0.5 * (vec2(1.0, 0.0) - csqrt(vec2(1.0, 0.0) - 4.0 * c));
+  vec2 p = cen(gl_FragCoord.xy) - vec2(0.0, 0.06 + 0.12 * uHighway);
+  gTwist = 0.9 + 0.3 * sin(uTravel * 0.013);
+  // the shapes slowly change as the song goes, a little more with the bass
+  gShape = 1.16 + 0.07 * sin(uTravel * 0.017) + uSlow.x * 0.03;
+  // going down: the camera looks down the shaft and slowly turns
+  vec3 ro = vec3(0.0, -uTravel * 0.3, 0.0);
+  vec3 fw = normalize(vec3(0.1 * sin(uTravel * 0.031), -1.0, 0.1 * cos(uTravel * 0.023)));
+  float roll = uTravel * 0.06;
+  vec3 uu = normalize(cross(fw, vec3(cos(roll), 0.0, sin(roll))));
+  vec3 vv = cross(uu, fw);
+  vec3 rd = normalize(p.x * uu + p.y * vv + (1.0 - 0.08 * uPush) * fw);
   vec3 ca = colA(), cb = colB();
-  float twist = 0.35 + 0.25 * uSlow.x;
-  float zt = uTravel * 0.045;
-  vec3 col = vec3(0.0);
-  // falling in: two copies a step apart in size, each grows and turns as it comes in, then hands over to the other
-  for (int k = 0; k < 2; k++) {
-    float f = fract(zt + float(k) * 0.5);
-    float w = sin(f * PI); w *= w;
-    float s = 1.7 * exp(-f * 1.6) * (1.0 - 0.06 * uPush);
-    vec2 z = hub + q * rot(f * 1.45 + uTravel * 0.01 + log(r + 0.05) * twist) * s;
-    vec2 j = julia(z, c);
-    float e = j.x;
-    vec3 lc;
-    if (e >= 1.0) {
-      // inside: dark velvet with faint threads
-      lc = mix(ca, cb, 0.5) * 0.05 + pal(j.y * 2.0 + uTravel * 0.004) * exp(-j.y * 12.0) * 0.35;
-    } else {
-      float g = sat(e * 2.2);
-      lc = mix(ca, cb, g) * pow(g, 1.6) * 1.3;
-      lc += pal(e * 0.8 + uTravel * 0.004) * pow(g, 5.0) * 0.7;
-      lc += cb * exp(-j.y * 22.0) * 0.35 * (0.5 + uBands.w);
-    }
-    col += lc * w;
+  float t = 0.02, glow = 0.0, steps = 0.0;
+  vec4 orb;
+  bool hit = false;
+  for (int i = 0; i < 96; i++) {
+    float d = fmap(ro + rd * t, orb);
+    glow += exp(-d * 300.0);
+    if (d < 0.0006 * t) { hit = true; break; }
+    t += d;
+    steps += 1.0;
+    if (t > 7.0) break;
   }
-  col *= 0.7 + uBands.x * 0.45 + uKick * 0.25;
-  // a soft glow at the hub, brighter on the kick
-  col += cb * exp(-r * 14.0) * (0.06 + uKick * 0.25);
-  col = mix(col, col + hue(uGuitar.z) * 0.15 * length(col), uGuitar.x * uGuitar.w * 0.5);
-  // notes you play spark around the spiral, in their string's colour
+  // far down the shaft: a light at the bottom that beats with the kick
+  float down = sat(dot(rd, fw));
+  vec3 deep = mix(ca, cb, 0.5) * 0.04 + cb * pow(down, 60.0) * (0.5 + uKick * 0.8) + ca * pow(down, 12.0) * 0.15;
+  vec3 col = deep;
+  if (hit) {
+    vec3 pos = ro + rd * t;
+    vec2 e = vec2(1.0, -1.0) * 0.0005 * t;
+    vec4 tmp;
+    vec3 n = normalize(e.xyy * fmap(pos + e.xyy, tmp) + e.yyx * fmap(pos + e.yyx, tmp) + e.yxy * fmap(pos + e.yxy, tmp) + e.xxx * fmap(pos + e.xxx, tmp));
+    float ao = sat(1.0 - steps / 70.0);
+    float face = sat(dot(n, -rd));
+    float below = sat(dot(n, -fw));
+    vec3 base = mix(ca, cb, sat(orb.w * 1.3));
+    base = mix(base, pal(orb.x * 0.6 + uHue), 0.25);
+    vec3 lit = base * (0.05 + 0.6 * face * face * face + 0.75 * below * (0.6 + uKick * 0.8));
+    // edges catch the light, brighter with the high end
+    lit += cb * pow(1.0 - face, 4.0) * (0.25 + 0.5 * uBands.w);
+    lit *= 0.2 + 0.8 * ao * ao;
+    col = mix(lit, deep, 1.0 - exp(-t * 0.5));
+  }
+  col += mix(ca, cb, 0.6) * glow * 0.004 * (0.6 + uBands.w + uKick * 0.5);
+  col *= 0.75 + uBands.x * 0.4;
+  col = mix(col, col + hue(uGuitar.z) * 0.2 * length(col), uGuitar.x * uGuitar.w * 0.5);
+  // notes you play spark round the shaft, in their string's colour
+  float r = length(p), a = atan(p.y, p.x);
   for (int i = 0; i < 8; i++) {
     vec4 h = uHits[i];
     if (h.z > 1.2) continue;
@@ -1289,8 +1309,9 @@ void main() {
     col += stringRGB(h.y) * exp(-da * 5.0 - dr * 14.0) * exp(-h.z * 2.5) * (0.3 + 0.4 * h.w);
   }
   // calmer behind the highway (the middle and the bottom)
-  col *= 1.0 - 0.35 * uHighway * smoothstep(0.1, -0.45, p.y) * smoothstep(0.7, 0.0, abs(p.x));
-  o = vec4(mix(prevAt(vUv), col, 0.55), 1.0);
+  vec2 sp = cen(gl_FragCoord.xy);
+  col *= 1.0 - 0.35 * uHighway * smoothstep(0.1, -0.45, sp.y) * smoothstep(0.7, 0.0, abs(sp.x));
+  o = vec4(mix(prevAt(vUv), col, 0.7), 1.0);
 }`;
 
 const SOURCES = { nebula: NEBULA, mandala: MANDALA, strings: STRINGS, chrome: CHROME, space: SPACE, fractal: FRACTAL, warp: WARP, sunset: SUNSET, borealis: BOREALIS, swarm: SWARM_FADE };
