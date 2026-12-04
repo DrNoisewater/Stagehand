@@ -184,6 +184,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 
 ## What's new
 
+- **4.49.0:** Your piano through Stagehand answers quicker when no song is playing (great with PianoVision), and the sustain pedal lets go cleanly.
 - **4.48.0:** Enter VR right on the highway (it shows how to connect if the headset isn’t yet). In the headset: playing guitar no longer opens the menu, and Play on piano. The window always shows, even after a slow start.
 - **4.47.0:** The song finder puts a red box round Mac and console song files (get the one ending in _p) and presses Download for you on Google Drive, Dropbox, MediaFire and Pixeldrain.
 - **4.46.0:** Piano parts follow the singer: the tune in your right hand with the guitar’s licks between lines, lighter two-note chords, and a simpler bass in your left hand. Lessons light up just where your hand is on the neck, not the whole highway. All three piano pedals (soft, middle, sustain with half-pedalling), and piano parts show when to pedal. A new Deep space background that speeds into a wormhole the faster you play.
