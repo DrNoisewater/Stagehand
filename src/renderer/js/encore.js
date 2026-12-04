@@ -788,6 +788,7 @@ export function hide({ force = false } = {}) {
  * the last release or two, so a fresh install isn't toured through history).
  */
 export const FEATURES = [
+  { id: '4.50-singer', acts: ['sing'], text: 'New add-on: the <em>Singer reader</em>, a listener trained on real singers. It reads the singer’s notes from a split song far more truly, for Sing along and the piano parts. Get it in <em>Settings › Storage</em>, or from the piano when it offers.' },
   { id: '4.50-pianobass', acts: ['present'], text: 'Piano parts on <em>Hard</em> and <em>Expert</em>: your left hand now plays the real bass line, and the right hand stays on the singer’s tune and the guitar solos instead of chord after chord.' },
   { id: '4.50-fractal', acts: ['present'], text: 'New background: <em>Spiral fractals</em>. Fly down a twisting shaft through an endless 3D fractal that changes shape with the song. Pick it in <em>Jam</em> or as your venue.' },
   { id: '4.43-pianosound', acts: ['cackle'], text: 'Your piano can sound like a grand, an organ, a trumpet… or a fart. Pick it in the Piano chip’s <em>Sound</em> menu, and turn the piano’s own volume down.' },

@@ -258,9 +258,11 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem })
       if (token !== S.token) return;
       // songs without the singer's notes in the chart: read them off the recording when it's been split
       const pitched = (src.lyrics || []).filter((w) => w.p >= 36 && w.p <= 96).length;
+      let fromStem = false;
       if (src.lyrics && src.lyrics.length && pitched / src.lyrics.length < 0.6 && notesFromStem) {
         const found = await notesFromStem(song, src.lyrics).catch(() => null);
         if (token !== S.token) return;
+        if (found) fromStem = true;
         if (found) src.lyrics = src.lyrics.map((w, i) => (w.p >= 36 && w.p <= 96 ? w : { ...w, p: found[i] === null || found[i] === undefined ? w.p : Math.round(found[i]) }));
       }
       S.arr = arrange(src);
@@ -270,6 +272,15 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem })
         // the chart has the words but not the singer's notes: the recording has them, once it's split
         const canSplit = stage.requestStems && !(stage.stems && stage.stems().includes('vocals'));
         paintBadge('This song’s chart has the words but not the singer’s notes, so the verses are chords for now.', canSplit ? { label: 'Split the song to read the tune', onClick: () => (stage.requestStems(), paintBadge('Splitting… the tune shows by itself when it’s done')) } : null);
+      } else if (fromStem && !(await api.singer.status().catch(() => ({}))).installed) {
+        // 4.50: the tune came off the singer's recording with the built-in reader; the add-on reads it far better
+        if (token !== S.token) return;
+        paintBadge('The tune is read from the singer’s recording. Get the singer reader for a much truer tune.', { label: 'Get it (345 MB)', onClick: async () => {
+          paintBadge('Downloading the singer reader… (see Activity)');
+          const { extra } = await import('./extras.js');
+          await extra('singer').get();
+          if ((await api.singer.status().catch(() => ({}))).installed && token === S.token) (S.arr = null), prepare();
+        } });
       } else if (!keyboard.input) paintBadge('Plug your piano in by USB to play along (you can still watch)');
       else paintBadge('');
     } catch (e) {

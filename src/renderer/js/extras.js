@@ -34,6 +34,36 @@ export const EXTRAS = [
     keeps: 'Stems you already separated are kept.',
     asks: true, // its setup window already asks before downloading
   },
+  {
+    // 4.50: a model trained on singers in real songs (RMVPE, MIT): reads the singer's notes off the
+    // vocals stem for Sing along and the piano, far better than the built-in reader
+    id: 'singer',
+    title: 'Singer reader',
+    what: 'Reads the singer’s notes from a split song much more accurately, for Sing along and the piano parts.',
+    size: '345 MB',
+    sizeKey: 'singer',
+    async status() {
+      return api.singer.status().catch(() => ({ installed: false }));
+    },
+    async get() {
+      const { setJob } = await import('./activity.js');
+      const job = (patch) => setJob('singer-get', { kind: 'update', label: 'Downloading the singer reader', song: '', ...patch });
+      const off = api.on ? api.on('singer:progress', (p) => p && p.total && job({ state: 'running', progress: p.got / p.total, phase: `${Math.round(p.got / 1e6)} of ${Math.round(p.total / 1e6)} MB` })) : null;
+      job({ state: 'running', progress: null, phase: 'Starting' });
+      try {
+        await api.singer.get();
+        job({ state: 'done', progress: 1, phase: 'Ready: split songs’ singing is read with it from now on' });
+      } catch (err) {
+        job({ state: 'failed', progress: null, phase: (err && err.message) || 'The download failed' });
+      } finally {
+        if (typeof off === 'function') off();
+      }
+    },
+    async remove() {
+      await api.singer.remove();
+    },
+    keeps: 'Notes it already read are kept.',
+  },
 ];
 
 export const extra = (id) => EXTRAS.find((x) => x.id === id);

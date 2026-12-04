@@ -137,12 +137,20 @@ export function checkWords(c) {
 
 let worker = null;
 let jobs = 0;
+/** The singer reader's progress in Activity (it takes about a minute a song, the first time). */
+function readingJob(song, p) {
+  import('./activity.js').then(({ setJob }) => setJob(`singer:${song.id}`, p === null
+    ? { kind: 'singer', label: 'Reading the singer’s notes', song: song.title || '', state: 'done', progress: null, phase: 'Done' }
+    : { kind: 'singer', label: 'Reading the singer’s notes', song: song.title || '', state: 'running', progress: p, phase: 'Listening to the vocals' })).catch(() => {});
+}
 /** Every syllable's note and line ({ p, c, q }), read off the song's vocals stem (null when it has none). */
 export async function notesFromStem(song, syl, engine) {
   const st = await api.stems.status(song.id).catch(() => null);
   const f = st && st.state === 'ready' && Array.isArray(st.stems) ? st.stems.find((x) => x.name === 'vocals') : null;
   if (!f || !f.url) return null;
-  const key = `${song.id}|${f.url}|${syl.length}`;
+  // 4.50: the singer reader add-on, when it's downloaded (its notes are kept apart from the built-in reader's)
+  const withModel = !!(api.singer && (await api.singer.status().catch(() => null) || {}).installed);
+  const key = `${song.id}|${f.url}|${syl.length}${withModel ? '|m' : ''}`;
   const had = cachedNotes(key);
   if (had && had.length === syl.length) return had;
   const { loadTrackData } = await import('./audio-engine.js');
@@ -152,11 +160,14 @@ export async function notesFromStem(song, syl, engine) {
   const found = await new Promise((resolve, reject) => {
     const on = (e) => {
       if (e.data.id !== id) return;
+      if (e.data.progress !== undefined) return void readingJob(song, e.data.progress);
+      if (e.data.warn) return void console.warn(`Singer reader: ${e.data.warn}`);
       worker.removeEventListener('message', on);
+      if (withModel) readingJob(song, null);
       e.data.error ? reject(new Error(e.data.error)) : resolve(e.data.notes);
     };
     worker.addEventListener('message', on);
-    worker.postMessage({ id, buffer: data.buffer, dataOffset: data.wav.dataOffset, frames: data.wav.frames, channels: data.wav.channels, sampleRate: data.wav.sampleRate, syl: syl.map((s) => ({ t: s.t, d: s.d })) }, [data.buffer]);
+    worker.postMessage({ id, buffer: data.buffer, dataOffset: data.wav.dataOffset, frames: data.wav.frames, channels: data.wav.channels, sampleRate: data.wav.sampleRate, syl: syl.map((s) => ({ t: s.t, d: s.d })), modelUrl: withModel ? 'stagehand://model/rmvpe.onnx' : null }, [data.buffer]);
   });
   keepNotes(key, found);
   return found;

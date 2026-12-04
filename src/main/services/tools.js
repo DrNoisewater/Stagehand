@@ -5,6 +5,7 @@
  *  - the stem engine: uv + a private Python 3.12 + PyTorch + Demucs
  */
 const fs = require('fs');
+const crypto = require('crypto');
 const fsp = fs.promises;
 const path = require('path');
 const { spawn } = require('child_process');
@@ -15,6 +16,12 @@ const gpu = require('../core/gpu');
 
 const IS_WIN = process.platform === 'win32';
 const EXE = IS_WIN ? '.exe' : '';
+
+const SINGER_MODEL = {
+  url: 'https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/rmvpe.onnx',
+  size: 361688443,
+  sha256: '5370e71ac80af8b4b7c793d27efd51fd8bf962de3a7ede0766dac0befa3660fd',
+};
 
 const URLS = {
   vgmstream: IS_WIN
@@ -111,6 +118,41 @@ class Tools extends EventEmitter {
       await fsp.unlink(tmp).catch(() => {});
       throw err;
     }
+  }
+
+  // ------------------------------------------------------ singer reader --
+  // 4.50: an add-on model (RMVPE, MIT) that reads the singer's notes off the vocals stem far better than
+  // Stagehand's own reader. Runs in the app (onnxruntime), so it's one file, no Python.
+  singerModelPath() {
+    return path.join(this.toolsDir, 'models', 'rmvpe.onnx');
+  }
+
+  async singerStatus() {
+    const st = await fsp.stat(this.singerModelPath()).catch(() => null);
+    return { installed: !!(st && st.size === SINGER_MODEL.size), size: st ? st.size : 0 };
+  }
+
+  async getSinger(onProgress) {
+    const dest = this.singerModelPath();
+    if ((await this.singerStatus()).installed) return this.singerStatus();
+    if (this._singerBusy) return this._singerBusy;
+    this._singerBusy = (async () => {
+      const tmp = dest + '.dl';
+      await this.download(SINGER_MODEL.url, tmp, (got, total) => onProgress && onProgress({ got, total: total || SINGER_MODEL.size }));
+      const hash = crypto.createHash('sha256');
+      for await (const chunk of fs.createReadStream(tmp)) hash.update(chunk);
+      if (hash.digest('hex') !== SINGER_MODEL.sha256) {
+        await fsp.unlink(tmp).catch(() => {});
+        throw new Error('The download was damaged. Try again.');
+      }
+      await fsp.rename(tmp, dest);
+      return this.singerStatus();
+    })().finally(() => (this._singerBusy = null));
+    return this._singerBusy;
+  }
+
+  async removeSinger() {
+    await fsp.unlink(this.singerModelPath()).catch(() => {});
   }
 
   // ----------------------------------------------------------- vgmstream --
