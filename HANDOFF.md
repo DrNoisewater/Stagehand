@@ -43,6 +43,18 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
+### 4.47.0 — Song finder: red box on Mac files, presses the file host's Download (2026-12-04; not tried on the user's PC)
+
+**Asked:** a red box and warning on files that aren't the PC version (_m and others) on Drive and the like; click downloads automatically where allowed; MediaFire is common; check CustomsForge's updated rules.
+
+**Changed:** `finder/filewarn.js` (run on every page of the finder window and its pop-ups, `finder.js` guard, dom-ready): names ending _m or a console ending (_ps3, _xbox360…) get a pulsing red box and "get the one ending in _p (PC)"; _p a green tick. `finder/autoget.js`: on file hosts only (never CustomsForge) Download is pressed: Drive file pages (→ drive.usercontent, confirm=t; the virus-warning form), Dropbox (dl=1), MediaFire (button link, plain or `data-scrambled-url`, up to three looks), Pixeldrain; Mac/console names skipped; once per page (`autoTried`), `wc.downloadURL`. Drive folders and Mega stay manual. Encore `4.47-filewarn`.
+
+**CustomsForge rules (read 2026-12-04, "last updated Jun 13 2026"):** no bots/scrapers on CustomsForge or Ignition without staff approval ("unauthorized desktop apps", permanent ban). Told the user the finder's Ignition search, update checks and ad hiding fall under it; **the user's decision: keep every feature; change things only if problems come up.** Don't remove or re-ask. The file-host part is outside CustomsForge.
+
+**Checked:** both scripts in a Chromium test page; `test/finder.test.js` ok. Not tried on real hosts.
+
+**Ask the user:** do the boxes show on real Drive/MediaFire pages, and do downloads start by themselves.
+
 ### 4.46.0 — Piano parts lean on the vocals, lighter chords and bass (2026-12-04; not tried on the user's PC)
 - **Asked:** generated piano parts focus too much on the bass; want the vocal tune blended with the main guitar parts, bass kept simple (like PianoVision).
 - **Changed** (`piano-arrange.js`, `test/keys.test.mjs`): lead guitar licks now fill gaps between sung lines (a beat clear of the voice) instead of being dropped for any bar with singing; Hard/Expert left hand plays only the bass notes that start on a beat, repeats held (Expert: octaves, a fifth on long notes, no rolling patterns). Level hints updated.
@@ -51,15 +63,3 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 - **Also:** new background **Deep space** (`scenes/hq.js` SPACE, `visuals.js` new `uRush`/`uSpace`: notes you played in the last 2 s, eased; slow star drift + galaxy, bending into a wormhole as you play faster; swatch in `career.css`). Checked: shader compiles in headless Chromium; not seen moving. **Ask:** speed of the ramp (how fast you must play), wormhole look.
 - **Also (pedals):** `midi.js` sends sustain depth + `softpedal` (CC67) / `midpedal` (CC66); `pianosound.js` half-pedal (let-go notes fade 0.2–3.2 s between 15–75% down), soft (velocity ×0.68), sostenuto; `pianopage.js` Soft/Middle/Pedal chips (half fill), recorded (ev kinds 2 = sustain 0–127, old takes 0/1; 4 soft; 5 middle) and saved to MIDI. `piano-arrange.js` returns `pedals[level]` (Medium+: down per chord ≥2 beats, bass not running, lifted before the next); shown as a gold lane on the left in `keys.js` and "Ped." brackets in `piano-sheet.js`. Not scored. Checked: `keys.test.mjs` 18 pass. **Ask:** which pedals their piano has, does half-pedal feel right.
 - **Checked:** `node test/keys.test.mjs` (17 pass). **Ask the user:** does Hard/Expert feel right now; too much or too little guitar between lines?
-
-### 4.45.0 — Backgrounds overhaul, smarter Discover search, Encore goes by himself (2026-12-04; not tried on the user's PC)
-
-**Asked:** Swarm was better before; Valhalla, Light show, Liquid chrome, Northern lights "trash", need a major overhaul and much more reaction to the music; Strings should look like a real fretboard; Light tunnel (favourite) has odd warping, level it up. Discover: search bar not obvious, "guns and roses" not found / error, no animation while searching, songs listed before artists, can't reorder. Encore's lines should go by themselves.
-
-**Changed:** `scenes/hq.js` + `visuals.js`: pre-4.41 Swarm back (2D smoke flow, trails; 60% dimmer, scheme colours); Strings a real neck (rosewood, nut, narrowing frets, dots, wound strings, body); Valhalla, Chrome, Northern lights, Light show rebuilt around kick/snare/bands; tunnel warping fixed (vanishing-point pinch, roll on the travel clock, shape morph now via round, angle seam, unshifted last-frame ghost) plus beat rings, wall flashes, speed lines. Discover: `musicbrainz.js` (alias + word-by-word + typo search, stale searches dropped from the queue, `searchArtistSongs`), `discog.js` `looseArtist` (search only, never saved keys), `discover.js` service (best match = artist's own songs, "artist song" split, partial results), renderer `discover.js` (hero field typing into the top box, Reliquary while searching, library matches at once, song sort `stagehand.dvSongSort`), `searchbox.js` flash, `discover.css`. `encore.js` `say()`: bubble goes after a reading pause, he leaves 3 s later; hover keeps him; App tour exempt. Encore `4.45-discover`.
-
-**Checked:** `test/discover.test.js` 19/19; ~6 min of scene pictures by the helper (all seven draw and react). MusicBrainz not reachable here: no live search tried.
-
-**Not done / open:** tunnel shape change not seen in pictures (past 4 s); Strings body mostly a red glow at the edge; Chrome is heavy (up to 56 steps per pixel). 
-
-**Ask the user:** how each background looks and reacts, Chrome's smoothness, "guns and roses" in Discover, Encore's timing.

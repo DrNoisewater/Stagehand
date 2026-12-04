@@ -4,6 +4,18 @@ Everything that used to be in HANDOFF.md below its two newest releases, newest f
 **Search this file for what you need (e.g. "4.19" or a file name); never read it whole: it is very long.**
 The older reference parts near the bottom (Layout, Testing, Packaging from 1.x–3.x) are out of date; CLAUDE.md and the code win.
 
+# 4.45.0 — Backgrounds overhaul, smarter Discover search, Encore goes by himself (2026-12-04; not tried on the user's PC)
+
+**Asked:** Swarm was better before; Valhalla, Light show, Liquid chrome, Northern lights "trash", need a major overhaul and much more reaction to the music; Strings should look like a real fretboard; Light tunnel (favourite) has odd warping, level it up. Discover: search bar not obvious, "guns and roses" not found / error, no animation while searching, songs listed before artists, can't reorder. Encore's lines should go by themselves.
+
+**Changed:** `scenes/hq.js` + `visuals.js`: pre-4.41 Swarm back (2D smoke flow, trails; 60% dimmer, scheme colours); Strings a real neck (rosewood, nut, narrowing frets, dots, wound strings, body); Valhalla, Chrome, Northern lights, Light show rebuilt around kick/snare/bands; tunnel warping fixed (vanishing-point pinch, roll on the travel clock, shape morph now via round, angle seam, unshifted last-frame ghost) plus beat rings, wall flashes, speed lines. Discover: `musicbrainz.js` (alias + word-by-word + typo search, stale searches dropped from the queue, `searchArtistSongs`), `discog.js` `looseArtist` (search only, never saved keys), `discover.js` service (best match = artist's own songs, "artist song" split, partial results), renderer `discover.js` (hero field typing into the top box, Reliquary while searching, library matches at once, song sort `stagehand.dvSongSort`), `searchbox.js` flash, `discover.css`. `encore.js` `say()`: bubble goes after a reading pause, he leaves 3 s later; hover keeps him; App tour exempt. Encore `4.45-discover`.
+
+**Checked:** `test/discover.test.js` 19/19; ~6 min of scene pictures by the helper (all seven draw and react). MusicBrainz not reachable here: no live search tried.
+
+**Not done / open:** tunnel shape change not seen in pictures (past 4 s); Strings body mostly a red glow at the edge; Chrome is heavy (up to 56 steps per pixel). 
+
+**Ask the user:** how each background looks and reacts, Chrome's smoothness, "guns and roses" in Discover, Encore's timing.
+
 # 4.44.0 — Piano tab, 33 piano sounds, Move to fret, Enter VR at the top (2026-12-04; not tried on the user's PC)
 
 **Asked:** all piano things in their own tab, a full piano you can size, live notes from the real piano, plus quality-of-life ideas; keep the highway's Piano switch.

@@ -184,6 +184,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 
 ## What's new
 
+- **4.47.0:** The song finder puts a red box round Mac and console song files (get the one ending in _p) and presses Download for you on Google Drive, Dropbox, MediaFire and Pixeldrain.
 - **4.46.0:** Piano parts follow the singer: the tune in your right hand with the guitar’s licks between lines, lighter two-note chords, and a simpler bass in your left hand. Lessons light up just where your hand is on the neck, not the whole highway. All three piano pedals (soft, middle, sustain with half-pedalling), and piano parts show when to pedal. A new Deep space background that speeds into a wormhole the faster you play.
 - **4.45.0:** Moving backgrounds overhauled: Swarm is back to its smoke, Strings looks like a real neck, Valhalla, Liquid chrome, Northern lights and Light show rebuilt to hit with the music, and a smoother Light tunnel. Discover search finds artists however you spell them, artists first, songs in any order. Encore goes away by himself.
 - **4.44.0:** A new Piano tab: your keys light up as you play, chord names, recording and MIDI files, and any song on piano. 33 piano sounds (a much better fart and cat), and louder. Fixing riffs: Move to fret in one click, and dragging shows where a note lands. Enter VR right at the top in the headset.

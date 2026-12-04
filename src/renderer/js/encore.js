@@ -789,6 +789,7 @@ export function hide({ force = false } = {}) {
  */
 export const FEATURES = [
   { id: '4.43-pianosound', acts: ['cackle'], text: 'Your piano can sound like a grand, an organ, a trumpet… or a fart. Pick it in the Piano chip’s <em>Sound</em> menu, and turn the piano’s own volume down.' },
+  { id: '4.47-filewarn', acts: ['present'], text: 'In the song finder, a Mac or console song file now gets a <em>red box</em>: get the one ending in <em>_p</em>, the PC file. The right one gets a green tick, and on Google Drive, Dropbox, MediaFire and Pixeldrain I press <em>Download</em> for you.' },
   { id: '4.46-space', acts: ['present'], text: 'New background: <em>Deep space</em>. Drift slowly through the stars… then play fast and watch it rip into a wormhole. Pick it in <em>Jam</em> or as your venue.' },
   { id: '4.46-pedals', acts: ['present'], text: 'All three piano pedals work now: <em>Soft</em>, <em>Middle</em> and the sustain pedal (half-pedalling too). Piano parts show when to pedal: a gold bar on the left as the notes fall, and <em>Ped.</em> in the sheet music.' },
   { id: '4.46-pianovoice', acts: ['sing'], text: 'Piano parts follow the singer now: the tune in your right hand, the guitar’s licks between the lines, lighter chords, and a simpler bass in your left hand.' },
