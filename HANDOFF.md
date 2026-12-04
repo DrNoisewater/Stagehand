@@ -53,6 +53,8 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 **Sounds (same branch):** the user said the fart sounded horrible and the cat at low notes sounded like "yeah". Voices moved to `pianovoices.js` (no imports, so it renders in a plain page) and grown to 33 in six groups (`SOUND_GROUPS`; Settings list, Piano chip submenus, Piano tab cards). Fart: made sample by sample (puffs with wobbling timing through two body resonances, sputters out), moved into 55–130 Hz. Cat: kept in a cat's range (430–860 Hz), m → ee → ow formants, breath. Dog, duck, kazoo, boing, bubbles new; plucked sounds (harp, guitar, bass) by Karplus–Strong, tuned by playback rate. One-shot sounds (fart, cat, dog, duck, bubbles) play to the end even if the key is let go. Levels evened to about −21 dB each (rendered in Chromium, OfflineAudioContext); a demo of all 33 (C E G C each) went to the user as a WAV.
 
+**Then:** piano too quiet: `pianosound.js` lifts its bus about 10 dB (gain 3.2) with a brick-wall limiter at −3 dB after it. Headset: "Enter VR" / "Passthrough" now also at the top of the companion's main screen (`topVr`) and of the highway preview (`stageVr`), so one tap goes straight into the headset (asked: "a button to go immediately into the app on the headset").
+
 ### Next (on branch, not released) — Edit screen: move to fret, clear dragging, pick several (2026-12-03)
 
 **Asked:** the user's riff (played at frets 5–7) charted in open position; they moved every note by hand, couldn't tell if drags did anything, and didn't find the Neck button (it was in the bottom dock, and did nothing after any edit because the first edit pins every note).

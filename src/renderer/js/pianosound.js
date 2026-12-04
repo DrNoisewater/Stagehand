@@ -127,7 +127,17 @@ export const pianoSound = new (class extends EventTarget {
     verb.buffer = roomImpulse(ctx, 1.6);
     this.dry.connect(comp);
     this.wet.connect(verb).connect(comp);
-    comp.connect(this.out).connect(node);
+    // 4.44: louder (it was far quieter than the song): lifted about 10 dB, with a limiter
+    // after it so big chords and loud sounds can't crack
+    const lift = ctx.createGain();
+    lift.gain.value = 3.2;
+    const limit = ctx.createDynamicsCompressor();
+    limit.threshold.value = -3;
+    limit.knee.value = 0;
+    limit.ratio.value = 20;
+    limit.attack.value = 0.001;
+    limit.release.value = 0.12;
+    comp.connect(lift).connect(limit).connect(this.out).connect(node);
     this.noise = noiseBuffer(ctx);
   }
 
