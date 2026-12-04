@@ -169,7 +169,7 @@ function hero(st) {
 function nextGig() {
   // 4.29: every venue is open from the start, so there is no next gig to wait for
   const box = h('div.pg-nextgig');
-  box.append(h('div.pg-eyebrow', { text: 'Every venue is open' }), venuePic({ venue: 'valhalla' }, false), h('b', { text: 'Play anywhere' }), h('small', { text: 'Pick a venue in a song’s Sound & settings.' }));
+  box.append(h('div.pg-eyebrow', { text: 'Every venue is open' }), venuePic({ venue: 'nebula' }, false), h('b', { text: 'Play anywhere' }), h('small', { text: 'Pick a venue in a song’s Sound & settings.' }));
   return box;
 }
 

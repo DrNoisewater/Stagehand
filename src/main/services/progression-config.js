@@ -108,7 +108,6 @@ const VENUES = [
   { level: 70, venue: 'astral', name: 'Astral', kind: 'photo' },
   { level: 80, venue: 'nebula', name: 'Nebula', kind: 'scene', milestone: true },
   { level: 90, venue: 'mandala', name: 'Mandala', kind: 'scene' },
-  { level: 100, venue: 'valhalla', name: 'Valhalla', kind: 'scene', milestone: true, legendary: true },
 ];
 /** 4.4's rules, for keeping what a player had already earned when they move to 4.5. */
 const OLD_UNLOCKS = [

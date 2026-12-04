@@ -764,7 +764,7 @@ class Levels {
       this.log(`Couldn’t work out the old level: ${e.message}`);
     }
     const lockedBefore = new Set(CFG.OLD_UNLOCKS.filter((u) => u.level > oldLevel).map((u) => u.venue));
-    this.data.legacy = VENUES.filter((v) => v.level > 1 && v.venue !== 'valhalla' && !lockedBefore.has(v.venue)).map((v) => v.venue);
+    this.data.legacy = VENUES.filter((v) => v.level > 1 && !lockedBefore.has(v.venue)).map((v) => v.venue);
     this.data.legacyLevel = oldLevel;
     this.data.v = 3;
     this.event('migrate', `Moved to the Road to 100 (was level ${oldLevel}); kept ${this.data.legacy.length} venues`);

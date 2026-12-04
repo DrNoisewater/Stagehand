@@ -8,8 +8,8 @@
  *   sings (intro, solo, breaks).
  * - The chords are read from what the band plays: the rhythm guitar's chords
  *   and the bass's notes, beat by beat, named as on a lead sheet (E5, Am, G7).
- * - The left hand keeps it light: the bass's notes on the beats (Hard, Expert
- *   in octaves), or the chord's root (Medium). Easy is the tune on its own.
+ * - The left hand follows the bass line (Hard; Expert in octaves), or plays
+ *   the chord's root (Medium). Easy is the tune on its own.
  * - Pedal marks (Medium and up): down with each chord that rings, up just
  *   before the next, as sheet music writes "Ped." under the bass staff.
  * - Everything sits on the song's own beats and bars, so it reads as sheet
@@ -22,8 +22,8 @@ export const TPB = 4;
 export const KEYS_LEVELS = {
   easy: { name: 'Easy', hint: 'The tune, right hand only' },
   medium: { name: 'Medium', hint: 'The tune, and the chord roots in your left hand' },
-  hard: { name: 'Hard', hint: 'The singer’s tune and the guitar’s licks with chords, the bass on the beats' },
-  expert: { name: 'Expert', hint: 'The tune and guitar with full chords under every strum, the bass in octaves' },
+  hard: { name: 'Hard', hint: 'The singer’s tune and the guitar’s licks and solos, the bass line in your left hand' },
+  expert: { name: 'Expert', hint: 'The tune and guitar with chords under every strum, the bass line in octaves' },
 };
 
 const NAMES_SHARP = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
@@ -411,6 +411,28 @@ function vocalLine(lyrics, grid) {
   return out;
 }
 
+/** The singer's notes (each one sung, not one a syllable) on the grid, each syllable's word on the note it starts. */
+function lineOnGrid(line, lyrics, grid) {
+  const out = [];
+  for (const n of line) {
+    const k = grid.q(n.t);
+    const len = Math.max(1, grid.q(n.t + n.d) - k);
+    const prev = out[out.length - 1];
+    if (prev && prev.k === k) {
+      if (len > prev.len) Object.assign(prev, { len, midi: n.midi, t: n.t }); // two on one step: the longer
+      continue;
+    }
+    if (prev && prev.k + prev.len > k) prev.len = Math.max(1, k - prev.k);
+    out.push({ k, len, midi: n.midi, t: n.t, word: '' });
+  }
+  for (const w of lyrics || []) {
+    let best = null;
+    for (const n of out) if (Math.abs(n.t - w.t) < 0.15 && (!best || Math.abs(n.t - w.t) < Math.abs(best.t - w.t))) best = n;
+    if (best && !best.word) best.word = String(w.w || '').replace(/\+$/, '').replace(/-+$/, '-');
+  }
+  return out;
+}
+
 // --------------------------------------------------------- arranging --
 /**
  * A chord voiced for the right hand, near the one before it (as a pianist
@@ -457,7 +479,7 @@ export function voiceChord(c, prev = null) {
  * sorted by time. k/len are where the note is written (sixteenths); t/d are
  * when it sounds in the recording (what you're scored against).
  */
-export function arrange({ lead = null, rhythm = null, bass = null, lyrics = [], beats = null, length = 0 }) {
+export function arrange({ lead = null, rhythm = null, bass = null, lyrics = [], beats = null, length = 0, singerLine = null }) {
   const any = lead || rhythm || bass;
   const grid = makeGrid(beats || (any && any.beats) || [], length || (any && any.length) || 0);
   const ev = { lead: partEvents(lead), rhythm: partEvents(rhythm), bass: partEvents(bass) };
@@ -488,10 +510,12 @@ export function arrange({ lead = null, rhythm = null, bass = null, lyrics = [], 
     const k1 = Math.max(k0, grid.q(w.t + (w.d || 0.2)) - 1);
     for (let b = grid.barAt(k0); b <= grid.barAt(k1); b++) wordsBars.add(b);
   }
-  const tuneless = (lyrics || []).length > 0 && pitchedWords.length / lyrics.length < 0.5;
+  // 4.50: every note the singer sang, read off the recording (PianoVision-style), when there is one
+  const line = Array.isArray(singerLine) && singerLine.length >= 8 ? singerLine : null;
+  const tuneless = !line && (lyrics || []).length > 0 && pitchedWords.length / lyrics.length < 0.5;
 
   // the tune: the singer's notes where they sing, the lead guitar where nobody does
-  let voc = tuneless ? [] : vocalLine(lyrics, grid);
+  let voc = line ? lineOnGrid(line, lyrics, grid) : tuneless ? [] : vocalLine(lyrics, grid);
   const vocShift = placeOctave(voc.map((n) => n.midi), 64, 76);
   voc = voc.map((n) => ({ ...n, midi: n.midi + vocShift, role: 'melody', from: 'voice' }));
   const sung = new Set(); // bars with singing in them
@@ -571,17 +595,17 @@ export function arrange({ lead = null, rhythm = null, bass = null, lyrics = [], 
     }
   }
 
-  // the bass line, lighter: only the notes it starts on a beat, each held to the next (the voice leads, the
-  // left hand keeps time under it instead of copying every run the bass player makes)
+  // the bass line as the bass player plays it, a little lighter: every note on a beat or an eighth (a run of
+  // sixteenths keeps its eighths), and the same note played again off the strong beats is held instead of chugged
   const bassBeats = [];
   for (const n of bassLine) {
-    if (n.k % TPB !== 0) continue;
+    if (n.k % 2 !== 0) continue;
     const prev = bassBeats[bassBeats.length - 1];
-    if (prev && prev.midi === n.midi && prev.k + prev.len >= n.k && n.k % (TPB * 2) !== 0) {
-      prev.len = n.k + n.len - prev.k; // the same note again off the strong beats: hold it
+    if (prev && prev.midi === n.midi && prev.k + prev.len >= n.k - 2 && n.k % (TPB * 2) !== 0) {
+      prev.len = n.k + n.len - prev.k;
       continue;
     }
-    bassBeats.push({ ...n, len: Math.max(TPB, n.len) });
+    bassBeats.push({ ...n, len: Math.max(2, n.len) });
   }
   for (let i = 0; i < bassBeats.length - 1; i++) bassBeats[i].len = Math.min(TPB * 4, bassBeats[i + 1].k - bassBeats[i].k);
 
@@ -659,7 +683,10 @@ export function arrange({ lead = null, rhythm = null, bass = null, lyrics = [], 
     }
     return { harmony, accomp };
   };
-  const hardComp = compose(pointsFor(false), true);
+  // Hard: where the tune rests, a chord only where it changes or a bar starts (the bass line keeps it moving);
+  // Expert: the guitar's strums too
+  const hardComp = compose(sorted, true);
+  const expComp = compose(pointsFor(false), true);
   const medComp = compose(pointsFor(true), false);
   const accomp = medComp.accomp;
   const harmony = hardComp.harmony;
@@ -705,7 +732,7 @@ export function arrange({ lead = null, rhythm = null, bass = null, lyrics = [], 
   levels.hard = [...R([...melody, ...harmony, ...hardComp.accomp]), ...L(bassBeats)];
 
   // Expert: both hands busy, as a pianist would play the song (not the sheet-music version)
-  levels.expert = [...R([...melody, ...expertChords(), ...hardComp.harmony.filter((n) => !melodyAt(n.k)), ...hardComp.accomp]), ...L(expertBass())];
+  levels.expert = [...R([...melody, ...expertChords(), ...expComp.harmony.filter((n) => !melodyAt(n.k)), ...expComp.accomp]), ...L(expertBass())];
 
   /** Chord notes under the tune on every strum and every beat it sounds on: one or two close under it. */
   function expertChords() {

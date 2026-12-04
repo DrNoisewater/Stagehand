@@ -25,7 +25,7 @@ export const VENUES = [
   { id: 'studio', name: 'Plain', desc: 'Calm and dark, nothing to distract' },
 ];
 /** Old (3.1–3.5) drawn venues map onto the photos. */
-export const VENUE_ALIAS = { arena: 'warehouse', club: 'cellar', neon: 'rooftop', aurora: 'fluid', orbit: 'fluid', spectrum: 'fluid' }; // 3.10 GPU scenes, taken out in 3.12
+export const VENUE_ALIAS = { arena: 'warehouse', club: 'cellar', neon: 'rooftop', aurora: 'fluid', orbit: 'fluid', spectrum: 'fluid', valhalla: 'fractal', lightshow: 'fractal' }; // valhalla and lightshow taken out in 4.50 // 3.10 GPU scenes, taken out in 3.12
 export const venueThumb = (v) => (v.photo ? `venues/${v.photo}-thumb.jpg` : null);
 
 // ------------------------------------------------------------ photos --

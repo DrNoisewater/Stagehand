@@ -336,6 +336,10 @@ async function serve(req) {
     // 4.4: the folder is named after the song; the address keeps the audio key
     file = stems.fileFor(parts[0], parts[1], parts[2]);
     if (!file) return notFound();
+  } else if (u.host === 'model') {
+    // 4.50: the singer reader add-on
+    if (parts.length !== 1 || parts[0] !== 'rmvpe.onnx') return notFound();
+    file = tools.singerModelPath();
   } else if (u.host === 'cover') {
     const f = parts.length === 1 ? await covers.file(parts[0], Number(u.searchParams.get('size')) || 250) : null;
     // No cover: a transparent pixel, so the page keeps its drawn placeholder without logging errors.
@@ -1054,6 +1058,9 @@ function registerIpc() {
   handle('engine:cancel', () => tools.cancelSetup());
   handle('engine:remove', () => tools.removeEngine());
 
+  handle('singer:status', () => tools.singerStatus());
+  handle('singer:get', () => tools.getSinger((p) => send('singer:progress', p)));
+  handle('singer:remove', () => tools.removeSinger());
   handle('tools:vgmstream', () => ({ path: tools.vgmstreamPath() }));
   handle('tools:installVgmstream', () => tools.installVgmstream((p) => send('tools:progress', p)));
 
@@ -1279,6 +1286,7 @@ function registerIpc() {
     art: await dirSize(D.art),
     backups: await dirSize(D.backups),
     engine: await dirSize(D.engine),
+    singer: (await tools.singerStatus()).size,
     parts: await dirSize(D.parts),
   }));
   handle('cache:clear', async (which) => {

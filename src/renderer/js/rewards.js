@@ -155,7 +155,6 @@ export function levelUp(was, st) {
       h('b.lvup-n', { text: String(st.level) }),
       h('span.lvup-tier', { text: newTier ? `New pass: ${st.tier.name}` : st.tier.name }),
       opened.length ? h('span.lvup-new', { text: `Unlocked: ${opened.map((u) => `${u.name} venue`).join(', ')}` }) : null,
-      legendary ? h('span.lvup-new', { text: 'Valhalla is open. A year of playing, right here.' }) : null,
       h('button.btn.small.primary', { type: 'button', text: legendary ? 'Take a bow' : 'Rock on' }))), big ? 9000 : 6500);
 }
 

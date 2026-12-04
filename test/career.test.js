@@ -27,8 +27,8 @@ test('levels run from 1 to 100; venues spread over the whole journey', () => {
   assert.strictEqual(compute({ now: NOW, dev: { xp: 1e9 } }).level, 100);
   const levels = VENUES.map((v) => v.level);
   assert.ok(levels.filter((l) => l <= 25).length <= 9, 'not every venue by level 25');
-  for (const m of [50, 80, 100]) assert.ok(VENUES.some((v) => v.level === m && v.milestone), `a milestone venue at ${m}`);
-  assert.ok(VENUES.find((v) => v.level === 100).legendary);
+  for (const m of [50, 80]) assert.ok(VENUES.some((v) => v.level === m && v.milestone), `a milestone venue at ${m}`);
+  assert.ok(!VENUES.some((v) => v.level === 100), 'no venue at 100 (Valhalla taken out in 4.50)');
   for (let i = 1; i < levels.length; i++) assert.ok(levels[i] >= levels[i - 1], 'in order');
   const st = compute({ now: NOW, dev: { xp: xpFor(20) } });
   assert.strictEqual(st.level, 20);
@@ -153,7 +153,6 @@ test('moving from 4.4 keeps every venue the player could already use', async () 
   const st = lv.state(NOW);
   const has = (v) => st.venues.find((x) => x.venue === v).unlocked;
   for (const v of ['cellar', 'jazz', 'opera', 'rooftop', 'studio-room', 'fluid', 'strings']) assert.ok(has(v), `${v} was free in 4.4, still open`);
-  assert.strictEqual(has('valhalla'), st.level >= 100, 'the new legendary venue is earned, not kept');
   if (old < 16) assert.ok(!has('nebula'), 'nebula was locked at that level and stays locked');
   assert.ok((await b.list()).some((x) => x.reason === 'before-road-to-100'), 'a backup before the move');
   // resetting progression is the only thing that drops kept venues
@@ -169,8 +168,8 @@ test('developer controls: set a level, add XP, venues, challenges', async () => 
   assert.strictEqual(st.level, 42);
   st = await lv.addXp(xpFor(43) - st.xp);
   assert.strictEqual(st.level, 43);
-  st = await lv.setVenue('valhalla', true);
-  assert.ok(st.venues.find((v) => v.venue === 'valhalla').unlocked);
+  st = await lv.setVenue('mandala', true);
+  assert.ok(st.venues.find((v) => v.venue === 'mandala').unlocked);
   st = await lv.setVenue('cellar', false);
   assert.ok(!st.venues.find((v) => v.venue === 'cellar').unlocked, 'locked even though the level allows it');
   st = await lv.unlockAll(true);

@@ -63,7 +63,6 @@
 .vsw.sc-swarm { background:radial-gradient(circle at 30% 40%,#ffb547 0 2px,transparent 3px) 0 0/14px 12px,radial-gradient(60% 60% at 50% 50%,#ff6b3d55,transparent),#0a0705; }
 .vsw.sc-mandala { background:repeating-conic-gradient(from 0deg,#ffb547 0 10deg,#8c3dff 10deg 20deg,#0b0712 20deg 30deg); }
 .vsw.sc-strings { background:repeating-linear-gradient(170deg,transparent 0 9px,#ff4b55 9px 10px,transparent 10px 18px,#3da5ff 18px 19px,transparent 19px 27px,#45d07c 27px 28px),#07090f; }
-.vsw.sc-valhalla { background:radial-gradient(50% 40% at 50% 10%,#fff3c4,transparent 70%),conic-gradient(from 200deg at 50% 0%,transparent 0 10deg,#ffd36b66 12deg 16deg,transparent 18deg 28deg,#ffd36b55 30deg 34deg,transparent 36deg),linear-gradient(180deg,#2a1a08,#060403); }
 .vsw.sc-studio { background:linear-gradient(180deg,#1a1d24,#0b0c0f); }
 
 /* --------------------------------------------------------- challenges etc */
@@ -250,7 +249,6 @@ html[data-look='opera'] #app .pg-ev.ev-level .pg-evic { background:#a88d5733; co
 .devmenu .dm-log { display:grid; gap:2px; font-size:12px; max-height:260px; overflow:auto; }
 .devmenu .dm-log div { display:grid; grid-template-columns:150px 70px 1fr; gap:8px; }
 .devmenu .dm-note { color:var(--ink-3); font-size:12px; margin:0; }
-.hw-venue i.fluid.sc-valhalla { background:radial-gradient(50% 40% at 50% 10%,#fff3c4,transparent 70%),conic-gradient(from 200deg at 50% 0%,transparent 0 10deg,#ffd36b66 12deg 16deg,transparent 18deg 28deg,#ffd36b55 30deg 34deg,transparent 36deg),linear-gradient(180deg,#2a1a08,#060403); filter:none; }
 .hw-venue i.fluid.sc-mandala { background:radial-gradient(circle,#ffd36b 0 5%,transparent 6%),repeating-conic-gradient(from 0deg,#c0392bcc 0 15deg,#1d4e89cc 15deg 30deg,#d4a017cc 30deg 45deg,#0b0712 45deg 47deg),#05050c; filter:none; }
 
 /* ---------------------------------------------------------- song badges */
@@ -350,7 +348,7 @@ html[data-look='opera'] #app .dc { border-radius:3px; }
 /* 4.31: the five richer moving scenes (scenes/hq.js): a hint of each look, in the picker and the swatches */
 .hw-venue i.fluid.sc-chrome, .vsw.sc-chrome { background:radial-gradient(28% 34% at 42% 42%,#ffffffcc,transparent 30%),radial-gradient(40% 46% at 46% 48%,#c9b7ff,#4a2f7a 55%,transparent 72%),radial-gradient(22% 26% at 70% 40%,#7fe3ff,#1d3a5a 60%,transparent 75%),linear-gradient(180deg,#120c1c,#030306); filter:none; }
 .hw-venue i.fluid.sc-space, .vsw.sc-space { background:radial-gradient(circle at 50% 45%,#fff 0 1.5%,#9db4ff66 3%,transparent 14%),radial-gradient(1px 1px at 20% 30%,#fff,transparent),radial-gradient(1px 1px at 75% 20%,#fff,transparent),radial-gradient(1px 1px at 65% 75%,#cfe,transparent),radial-gradient(1px 1px at 30% 70%,#fff,transparent),radial-gradient(1px 1px at 85% 55%,#ffd,transparent),linear-gradient(155deg,transparent 35%,#5a3c8a55 50%,transparent 65%),#02030a; }
+.hw-venue i.fluid.sc-fractal, .vsw.sc-fractal { background:radial-gradient(circle at 50% 45%,#fff 0 1.5%,#ff4fd8aa 3%,transparent 12%),repeating-conic-gradient(from 0deg at 50% 45%,#7a2cff 0 12deg,#04040c 22deg 38deg,#21c8ff 48deg 52deg,#04040c 62deg 72deg),#04040c; filter:blur(.6px) saturate(1.2); }
 .hw-venue i.fluid.sc-warp, .vsw.sc-warp { background:radial-gradient(circle at 50% 45%,#000 0 6%,#3ff0ff 7% 9%,transparent 11%,transparent 22%,#3ff0ffaa 23% 25%,transparent 28%,transparent 42%,#ff4fd8aa 43% 46%,transparent 50%),repeating-conic-gradient(from 0deg at 50% 45%,#0a1222 0 20deg,#14305a 20deg 22.5deg),#04060c; filter:blur(.4px); }
 .hw-venue i.fluid.sc-sunset, .vsw.sc-sunset { background:radial-gradient(circle at 50% 46%,#ffd23f 0 15%,transparent 16%),repeating-linear-gradient(0deg,#ff2f8f 0 2px,transparent 2px 9px) 0 100%/100% 42% no-repeat,linear-gradient(180deg,#0a0420 0%,#6a1450 45%,#ff5a7a 56%,#1a0624 57%,#0a0214 100%); filter:none; }
 .hw-venue i.fluid.sc-borealis, .vsw.sc-borealis { background:radial-gradient(60% 30% at 40% 30%,#3fffb0aa,transparent 70%),radial-gradient(40% 26% at 70% 22%,#9b5cffaa,transparent 70%),linear-gradient(180deg,#020615 0%,#06142a 58%,#010205 60%,#05121c 100%); filter:blur(.5px); }
-.hw-venue i.fluid.sc-lightshow, .vsw.sc-lightshow { background:conic-gradient(from 160deg at 20% 0%,transparent 0 8deg,#ff4fd8aa 10deg 14deg,transparent 16deg),conic-gradient(from 170deg at 50% 0%,transparent 0 8deg,#7fb8ffaa 10deg 14deg,transparent 16deg),conic-gradient(from 180deg at 80% 0%,transparent 0 8deg,#ff4fd8aa 10deg 14deg,transparent 16deg),linear-gradient(180deg,#07050d,#020203); filter:none; }

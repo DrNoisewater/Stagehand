@@ -22,7 +22,7 @@ const srv = http.createServer((q, r) => {
   pg.on('console', (m) => /warn|error/.test(m.type()) && errs.push(m.text()));
   await pg.goto(`http://127.0.0.1:${port}/t.html`);
   let bad = 0;
-  for (const scene of (process.env.SCENES || 'mandala,valhalla,strings,nebula').split(',')) {
+  for (const scene of (process.env.SCENES || 'mandala,fractal,strings,nebula').split(',')) {
     for (const hw of [true, false]) {
       const ok = await pg.evaluate(async ([scene, hw]) => {
         const { createVisuals } = await import('/js/visuals.js');

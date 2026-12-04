@@ -788,6 +788,9 @@ export function hide({ force = false } = {}) {
  * the last release or two, so a fresh install isn't toured through history).
  */
 export const FEATURES = [
+  { id: '4.50-singer', acts: ['sing'], text: 'New add-on: the <em>Singer reader</em>, a listener trained on real singers. It reads the singer’s notes from a split song far more truly, for Sing along and the piano parts. Get it in <em>Settings › Storage</em>, or from the piano when it offers.' },
+  { id: '4.50-pianobass', acts: ['present'], text: 'Piano parts on <em>Hard</em> and <em>Expert</em>: your left hand now plays the real bass line, and the right hand stays on the singer’s tune and the guitar solos instead of chord after chord.' },
+  { id: '4.50-fractal', acts: ['present'], text: 'New background: <em>Spiral fractals</em>. Fly down a twisting shaft through an endless 3D fractal that changes shape with the song. Pick it in <em>Jam</em> or as your venue.' },
   { id: '4.43-pianosound', acts: ['cackle'], text: 'Your piano can sound like a grand, an organ, a trumpet… or a fart. Pick it in the Piano chip’s <em>Sound</em> menu, and turn the piano’s own volume down.' },
   { id: '4.48-entervr', acts: ['present'], text: 'On the highway, next to Watch: <em>Enter VR</em>. Headset connected? It shows a big Enter VR there, one tap and you’re in. Not yet? It shows the address and code, big, and carries on the moment the headset joins.' },
   { id: '4.47-filewarn', acts: ['present'], text: 'In the song finder, a Mac or console song file now gets a <em>red box</em>: get the one ending in <em>_p</em>, the PC file. The right one gets a green tick, and on Google Drive, Dropbox, MediaFire and Pixeldrain I press <em>Download</em> for you.' },
@@ -800,7 +803,6 @@ export const FEATURES = [
   { id: '4.44-movefret', acts: ['present'], text: 'Fixing a riff is quicker: <em>Move to fret</em> above the tab sends every note (or just the ones you picked) up the neck in one go. Drag a note up or down and it shows the string and fret it lands on. Drag a box round notes to move several at once.' },
   { id: '4.43-frets', acts: ['think'], text: 'I chart your riffs like a player now: your hand stays in one spot and only moves when the notes ask, hammer-ons stay on their string, and chords land in shapes you know.' },
   { id: '4.42-editlook', acts: ['present'], text: 'Recording and fixing riffs got a makeover: a floating bar while you record, steps that light up while I chart it, and an edit screen with a <em>To check</em> list. It wears whatever look you picked.' },
-  { id: '4.41-scenes', acts: ['present'], text: 'All ten moving backgrounds are new: a real arena light show, a swarm of sparks, a sunset drive and more. Pick one in <em>Jam</em> or as your venue.' },
   { id: '4.38-riffs', at: '.nav-section[data-page="play"]', acts: ['conduct'], text: 'New in <em>Jam</em>: press <em>R</em> and play. I chart your riff and it gets its own highway, with your groove behind it. They’re in <em>My riffs</em>.', open: 'play' },
   { id: '4.38-edit', acts: ['sing'], text: 'Got a note wrong? <em>Edit chart</em> on your riff or part: hear your take or the chart, fix it, and watch it on the highway as you go.' },
   { id: '4.40-neck', acts: ['think'], text: 'Played it up the neck but I wrote it down low? In <em>Edit chart</em>, press <em>Neck</em> and tell me where your hand was. Same notes, right frets.' },

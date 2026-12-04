@@ -17,6 +17,7 @@ const EVENTS = new Set(['nav:back', 'win:state', 'display:changed', 'audio:searc
   'stems:upgrade',
   'stems:model',
   'engine:progress',
+  'singer:progress',
   'tools:progress',
   'edit:progress',
   'engine:changed',
@@ -230,6 +231,11 @@ contextBridge.exposeInMainWorld('stagehand', {
     setup: (opts) => call('engine:setup', opts),
     cancel: () => call('engine:cancel'),
     remove: () => call('engine:remove'),
+  },
+  singer: {
+    status: () => call('singer:status'),
+    get: () => call('singer:get'),
+    remove: () => call('singer:remove'),
   },
   tools: {
     vgmstream: () => call('tools:vgmstream'),

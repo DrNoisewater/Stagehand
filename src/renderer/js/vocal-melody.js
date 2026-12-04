@@ -285,7 +285,7 @@ export function readSyllable(track, s, { skip = 0.03 } = {}) {
  * @param {{t:number, d:number}[]} syl
  * @returns {{p:number|null, c:number[][]|null, q:number}[]}
  */
-export function melodyFromAudio(read, sr, syl) {
+export function melodyFromAudio(read, sr, syl, line = null) {
   const out = new Array(syl.length);
   // stretches of singing: syllables less than 0.6 s apart are followed in one go (20 s at most)
   let i = 0;
@@ -298,7 +298,98 @@ export function melodyFromAudio(read, sr, syl) {
     }
     const track = trackVoice(read, sr, Math.max(0, syl[i].t - 0.3), end + 0.3);
     for (let n = i; n <= k; n++) out[n] = readSyllable(track, syl[n]);
+    if (line) line.push(...singerLine(track, syl.slice(i, k + 1)));
     i = k + 1;
   }
   return out;
+}
+
+/**
+ * 4.50: every note the singer sings, as a pianist would play the tune (PianoVision-style): not one
+ * note per syllable but each step of a run, each held note, each repeated note on a new syllable.
+ * Read off the line only where the words are sung (so backing vocals and bleed between lines stay out).
+ * - a moment's note is held until the voice moves clearly away from it (vibrato and scoops don't
+ *   make new notes);
+ * - a note shorter than 70 ms is a slide on the way to the next one, not a note;
+ * - a note still held when the next syllable starts is struck again there.
+ * @returns {{ t:number, d:number, midi:number }[]}
+ */
+export function singerLine(track, syl) {
+  const { t0, hop, midi, clear } = track;
+  const N = midi.length;
+  const frameOf = (t) => Math.round((t - t0) / hop);
+  // where words are sung
+  const on = new Uint8Array(N);
+  for (const s of syl) for (let f = Math.max(0, frameOf(s.t - 0.06)); f <= Math.min(N - 1, frameOf(s.t + Math.max(s.d, 0.12) + 0.12)); f++) on[f] = 1;
+  // the line, sure moments only, lightly smoothed (a median of five)
+  const v = new Float32Array(N).fill(NaN);
+  const win = [];
+  for (let f = 0; f < N; f++) {
+    if (!on[f] || !(clear[f] >= SURE) || !Number.isFinite(midi[f])) continue;
+    win.length = 0;
+    for (let k = f - 2; k <= f + 2; k++) if (k >= 0 && k < N && on[k] && clear[k] >= SURE && Number.isFinite(midi[k])) win.push(midi[k]);
+    win.sort((a, b) => a - b);
+    v[f] = win[win.length >> 1];
+  }
+  // notes: held while the voice stays within three quarters of a semitone, ended by a gap of 40 ms or more
+  const segs = [];
+  let cur = null;
+  let gap = 0;
+  for (let f = 0; f < N; f++) {
+    const x = v[f];
+    if (!Number.isFinite(x)) {
+      if (cur && ++gap >= 4) (segs.push(cur), (cur = null));
+      continue;
+    }
+    gap = 0;
+    if (cur && Math.abs(x - cur.note) < 0.75) {
+      cur.b = f;
+      cur.vals.push(x);
+      continue;
+    }
+    if (cur) segs.push(cur);
+    cur = { a: f, b: f, note: Math.round(x), vals: [x] };
+  }
+  if (cur) segs.push(cur);
+  // a blip shorter than 70 ms: part of the note it touches (the nearer in pitch), or dropped if alone
+  const MIN = 7;
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i];
+    if (s.b - s.a + 1 >= MIN) continue;
+    const L = i > 0 && segs[i - 1].b >= s.a - 1 ? segs[i - 1] : null;
+    const R = i + 1 < segs.length && segs[i + 1].a <= s.b + 1 ? segs[i + 1] : null;
+    const into = L && R ? (Math.abs(L.note - s.note) <= Math.abs(R.note - s.note) ? L : R) : L || R;
+    if (into) {
+      into.a = Math.min(into.a, s.a);
+      into.b = Math.max(into.b, s.b);
+    }
+    segs.splice(i--, 1);
+  }
+  // each note's pitch: the middle of what was sung on it; the same note again straight after is one note
+  const notes = [];
+  for (const s of segs) {
+    if (s.b - s.a + 1 < MIN) continue;
+    const vals = s.vals.slice().sort((a, b) => a - b);
+    const m = Math.round(vals[vals.length >> 1]);
+    const prev = notes[notes.length - 1];
+    if (prev && prev.midi === m && s.a - prev.b <= 2) {
+      prev.b = s.b;
+      continue;
+    }
+    notes.push({ a: s.a, b: s.b, midi: m });
+  }
+  // struck again where a new syllable starts inside a held note
+  const starts = syl.map((s) => frameOf(s.t)).sort((a, b) => a - b);
+  const out = [];
+  for (const n of notes) {
+    let a = n.a;
+    for (const k of starts) {
+      if (k - a >= MIN && n.b - k >= MIN) {
+        out.push({ t: t0 + a * hop, d: (k - a) * hop, midi: n.midi });
+        a = k;
+      }
+    }
+    out.push({ t: t0 + a * hop, d: (n.b - a + 1) * hop, midi: n.midi });
+  }
+  return out.map((n) => ({ t: Math.round(n.t * 1000) / 1000, d: Math.round(n.d * 1000) / 1000, midi: n.midi }));
 }

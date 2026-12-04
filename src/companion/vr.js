@@ -544,6 +544,39 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   // ------------------------------------------------- the guitar outline --
   const guitar = createGuitarOutline({ colors: STRING });
   base.add(guitar.root);
+  // 4.50: a window onto your real guitar. In the venue (a session that can show your room), a soft
+  // oval around where your guitar sits lets your room through: look down and see your own guitar and
+  // hands, the venue and highway everywhere else. (The headset tells apps where your hands are, but
+  // not what its cameras see, so the window goes where the guitar was placed, not where it's seen.)
+  const realGuitar = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 32, 16),
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      side: THREE.DoubleSide,
+      fog: false,
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.AddEquation,
+      blendSrc: THREE.ZeroFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendSrcAlpha: THREE.ZeroFactor,
+      blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+      vertexShader: 'varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+      // clear in the middle, fading out towards the oval's edge
+      fragmentShader: 'varying vec3 vN; varying vec3 vV; void main() { float a = smoothstep(0.08, 0.55, abs(dot(normalize(vN), normalize(vV)))); gl_FragColor = vec4(0.0, 0.0, 0.0, a); }',
+    })
+  );
+  realGuitar.renderOrder = -10; // after the venue, before the highway, hands and outline
+  realGuitar.visible = false;
+  base.add(realGuitar);
+  function placeRealGuitar() {
+    // the neck runs along x (the body towards +x): from past the headstock to the end of the body
+    realGuitar.position.copy(guitar.root.position);
+    realGuitar.quaternion.copy(guitar.root.quaternion);
+    realGuitar.translateX(0.2);
+    realGuitar.scale.set(0.62, 0.3, 0.3);
+  }
   // 4.43: the piano, when the PC plays piano (falling notes onto a keyboard, on your own piano if lined up)
   const piano = createPianoView(THREE);
   piano.root.visible = false;
@@ -807,6 +840,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     pill.position.set(-0.36 * prefs.size - 0.12, prefs.height + 0.16, -prefs.dist + 0.05);
     pill.lookAt(base.localToWorld(headP.set(0, 0, 0)));
     guitar.place(prefs.guitar);
+    placeRealGuitar();
     piano.place(prefs.piano);
   }
 
@@ -1281,6 +1315,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     if (sparks.instanceColor) sparks.instanceColor.needsUpdate = true;
     // the guitar outline (full VR only: in passthrough you see your own guitar)
     guitar.root.visible = !passthrough && prefs.guitar.on && !pianoOn;
+    realGuitar.visible = !passthrough && sessionMode === 'immersive-ar' && !pianoOn;
     if (guitar.root.visible) {
       let k = 0;
       for (const x of near) {

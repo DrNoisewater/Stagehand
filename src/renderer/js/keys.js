@@ -10,6 +10,7 @@
  * opened before that, and the guitar is left alone.
  */
 import { api } from './api.js';
+import { on } from './store.js';
 import { h, icon, showMenu } from './ui.js';
 import { keyboard } from './midi.js';
 import { pianoSound, SOUNDS, FUNNY, SOUND_GROUPS } from './pianosound.js';
@@ -257,26 +258,49 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem })
       if (token !== S.token) return;
       // songs without the singer's notes in the chart: read them off the recording when it's been split
       const pitched = (src.lyrics || []).filter((w) => w.p >= 36 && w.p <= 96).length;
-      if (src.lyrics && src.lyrics.length && pitched / src.lyrics.length < 0.6 && notesFromStem) {
-        const found = await notesFromStem(song, src.lyrics).catch(() => null);
+      let fromStem = false;
+      // 4.50: with the singer reader, the tune is every note the singer sang, even where the chart has notes
+      const reader = !!(await api.singer.status().catch(() => ({}))).installed;
+      const chartTune = src.lyrics && src.lyrics.length && pitched / src.lyrics.length >= 0.6;
+      if (src.lyrics && src.lyrics.length && (!chartTune || reader) && notesFromStem) {
+        if (reader) paintBadge('Listening to the singer… (about a minute, the first time)');
+        const found = await notesFromStem(song, src.lyrics, { line: true }).catch(() => null);
         if (token !== S.token) return;
-        if (found) src.lyrics = src.lyrics.map((w, i) => (w.p >= 36 && w.p <= 96 ? w : { ...w, p: found[i] === null || found[i] === undefined ? w.p : Math.round(found[i]) }));
+        if (found) fromStem = true;
+        if (found && found.line && (reader || !chartTune)) src.singerLine = found.line;
+        if (found && !chartTune) src.lyrics = src.lyrics.map((w, i) => (w.p >= 36 && w.p <= 96 ? w : { ...w, p: found[i] && Number.isFinite(found[i].p) ? Math.round(found[i].p) : w.p }));
       }
       S.arr = arrange(src);
       S.loading = false;
       pick();
-      if (!keyboard.input) paintBadge('Plug your piano in by USB to play along (you can still watch)');
-      else if (S.arr.sources.tuneless) {
+      if (S.arr.sources.tuneless) {
         // the chart has the words but not the singer's notes: the recording has them, once it's split
         const canSplit = stage.requestStems && !(stage.stems && stage.stems().includes('vocals'));
-        paintBadge('This song’s chart has the words but not the singer’s notes, so the verses are chords for now.', canSplit ? { label: 'Split the song to read the tune', onClick: () => (stage.requestStems(), paintBadge('Splitting… the tune shows the next time you open the song')) } : null);
-      } else paintBadge('');
+        paintBadge('This song’s chart has the words but not the singer’s notes, so the verses are chords for now.', canSplit ? { label: 'Split the song to read the tune', onClick: () => (stage.requestStems(), paintBadge('Splitting… the tune shows by itself when it’s done')) } : null);
+      } else if (fromStem && !reader) {
+        // 4.50: the tune came off the singer's recording with the built-in reader; the add-on reads it far better
+        if (token !== S.token) return;
+        paintBadge('The tune is read from the singer’s recording. Get the singer reader for a much truer tune.', { label: 'Get it (345 MB)', onClick: async () => {
+          paintBadge('Downloading the singer reader… (see Activity)');
+          const { extra } = await import('./extras.js');
+          await extra('singer').get();
+          if ((await api.singer.status().catch(() => ({}))).installed && token === S.token) (S.arr = null), prepare();
+        } });
+      } else if (!keyboard.input) paintBadge('Plug your piano in by USB to play along (you can still watch)');
+      else paintBadge('');
     } catch (e) {
       if (token !== S.token) return;
       S.loading = false;
       paintBadge(`Couldn’t write the piano part: ${e.message}`);
     }
   }
+
+  // the song finished splitting while its piano part had no tune: write it again with the singer's notes
+  on('stems-update', (u) => {
+    if (!u || u.state !== 'ready' || !S.song || u.songId !== S.song.id || !S.arr || !S.arr.sources.tuneless || S.loading) return;
+    S.arr = null;
+    if (live() && !view.hidden) prepare();
+  });
 
   async function begin() {
     if (!live() || !S.song) return;

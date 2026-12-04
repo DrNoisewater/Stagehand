@@ -238,7 +238,7 @@ export function createHighway(stage) {
     root,
     stage,
     parts: pianoParts,
-    notesFromStem: (song, lyrics) => notesFromStem(song, lyrics.map((w) => ({ t: w.t, d: w.d || 0.3 })), stage.engine),
+    notesFromStem: (song, lyrics, opts) => notesFromStem(song, lyrics.map((w) => ({ t: w.t, d: w.d || 0.3 })), stage.engine, opts),
     onAsk: () => playAs('piano'),
     onShow: (on) => {
       root.classList.toggle('hw-keys-on', on);
