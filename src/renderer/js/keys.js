@@ -12,7 +12,7 @@
 import { api } from './api.js';
 import { h, icon, showMenu } from './ui.js';
 import { keyboard } from './midi.js';
-import { pianoSound, SOUNDS, FUNNY } from './pianosound.js';
+import { pianoSound, SOUNDS, FUNNY, SOUND_GROUPS } from './pianosound.js';
 import { arrange, KeysJudge, KEYS_LEVELS, noteName } from './piano-arrange.js';
 import { createSheet } from './piano-sheet.js';
 
@@ -403,7 +403,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem })
         submenu: [
           { label: 'From the piano', hint: check(() => !pianoSound.on), keep: true, onClick: () => pianoSound.setOn(false) },
           '-',
-          ...SOUNDS.map(([id, label]) => ({ label: FUNNY.has(id) ? `${label} 🤪` : label, hint: check(() => pianoSound.on && pianoSound.voice === id), keep: true, onClick: () => (pianoSound.setVoice(id), pianoSound.on || pianoSound.setOn(true)) })),
+          ...SOUND_GROUPS.map(([g, glabel]) => ({ label: glabel, submenu: SOUNDS.filter((x) => x[2] === g).map(([id, label]) => ({ label: FUNNY.has(id) ? `${label} 🤪` : label, hint: check(() => pianoSound.on && pianoSound.voice === id), keep: true, onClick: () => (pianoSound.setVoice(id), pianoSound.on || pianoSound.setOn(true)) })) })),
         ],
       },
       { label: 'Piano size', submenu: KEYS_SIZES.map(([id, label]) => ({ label, hint: P('size', id), keep: true, onClick: () => (setPref('size', id), S.arr && rerange()) })) },
@@ -846,3 +846,6 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem })
     state: S, // tests
   };
 }
+
+// 4.44: the Piano tab (pianopage.js) shows and changes the same choices
+export { prefs as keysPrefs, setPref as setKeysPref, GLOWS as KEYS_GLOWS, BACKDROPS as KEYS_BACKDROPS, HANDS as KEYS_HANDS };

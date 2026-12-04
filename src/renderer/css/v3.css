@@ -51,7 +51,8 @@
 #app.page-progress #page-progress,
 #app.page-coach #page-coach,
 #app.page-karaoke #page-karaoke,
-#app.page-greenroom #page-greenroom { display: flex !important; }
+#app.page-greenroom #page-greenroom,
+#app.page-piano #page-piano { display: flex !important; }
 #app.page-songs #library { display: flex !important; }
 #app.page-songs #inspector { display: block !important; }
 #app.page-discover .workspace { grid-template-columns: var(--sidebar-w) minmax(0, 1fr); }
@@ -2495,3 +2496,6 @@ button.sg-label:hover { color: var(--ink); }
 .sg-top .sg-name { font-size: 11.5px; }
 .sg-top.sg-bare .sg-slot:not(.vacant) { flex-direction: row; align-items: center; justify-content: center; height: 28px; padding: 0; }
 .sg-top.sg-bare .sg-slot:not(.vacant) .sg-k { height: 20px; font-size: 11.5px; }
+/* 4.44: the parts (Lead, Rhythm, Bass…) on the left, the ways to play (Sing & play, Karaoke, Piano, Watch…) apart on the right */
+.hw-chip.hw-sing-chip { margin-left: 30px; position: relative; overflow: visible; }
+.hw-chip.hw-sing-chip::before { content: ''; position: absolute; left: -16px; top: 18%; bottom: 18%; width: 2px; border-radius: 1px; background: var(--rule, #3b4248); pointer-events: none; }

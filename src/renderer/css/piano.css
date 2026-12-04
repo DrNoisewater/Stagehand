@@ -1,0 +1,70 @@
+/* 4.44: the Piano tab (js/pianopage.js). Follows your appearance like the other pages. */
+#page-piano { --pn: var(--gel-piano, #9bdb5a); gap: 16px; }
+.pn-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.pn-title { display: flex; flex-direction: column; gap: 2px; }
+.pn-title small { color: var(--ink-3); }
+.pn-head select { max-width: 260px; }
+.pn-status { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid var(--rule); border-radius: 999px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
+.pn-status i { width: 9px; height: 9px; border-radius: 50%; background: var(--ink-3); }
+.pn-status.ok i { background: var(--ok, #6fdc6f); box-shadow: 0 0 10px var(--ok, #6fdc6f); }
+.pn-status.off i { background: var(--danger, #ff5d5d); }
+#page-piano h2 { margin: 0 0 10px; font-size: 13px; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
+#page-piano .card { margin: 0; padding: 14px 16px; min-width: 0; }
+.pn-bar { display: flex; align-items: center; gap: 14px; min-width: 0; flex-wrap: wrap; }
+.pn-bar h2 { margin: 0 !important; }
+.pn-opts { margin-top: 10px; }
+.pn-gap { width: 8px; }
+.pn-lab { color: var(--ink-3); font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; min-width: 92px; }
+.pn-opts .pn-lab { min-width: 0; }
+.pn-seg button { min-width: 40px; }
+.pn-learn { color: var(--pn); font-weight: 800; }
+/* what you're holding */
+.pn-now { display: flex; align-items: center; gap: 12px; min-height: 30px; }
+.pn-chord { min-width: 60px; font-size: 24px; font-weight: 900; color: var(--pn); font-variant-numeric: tabular-nums; }
+.pn-held { color: var(--ink-2); font-size: 13px; }
+.pn-pedal { padding: 2px 9px; border: 1px solid var(--rule); border-radius: 999px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3); }
+.pn-pedal.on { color: #111; background: var(--pn); border-color: var(--pn); box-shadow: 0 0 12px var(--pn); }
+.pn-vel { width: 70px; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 12%, transparent); overflow: hidden; }
+.pn-vel i { display: block; height: 100%; background: var(--pn); transition: width .08s; }
+/* the keys, with notes rising above them */
+.pn-kbwrap { position: relative; margin-top: 12px; border-radius: 6px; overflow: hidden; background: linear-gradient(#0c0d10, #15171b); }
+.pn-trail { display: block; width: 100%; height: 170px; }
+.pn-kb { position: relative; height: clamp(120px, 15vw, 190px); user-select: none; touch-action: none; border-top: 3px solid #7a1f1f; }
+.pn-key { position: absolute; top: 0; box-sizing: border-box; cursor: pointer; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px; transition: background .05s; }
+.pn-key.white { height: 100%; background: linear-gradient(#f3f1ea, #fffef9 85%, #e4e0d6); border: 1px solid #2a2a2a; border-top: 0; border-radius: 0 0 5px 5px; z-index: 1; }
+.pn-key.black { height: 62%; background: linear-gradient(#2b2b2e, #0b0b0c); border: 1px solid #000; border-radius: 0 0 4px 4px; z-index: 2; box-shadow: inset 0 -5px 0 #3a3a3e; }
+.pn-key.on.white { background: linear-gradient(color-mix(in srgb, var(--c) calc(var(--v) * 100%), #fff), var(--c)); box-shadow: 0 0 22px var(--c); }
+.pn-key.on.black { background: linear-gradient(var(--c), color-mix(in srgb, var(--c) 60%, #000)); box-shadow: 0 0 18px var(--c); }
+.pn-name { display: none; font-size: 10px; font-weight: 800; color: #555; pointer-events: none; }
+.pn-key.black .pn-name { color: #bbb; font-size: 9px; }
+.pn-kb[data-names='all'] .pn-name, .pn-kb[data-names='c'] .pn-key.c .pn-name { display: block; }
+.pn-key.mid .pn-name { display: block; color: var(--pn); filter: brightness(.7); }
+.pn-key.on .pn-name { color: #111; }
+/* the two-up cards */
+.pn-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 1000px) { .pn-grid { grid-template-columns: 1fr; } }
+.pn-row { display: flex; align-items: center; gap: 12px; margin: 10px 0; min-width: 0; }
+.pn-row select { flex: 1; min-width: 0; }
+.pn-row .glow-range { flex: 1; }
+.pn-hint { color: var(--ink-3); font-size: 13px; margin: 6px 0; }
+.pn-check { gap: 8px; color: var(--ink-2); cursor: pointer; }
+.pn-voices { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; margin: 10px 0; }
+.pn-voice { padding: 10px; border: 1px solid var(--rule); border-radius: 6px; background: color-mix(in srgb, var(--ink) 4%, transparent); color: var(--ink-2); font: inherit; font-weight: 700; cursor: pointer; text-align: left; }
+.pn-voice:hover { color: var(--ink); border-color: var(--ink-3); }
+.pn-voice[aria-pressed='true'] { color: var(--ink); border-color: var(--pn); box-shadow: inset 0 0 0 1px var(--pn), 0 0 14px -4px var(--pn); }
+.pn-recbtn { display: inline-flex; align-items: center; gap: 8px; }
+.pn-recbtn i { width: 12px; height: 12px; border-radius: 50%; background: #ff4b4b; }
+.pn-recbtn.on i { border-radius: 2px; animation: pn-blink 1s infinite; }
+@keyframes pn-blink { 50% { opacity: .3; } }
+.pn-find { width: 100%; margin: 6px 0 8px; }
+.pn-list { display: flex; flex-direction: column; gap: 4px; max-height: 320px; overflow-y: auto; }
+.pn-song { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--ink-2); font: inherit; text-align: left; cursor: pointer; }
+.pn-song:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); border-color: var(--rule); }
+.pn-song > span:first-child { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.pn-song b, .pn-song small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pn-song small { color: var(--ink-3); }
+.pn-go { display: inline-flex; align-items: center; gap: 6px; color: var(--pn); font-weight: 800; font-size: 12px; }
+.pn-go .i { width: 16px; height: 16px; }
+.pn-voicelist { max-height: 420px; overflow-y: auto; padding-right: 4px; }
+.pn-group { margin: 12px 0 4px; font-size: 11px; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
+.pn-voicelist .pn-voices { margin: 4px 0; }

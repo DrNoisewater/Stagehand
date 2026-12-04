@@ -403,8 +403,11 @@ async function enter(mode) {
   }
 }
 $('preview').onclick = () => enter('preview');
-$('enterVr').onclick = () => enter('vr');
-$('enterAr').onclick = () => enter('ar');
+$('enterVr').onclick = $('topVr').onclick = () => enter('vr');
+$('enterAr').onclick = $('topAr').onclick = () => enter('ar');
+// 4.44: straight into the headset from the highway preview too (the stage is already running)
+$('stageVr').onclick = () => enter('vr');
+$('stageAr').onclick = () => enter('ar');
 $('stageBack').onclick = () => (stage ? stage.exit() : closeStage());
 $('stageMenu').onclick = () => stage && stage.menu.toggle();
 addEventListener('keydown', (e) => {
@@ -414,10 +417,10 @@ setInterval(() => {
   if (stage && !$('stageWrap').hidden) $('stageInfo').textContent = `${stage.stats.fps} fps · ${stage.stats.drawn} notes`;
 }, 1000);
 if (navigator.xr) {
-  navigator.xr.isSessionSupported('immersive-vr').then((ok) => ($('enterVr').hidden = !ok)).catch(() => {});
+  navigator.xr.isSessionSupported('immersive-vr').then((ok) => { for (const id of ['enterVr', 'topVr', 'stageVr']) $(id).hidden = !ok; }).catch(() => {});
   navigator.xr.isSessionSupported('immersive-ar').then((ok) => {
     arOk = !!ok;
-    $('enterAr').hidden = !ok;
+    for (const id of ['enterAr', 'topAr', 'stageAr']) $(id).hidden = !ok;
   }).catch(() => {});
 }
 function drawVrNote() {

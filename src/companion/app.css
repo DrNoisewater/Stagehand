@@ -95,3 +95,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .parts-pick .part.bass.on { background: var(--gel-bass); color: #111; }
 .ico-svg { display: block; margin: 0 auto; width: 26px; height: 26px; }
 .stage-menu { left: auto; right: 16px; top: 56px; }
+/* 4.44: Enter VR at the top of the page and of the highway preview, one tap from anywhere */
+.top-go { display: flex; gap: 10px; justify-content: center; margin: 0 0 14px; }
+.top-go:not(:has(button:not([hidden]))) { display: none; }
+.stage-go { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; z-index: 2; }

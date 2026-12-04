@@ -24,6 +24,7 @@ import './progress.js';
 import './coach.js';
 import './room.js';
 import './greenroom.js';
+import './pianopage.js'; // 4.44: the Piano tab
 import './stemformat.js';
 import { rig } from './rig.js';
 import { nudgeSpeed } from './speedpop.js';
