@@ -125,6 +125,8 @@ export function layout(m, c) {
     b('speedVal', 256, 550, 140, 92, 'value', pctOf(c.speed));
     b('speed+', 402, 550, 110, 92, 'btn', '+', { off: !has });
     b('speed1', 524, 550, 160, 92, 'btn', '100%', { off: !has, on: (c.speed || 1) === 1 });
+    // 4.48: play this song on piano, straight from the headset (falling notes onto your keys)
+    b('piano', 696, 550, 312, 92, 'primary', 'Play on piano', { off: !has, on: !!c.piano, sub: c.piano ? 'on now' : 'falling notes' });
     b('timingLabel', 16, 656, 240, 92, 'label', 'Note timing', { sub: 'for the headset' });
     b('offsetVal', 256, 656, 180, 92, 'value', p.offset ? `${p.offset > 0 ? '+' : ''}${p.offset} ms` : '0 ms');
     b('sooner', 448, 656, 270, 92, 'btn', 'Notes sooner');

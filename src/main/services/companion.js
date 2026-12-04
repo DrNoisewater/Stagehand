@@ -607,6 +607,7 @@ exit 0`;
     if (m.type === 'seek' && Number.isFinite(Number(m.t))) return this.emit('cmd', { type: 'seek', t: Math.max(0, Number(m.t)) });
     // 4.19: everything from inside the headset: start over, the part, the speed
     if (m.type === 'restart') return this.emit('cmd', { type: 'seek', t: 0 });
+    if (m.type === 'mode' && m.mode === 'piano' && typeof m.id === 'string' && this.library.get(m.id)) return this.emit('cmd', { type: 'mode', mode: 'piano', id: m.id });
     if (m.type === 'part' && typeof m.id === 'string' && this.parts && this.parts.list.some((p) => p.id === m.id)) return this.emit('cmd', { type: 'part', id: m.id });
     if (m.type === 'speed' && Number.isFinite(Number(m.to))) return this.emit('cmd', { type: 'speed', to: Math.max(0.25, Math.min(1.5, Number(m.to))) });
     if (m.type === 'library') return c.send(JSON.stringify(this._libraryMsg()));
