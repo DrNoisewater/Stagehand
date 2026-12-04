@@ -65,3 +65,6 @@
 .pn-song small { color: var(--ink-3); }
 .pn-go { display: inline-flex; align-items: center; gap: 6px; color: var(--pn); font-weight: 800; font-size: 12px; }
 .pn-go .i { width: 16px; height: 16px; }
+.pn-voicelist { max-height: 420px; overflow-y: auto; padding-right: 4px; }
+.pn-group { margin: 12px 0 4px; font-size: 11px; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
+.pn-voicelist .pn-voices { margin: 4px 0; }

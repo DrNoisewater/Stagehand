@@ -11,7 +11,7 @@
 import { state, on, songModes } from './store.js';
 import { h, icon, toast } from './ui.js';
 import { keyboard } from './midi.js';
-import { pianoSound, SOUNDS, FUNNY, TOUCH } from './pianosound.js';
+import { pianoSound, SOUNDS, FUNNY, SOUND_GROUPS, TOUCH } from './pianosound.js';
 import { KEYS_LEVELS, bestChord, chordName } from './piano-arrange.js';
 import { KEYS_LOOKS, KEYS_COLOURS, KEYS_SIZES, keysPrefs, setKeysPref, KEYS_GLOWS, KEYS_BACKDROPS, KEYS_HANDS } from './keys.js';
 import { runMode } from './playmodes.js';
@@ -371,17 +371,21 @@ function paintSound() {
     const ok = await pianoSound.setOn(v);
     if (v) toast(ok ? { title: 'Stagehand plays your piano', message: 'Turn the piano’s own volume down so you hear only this.' } : { title: 'No piano yet', message: keyboard.error || 'Plug it in by USB and turn it on. The sound starts when it’s found.', kind: 'err' });
   });
-  const cards = h('div.pn-voices');
-  for (const [id, label] of SOUNDS) {
-    const b = h('button.pn-voice', { type: 'button', 'aria-pressed': String(pianoSound.voice === id), text: FUNNY.has(id) ? `${label} 🤪` : label });
-    b.onclick = async () => {
-      pianoSound.setVoice(id);
-      for (const x of cards.children) x.setAttribute('aria-pressed', String(x === b));
-      await pianoSound.ready();
-      pianoSound.noteOn(60, 90, true);
-      setTimeout(() => pianoSound.noteOff(60), 350);
-    };
-    cards.append(b);
+  const cards = h('div.pn-voicelist');
+  for (const [g, glabel] of SOUND_GROUPS) {
+    const row = h('div.pn-voices');
+    cards.append(h('h3.pn-group', { text: glabel }), row);
+    for (const [id, label] of SOUNDS.filter((x) => x[2] === g)) {
+      const b = h('button.pn-voice', { type: 'button', 'aria-pressed': String(pianoSound.voice === id), text: FUNNY.has(id) ? `${label} 🤪` : label });
+      b.onclick = async () => {
+        pianoSound.setVoice(id);
+        for (const x of cards.querySelectorAll('.pn-voice')) x.setAttribute('aria-pressed', String(x === b));
+        await pianoSound.ready();
+        pianoSound.noteOn(60, 90, true);
+        setTimeout(() => pianoSound.noteOff(60), 350);
+      };
+      row.append(b);
+    }
   }
   const vol = h('input.glow-range', { type: 'range', min: '0', max: '1', step: '0.05', value: String(pianoSound.volume), 'aria-label': 'Volume', style: { '--g': 'var(--gel-piano)', '--p': `${Math.round(pianoSound.volume * 100)}%` } });
   vol.oninput = () => {
