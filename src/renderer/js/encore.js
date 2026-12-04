@@ -582,7 +582,22 @@ function say(html, options, hold) {
   const done = () => {
     E.s.talking = false;
     btns.forEach((btn, j) => setTimeout(() => my === E.typing && btn.classList.add('in'), 70 * j));
-    if (hold) setTimeout(() => my === E.typing && hide(), hold);
+    // the user (2026-12-04): nothing of his should need closing. Every line goes by itself after a
+    // reading pause (longer with buttons, to choose), then he goes a few seconds later. Not while
+    // the pointer is on him or his bubble, and not during the App tour.
+    const wait = hold || Math.min(14000, 2600 + chars.length * 45 + (btns.length ? 4000 : 0));
+    const hovered = () => !!(E.bubble.matches(':hover') || (E.fig && E.fig.matches(':hover')));
+    const away = () => {
+      if (my !== E.typing) return;
+      if (hovered() || (touring && !hold)) return setTimeout(away, 1500);
+      if (hold) return hide();
+      E.typing++;
+      E.bubble.classList.remove('show');
+      E.s.talking = false;
+      const after = E.typing;
+      setTimeout(() => after === E.typing && !hovered() && hide(), 3000);
+    };
+    setTimeout(away, wait);
   };
   let i = 0;
   const step = () => {
