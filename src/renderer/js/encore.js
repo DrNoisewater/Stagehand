@@ -789,6 +789,7 @@ export function hide({ force = false } = {}) {
  */
 export const FEATURES = [
   { id: '4.43-pianosound', acts: ['cackle'], text: 'Your piano can sound like a grand, an organ, a trumpet… or a fart. Pick it in the Piano chip’s <em>Sound</em> menu, and turn the piano’s own volume down.' },
+  { id: '4.48-entervr', acts: ['present'], text: 'On the highway, next to Watch: <em>Enter VR</em>. Headset connected? It shows a big Enter VR there, one tap and you’re in. Not yet? It shows the address and code, big, and carries on the moment the headset joins.' },
   { id: '4.47-filewarn', acts: ['present'], text: 'In the song finder, a Mac or console song file now gets a <em>red box</em>: get the one ending in <em>_p</em>, the PC file. The right one gets a green tick, and on Google Drive, Dropbox, MediaFire and Pixeldrain I press <em>Download</em> for you.' },
   { id: '4.46-space', acts: ['present'], text: 'New background: <em>Deep space</em>. Drift slowly through the stars… then play fast and watch it rip into a wormhole. Pick it in <em>Jam</em> or as your venue.' },
   { id: '4.46-pedals', acts: ['present'], text: 'All three piano pedals work now: <em>Soft</em>, <em>Middle</em> and the sustain pedal (half-pedalling too). Piano parts show when to pedal: a gold bar on the left as the notes fall, and <em>Ped.</em> in the sheet music.' },

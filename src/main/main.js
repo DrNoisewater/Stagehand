@@ -1050,6 +1050,7 @@ function registerIpc() {
   handle('companion:setOn', (on) => companion.setOn(!!on));
   handle('companion:forget', (id) => companion.forget(String(id || '')));
   handle('companion:newCode', () => companion.newCode());
+  handle('companion:askVr', () => companion.askVr());
   handle('companion:allowFirewall', () => companion.allowFirewall()); // 4.18: asks Windows (one prompt) to let the headset in
   ipcMain.on('companion:state', (_e, st) => companion && companion.pushState(st));
   ipcMain.on('companion:chart', (_e, ch) => companion && companion.pushChart(ch));

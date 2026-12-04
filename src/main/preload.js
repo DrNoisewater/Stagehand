@@ -241,6 +241,7 @@ contextBridge.exposeInMainWorld('stagehand', {
     setOn: (on) => call('companion:setOn', on),
     forget: (id) => call('companion:forget', id),
     newCode: () => call('companion:newCode'),
+    askVr: () => call('companion:askVr'),
     allowFirewall: () => call('companion:allowFirewall'),
     state: (st) => ipcRenderer.send('companion:state', st),
     chart: (ch) => ipcRenderer.send('companion:chart', ch),

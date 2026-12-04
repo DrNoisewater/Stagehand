@@ -343,6 +343,14 @@ class Companion extends EventEmitter {
     for (const c of this.conns) if (c.device) c.send(text);
   }
 
+  /** 4.48: the highway's Enter VR: every connected headset shows its big Enter VR (one tap there starts it). */
+  askVr() {
+    const text = JSON.stringify({ type: 'ask-vr', at: Date.now() });
+    let n = 0;
+    for (const c of this.conns) if (c.device) c.send(text), n++;
+    return n;
+  }
+
   /** The notes of the part the PC's highway shows (once per song and part), for the VR highway. */
   pushChart(chart) {
     if (!chart || typeof chart !== 'object' || !chart.song) return;

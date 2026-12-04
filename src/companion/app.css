@@ -99,3 +99,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .top-go { display: flex; gap: 10px; justify-content: center; margin: 0 0 14px; }
 .top-go:not(:has(button:not([hidden]))) { display: none; }
 .stage-go { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; z-index: 2; }
+/* 4.48: the PC's Enter VR: one big glowing button over everything */
+.ask-vr { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(5, 7, 12, .88); }
+.ask-vr-box { display: grid; gap: 18px; justify-items: center; text-align: center; }
+.ask-vr-k { margin: 0; font-size: 20px; font-weight: 700; color: var(--tungsten); letter-spacing: .02em; }
+.ask-vr-go { height: 96px; padding: 0 64px; font-size: 32px; border-radius: 48px; box-shadow: 0 0 0 8px rgba(255, 181, 71, .2), 0 0 60px rgba(255, 181, 71, .55); animation: askVrPulse 1.6s ease-in-out infinite; }
+.ask-vr-no { background: none; border: 0; color: var(--ink-3, #9aa3b5); font-size: 16px; padding: 8px 16px; }
+@keyframes askVrPulse { 50% { box-shadow: 0 0 0 16px rgba(255, 181, 71, .08), 0 0 90px rgba(255, 181, 71, .75); } }
+@media (prefers-reduced-motion: reduce) { .ask-vr-go { animation: none; } }
