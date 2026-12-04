@@ -120,6 +120,13 @@ test('Medium: the chord’s root in the left hand, in the bass’s rhythm', () =
   assert.ok(L.every((n) => n.midi >= 28 && n.midi <= 55));
 });
 
+test('pedal marks: none on Easy, down with each chord that rings and up before the next', () => {
+  assert.deepStrictEqual(song.pedals.easy, []);
+  const P = song.pedals.hard;
+  assert.ok(P.length >= 2, JSON.stringify(P));
+  for (let i = 0; i + 1 < P.length; i++) assert.ok(P[i].t + P[i].d < P[i + 1].t, 'lifted before the next one');
+});
+
 test('Hard: the bass on the beats (repeats held), and the chord under the tune', () => {
   const H = song.levels.hard;
   const L = H.filter((n) => n.hand === 'L');

@@ -5,7 +5,7 @@
  * Settings), let go when nobody needs it.
  *
  * Events: 'note' { midi, vel, on, at } (at: page time in ms, as performance.now()),
- * 'pedal' { down }, 'change' (keyboards plugged or unplugged, or picked).
+ * 'pedal' { down, value 0–1 }, 'softpedal' { down }, 'midpedal' { down }, 'change' (keyboards plugged or unplugged, or picked).
  */
 const KEY = 'stagehand.midi';
 
@@ -118,8 +118,13 @@ export const keyboard = new (class extends EventTarget {
       this.held.delete(d[1]);
       this.dispatchEvent(Object.assign(new Event('note'), { midi: d[1], vel: 0, on: false, at }));
     } else if (kind === 0xb0 && d[1] === 64) {
+      // the sustain pedal: many digital pianos send how far down it is (half-pedalling), others just down or up
       this.pedal = d[2] >= 64;
-      this.dispatchEvent(Object.assign(new Event('pedal'), { down: this.pedal }));
+      this.dispatchEvent(Object.assign(new Event('pedal'), { down: this.pedal, value: d[2] / 127 }));
+    } else if (kind === 0xb0 && d[1] === 67) {
+      this.dispatchEvent(Object.assign(new Event('softpedal'), { down: d[2] >= 64 })); // the soft pedal (left)
+    } else if (kind === 0xb0 && d[1] === 66) {
+      this.dispatchEvent(Object.assign(new Event('midpedal'), { down: d[2] >= 64 })); // the middle pedal (sostenuto)
     }
   }
 })();

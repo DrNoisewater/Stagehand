@@ -24,6 +24,8 @@
 .pn-held { color: var(--ink-2); font-size: 13px; }
 .pn-pedal { padding: 2px 9px; border: 1px solid var(--rule); border-radius: 999px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3); }
 .pn-pedal.on { color: #111; background: var(--pn); border-color: var(--pn); box-shadow: 0 0 12px var(--pn); }
+.pn-pedals { display: inline-flex; gap: 4px; }
+.pn-pedal.half { color: var(--pn); border-color: var(--pn); background: linear-gradient(90deg, color-mix(in srgb, var(--pn) 45%, transparent) var(--depth), transparent var(--depth)); }
 .pn-vel { width: 70px; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 12%, transparent); overflow: hidden; }
 .pn-vel i { display: block; height: 100%; background: var(--pn); transition: width .08s; }
 /* the keys, with notes rising above them */

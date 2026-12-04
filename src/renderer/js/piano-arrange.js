@@ -10,6 +10,8 @@
  *   and the bass's notes, beat by beat, named as on a lead sheet (E5, Am, G7).
  * - The left hand keeps it light: the bass's notes on the beats (Hard, Expert
  *   in octaves), or the chord's root (Medium). Easy is the tune on its own.
+ * - Pedal marks (Medium and up): down with each chord that rings, up just
+ *   before the next, as sheet music writes "Ped." under the bass staff.
  * - Everything sits on the song's own beats and bars, so it reads as sheet
  *   music: a note starts on a sixteenth and lasts whole sixteenths.
  */
@@ -741,6 +743,28 @@ export function arrange({ lead = null, rhythm = null, bass = null, lyrics = [], 
     return out.filter((x, i) => !out.slice(Math.max(0, i - 6), i).some((y) => y.midi === x.midi && y.k === x.k));
   }
 
+  // the sustain pedal, as a pianist pedals a song: down just after each chord change, up just before the next
+  // (legato pedalling, so one chord doesn't smear into the next). Only where a chord rings for two beats or more
+  // and the bass under it isn't running through notes; never on Easy.
+  const pedalMarks = [];
+  for (const c of chords) {
+    if (c.len < TPB * 2) continue;
+    const moves = new Set(bassLine.filter((n) => n.k >= c.k && n.k < c.k + c.len).map((n) => n.midi));
+    if (moves.size > 2) continue;
+    const prev = pedalMarks[pedalMarks.length - 1];
+    if (prev && prev.k + prev.len >= c.k) prev.len = c.k - prev.k; // lift right before the change
+    pedalMarks.push({ k: c.k, len: c.len });
+  }
+  const pedals = {};
+  for (const lv of ['medium', 'hard', 'expert']) {
+    pedals[lv] = pedalMarks.filter((x) => x.len >= TPB).map((x) => {
+      const t = grid.timeOf(x.k);
+      // up a sixteenth early, down a hair after the chord (the change is caught cleanly)
+      return { k: x.k, len: x.len, t: t + 0.04, d: Math.max(0.1, grid.timeOf(x.k + x.len) - t - 0.08) };
+    });
+  }
+  pedals.easy = [];
+
   for (const list of Object.values(levels)) {
     list.sort((a, b) => a.k - b.k || a.midi - b.midi);
     // the hands never reach for the same key at once: the left hand moves down an octave
@@ -765,7 +789,7 @@ export function arrange({ lead = null, rhythm = null, bass = null, lyrics = [], 
   const sources = { voice: voc.length > 0, riff: riff.length > 0, bass: ev.bass.length > 0, rhythm: ev.rhythm.length > 0, tuneless };
   // the words, for the sheet (under the tune; on their own where the tune isn't known)
   const words = (lyrics || []).map((w) => ({ k: grid.q(w.t), text: String(w.w || '').replace(/\+$/, '').replace(/-+$/, '-') }));
-  return { grid, key, feel, chords, levels, sources, words };
+  return { grid, key, feel, chords, levels, sources, words, pedals };
 }
 
 /** Where a note sits on a staff: { step (diatonic, C4 = 28), acc: -1|0|1 } in a key. */
