@@ -43,6 +43,8 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
+**Not released yet (2026-12-04): piano sound quicker, sustain pedal clean.** The user played PianoVision with Stagehand making the piano's sound: "worked great", wanted less delay; the far-right (sustain) pedal "really messed up the sound". `pianosound.js`: with no song playing, notes go through a quick path of its own (`AudioContext({ latencyHint: 'interactive' })`, the song's speakers via `engine.sinkId`, closed when Stagehand's sound is switched off); while a song plays, the song's bus as before (`paths.song` / `paths.live`, each voice keeps its own ctx). Pedal: the 4.46 half-pedal fades are gone (notes faded for seconds after the pedal was up); now down past 60%, up below 35%, lifting damps cleanly. Soft and middle pedals unchanged. `keys.test.mjs` ok; not heard.
+
 ### 4.48.0 — Enter VR on the highway, VR menu fix, Play on piano in the headset, the window always shows (2026-12-04; not tried on the user's PC)
 
 **Window never showing** (user on 4.47.0: "the app does not show up, I hear the speaker click"; a PC restart fixed it, so likely a stuck earlier launch). Cause not found: 4.45→4.47 renderer files all parse and every named import resolves; main window code unchanged. Safety nets in `main.js`: window shown after 6 s even if `ready-to-show` never fires (logged), page reloaded if its process dies, opening Stagehand again shows a hidden window and centres one that's off every screen. 

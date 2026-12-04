@@ -4,8 +4,12 @@
  * silly ones (fart, cat, laser). Every sound is made on the fly: nothing to download.
  * Turn your piano's own speakers down (or its volume to 0) so you hear only this.
  *
- * Plays through the app's sound bus for extra sounds (engine.extraOut()), so it reaches the sound engine like the song.
- * The sustain pedal holds notes (part way down: they fade), the soft pedal plays quieter, the middle pedal holds the notes already down. Settings › Guitar & bass › Piano keyboard, and the Piano chip's menu.
+ * Two ways out (4.49): while a song plays, through the app's sound bus for extra sounds (engine.extraOut()),
+ * so it stays in time with the song; with no song playing (you play along with PianoVision, or just play),
+ * through its own quick sound path, the shortest delay Windows gives, to the same speakers.
+ * The sustain pedal holds notes and lets them go cleanly when it comes up (4.49: down past 60%, up below
+ * 35%, so a pedal that sends every position doesn't flutter); the soft pedal plays quieter; the middle pedal
+ * holds the notes already down. Settings › Guitar & bass › Piano keyboard, and the Piano chip's menu.
  */
 import { keyboard } from './midi.js';
 import { engine } from './stage.js';
@@ -30,12 +34,11 @@ export const pianoSound = new (class extends EventTarget {
   constructor() {
     super();
     this.p = load();
-    this.ctx = null;
-    this.out = null;
+    this.ctx = null; // (the sound path used last)
+    this.paths = { song: null, live: null }; // { ctx, out, dry, wet, noise } each
     this.voices = new Map(); // midi → voice
     this.held = new Set(); // keys let go while a pedal holds them
     this.pedal = false;
-    this.depth = 0; // how far the sustain pedal is down, 0–1 (half-pedalling between)
     this.soft = false; // the soft pedal: quieter and gentler
     this.keysDown = new Set(); // the keys held down right now
     this.sost = new Set(); // the middle pedal: the keys that were down when it was pressed, held until it comes up
@@ -88,6 +91,10 @@ export const pianoSound = new (class extends EventTarget {
     keyboard.removeEventListener('midpedal', this._mid);
     if (!on) {
       this.allOff();
+      // the quick sound path lets go of the speakers once the last note has faded
+      const live = this.paths.live;
+      this.paths.live = null;
+      if (live) setTimeout(() => live.ctx.close().catch(() => {}), 400);
       keyboard.stop('sound');
       return true;
     }
@@ -106,37 +113,55 @@ export const pianoSound = new (class extends EventTarget {
   }
   setVolume(v) {
     this.p.vol = Math.max(0, Math.min(1, Number(v) || 0));
-    if (this.out && this.ctx) this.out.gain.setTargetAtTime(this.p.vol, this.ctx.currentTime, 0.02);
+    for (const P of Object.values(this.paths)) if (P) P.out.gain.setTargetAtTime(this.p.vol, P.ctx.currentTime, 0.02);
     this._save();
   }
 
-  /** The sound path: built on the app's extra-sounds bus, rebuilt when the song player is. */
-  _ctx() {
-    if (this.ctx && engine.ctx === this.ctx) return this.ctx;
-    if (!this._building) this._building = this._build().finally(() => (this._building = null));
-    return null;
+  /**
+   * The sound path for a note now: the song's bus while a song plays (in time with it), else the quick
+   * one of its own (much less delay: 4.49, the user played along with PianoVision). Null while one is
+   * still being made (a moment, the first time).
+   */
+  _path() {
+    const kind = engine.playing ? 'song' : 'live';
+    const P = this.paths[kind];
+    if (P && (kind === 'live' || engine.ctx === P.ctx)) return P;
+    if (!this._building) this._building = this._build(kind).finally(() => (this._building = null));
+    // (the other path, if it's there, plays meanwhile)
+    const other = this.paths[kind === 'song' ? 'live' : 'song'];
+    return other && (other === this.paths.live || engine.ctx === other.ctx) ? other : null;
   }
-  async _build() {
-    const { ctx, node } = await engine.extraOut();
-    if (this.ctx === ctx) return;
-    this.voices.clear();
-    this.held.clear();
-    this.ctx = ctx;
+  _ctx() {
+    const P = this._path();
+    return P ? P.ctx : null;
+  }
+  async _build(kind) {
+    let ctx;
+    let node;
+    if (kind === 'song') ({ ctx, node } = await engine.extraOut());
+    else {
+      ctx = new AudioContext({ latencyHint: 'interactive' });
+      // the same speakers as the song when one was picked
+      if (engine.sinkId && ctx.setSinkId) await ctx.setSinkId(engine.sinkId).catch(() => {});
+      if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+      node = ctx.destination;
+    }
+    if (this.paths[kind] && this.paths[kind].ctx === ctx) return;
     // a little room around the sound, then a limiter so big chords don't clip
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -10;
     comp.ratio.value = 6;
     comp.attack.value = 0.003;
     comp.release.value = 0.2;
-    this.out = ctx.createGain();
-    this.out.gain.value = this.p.vol;
-    this.dry = ctx.createGain();
-    this.wet = ctx.createGain();
-    this.wet.gain.value = 0.18;
+    const out = ctx.createGain();
+    out.gain.value = this.p.vol;
+    const dry = ctx.createGain();
+    const wet = ctx.createGain();
+    wet.gain.value = 0.18;
     const verb = ctx.createConvolver();
     verb.buffer = roomImpulse(ctx, 1.6);
-    this.dry.connect(comp);
-    this.wet.connect(verb).connect(comp);
+    dry.connect(comp);
+    wet.connect(verb).connect(comp);
     // 4.44: louder (it was far quieter than the song): lifted about 10 dB, with a limiter
     // after it so big chords and loud sounds can't crack
     const lift = ctx.createGain();
@@ -147,48 +172,55 @@ export const pianoSound = new (class extends EventTarget {
     limit.ratio.value = 20;
     limit.attack.value = 0.001;
     limit.release.value = 0.12;
-    comp.connect(lift).connect(limit).connect(this.out).connect(node);
-    this.noise = noiseBuffer(ctx);
+    comp.connect(lift).connect(limit).connect(out).connect(node);
+    this.paths[kind] = { ctx, out, dry, wet, noise: noiseBuffer(ctx) };
   }
 
   /** force: sound it even while the piano makes its own sound (keys clicked on screen, playing back a recording). */
   noteOn(midi, vel = 100, force = false) {
     if (!this.p.on && !this._demo && !force) return;
-    const ctx = this._ctx();
-    if (!ctx) return; // the sound path is still being made (a moment, the first time)
+    const P = this._path();
+    if (!P) return; // the sound path is still being made (a moment, the first time)
+    const ctx = P.ctx;
+    this.ctx = ctx;
     const old = this.voices.get(midi);
-    if (old) old.stop(ctx.currentTime, 0.03);
+    if (old) old.stop(old.ctx.currentTime, 0.03);
     this.held.delete(midi);
     this.keysDown.add(midi);
     if (this.soft) vel = Math.max(1, Math.round(vel * 0.68)); // the soft pedal: quieter, and gentler on the louder sounds
     // never more than 40 at once: the oldest goes
     if (this.voices.size >= 40) {
       const [m, v] = this.voices.entries().next().value;
-      v.stop(ctx.currentTime, 0.05);
+      v.stop(v.ctx.currentTime, 0.05);
       this.voices.delete(m);
     }
-    const v = makeVoice(this, this.p.voice, midi, Math.max(1, vel) / 127);
+    const v = makeVoice(P, this.p.voice, midi, Math.max(1, vel) / 127);
+    v.ctx = ctx;
     this.voices.set(midi, v);
   }
   noteOff(midi) {
     this.keysDown.delete(midi);
-    if (this.sost.has(midi) || this.depth >= 0.75) return void this.held.add(midi);
+    if (this.sost.has(midi) || this.pedal) return void this.held.add(midi);
     this._let(midi);
   }
-  /** A key let go with no pedal holding it: damped at once, or fading away with the pedal part way down. */
+  /** A key let go with no pedal holding it: damped, as a piano's damper does. */
   _let(midi) {
     this.held.delete(midi);
     const v = this.voices.get(midi);
-    if (!v || !this.ctx) return;
-    if (this.depth > 0.15) v.stop(this.ctx.currentTime, 0.2 + this.depth * 3);
-    else v.release(this.ctx.currentTime);
+    if (!v) return;
+    v.release(v.ctx.currentTime);
     this.voices.delete(midi);
   }
-  /** The sustain pedal: true/false, or how far down (0–1). */
+  /**
+   * The sustain pedal: true/false, or how far down (0–1). 4.49: the user's far-right pedal "really messed
+   * up the sound": it sends every position, and part-way positions faded notes out long after the pedal
+   * was up. Now it's down or up, with a gap between (down past 60%, up below 35%) so it can't flutter.
+   */
   setPedal(down) {
-    this.depth = typeof down === 'number' ? Math.max(0, Math.min(1, down)) : down ? 1 : 0;
-    this.pedal = this.depth >= 0.5;
-    if (this.depth >= 0.75) return;
+    const d = typeof down === 'number' ? Math.max(0, Math.min(1, down)) : down ? 1 : 0;
+    const was = this.pedal;
+    this.pedal = was ? d > 0.35 : d >= 0.6;
+    if (this.pedal || !was) return;
     for (const m of [...this.held]) if (!this.sost.has(m)) this._let(m);
   }
   setSoft(down) {
@@ -202,11 +234,10 @@ export const pianoSound = new (class extends EventTarget {
     }
     const was = this.sost;
     this.sost = new Set();
-    for (const m of was) if (!this.keysDown.has(m) && this.held.has(m) && this.depth < 0.75) this._let(m);
+    for (const m of was) if (!this.keysDown.has(m) && this.held.has(m) && !this.pedal) this._let(m);
   }
   allOff() {
-    if (!this.ctx) return;
-    for (const v of this.voices.values()) v.stop(this.ctx.currentTime, 0.05);
+    for (const v of this.voices.values()) v.stop(v.ctx.currentTime, 0.05);
     this.voices.clear();
     this.held.clear();
     this.keysDown.clear();
