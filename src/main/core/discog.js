@@ -36,19 +36,35 @@ function normArtist(s) {
     .trim();
 }
 
-/** Best match from /ws/2/artist?query=... */
+/**
+ * An artist name for search matching only (never for saved keys): case, accents, "The", apostrophes
+ * and the ways of writing "and" (&, +, n, 'n') don't matter. "Guns and Roses" = "Guns N’ Roses".
+ */
+function looseArtist(s) {
+  return normArtist(String(s || '').replace(/['’‘`]/g, ''))
+    .split(' ')
+    .map((w) => (w === 'n' || w === 'and' ? 'and' : w))
+    .join(' ');
+}
+
+/** Best match from /ws/2/artist?query=...: the same name (or another name they go by) first, then names that start with it. */
 function pickArtists(json, name) {
-  const want = normArtist(name);
-  const list = (json && Array.isArray(json.artists) ? json.artists : []).map((a) => ({
-    id: a.id,
-    name: a.name,
-    disambiguation: a.disambiguation || '',
-    country: a.country || '',
-    type: a.type || '',
-    score: Number(a.score) || 0,
-    exact: normArtist(a.name) === want,
-  }));
-  list.sort((a, b) => b.exact - a.exact || b.score - a.score);
+  const want = looseArtist(name);
+  const list = (json && Array.isArray(json.artists) ? json.artists : []).map((a) => {
+    const names = [a.name, a['sort-name'], ...(Array.isArray(a.aliases) ? a.aliases.map((x) => x && x.name) : [])].filter(Boolean).map(looseArtist);
+    const exact = names.includes(want);
+    return {
+      id: a.id,
+      name: a.name,
+      disambiguation: a.disambiguation || '',
+      country: a.country || '',
+      type: a.type || '',
+      score: Number(a.score) || 0,
+      exact,
+      starts: !exact && !!want && names.some((n) => n.startsWith(want)),
+    };
+  });
+  list.sort((a, b) => b.exact - a.exact || b.starts - a.starts || b.score - a.score);
   return list;
 }
 
@@ -166,4 +182,4 @@ function compare(albums, songs) {
   return { albums: out, total, have, missing: total - have, extras };
 }
 
-module.exports = { normTitle, normArtist, pickArtists, albumsFrom, tracksFrom, recordingsFrom, compare, SKIP_SECONDARY };
+module.exports = { normTitle, normArtist, looseArtist, pickArtists, albumsFrom, tracksFrom, recordingsFrom, compare, SKIP_SECONDARY };

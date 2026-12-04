@@ -614,3 +614,19 @@ html[data-look='opera'] #app #discover .dv-reading { background:radial-gradient(
   #app #discover .rd-eq i { transform:scaleY(.6); }
 }
 #app #discover .dv-reading.still * { animation:none !important; }
+
+/* Search: the big field on the empty page (types into the box at the top), the best match, the songs' order */
+#app #discover .dv-hero-search { position:relative; width:min(560px,100%); margin:14px auto 6px; display:grid; gap:6px; }
+#app #discover .dv-hero-ic { position:absolute; left:16px; top:15px; width:20px; height:20px; color:var(--tungsten); pointer-events:none; }
+#app #discover .dv-hero-ic svg { width:20px; height:20px; }
+#app #discover .dv-hero-find { height:50px; padding:0 18px 0 48px; font-size:17px; border-radius:14px; border:1px solid rgba(255,181,71,.45); box-shadow:0 0 0 4px rgba(255,181,71,.08),0 8px 30px rgba(0,0,0,.35); }
+#app #discover .dv-hero-find:focus { border-color:var(--tungsten); box-shadow:0 0 0 4px rgba(255,181,71,.18),0 8px 30px rgba(0,0,0,.35); }
+#app #discover .dv-hero-up { font-size:12px; color:var(--ink-3); }
+#app #discover .artist-card.best { position:relative; border-color:rgba(255,181,71,.55); box-shadow:0 0 0 1px rgba(255,181,71,.35),0 0 24px rgba(255,181,71,.18); }
+#app #discover .dv-best { position:absolute; top:-9px; right:12px; padding:2px 8px; border-radius:99px; font-size:11px; font-weight:700; background:var(--tungsten); color:#1a1206; }
+#app #discover .dv-sort { margin-left:auto; width:auto; height:30px; padding:0 8px; }
+#app #discover .dv-section > h3 .dv-sort + .get-all { margin-left:8px; }
+#app #discover .dv-section > h3 .dv-sort { text-transform:none; letter-spacing:0; }
+.search.dv-flash { animation:dvFlash 1.8s ease-out; }
+@keyframes dvFlash { 0%,40% { box-shadow:0 0 0 3px rgba(255,181,71,.55),0 0 26px rgba(255,181,71,.45); } 100% { box-shadow:0 0 0 0 rgba(255,181,71,0); } }
+@media (prefers-reduced-motion: reduce) { .search.dv-flash { animation:none; } }

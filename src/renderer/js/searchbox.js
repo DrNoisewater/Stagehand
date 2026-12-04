@@ -330,8 +330,15 @@ window.addEventListener('resize', () => !pop.hidden && place());
 
 export function sync() {
   const d = inDiscover();
+  // coming into Discover: the box lights up for a moment, so it's clear it now searches the whole world of music
+  if (d && !box.classList.contains('online')) {
+    box.classList.remove('dv-flash');
+    void box.offsetWidth;
+    box.classList.add('dv-flash');
+    setTimeout(() => box.classList.remove('dv-flash'), 1900);
+  }
   box.classList.toggle('online', d);
-  input.placeholder = d ? 'Search MusicBrainz for any artist or song' : 'Search songs, artists, albums, tunings';
+  input.placeholder = d ? 'Find any artist or song to get…' : 'Search songs, artists, albums, tunings';
   input.setAttribute('aria-label', d ? 'Search MusicBrainz' : 'Search your library');
   const want = d ? state.discover.query : state.search;
   if (input.value !== want) input.value = want;

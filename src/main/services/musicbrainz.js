@@ -13,6 +13,24 @@ const BASE = 'https://musicbrainz.org/ws/2';
 const TTL = 1000 * 60 * 60 * 24 * 30;
 const GAP = 1100;
 
+/** Text that's safe inside a quoted search phrase. */
+function luceneSafe(x) {
+  return String(x || '')
+    .replace(/[’‘`]/g, "'")
+    .replace(/["\\]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+/** Each word for a word-by-word search: search symbols removed, longer words allow a small typo. */
+function words(x) {
+  const w = String(x || '')
+    .replace(/[’‘`']/g, '')
+    .replace(/[+\-&|!(){}[\]^"~*?:\\/]/g, ' ')
+    .split(/\s+/)
+    .filter((t) => t && !/^(and|or|not)$/i.test(t));
+  return w.length ? w.map((t) => (t.length >= 5 ? `${t.toLowerCase()}~1` : t.toLowerCase())).join(' ') : '""';
+}
+
 class MusicBrainz {
   constructor({ cacheDir, fetchImpl, userAgent, log = () => {} }) {
     this.dir = cacheDir;
@@ -36,8 +54,14 @@ class MusicBrainz {
     let key;
     const lookup = /\/artist\/([0-9a-f-]{36})$/.exec(u.pathname);
     if (lookup) key = `artist_${lookup[1]}`;
-    else if (u.pathname.endsWith('/artist')) key = `artist-search_${slug(p.get('query').replace(/^artist:/, ''))}`;
-    else if (u.pathname.endsWith('/recording')) key = `recording-search_${slug(p.get('query'))}`;
+    else if (u.pathname.endsWith('/artist')) key = `artist-search_${slug((/"([^"]*)"/.exec(p.get('query')) || [])[1] || '')}`;
+    else if (u.pathname.endsWith('/recording')) {
+      // named by the quoted title and artist: recording-search_recording-<title>[-and-artist-<artist>]-and-status-official
+      const qs = p.get('query');
+      const rec = (/recording:"([^"]*)"/.exec(qs) || [])[1] || '';
+      const art = (/artist:"([^"]*)"/.exec(qs) || [])[1];
+      key = `recording-search_${slug(`recording ${rec}${art ? ` and artist ${art}` : ''} and status official`)}`;
+    }
     else if (u.pathname.endsWith('/release-group')) key = `release-groups_${p.get('artist')}`;
     else if (u.pathname.endsWith('/release')) key = `releases_${p.get('release-group')}`;
     else key = slug(u.pathname);
@@ -51,8 +75,12 @@ class MusicBrainz {
   }
 
   /** GET with cache + global 1 request/second spacing. */
-  get(url, { fresh = false } = {}) {
-    const job = this.chain.then(() => this._get(url, fresh));
+  get(url, { fresh = false, stale = null } = {}) {
+    // stale(): a newer search has started, so skip this one before it uses up a turn
+    const job = this.chain.then(() => {
+      if (stale && stale()) throw Object.assign(new Error('Replaced by a newer search'), { stale: true });
+      return this._get(url, fresh);
+    });
     this.chain = job.catch(() => {});
     return job;
   }
@@ -91,12 +119,22 @@ class MusicBrainz {
   }
 
   /** Free-text song search. Returns [{id,title,artist,artistId,album,albumId,year,length}]. */
-  async searchRecordings(text, artist = null) {
-    const clean = (x) => String(x).replace(/["\\]/g, ' ').trim();
-    let q = `recording:"${clean(text)}"`;
-    if (artist) q += ` AND artist:"${clean(artist)}"`;
+  async searchRecordings(text, artist = null, opts = {}) {
+    const phrase = luceneSafe(text);
+    if (!phrase) return [];
+    // the exact title counts most, but every word (with small typos) still finds it
+    let q = `(recording:"${phrase}"^3 OR recording:(${words(text)}))`;
+    if (artist) q += ` AND (artist:"${luceneSafe(artist)}" OR artist:(${words(artist)}))`;
     q += ' AND status:official';
-    const json = await this.get(`${BASE}/recording?query=${encodeURIComponent(q)}&limit=40&fmt=json`);
+    const json = await this.get(`${BASE}/recording?query=${encodeURIComponent(q)}&limit=40&fmt=json`, opts);
+    return discog.recordingsFrom(json);
+  }
+
+  /** An artist's songs from their official albums (for a search that's just their name). */
+  async searchArtistSongs(artistId, opts = {}) {
+    if (!/^[0-9a-f-]{36}$/.test(String(artistId))) return [];
+    const q = `arid:${artistId} AND status:official AND primarytype:album`;
+    const json = await this.get(`${BASE}/recording?query=${encodeURIComponent(q)}&limit=60&fmt=json`, opts);
     return discog.recordingsFrom(json);
   }
 
@@ -105,9 +143,12 @@ class MusicBrainz {
     return { id: a.id, name: a.name, disambiguation: a.disambiguation || '', country: a.country || '', type: a.type || '', lifeSpan: a['life-span'] || null };
   }
 
-  async searchArtist(name) {
-    const q = encodeURIComponent(`artist:"${String(name).replace(/"/g, '')}"`);
-    return discog.pickArtists(await this.get(`${BASE}/artist?query=${q}&limit=8&fmt=json`), name);
+  async searchArtist(name, opts = {}) {
+    const phrase = luceneSafe(name);
+    if (!phrase) return [];
+    // name or any other name they go by (Guns and Roses, GNR), whole or word by word, small typos allowed
+    const q = `artist:"${phrase}"^4 OR alias:"${phrase}"^3 OR artist:(${words(name)}) OR alias:(${words(name)})`;
+    return discog.pickArtists(await this.get(`${BASE}/artist?query=${encodeURIComponent(q)}&limit=12&fmt=json`, opts), name);
   }
 
   /**
