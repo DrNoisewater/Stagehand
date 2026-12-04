@@ -640,9 +640,14 @@ function createFinder(o) {
     wc.on('did-finish-load', async () => {
       const url = wc.getURL();
       if (!onFileHost(url) || autoTried.has(url)) return;
-      const look = await Promise.race([wc.executeJavaScript(LOOK_JS, false).catch(() => null), nap(3000).then(() => null)]);
-      if (wc.isDestroyed()) return;
-      const go = downloadFor(url, look || {});
+      // (MediaFire and others can draw their button a moment after the page: look up to three times)
+      let go = null;
+      for (let i = 0; i < 3 && !go; i++) {
+        if (i) await nap(1500);
+        if (wc.isDestroyed() || wc.getURL() !== url) return;
+        const look = await Promise.race([wc.executeJavaScript(LOOK_JS, false).catch(() => null), nap(3000).then(() => null)]);
+        go = downloadFor(url, look || {});
+      }
       if (!go || autoTried.has(url)) return;
       autoTried.add(url);
       log(`Finder: pressing ${go.host}'s download for you`);

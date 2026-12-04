@@ -1,16 +1,23 @@
 /**
  * 4.46: on a file host's page (not CustomsForge: its clicks stay yours), the song finder presses the
- * Download button for you. Google Drive, Dropbox, MediaFire and Pixeldrain: their usual pages lead
+ * Download button for you. Google Drive, Dropbox, MediaFire (its button's link, plain or scrambled) and Pixeldrain: their usual pages lead
  * straight to the file. A Mac or console file (name ending _m, _ps3, _xbox360 …) is never taken: the
  * red box (filewarn.js) shows instead. Drive folders, Mega and the rest stay yours to click.
  */
 
 /** Read in the page: its title, MediaFire's button, Drive's "download anyway" form. */
 const LOOK_JS = `(() => {
-  const a = document.querySelector('a#downloadButton[href^="http"]');
+  // MediaFire: the button's link, or (newer pages) the same link kept scrambled in data-scrambled-url
+  const b = document.querySelector('a#downloadButton, a[aria-label="Download file"], .download_link a.input');
+  let mf = b && /^https?:/.test(b.href) ? b.href : '';
+  if (!mf && b && b.dataset.scrambledUrl) {
+    try {
+      mf = atob(b.dataset.scrambledUrl);
+    } catch (_) {}
+  }
   const f = document.querySelector('form#download-form[action], form[action*="/download"]');
   const fields = f ? [...f.querySelectorAll('input[name]')].map((i) => [i.name, i.value]) : [];
-  return { title: document.title || '', mediafire: a ? a.href : '', form: f ? f.action : '', fields };
+  return { title: document.title || '', mediafire: mf, form: f ? f.action : '', fields };
 })()`;
 
 const WRONG = /_(m|ps3|ps4|xbox360|xbox|xb360|xb1)(\.(psarc|zip|rar|7z))?(?=$|[\s)\],;:!?"'-])/i;
