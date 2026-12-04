@@ -165,8 +165,10 @@ export function setQuery(q, { now = false } = {}) {
     return;
   }
   D.searching = true;
-  renderSearchStatus();
-  searchTimer = setTimeout(runSearch, now ? 0 : 650);
+  // your own matches show while you type; MusicBrainz is asked once you pause
+  if (D.error) D.error = null;
+  render();
+  searchTimer = setTimeout(runSearch, now ? 0 : 700);
 }
 
 /** From the library's "no songs match": look the same words up online. */
@@ -189,8 +191,8 @@ async function runSearch() {
     D.results = r;
     D.error = null;
   } catch (err) {
-    if (seq !== searchSeq) return;
-    D.error = err.message;
+    if (seq !== searchSeq || (err && /newer search/i.test(err.message))) return;
+    D.error = String(err.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
   }
   D.searching = false;
   D.recent = await api.discover.recent().catch(() => D.recent);
@@ -881,22 +883,114 @@ function libraryArtists() {
   return [...m.entries()].sort((a, b) => b[1] - a[1]);
 }
 
+/** Names for matching while you type: case, accents, apostrophes and the ways of writing "and" don't matter. */
+const loose = (x) =>
+  String(x || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/['’‘`]/g, '')
+    .replace(/&|\+/g, ' and ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .split(' ')
+    .map((w) => (w === 'n' ? 'and' : w))
+    .filter((w) => w !== 'the')
+    .join(' ');
+
+/** Your own artists and songs that match the words, found straight away (no waiting for MusicBrainz). */
+function libraryMatches(q) {
+  const lq = loose(q);
+  if (lq.length < 2) return { artists: [], songs: [] };
+  const words = lq.split(' ');
+  const hit = (x) => {
+    const l = loose(x);
+    return words.every((w) => l.includes(w));
+  };
+  const artists = libraryArtists().filter(([name]) => hit(name));
+  const songs = [];
+  for (const s of state.songs.values()) if (hit(`${s.artist || ''} ${s.title || ''}`) && !artists.some(([n]) => n === s.artist)) songs.push(s);
+  return { artists: artists.slice(0, 6), songs: songs.slice(0, 8) };
+}
+
+/** The user's animation (The Reliquary) while MusicBrainz is searched; one per search, kept across redraws. */
+let searchAnim = null;
+function searchReading(q) {
+  if (!searchAnim) searchAnim = { q: '', view: readingView({ artist: q, compact: true }) };
+  if (searchAnim.q !== q) {
+    // the same animation follows your typing: a new search, the same screen
+    searchAnim.q = q;
+    searchAnim.view.update({ artist: q, done: 0, total: 0 });
+  }
+  const line = searchAnim.view.el.querySelector('.rd-album');
+  if (line) line.textContent = 'Searching MusicBrainz…';
+  return searchAnim.view.el;
+}
+function endSearchReading(state = 'complete') {
+  if (!searchAnim) return;
+  searchAnim.view.finish(state);
+  searchAnim = null;
+}
+
+const SONG_SORTS = [
+  ['best', 'Best match'],
+  ['missing', 'Missing first'],
+  ['title', 'Song A–Z'],
+  ['artist', 'Artist A–Z'],
+  ['new', 'Newest first'],
+  ['old', 'Oldest first'],
+];
+function songSort() {
+  return localStorage.getItem('stagehand.dvSongSort') || 'best';
+}
+function sortSongs(list) {
+  const by = songSort();
+  const t = (a, b) => String(a).localeCompare(String(b), undefined, { sensitivity: 'base' });
+  const yr = (s) => Number(s.year) || 0;
+  const out = [...list];
+  if (by === 'missing') out.sort((a, b) => a.have - b.have || a.rank - b.rank);
+  else if (by === 'title') out.sort((a, b) => t(a.title, b.title));
+  else if (by === 'artist') out.sort((a, b) => t(a.artist, b.artist) || t(a.title, b.title));
+  else if (by === 'new') out.sort((a, b) => yr(b) - yr(a) || a.rank - b.rank);
+  else if (by === 'old') out.sort((a, b) => (yr(a) || 9999) - (yr(b) || 9999) || a.rank - b.rank);
+  return out;
+}
+
+/** The big search field on the empty Search page: it types into the box at the top, so you learn where it is. */
+function heroField() {
+  const top = document.getElementById('search');
+  const f = h('input.input.dv-hero-find', { type: 'search', placeholder: 'Guns N’ Roses, Sweet Child O’ Mine, Metallica - One…', 'aria-label': 'Find any artist or song', spellcheck: 'false' });
+  f.addEventListener('input', () => {
+    top.value = f.value;
+    top.focus();
+    top.setSelectionRange(top.value.length, top.value.length);
+    setQuery(f.value);
+  });
+  f.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') setQuery(f.value, { now: true });
+  });
+  requestAnimationFrame(() => f.isConnected && document.activeElement !== top && f.focus());
+  return h('div.dv-hero-search', null, h('span.dv-hero-ic', { html: icon('search') }), f, h('span.dv-hero-up', { text: '↑ or use the search box at the top, on any Discover page' }));
+}
+
 function renderSearch(page) {
   const q = D.query.trim();
   page.append(
     head(
-      q ? `Results for “${q}”` : 'Search',
-      q ? 'From MusicBrainz, the open music encyclopedia. Press Get on a song you don’t have and the song finder looks for it.' : 'Find any artist or song on MusicBrainz, see what you already have, and get what you don’t.',
+      q ? `Results for “${q}”` : 'Find any artist or song',
+      q ? 'Artists first: open one to see every album and get what you’re missing. Press Get on a song and the song finder looks for it.' : 'Search the whole world of music, see what you already have, and get what you don’t.',
       [],
       { kicker: 'Discover' }
     )
   );
   if (!q) {
+    endSearchReading('cancelled');
     const hero = h('div.dv-hero.card');
     hero.append(
       h('div.hero-icon', { html: icon('search') }),
-      h('h2', { text: 'Type an artist or song in the search box above' }),
-      h('p', { html: 'Try <b>an artist’s name</b>, <b>a song title</b>, or <b>Artist - Song</b>. Stagehand shows what you already have and what you’re missing.' })
+      h('h2', { text: 'Type an artist or a song' }),
+      heroField(),
+      h('p', { html: 'Try <b>an artist</b> to see their whole discography, <b>a song title</b>, or <b>Artist - Song</b>. Spelling, capitals and apostrophes don’t matter.' })
     );
     page.append(hero);
     const strip = runBar();
@@ -927,25 +1021,42 @@ function renderSearch(page) {
     }
     return;
   }
-  if (D.error) {
-    page.append(emptyBox('Search didn’t work', esc(D.error), [btn('Try again', { onClick: () => setQuery(D.query, { now: true }) })]));
-    return;
-  }
-  if (!D.results || D.results.query !== q) {
-    page.append(h('div.dv-loading', null, h('div.spin'), h('span', { text: 'Searching MusicBrainz…' })));
-    return;
-  }
-  const r = D.results;
+  const mine = libraryMatches(q);
+  const loading = !D.error && (!D.results || D.results.query !== q);
+  if (loading) page.append(searchReading(q));
+  else endSearchReading(D.error ? 'error' : 'complete');
   const strip = runBar();
-  if (strip) page.append(strip);
-  if (!r.artists.length && !r.songs.length) {
-    page.append(emptyBox('Nothing found', `MusicBrainz has no artists or songs matching <b>${esc(q)}</b>. Check the spelling, or try fewer words.`));
-    return;
-  }
-  if (r.artists.length) {
+  if (strip && !loading) page.append(strip);
+  const r = !loading && !D.error ? D.results : { artists: [], songs: [] };
+  // online artists first (the whole discography is usually what you want), your own matches with them
+  const online = new Set(r.artists.map((a) => loose(a.name)));
+  const ownArtists = mine.artists.filter(([name]) => !online.has(loose(name)));
+  if (r.artists.length || ownArtists.length) {
     const grid = h('div.artist-cards');
-    for (const a of r.artists) grid.append(artistCard(a));
-    page.append(h('section.dv-section.sec-artists', null, h('h3', null, h('span.sec-ic', { html: icon('person') }), h('span', { text: 'Artists' }), h('span.hint', { text: `${r.artists.length} · open one to see their albums` })), grid));
+    r.artists.forEach((a, i) => {
+      const card = artistCard(a);
+      if (i === 0 && r.best === a.id) card.classList.add('best'), card.prepend(h('span.dv-best', { text: 'Best match' }));
+      grid.append(card);
+    });
+    for (const [name, n] of ownArtists) grid.append(artistCard({ name, owned: n, gap: gapFor(name) }));
+    const n = r.artists.length + ownArtists.length;
+    page.append(h('section.dv-section.sec-artists', null, h('h3', null, h('span.sec-ic', { html: icon('person') }), h('span', { text: 'Artists' }), h('span.hint', { text: `${n} · open one to see their albums` })), grid));
+  }
+  if (D.error) {
+    page.append(emptyBox('MusicBrainz didn’t answer', `${esc(D.error)} Your own songs still show here.`, [btn('Try again', { onClick: () => setQuery(D.query, { now: true }) })]));
+  }
+  if (mine.songs.length && (loading || D.error || !r.songs.length)) {
+    const table = h('div.dv-table.songs.card');
+    for (const s of mine.songs) {
+      const row = { title: s.title, artist: s.artist, album: s.album, year: s.year, songId: s.id, have: true };
+      table.append(songRow(row, row));
+    }
+    page.append(h('section.dv-section.sec-songs', null, h('h3', null, h('span.sec-ic', { html: icon('music') }), h('span', { text: 'In your library' })), table));
+  }
+  if (loading || D.error) return;
+  if (!r.artists.length && !r.songs.length && !ownArtists.length && !mine.songs.length) {
+    page.append(emptyBox('Nothing found', `Nothing matches <b>${esc(q)}</b> yet. Try fewer words, or just the artist’s name.`));
+    return;
   }
   if (r.songs.length) {
     // 4.26: Get all missing: on Wanted and the song finder starts on them (no ticking, no detour)
@@ -956,16 +1067,19 @@ function renderSearch(page) {
       disabled: !missing.length,
       onClick: () => collect(missing.map((s) => ({ artist: s.artist, title: s.title, album: s.album, year: s.year }))),
     });
+    const sort = h('select.input.small.dv-sort', { 'aria-label': 'Order the songs' });
+    for (const [v, label] of SONG_SORTS) sort.append(h('option', { value: v, text: label }));
+    sort.value = songSort();
+    sort.onchange = () => {
+      localStorage.setItem('stagehand.dvSongSort', sort.value);
+      render();
+    };
     const table = h('div.dv-table.songs.card');
     table.append(h('div.dv-row.head', null, h('div'), h('div', { text: 'Song' }), h('div', { text: 'Artist' }), h('div', { text: 'Time' }), h('div', { text: 'Status' }), h('div')));
-    for (const s of r.songs) table.append(songRow(s, s));
-    page.append(h('section.dv-section.sec-songs', null, h('h3', null, h('span.sec-ic', { html: icon('music') }), h('span', { text: 'Songs' }), h('span.hint', { text: `${r.songs.length} · ${missing.length} not in your library` }), getAll), table));
+    for (const s of sortSongs(r.songs)) table.append(songRow(s, s));
+    const by = r.best && !/\s[-–—]\s|\sby\s/i.test(q) ? r.artists[0].name : null;
+    page.append(h('section.dv-section.sec-songs', null, h('h3', null, h('span.sec-ic', { html: icon('music') }), h('span', { text: by ? `Songs by ${by}` : 'Songs' }), h('span.hint', { text: `${r.songs.length} · ${missing.length} not in your library` }), sort, getAll), table));
   }
-}
-
-function renderSearchStatus() {
-  const el = root.querySelector('.dv-loading span');
-  if (el) el.textContent = 'Searching MusicBrainz…';
 }
 
 function gapFor(name) {

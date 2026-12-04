@@ -107,36 +107,68 @@ class Discover extends EventEmitter {
   async search(query) {
     const q = String(query || '').trim();
     if (!q) return { query: q, artists: [], songs: [] };
-    this.data.recent = [q, ...this.data.recent.filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, 8);
-    this.saveSoon();
+    // only the newest search goes to MusicBrainz: older ones still waiting are dropped (typing fast)
+    const my = (this._searchSeq = (this._searchSeq || 0) + 1);
+    const opts = { stale: () => my !== this._searchSeq };
     const byArtist = this._byArtist();
-    const artists = (await this.mb.searchArtist(q)).slice(0, 6).map((a) => {
+    let failed = null;
+    const tryIt = (p) =>
+      p.catch((err) => {
+        if (err && err.stale) throw err;
+        failed = failed || err;
+        return [];
+      });
+    const found = await tryIt(this.mb.searchArtist(q, opts));
+    const artists = found.slice(0, 8).map((a) => {
       const own = byArtist.get(discog.normArtist(a.name));
       const gap = this.data.gaps[discog.normArtist(a.name)];
       return { ...a, owned: own ? own.songs.length : 0, gap: gap && gap.mbid === a.id ? gap : null };
     });
-    // "artist - title" or "title by artist" narrows the song search.
+    // the same name first, then artists you already play, then MusicBrainz's order
+    artists.sort((a, b) => b.exact - a.exact || b.starts - a.starts || (b.owned > 0) - (a.owned > 0) || b.score - a.score);
+    // "artist - title", "title by artist", or an artist's name followed by a song ("guns n roses november rain")
     let text = q;
     let artist = null;
     const m = /^(.+?)\s+[-–—]\s+(.+)$/.exec(q) || /^(.+?)\s+by\s+(.+)$/i.exec(q);
     if (m) {
-      if (/\sby\s/i.test(q)) {
+      if (/\sby\s/i.test(q) && !/\s[-–—]\s/.test(q)) {
         text = m[1];
         artist = m[2];
       } else {
         artist = m[1];
         text = m[2];
       }
+    } else {
+      const lq = discog.looseArtist(q);
+      const lead = artists.find((a) => {
+        const la = discog.looseArtist(a.name);
+        return la && lq.startsWith(la + ' ') && lq.length > la.length + 1;
+      });
+      if (lead) {
+        artist = lead.name;
+        const n = discog.looseArtist(lead.name).split(' ').length;
+        text = q.split(/\s+/).slice(n).join(' ') || q;
+      }
     }
-    let songs = await this.mb.searchRecordings(text, artist);
-    if (!songs.length && artist) songs = await this.mb.searchRecordings(q);
+    // a search that's only an artist's name: their songs, not songs that happen to have that title
+    const best = artists[0] && artists[0].exact ? artists[0] : null;
+    let songs;
+    if (best && !artist) songs = await tryIt(this.mb.searchArtistSongs(best.id, opts));
+    else songs = await tryIt(this.mb.searchRecordings(text, artist, opts));
+    if (!songs.length && artist) songs = await tryIt(this.mb.searchRecordings(q, null, opts));
+    if (!songs.length && best) songs = await tryIt(this.mb.searchRecordings(q, null, opts));
+    if (failed && !artists.length && !songs.length) throw failed;
+    if (my === this._searchSeq) {
+      this.data.recent = [q, ...this.data.recent.filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, 8);
+      this.saveSoon();
+    }
     const wanted = this._wantedMap();
-    songs = songs.slice(0, 30).map((s) => {
+    songs = songs.slice(0, 40).map((s, i) => {
       const own = this._owned(s.artist, s.title);
       const w = wanted.get(this._wantedKey(s.artist, s.title));
-      return { ...s, songId: own ? own.id : null, have: !!own, wanted: !!(w && w.status === 'wanted'), official: !own && this.isOfficialSong(s.artist, s.title), unavailable: !!(w && w.status === 'unavailable') };
+      return { ...s, rank: i, songId: own ? own.id : null, have: !!own, wanted: !!(w && w.status === 'wanted'), official: !own && this.isOfficialSong(s.artist, s.title), unavailable: !!(w && w.status === 'unavailable') };
     });
-    return { query: q, artists, songs };
+    return { query: q, artists, songs, best: best ? best.id : null };
   }
 
   // --------------------------------------------------------------- artist --
