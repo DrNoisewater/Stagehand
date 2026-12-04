@@ -4,11 +4,12 @@
  * the rules, so they can be tested on their own.
  *
  * - The right hand plays the tune: the singer's own notes, word for word.
- *   Where nobody sings (intro, solo, breaks) it plays the lead guitar's riff.
+ *   The lead guitar fills the gaps between sung lines and plays where nobody
+ *   sings (intro, solo, breaks).
  * - The chords are read from what the band plays: the rhythm guitar's chords
  *   and the bass's notes, beat by beat, named as on a lead sheet (E5, Am, G7).
- * - The left hand plays the bass line (Hard), or the chord's root in the bass's
- *   own rhythm (Medium). Easy is the tune on its own.
+ * - The left hand keeps it light: the bass's notes on the beats (Hard, Expert
+ *   in octaves), or the chord's root (Medium). Easy is the tune on its own.
  * - Everything sits on the song's own beats and bars, so it reads as sheet
  *   music: a note starts on a sixteenth and lasts whole sixteenths.
  */
@@ -19,8 +20,8 @@ export const TPB = 4;
 export const KEYS_LEVELS = {
   easy: { name: 'Easy', hint: 'The tune, right hand only' },
   medium: { name: 'Medium', hint: 'The tune, and the chord roots in your left hand' },
-  hard: { name: 'Hard', hint: 'The tune with its chords, and the real bass line' },
-  expert: { name: 'Expert', hint: 'Both hands busy: chords under every strum, the bass in octaves with rolling patterns' },
+  hard: { name: 'Hard', hint: 'The singer’s tune and the guitar’s licks with chords, the bass on the beats' },
+  expert: { name: 'Expert', hint: 'The tune and guitar with full chords under every strum, the bass in octaves' },
 };
 
 const NAMES_SHARP = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
@@ -497,8 +498,12 @@ export function arrange({ lead = null, rhythm = null, bass = null, lyrics = [], 
     const b1 = grid.barAt(n.k + n.len - 1);
     for (let b = b0; b <= b1; b++) sung.add(b);
   }
-  const busy = (k) => sung.has(grid.barAt(k)) || (tuneless && wordsBars.has(grid.barAt(k)));
-  const leadLine = onGrid(ev.lead.length ? ev.lead : ev.rhythm, grid, true).filter((n) => !busy(n.k));
+  // the guitar answers the singer: its licks fill the gaps between lines (a beat or more clear of the voice),
+  // so the right hand blends the two instead of dropping the guitar for the whole bar
+  const vocBusy = new Uint8Array(Math.max(1, grid.steps || 0) + TPB * 4);
+  for (const n of voc) for (let k = Math.max(0, n.k - TPB); k < Math.min(vocBusy.length, n.k + n.len + 2); k++) vocBusy[k] = 1;
+  const busy = (n) => (tuneless && wordsBars.has(grid.barAt(n.k))) || (voc.length && (n.k >= vocBusy.length || vocBusy[n.k] || vocBusy[Math.min(vocBusy.length - 1, n.k + n.len - 1)]));
+  const leadLine = onGrid(ev.lead.length ? ev.lead : ev.rhythm, grid, true).filter((n) => !busy(n));
   // guitar is written an octave above where it sounds, and so is a riff for piano; each section of the
   // song finds its own octave so a solo up the neck doesn't fly off the top of the keyboard
   const secs = ((lead || rhythm || {}).sections || []).map((x) => grid.q(x.start));
@@ -563,6 +568,20 @@ export function arrange({ lead = null, rhythm = null, bass = null, lyrics = [], 
       }
     }
   }
+
+  // the bass line, lighter: only the notes it starts on a beat, each held to the next (the voice leads, the
+  // left hand keeps time under it instead of copying every run the bass player makes)
+  const bassBeats = [];
+  for (const n of bassLine) {
+    if (n.k % TPB !== 0) continue;
+    const prev = bassBeats[bassBeats.length - 1];
+    if (prev && prev.midi === n.midi && prev.k + prev.len >= n.k && n.k % (TPB * 2) !== 0) {
+      prev.len = n.k + n.len - prev.k; // the same note again off the strong beats: hold it
+      continue;
+    }
+    bassBeats.push({ ...n, len: Math.max(TPB, n.len) });
+  }
+  for (let i = 0; i < bassBeats.length - 1; i++) bassBeats[i].len = Math.min(TPB * 4, bassBeats[i + 1].k - bassBeats[i].k);
 
   // where the right hand plays chords: each chord change, and each bar's first beat while a chord lasts
   const points = new Set();
@@ -674,8 +693,8 @@ export function arrange({ lead = null, rhythm = null, bass = null, lyrics = [], 
   for (let i = 0; i < roots.length - 1; i++) roots[i].len = Math.min(roots[i].len, roots[i + 1].k - roots[i].k);
   levels.medium = [...R([...melody, ...accomp]), ...L(roots)];
 
-  // Hard: the tune with its chord under it, and the bass line
-  levels.hard = [...R([...melody, ...harmony, ...hardComp.accomp]), ...L(bassLine)];
+  // Hard: the tune with its chord under it, and the bass line on the beats
+  levels.hard = [...R([...melody, ...harmony, ...hardComp.accomp]), ...L(bassBeats)];
 
   // Expert: both hands busy, as a pianist would play the song (not the sheet-music version)
   levels.expert = [...R([...melody, ...expertChords(), ...hardComp.harmony.filter((n) => !melodyAt(n.k)), ...hardComp.accomp]), ...L(expertBass())];
@@ -699,24 +718,17 @@ export function arrange({ lead = null, rhythm = null, bass = null, lyrics = [], 
     return out;
   }
 
-  /** The bass line in octaves on the strong beats, with root–fifth–octave rolling through long notes. */
+  /** The bass line on the beats, in octaves on the strong ones; a long note gets its fifth halfway through. */
   function expertBass() {
     const out = [];
-    for (const n of bassLine) {
+    for (const n of bassBeats) {
       const c = chordAt(n.k);
       const strongBeat = n.k % (TPB * 2) === 0;
       out.push({ ...n });
       if (strongBeat && n.midi - 12 >= 28) out.push({ ...n, midi: n.midi - 12 });
-      if (n.len < TPB * 2 || !c) continue;
-      // a long note: roll up the chord in eighths after it, as pop piano does
-      const fifth = n.midi + 7;
-      const third = n.midi + (c.pcs.includes((n.midi + 3) % 12) ? 3 : 4);
-      const roll = [fifth, n.midi + 12, third + 12 <= 62 ? third + 12 : fifth];
-      for (let i = 0, k = n.k + 2; k < n.k + n.len; i++, k += 2) {
-        const m = roll[i % roll.length];
-        if (m > 62) continue;
-        out.push({ k, len: 2, midi: m, t: undefined, role: 'bass' });
-      }
+      if (n.len < TPB * 4 || !c) continue;
+      const half = n.k + TPB * 2;
+      if (n.midi + 7 <= 62) out.push({ k: half, len: n.k + n.len - half, midi: n.midi + 7, t: undefined, role: 'bass' });
     }
     // the left hand never overlaps itself on one key
     out.sort((a, b) => a.k - b.k || a.midi - b.midi);

@@ -120,11 +120,11 @@ test('Medium: the chord’s root in the left hand, in the bass’s rhythm', () =
   assert.ok(L.every((n) => n.midi >= 28 && n.midi <= 55));
 });
 
-test('Hard: the real bass line, and the chord under the tune', () => {
+test('Hard: the bass on the beats (repeats held), and the chord under the tune', () => {
   const H = song.levels.hard;
   const L = H.filter((n) => n.hand === 'L');
   // (an octave above the bass guitar, as piano music writes a bass line)
-  assert.deepStrictEqual(L.map((n) => [n.midi, n.k]), [[48, 16], [48, 20], [48, 24], [48, 28], [45, 32], [45, 40], [41, 48]]);
+  assert.deepStrictEqual(L.map((n) => [n.midi, n.k]), [[48, 16], [48, 24], [45, 32], [45, 40], [41, 48]]);
   // under the first sung note (C5): chord notes from C major, close under it
   const under = H.filter((n) => n.hand === 'R' && n.role === 'chord' && n.k === 16).map((n) => n.midi).sort((a, b) => a - b);
   assert.deepStrictEqual(under, [64, 67]);
