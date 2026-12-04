@@ -43,6 +43,14 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
+### Next (on branch, not released) — Piano tab (2026-12-04)
+
+**Asked:** all piano things in their own tab, a full piano you can size, live notes from the real piano, plus quality-of-life ideas; keep the highway's Piano switch.
+
+**Changed:** `pianopage.js` + `css/piano.css`, page `piano` (wiring: `index.html`, `v3.css`, `shell.js` PAGES, `sidebar.js`, `main.js`, `identity.js` lines and pictures). Sections: Your piano (live keys lit by velocity in the highway colours, rising-notes trail, chord name via `bestChord`, pedal light, how-hard meter; keys shown 25/37/49/61/76/88 or "Find mine" = press lowest and highest; names C only/all/off; click or slide to play; computer keys A–K, Z/X octave; All notes off), Sound (from piano/Stagehand, sound cards that sound when picked, volume, Touch light/normal/heavy = `pianoSound.touched`), Record (play back, Save as MIDI via `midiFile`, last take kept in localStorage), Play a song on piano (recent or search → `runMode(id,'piano')`), On the highway (level, hands, show, colours, glow, backdrop, size, names: `keys.js` now exports its prefs). `pianosound.js`: `noteOn(…, force)`, `ready()`, `touch`. Old places unchanged (Settings, Piano chip). Encore `4.44-piano`.
+
+**Checked:** files parse. Not run on screen (no quick check for a page); the user tries it.
+
 ### Next (on branch, not released) — Edit screen: move to fret, clear dragging, pick several (2026-12-03)
 
 **Asked:** the user's riff (played at frets 5–7) charted in open position; they moved every note by hand, couldn't tell if drags did anything, and didn't find the Neck button (it was in the bottom dock, and did nothing after any edit because the first edit pins every note).

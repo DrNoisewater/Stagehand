@@ -51,7 +51,8 @@
 #app.page-progress #page-progress,
 #app.page-coach #page-coach,
 #app.page-karaoke #page-karaoke,
-#app.page-greenroom #page-greenroom { display: flex !important; }
+#app.page-greenroom #page-greenroom,
+#app.page-piano #page-piano { display: flex !important; }
 #app.page-songs #library { display: flex !important; }
 #app.page-songs #inspector { display: block !important; }
 #app.page-discover .workspace { grid-template-columns: var(--sidebar-w) minmax(0, 1fr); }

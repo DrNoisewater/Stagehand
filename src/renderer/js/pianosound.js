@@ -28,12 +28,14 @@ export const FUNNY = new Set(['fart', 'cat', 'laser']);
 function load() {
   try {
     const o = JSON.parse(localStorage.getItem(KEY) || '{}') || {};
-    return { on: !!o.on, voice: SOUNDS.some(([id]) => id === o.voice) ? o.voice : 'grand', vol: Number.isFinite(o.vol) ? Math.max(0, Math.min(1, o.vol)) : 0.8 };
+    return { on: !!o.on, voice: SOUNDS.some(([id]) => id === o.voice) ? o.voice : 'grand', vol: Number.isFinite(o.vol) ? Math.max(0, Math.min(1, o.vol)) : 0.8, touch: TOUCH[o.touch] ? o.touch : 'normal' };
   } catch (_) {
-    return { on: false, voice: 'grand', vol: 0.8 };
+    return { on: false, voice: 'grand', vol: 0.8, touch: 'normal' };
   }
 }
 
+/** 4.44 how hard you have to play for a loud note: a curve on how hard each key was struck. */
+export const TOUCH = { light: ['Light', 'Soft playing still sounds full', 0.6], normal: ['Normal', 'As the piano sends it', 1], heavy: ['Heavy', 'Dig in for loud notes', 1.6] };
 const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
 export const pianoSound = new (class extends EventTarget {
@@ -45,7 +47,7 @@ export const pianoSound = new (class extends EventTarget {
     this.voices = new Map(); // midi → voice
     this.held = new Set(); // keys let go while the pedal is down
     this.pedal = false;
-    this._note = (e) => (e.on ? this.noteOn(e.midi, e.vel) : this.noteOff(e.midi));
+    this._note = (e) => (e.on ? this.noteOn(e.midi, this.touched(e.vel)) : this.noteOff(e.midi));
     this._pedal = (e) => this.setPedal(e.down);
     if (this.p.on) setTimeout(() => this.setOn(true), 0);
   }
@@ -57,6 +59,23 @@ export const pianoSound = new (class extends EventTarget {
   }
   get volume() {
     return this.p.vol;
+  }
+  get touch() {
+    return this.p.touch;
+  }
+  setTouch(id) {
+    if (!TOUCH[id]) return;
+    this.p.touch = id;
+    this._save();
+  }
+  /** How hard a key was struck (1–127), through your touch curve. */
+  touched(vel) {
+    return Math.max(1, Math.min(127, Math.round(127 * Math.pow(Math.max(1, vel) / 127, TOUCH[this.p.touch][2]))));
+  }
+  /** The sound path, made now (so the first note isn't lost). */
+  async ready() {
+    this._ctx();
+    if (this._building) await this._building;
   }
   _save() {
     try {
@@ -124,8 +143,9 @@ export const pianoSound = new (class extends EventTarget {
     this.noise = noiseBuffer(ctx);
   }
 
-  noteOn(midi, vel = 100) {
-    if (!this.p.on && !this._demo) return;
+  /** force: sound it even while the piano makes its own sound (keys clicked on screen, playing back a recording). */
+  noteOn(midi, vel = 100, force = false) {
+    if (!this.p.on && !this._demo && !force) return;
     const ctx = this._ctx();
     if (!ctx) return; // the sound path is still being made (a moment, the first time)
     const old = this.voices.get(midi);

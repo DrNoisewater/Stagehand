@@ -846,3 +846,6 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem })
     state: S, // tests
   };
 }
+
+// 4.44: the Piano tab (pianopage.js) shows and changes the same choices
+export { prefs as keysPrefs, setPref as setKeysPref, GLOWS as KEYS_GLOWS, BACKDROPS as KEYS_BACKDROPS, HANDS as KEYS_HANDS };

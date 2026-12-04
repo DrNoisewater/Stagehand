@@ -4,6 +4,7 @@ import { h, icon } from './ui.js';
 import { ART, PLACEMENTS } from './identity-art.js';
 // 4.6: the Gear page borrows the Tones page's pictures
 if (!PLACEMENTS.gear) PLACEMENTS.gear = ['amp-imp', 'amp-cherub', 'roadie-cable', 'glass-cherub', 'winged-imp'];
+if (!PLACEMENTS.piano) PLACEMENTS.piano = ['jazz-cat', 'stained-glass-celestial-band', 'skull-choir', 'lute-serenade', 'eleven-cherub']; // 4.44: the Piano tab
 import { director, storage, appearancePrefs as prefs, APPEARANCE_KEY as KEY, advancePageArt, refreshDecorations } from './menu-art.js';
 const roadshowMoods = {
   play: ['Jam', 'LET THERE BE RIFFS', 'The neighbors have heard enough. You haven’t.'],
@@ -74,6 +75,12 @@ operaLines.coach = [['THE PRIVATE LESSON', 'Ten good minutes beat an hour of noo
 mythologyLines.coach = [['THE ORACLE OF PRACTICE', 'It has seen your bridge. It knows.'], ['THE QUEST LOG', 'Slay the hard bit. Then slay the next song.']];
 operaLines.coach.push(...mythologyLines.coach); // (the others were copied in above)
 PAGE_NOTES.coach = PAGE_NOTES.progress;
+// 4.44: the Piano tab, its own words; Jam's pictures
+roadshowMoods.piano = ['Piano', 'EIGHTY-EIGHT REASONS', 'Your piano, lit up. Play, record, play along.'];
+operaLines.piano = [['THE KEYS TO THE KINGDOM', 'Black ones, white ones. Hit the right ones.'], ['GRAND, OR NEARLY', 'Every key you press, lit up and counted.']];
+mythologyLines.piano = [['THE HAMMERS OF THE GODS', 'Eighty-eight of them, felt-tipped.'], ['THE ODE TO THE PEDAL', 'Hold it down. Let it ring. Let it go.']];
+operaLines.piano.push(...mythologyLines.piano);
+PAGE_NOTES.piano = PAGE_NOTES.play;
 const noteFile = (n) => (ART.find((a) => a.id === `scrap-${n}`) || {}).file;
 // the marks on the flyer, the tape that holds it up, and what else is stuck on the wall
 const MARKS = ['highlight', 'underline', 'star', 'circle', 'none', 'none'];
@@ -87,7 +94,7 @@ const pick = (list, avoid) => { const opts = list.length > 1 ? list.filter(x => 
 const lastPick = {};
 const pickFor = (key, list) => (lastPick[key] = pick(list, lastPick[key]));
 const operaMoods = new Proxy({}, { get: (_t, k) => {
-  const names = { play: 'Jam', songs: 'Songs', tones: 'Tones', gear: 'Gear', discover: 'Discover', progress: 'Progress', coach: 'Coach', greenroom: 'Backstage', karaoke: 'Karaoke' };
+  const names = { play: 'Jam', songs: 'Songs', tones: 'Tones', gear: 'Gear', discover: 'Discover', progress: 'Progress', coach: 'Coach', piano: 'Piano', greenroom: 'Backstage', karaoke: 'Karaoke' };
   if (!names[k]) return undefined;
   const [kicker, text] = pickFor('line:' + k, operaLines[k]);
   return [names[k], kicker, text];
