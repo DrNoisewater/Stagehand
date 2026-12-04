@@ -4,6 +4,13 @@ Everything that used to be in HANDOFF.md below its two newest releases, newest f
 **Search this file for what you need (e.g. "4.19" or a file name); never read it whole: it is very long.**
 The older reference parts near the bottom (Layout, Testing, Packaging from 1.x–3.x) are out of date; CLAUDE.md and the code win.
 
+# 4.48.0 — Enter VR on the highway, VR menu fix, Play on piano in the headset, the window always shows (2026-12-04; not tried on the user's PC)
+
+**Window never showing** (user on 4.47.0: "the app does not show up, I hear the speaker click"; a PC restart fixed it, so likely a stuck earlier launch). Cause not found: 4.45→4.47 renderer files all parse and every named import resolves; main window code unchanged. Safety nets in `main.js`: window shown after 6 s even if `ready-to-show` never fires (logged), page reloaded if its process dies, opening Stagehand again shows a hidden window and centres one that's off every screen. 
+
+**Enter VR on the highway.** Asked: a button with Sing & play, Karaoke, Piano and Watch that says Enter VR and, if not connected, shows what page to open, seamlessly. `vrbutton.js` (`vrChip`, after Watch in `highway.js`; glows when a headset is online): switches the companion on if off; headset online → `companion:askVr` (`companion.js askVr()`) → the headset page shows a full-screen pulsing Enter VR (`#askVr`, `app.js` `ask-vr`; the one tap WebXR needs) + Passthrough; not connected → "Connect your Quest" window with the address and code big, closes by itself when a headset joins and asks it. CSS `v3.css` end, `companion/app.css` end. Encore `4.48-entervr`. Checked: files parse, `css-names` ok; not run on screen or with a headset.
+**Then (same day): VR fixes.** "Playing guitar keeps bringing up the menu": the wrist button showed over the fretting hand (palm faces you on the neck) and any pinch there (fretting) toggled it. While a song plays: hand must be higher (−0.25 m from the eyes, was −0.42) and turned further (0.85, was 0.6), pinches never toggle, the other fingertip must rest 0.5 s (`vr.js` pointing). "No easy way to play a piano song from VR": Play page has **Play on piano** (`menu.js`, `vr.js` act → `{type:'mode', mode:'piano', id}` → `companion.js` → `companion-link.js` `runMode(id,'piano')`). Companion tests pass. Open: "I can't see" (asked the user what exactly).
+
 # 4.47.0 — Song finder: red box on Mac files, presses the file host's Download (2026-12-04; not tried on the user's PC)
 
 **Asked:** a red box and warning on files that aren't the PC version (_m and others) on Drive and the like; click downloads automatically where allowed; MediaFire is common; check CustomsForge's updated rules.
