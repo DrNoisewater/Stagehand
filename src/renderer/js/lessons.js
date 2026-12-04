@@ -271,10 +271,25 @@ export function lessonChart(lesson, level = 1, kind = 'guitar', tuning = [], cen
   const length = Math.ceil((lastT + 1.5) * 10) / 10;
   const beats = [];
   for (let i = 0; START + i * beat < length - 0.01; i++) beats.push({ t: r3(START + i * beat), m: i % 4 === 0 ? i / 4 : -1 });
-  // where the hand sits: from the lowest fretted note to the highest (slides and all), at least four frets wide
-  const fretted = [...notes.flatMap((x) => [x.f, x.slideTo ?? 0]), ...chords.flatMap((c) => c.frets)].filter((f) => f > 0);
-  const lo = fretted.length ? Math.min(...fretted) : 1;
-  const hi = fretted.length ? Math.max(...fretted) : 4;
+  // where the hand sits: a four-fret window that moves with the hand, as in a real chart (not the whole neck);
+  // a chord is one hand position (its lowest to highest fret), a slide counts where it lands
+  const spots = [
+    ...notes.flatMap((x) => [[x.t, [x.f]], ...(x.slideTo !== undefined ? [[r3(x.t + Math.max(0.05, x.sus)), [x.slideTo]]] : [])]),
+    ...chordEvents.map((c) => [c.t, c.strings.map((x) => x.f)]),
+  ].sort((a, b) => a[0] - b[0]);
+  const anchors = [];
+  for (const [t, fs] of spots) {
+    const fr = fs.filter((f) => f > 0);
+    if (!fr.length) continue; // open strings don't move the hand
+    const lo = Math.min(...fr);
+    const hi = Math.max(...fr);
+    const cur = anchors[anchors.length - 1];
+    if (cur && lo >= cur.fret && hi <= cur.fret + cur.width - 1) continue;
+    if (cur) cur.end = t;
+    anchors.push({ t, end: length, fret: lo, width: Math.max(4, hi - lo + 1) });
+  }
+  if (anchors.length) anchors[0].t = 0;
+  else anchors.push({ t: 0, end: length, fret: 1, width: 4 });
   return {
     id: `lesson-${lesson.id}`,
     name: bass ? 'Bass' : 'Lead',
@@ -295,7 +310,7 @@ export function lessonChart(lesson, level = 1, kind = 'guitar', tuning = [], cen
     chords,
     notes: notes.sort((a, b) => a.t - b.t),
     chordEvents: chordEvents.sort((a, b) => a.t - b.t),
-    anchors: [{ t: 0, end: length, fret: lo, width: Math.max(4, hi - lo + 1) }],
+    anchors,
     handShapes: [],
     events: [],
     lyrics: [],

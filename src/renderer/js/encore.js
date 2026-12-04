@@ -789,7 +789,9 @@ export function hide({ force = false } = {}) {
  */
 export const FEATURES = [
   { id: '4.43-pianosound', acts: ['cackle'], text: 'Your piano can sound like a grand, an organ, a trumpet… or a fart. Pick it in the Piano chip’s <em>Sound</em> menu, and turn the piano’s own volume down.' },
-  { id: '4.43-expert', acts: ['shred'], text: 'Piano has an <em>Expert</em> level now: chords under every strum and a rolling left hand. Both hands busy.' },
+  { id: '4.46-space', acts: ['present'], text: 'New background: <em>Deep space</em>. Drift slowly through the stars… then play fast and watch it rip into a wormhole. Pick it in <em>Jam</em> or as your venue.' },
+  { id: '4.46-pedals', acts: ['present'], text: 'All three piano pedals work now: <em>Soft</em>, <em>Middle</em> and the sustain pedal (half-pedalling too). Piano parts show when to pedal: a gold bar on the left as the notes fall, and <em>Ped.</em> in the sheet music.' },
+  { id: '4.46-pianovoice', acts: ['sing'], text: 'Piano parts follow the singer now: the tune in your right hand, the guitar’s licks between the lines, lighter chords, and a simpler bass in your left hand.' },
   { id: '4.43-questpiano', acts: ['present'], text: 'Playing piano with the headset on? The notes fall onto the keys. In the headset menu, <em>Place › Piano › Line it up with my piano</em>.' },
   { id: '4.45-discover', at: '.search', acts: ['present'], text: 'Discover’s search is smarter: type any artist or song in the box at the top, and capitals, apostrophes and “and” or “n’” don’t matter. Artists come first, your own songs show straight away, and you can put the songs in any order.', open: 'discover' },
   { id: '4.44-piano', at: '.nav-section[data-page="piano"]', acts: ['present'], text: 'The <em>Piano</em> has its own tab: your keys light up as you play, the chord you hold is named, and you can pick the sound, record yourself, save it as a MIDI file, and start any song on piano.', open: 'piano' },

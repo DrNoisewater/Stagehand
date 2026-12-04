@@ -55,7 +55,7 @@ export function createVisuals(host, { highway = false } = {}) {
   let S = null; // the scene's pictures
   let lastScene = null;
   let last = 0;
-  const hs = { push: 0, travel: 0, since: 9, sweep: 0, slow: [0, 0, 0, 0], beat: -1, form: 0, formTo: 0, scheme: 0, schemeTo: 0 };
+  const hs = { push: 0, travel: 0, since: 9, sweep: 0, slow: [0, 0, 0, 0], beat: -1, form: 0, formTo: 0, scheme: 0, schemeTo: 0, rush: 0, space: 0 };
   const specBytes = new Uint8Array(64);
   const waveBytes = new Uint8Array(512);
   const hits = new Float32Array(32);
@@ -230,6 +230,14 @@ export function createVisuals(host, { highway = false } = {}) {
     f('uHue', g.on && g.level > 0.2 ? drift + (g.hue - drift) * 0.25 : drift);
     f('uPush', hs.push);
     f('uTravel', hs.travel);
+    // how fast you're playing (notes in the last two seconds), eased: Deep space speeds up into a wormhole with it
+    let recent = 0;
+    for (let i = F.events.length - 1; i >= 0 && now - F.events[i].at < 2000; i--) recent++;
+    const rushTo = Math.min(1, Math.max(0, (recent / 2 - 1) / 6)) * (calm ? 0.5 : 1);
+    hs.rush += (rushTo - hs.rush) * Math.min(1, dt * (rushTo > hs.rush ? 0.8 : 0.35));
+    hs.space += dt * (0.12 + hs.rush * hs.rush * 3.5 + hs.push * 0.15) * (calm ? 0.5 : 1);
+    f('uRush', hs.rush);
+    f('uSpace', hs.space);
     f('uSince', hs.since);
     f('uSweep', hs.sweep);
     f('uCalm', calm ? 1 : 0);

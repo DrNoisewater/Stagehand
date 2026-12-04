@@ -214,7 +214,8 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem })
     }
     if (lo === Infinity) (lo = 48), (hi = 84);
     S.range = keyRange(lo, hi, p.size);
-    sheet.set({ notes: S.notes, grid: S.arr.grid, key: S.arr.key, chords: S.arr.chords, feel: S.arr.feel, words: S.arr.sources.tuneless ? S.arr.words : [] });
+    sheet.set({ notes: S.notes, grid: S.arr.grid, key: S.arr.key, chords: S.arr.chords, feel: S.arr.feel, words: S.arr.sources.tuneless ? S.arr.words : [], pedals: (S.arr.pedals && S.arr.pedals[p.level]) || [] });
+    S.pedals = p.hands === 'R' ? [] : (S.arr.pedals && S.arr.pedals[p.level]) || [];
     keyName.textContent = `${S.arr.key.name} · ${S.arr.grid.bars[1] ? S.arr.grid.bars[1].beats : 4}/4${S.arr.feel === 'swing' ? ' · swing' : ''}`;
     S.secs = 0;
     S.at = Date.now();
@@ -510,6 +511,24 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem })
         g.fillStyle = 'rgba(255, 255, 255, 0.06)';
         g.fillRect(0, Math.round(y), W, 1);
       }
+    }
+
+    // the sustain pedal: a lane down the left edge, a bar wherever the part says to hold it down (lit when
+    // it's time); its foot at the keys lights while your own pedal is down
+    if (S.pedals && S.pedals.length) {
+      const px = 3;
+      const pw = Math.max(6, Math.round(ww * 0.5));
+      for (const pd of S.pedals) {
+        const y0 = Y(pd.t + pd.d);
+        const y1 = Y(pd.t);
+        if (y1 < 0) break;
+        if (y0 > line) continue;
+        const on = t >= pd.t && t < pd.t + pd.d;
+        g.fillStyle = on ? 'rgba(241, 206, 104, 0.85)' : 'rgba(241, 206, 104, 0.35)';
+        g.fillRect(px, Math.max(0, y0) + 1, pw, Math.min(line, y1) - Math.max(0, y0) - 2);
+      }
+      g.fillStyle = keyboard.pedal ? '#f1ce68' : 'rgba(255, 255, 255, 0.18)';
+      g.fillRect(px, line - 5, pw, 5);
     }
 
     // the notes: long glowing bars. First every halo (wide and soft), then every bar on top.

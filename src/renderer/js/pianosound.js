@@ -5,7 +5,7 @@
  * Turn your piano's own speakers down (or its volume to 0) so you hear only this.
  *
  * Plays through the app's sound bus for extra sounds (engine.extraOut()), so it reaches the sound engine like the song.
- * The sustain pedal holds notes. Settings › Guitar & bass › Piano keyboard, and the Piano chip's menu.
+ * The sustain pedal holds notes (part way down: they fade), the soft pedal plays quieter, the middle pedal holds the notes already down. Settings › Guitar & bass › Piano keyboard, and the Piano chip's menu.
  */
 import { keyboard } from './midi.js';
 import { engine } from './stage.js';
@@ -33,10 +33,16 @@ export const pianoSound = new (class extends EventTarget {
     this.ctx = null;
     this.out = null;
     this.voices = new Map(); // midi → voice
-    this.held = new Set(); // keys let go while the pedal is down
+    this.held = new Set(); // keys let go while a pedal holds them
     this.pedal = false;
+    this.depth = 0; // how far the sustain pedal is down, 0–1 (half-pedalling between)
+    this.soft = false; // the soft pedal: quieter and gentler
+    this.keysDown = new Set(); // the keys held down right now
+    this.sost = new Set(); // the middle pedal: the keys that were down when it was pressed, held until it comes up
     this._note = (e) => (e.on ? this.noteOn(e.midi, this.touched(e.vel)) : this.noteOff(e.midi));
-    this._pedal = (e) => this.setPedal(e.down);
+    this._pedal = (e) => this.setPedal(Number.isFinite(e.value) ? e.value : e.down);
+    this._soft = (e) => this.setSoft(e.down);
+    this._mid = (e) => this.setSostenuto(e.down);
     if (this.p.on) setTimeout(() => this.setOn(true), 0);
   }
   get on() {
@@ -78,6 +84,8 @@ export const pianoSound = new (class extends EventTarget {
     this._save();
     keyboard.removeEventListener('note', this._note);
     keyboard.removeEventListener('pedal', this._pedal);
+    keyboard.removeEventListener('softpedal', this._soft);
+    keyboard.removeEventListener('midpedal', this._mid);
     if (!on) {
       this.allOff();
       keyboard.stop('sound');
@@ -86,6 +94,8 @@ export const pianoSound = new (class extends EventTarget {
     this._ctx();
     keyboard.addEventListener('note', this._note);
     keyboard.addEventListener('pedal', this._pedal);
+    keyboard.addEventListener('softpedal', this._soft);
+    keyboard.addEventListener('midpedal', this._mid);
     return keyboard.start('sound');
   }
   setVoice(id) {
@@ -149,6 +159,8 @@ export const pianoSound = new (class extends EventTarget {
     const old = this.voices.get(midi);
     if (old) old.stop(ctx.currentTime, 0.03);
     this.held.delete(midi);
+    this.keysDown.add(midi);
+    if (this.soft) vel = Math.max(1, Math.round(vel * 0.68)); // the soft pedal: quieter, and gentler on the louder sounds
     // never more than 40 at once: the oldest goes
     if (this.voices.size >= 40) {
       const [m, v] = this.voices.entries().next().value;
@@ -159,23 +171,46 @@ export const pianoSound = new (class extends EventTarget {
     this.voices.set(midi, v);
   }
   noteOff(midi) {
-    if (this.pedal) return void this.held.add(midi);
+    this.keysDown.delete(midi);
+    if (this.sost.has(midi) || this.depth >= 0.75) return void this.held.add(midi);
+    this._let(midi);
+  }
+  /** A key let go with no pedal holding it: damped at once, or fading away with the pedal part way down. */
+  _let(midi) {
+    this.held.delete(midi);
     const v = this.voices.get(midi);
     if (!v || !this.ctx) return;
-    v.release(this.ctx.currentTime);
+    if (this.depth > 0.15) v.stop(this.ctx.currentTime, 0.2 + this.depth * 3);
+    else v.release(this.ctx.currentTime);
     this.voices.delete(midi);
   }
+  /** The sustain pedal: true/false, or how far down (0–1). */
   setPedal(down) {
-    this.pedal = !!down;
-    if (down) return;
-    for (const m of this.held) this.noteOff(m);
-    this.held.clear();
+    this.depth = typeof down === 'number' ? Math.max(0, Math.min(1, down)) : down ? 1 : 0;
+    this.pedal = this.depth >= 0.5;
+    if (this.depth >= 0.75) return;
+    for (const m of [...this.held]) if (!this.sost.has(m)) this._let(m);
+  }
+  setSoft(down) {
+    this.soft = !!down;
+  }
+  /** The middle pedal holds only the notes already down when it's pressed. */
+  setSostenuto(down) {
+    if (down) {
+      this.sost = new Set(this.keysDown);
+      return;
+    }
+    const was = this.sost;
+    this.sost = new Set();
+    for (const m of was) if (!this.keysDown.has(m) && this.held.has(m) && this.depth < 0.75) this._let(m);
   }
   allOff() {
     if (!this.ctx) return;
     for (const v of this.voices.values()) v.stop(this.ctx.currentTime, 0.05);
     this.voices.clear();
     this.held.clear();
+    this.keysDown.clear();
+    this.sost.clear();
   }
   /** A short tune in the chosen sound (Settings' Hear it). */
   async demo() {
