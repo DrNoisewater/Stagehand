@@ -419,11 +419,23 @@ function createWindow() {
   Object.assign(opts, display.windowOptions(st.bounds));
   win = new BrowserWindow(opts);
   win.webContents.on('did-finish-load', () => display.apply());
-  win.once('ready-to-show', () => {
-    if (!win || win.isDestroyed()) return;
+  // 4.48: the window always shows: when the page is ready, or after 6 s whatever the page is doing
+  // (the user once heard the app start but never saw it)
+  let shown = false;
+  const reveal = (why) => {
+    if (shown || !win || win.isDestroyed()) return;
+    shown = true;
+    if (why) log(`Window shown ${why}`);
     if (st.maximized) win.maximize();
     win.show();
     win.focus();
+  };
+  win.once('ready-to-show', () => reveal(''));
+  setTimeout(() => reveal('without waiting for the page (it was slow to draw)'), 6000);
+  win.webContents.on('render-process-gone', (_e, d) => {
+    log(`The page stopped (${d && d.reason}); loading it again`);
+    reveal('after the page stopped');
+    setTimeout(() => win && !win.isDestroyed() && win.webContents.reload(), 500);
   });
   win.loadURL('stagehand://app/index.html');
 
@@ -1279,8 +1291,12 @@ function registerIpc() {
 
 // ------------------------------------------------------------------ boot --
 app.on('second-instance', () => {
-  if (win) {
+  if (win && !win.isDestroyed()) {
     if (win.isMinimized()) win.restore();
+    // (opening Stagehand again brings back a window that never showed, or that sits off every screen)
+    if (!win.isVisible()) win.show();
+    const b = win.getBounds();
+    if (!screen.getAllDisplays().some((d) => { const a = d.workArea; return b.x < a.x + a.width - 40 && b.x + b.width > a.x + 40 && b.y < a.y + a.height - 40 && b.y + b.height > a.y; })) win.center();
     win.focus();
   }
 });
