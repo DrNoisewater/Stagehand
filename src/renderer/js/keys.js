@@ -259,11 +259,16 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem })
       // songs without the singer's notes in the chart: read them off the recording when it's been split
       const pitched = (src.lyrics || []).filter((w) => w.p >= 36 && w.p <= 96).length;
       let fromStem = false;
-      if (src.lyrics && src.lyrics.length && pitched / src.lyrics.length < 0.6 && notesFromStem) {
-        const found = await notesFromStem(song, src.lyrics).catch(() => null);
+      // 4.50: with the singer reader, the tune is every note the singer sang, even where the chart has notes
+      const reader = !!(await api.singer.status().catch(() => ({}))).installed;
+      const chartTune = src.lyrics && src.lyrics.length && pitched / src.lyrics.length >= 0.6;
+      if (src.lyrics && src.lyrics.length && (!chartTune || reader) && notesFromStem) {
+        if (reader) paintBadge('Listening to the singer… (about a minute, the first time)');
+        const found = await notesFromStem(song, src.lyrics, { line: true }).catch(() => null);
         if (token !== S.token) return;
         if (found) fromStem = true;
-        if (found) src.lyrics = src.lyrics.map((w, i) => (w.p >= 36 && w.p <= 96 ? w : { ...w, p: found[i] === null || found[i] === undefined ? w.p : Math.round(found[i]) }));
+        if (found && found.line && (reader || !chartTune)) src.singerLine = found.line;
+        if (found && !chartTune) src.lyrics = src.lyrics.map((w, i) => (w.p >= 36 && w.p <= 96 ? w : { ...w, p: found[i] && Number.isFinite(found[i].p) ? Math.round(found[i].p) : w.p }));
       }
       S.arr = arrange(src);
       S.loading = false;
@@ -272,7 +277,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem })
         // the chart has the words but not the singer's notes: the recording has them, once it's split
         const canSplit = stage.requestStems && !(stage.stems && stage.stems().includes('vocals'));
         paintBadge('This song’s chart has the words but not the singer’s notes, so the verses are chords for now.', canSplit ? { label: 'Split the song to read the tune', onClick: () => (stage.requestStems(), paintBadge('Splitting… the tune shows by itself when it’s done')) } : null);
-      } else if (fromStem && !(await api.singer.status().catch(() => ({}))).installed) {
+      } else if (fromStem && !reader) {
         // 4.50: the tune came off the singer's recording with the built-in reader; the add-on reads it far better
         if (token !== S.token) return;
         paintBadge('The tune is read from the singer’s recording. Get the singer reader for a much truer tune.', { label: 'Get it (345 MB)', onClick: async () => {

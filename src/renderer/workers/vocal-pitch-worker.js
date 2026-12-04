@@ -1,6 +1,6 @@
 /* Sing along: reads each syllable's note off the vocals stem, away from the page. */
 import { pcmReader } from '../js/vocal-pitch.js';
-import { melodyFromAudio, readSyllable } from '../js/vocal-melody.js';
+import { melodyFromAudio, readSyllable, singerLine } from '../js/vocal-melody.js';
 import { resample, trackWithModel } from '../js/rmvpe.js';
 
 // 4.50: the singer reader add-on (when it's downloaded), loaded once and kept
@@ -36,14 +36,16 @@ self.onmessage = async (e) => {
       try {
         const run = await singerModel(modelUrl);
         const track = await trackWithModel(resample(read, sampleRate, frames), run, (p) => self.postMessage({ id, progress: p }));
-        self.postMessage({ id, notes: syl.map((s) => readSyllable(track, s)), by: 'model' });
+        self.postMessage({ id, notes: syl.map((s) => readSyllable(track, s)), line: singerLine(track, syl), by: 'model' });
         return;
       } catch (err) {
         self.postMessage({ id, warn: String((err && err.message) || err) });
       }
     }
     // 4.19: the singer's whole line through each syllable ({ p, c, q }), the lead voice only
-    self.postMessage({ id, notes: melodyFromAudio(read, sampleRate, syl), by: 'own' });
+    const line = [];
+    const notes = melodyFromAudio(read, sampleRate, syl, line);
+    self.postMessage({ id, notes, line, by: 'own' });
   } catch (err) {
     self.postMessage({ id, error: String((err && err.message) || err) });
   }

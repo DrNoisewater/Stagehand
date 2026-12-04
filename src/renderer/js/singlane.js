@@ -144,7 +144,7 @@ function readingJob(song, p) {
     : { kind: 'singer', label: 'Reading the singer’s notes', song: song.title || '', state: 'running', progress: p, phase: 'Listening to the vocals' })).catch(() => {});
 }
 /** Every syllable's note and line ({ p, c, q }), read off the song's vocals stem (null when it has none). */
-export async function notesFromStem(song, syl, engine) {
+export async function notesFromStem(song, syl, engine, { line: wantLine = false } = {}) {
   const st = await api.stems.status(song.id).catch(() => null);
   const f = st && st.state === 'ready' && Array.isArray(st.stems) ? st.stems.find((x) => x.name === 'vocals') : null;
   if (!f || !f.url) return null;
@@ -152,7 +152,8 @@ export async function notesFromStem(song, syl, engine) {
   const withModel = !!(api.singer && (await api.singer.status().catch(() => null) || {}).installed);
   const key = `${song.id}|${f.url}|${syl.length}${withModel ? '|m' : ''}`;
   const had = cachedNotes(key);
-  if (had && had.length === syl.length) return had;
+  const hadLine = wantLine ? cachedLine(key) : null;
+  if (had && had.length === syl.length && (!wantLine || hadLine)) return Object.assign(had, { line: hadLine });
   const { loadTrackData } = await import('./audio-engine.js');
   const data = await loadTrackData(f.url, undefined, { rate: engine.sampleRate, frames: engine.frames });
   if (!worker) worker = new Worker(new URL('../workers/vocal-pitch-worker.js', import.meta.url), { type: 'module' });
@@ -164,13 +165,31 @@ export async function notesFromStem(song, syl, engine) {
       if (e.data.warn) return void console.warn(`Singer reader: ${e.data.warn}`);
       worker.removeEventListener('message', on);
       if (withModel) readingJob(song, null);
-      e.data.error ? reject(new Error(e.data.error)) : resolve(e.data.notes);
+      e.data.error ? reject(new Error(e.data.error)) : resolve(Object.assign(e.data.notes, { line: e.data.line || null }));
     };
     worker.addEventListener('message', on);
     worker.postMessage({ id, buffer: data.buffer, dataOffset: data.wav.dataOffset, frames: data.wav.frames, channels: data.wav.channels, sampleRate: data.wav.sampleRate, syl: syl.map((s) => ({ t: s.t, d: s.d })), modelUrl: withModel ? 'stagehand://model/rmvpe.onnx' : null }, [data.buffer]);
   });
   keepNotes(key, found);
+  if (found.line) keepLine(key, found.line);
   return found;
+}
+
+// 4.50: every note the singer sang (the piano's tune), the last 10 songs
+const LKEY = 'stagehand.singerLine';
+function cachedLine(key) {
+  try {
+    const e = JSON.parse(localStorage.getItem(LKEY) || '[]').find((x) => x.k === key);
+    return e ? e.n.map(([t, d, midi]) => ({ t, d, midi })) : null;
+  } catch (_) {
+    return null;
+  }
+}
+function keepLine(key, line) {
+  try {
+    const c = JSON.parse(localStorage.getItem(LKEY) || '[]').filter((x) => x.k !== key);
+    localStorage.setItem(LKEY, JSON.stringify([...c.slice(-9), { k: key, n: line.map((n) => [n.t, n.d, n.midi]) }]));
+  } catch (_) {}
 }
 
 // ------------------------------------------------------------ the lane --

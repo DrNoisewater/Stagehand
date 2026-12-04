@@ -411,6 +411,28 @@ function vocalLine(lyrics, grid) {
   return out;
 }
 
+/** The singer's notes (each one sung, not one a syllable) on the grid, each syllable's word on the note it starts. */
+function lineOnGrid(line, lyrics, grid) {
+  const out = [];
+  for (const n of line) {
+    const k = grid.q(n.t);
+    const len = Math.max(1, grid.q(n.t + n.d) - k);
+    const prev = out[out.length - 1];
+    if (prev && prev.k === k) {
+      if (len > prev.len) Object.assign(prev, { len, midi: n.midi, t: n.t }); // two on one step: the longer
+      continue;
+    }
+    if (prev && prev.k + prev.len > k) prev.len = Math.max(1, k - prev.k);
+    out.push({ k, len, midi: n.midi, t: n.t, word: '' });
+  }
+  for (const w of lyrics || []) {
+    let best = null;
+    for (const n of out) if (Math.abs(n.t - w.t) < 0.15 && (!best || Math.abs(n.t - w.t) < Math.abs(best.t - w.t))) best = n;
+    if (best && !best.word) best.word = String(w.w || '').replace(/\+$/, '').replace(/-+$/, '-');
+  }
+  return out;
+}
+
 // --------------------------------------------------------- arranging --
 /**
  * A chord voiced for the right hand, near the one before it (as a pianist
@@ -457,7 +479,7 @@ export function voiceChord(c, prev = null) {
  * sorted by time. k/len are where the note is written (sixteenths); t/d are
  * when it sounds in the recording (what you're scored against).
  */
-export function arrange({ lead = null, rhythm = null, bass = null, lyrics = [], beats = null, length = 0 }) {
+export function arrange({ lead = null, rhythm = null, bass = null, lyrics = [], beats = null, length = 0, singerLine = null }) {
   const any = lead || rhythm || bass;
   const grid = makeGrid(beats || (any && any.beats) || [], length || (any && any.length) || 0);
   const ev = { lead: partEvents(lead), rhythm: partEvents(rhythm), bass: partEvents(bass) };
@@ -488,10 +510,12 @@ export function arrange({ lead = null, rhythm = null, bass = null, lyrics = [], 
     const k1 = Math.max(k0, grid.q(w.t + (w.d || 0.2)) - 1);
     for (let b = grid.barAt(k0); b <= grid.barAt(k1); b++) wordsBars.add(b);
   }
-  const tuneless = (lyrics || []).length > 0 && pitchedWords.length / lyrics.length < 0.5;
+  // 4.50: every note the singer sang, read off the recording (PianoVision-style), when there is one
+  const line = Array.isArray(singerLine) && singerLine.length >= 8 ? singerLine : null;
+  const tuneless = !line && (lyrics || []).length > 0 && pitchedWords.length / lyrics.length < 0.5;
 
   // the tune: the singer's notes where they sing, the lead guitar where nobody does
-  let voc = tuneless ? [] : vocalLine(lyrics, grid);
+  let voc = line ? lineOnGrid(line, lyrics, grid) : tuneless ? [] : vocalLine(lyrics, grid);
   const vocShift = placeOctave(voc.map((n) => n.midi), 64, 76);
   voc = voc.map((n) => ({ ...n, midi: n.midi + vocShift, role: 'melody', from: 'voice' }));
   const sung = new Set(); // bars with singing in them
