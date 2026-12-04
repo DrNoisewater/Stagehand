@@ -125,12 +125,12 @@ test('Hard: the bass on the beats (repeats held), and the chord under the tune',
   const L = H.filter((n) => n.hand === 'L');
   // (an octave above the bass guitar, as piano music writes a bass line)
   assert.deepStrictEqual(L.map((n) => [n.midi, n.k]), [[48, 16], [48, 24], [45, 32], [45, 40], [41, 48]]);
-  // under the first sung note (C5): chord notes from C major, close under it
+  // under the first sung note (C5): one chord note from C major, close under it
   const under = H.filter((n) => n.hand === 'R' && n.role === 'chord' && n.k === 16).map((n) => n.midi).sort((a, b) => a - b);
-  assert.deepStrictEqual(under, [64, 67]);
-  // bar 4: no singing and no riff, so the F chord, in close position around middle C
+  assert.deepStrictEqual(under, [67]);
+  // bar 4: no singing and no riff, so the F chord, light: its root and third
   const f = H.filter((n) => n.hand === 'R' && n.k === 48).map((n) => n.midi);
-  assert.deepStrictEqual(f, [65, 69, 72]);
+  assert.deepStrictEqual(f, [65, 69]);
   // every note has its song time
   assert.ok(H.every((n) => Number.isFinite(n.t) && n.d > 0));
 });
@@ -218,9 +218,9 @@ test('words with no notes in the chart: the chords, not a made-up tune', () => {
   const plain = lyrics.map((w) => ({ ...w, p: 254 }));
   const a = arrange({ lead, rhythm, bass, lyrics: plain, beats });
   assert.ok(a.sources.tuneless && !a.sources.voice);
-  // bars 2 and 3 have words: the right hand plays C, then A minor, as chords (Medium)
+  // bars 2 and 3 have words: the right hand plays C, then A minor, as light chords, root and third (Medium)
   const bar2 = a.levels.medium.filter((n) => n.hand === 'R' && n.k === 16).map((n) => n.midi % 12).sort((x, y) => x - y);
-  assert.deepStrictEqual(bar2, [0, 4, 7]);
+  assert.deepStrictEqual(bar2, [0, 4]);
   // Easy keeps to one note at a time: the chord's root
   const easy2 = a.levels.easy.filter((n) => n.k >= 16 && n.k < 48);
   assert.ok(easy2.length >= 2 && easy2.every((n) => [0, 9].includes(n.midi % 12)), JSON.stringify(easy2.map((n) => n.midi)));

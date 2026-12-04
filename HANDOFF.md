@@ -46,6 +46,7 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 ### Unreleased — piano parts lean on the vocals, not the bass (2026-12-04)
 - **Asked:** generated piano parts focus too much on the bass; want the vocal tune blended with the main guitar parts, bass kept simple (like PianoVision).
 - **Changed** (`piano-arrange.js`, `test/keys.test.mjs`): lead guitar licks now fill gaps between sung lines (a beat clear of the voice) instead of being dropped for any bar with singing; Hard/Expert left hand plays only the bass notes that start on a beat, repeats held (Expert: octaves, a fifth on long notes, no rolling patterns). Level hints updated.
+- **Then asked:** less emphasis on three- and four-note chords. Right hand now plays one chord note under the tune (Hard/Medium), one or two on Expert; where the tune rests, two notes (root and third; a power chord's fifth) instead of the full stack.
 - **Checked:** `node test/keys.test.mjs` (17 pass). **Ask the user:** does Hard/Expert feel right now; too much or too little guitar between lines?
 
 ### 4.44.0 — Piano tab, 33 piano sounds, Move to fret, Enter VR at the top (2026-12-04; not tried on the user's PC)

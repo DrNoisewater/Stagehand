@@ -616,7 +616,7 @@ export function arrange({ lead = null, rhythm = null, bass = null, lyrics = [], 
   const strong = new Set(sorted);
 
   /**
-   * The chords: under the tune where a chord changes (or a bar starts), up to two of its notes close under the
+   * The chords: under the tune where a chord changes (or a bar starts), one of its notes close under the
    * melody note; where the tune rests, the whole chord in the guitar's rhythm, moving smoothly from the last one.
    * Bars that have words but no notes for them get the chords as an accompaniment instead.
    */
@@ -633,7 +633,7 @@ export function arrange({ lead = null, rhythm = null, bass = null, lyrics = [], 
       if (top && top.k === k) {
         if (!under || !strong.has(k)) continue;
         const notes = [];
-        for (let m = top.midi - 1; m >= top.midi - 12 && notes.length < 2; m--) {
+        for (let m = top.midi - 1; m >= top.midi - 12 && notes.length < 1; m--) {
           if (top.midi - m < 3) continue; // not crowding the tune
           if (c.pcs.includes(((m % 12) + 12) % 12) && m >= 55) notes.push(m);
         }
@@ -646,7 +646,13 @@ export function arrange({ lead = null, rhythm = null, bass = null, lyrics = [], 
         if (!words && !under) continue; // Medium only fills in where the words have no notes
         const v = voiceChord(c, prevV);
         prevV = v;
-        for (const m of v) (words ? accomp : harmony).push({ k, len: stop, midi: m, role: 'chord', chordRoot: c.root });
+        // light: two notes, the root and the third (major or minor still heard; a power chord's fifth),
+        // not the whole three- or four-note stack
+        const root = v.find((m) => ((m % 12) + 12) % 12 === c.root);
+        const third = v.find((m) => [3, 4].includes((((m - c.root) % 12) + 12) % 12));
+        const hi = third !== undefined ? third : v.filter((m) => m !== root).pop();
+        const two = root !== undefined && hi !== undefined ? [root, hi] : v.slice(-2);
+        for (const m of two) (words ? accomp : harmony).push({ k, len: stop, midi: m, role: 'chord', chordRoot: c.root });
       }
     }
     return { harmony, accomp };
@@ -699,7 +705,7 @@ export function arrange({ lead = null, rhythm = null, bass = null, lyrics = [], 
   // Expert: both hands busy, as a pianist would play the song (not the sheet-music version)
   levels.expert = [...R([...melody, ...expertChords(), ...hardComp.harmony.filter((n) => !melodyAt(n.k)), ...hardComp.accomp]), ...L(expertBass())];
 
-  /** Chord notes under the tune on every strum and every beat it sounds on: two or three close under it. */
+  /** Chord notes under the tune on every strum and every beat it sounds on: one or two close under it. */
   function expertChords() {
     const out = [];
     const pts = new Set(pointsFor(false));
@@ -708,7 +714,7 @@ export function arrange({ lead = null, rhythm = null, bass = null, lyrics = [], 
       const c = chordAt(k);
       const top = melodyAt(k);
       if (!c || !top || top.k !== k) continue;
-      const want = strong.has(k) || top.len >= TPB ? 3 : 2;
+      const want = strong.has(k) || top.len >= TPB ? 2 : 1;
       const notes = [];
       for (let m = top.midi - 3; m >= top.midi - 14 && notes.length < want; m--) {
         if (c.pcs.includes(((m % 12) + 12) % 12) && m >= 53) notes.push(m);
