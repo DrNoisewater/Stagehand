@@ -21,8 +21,13 @@ const fail = (m) => {
 // places allowed to make their own audio player: the song player, the rig's own
 // engines, and the hidden recording tap (sink "none", never heard)
 // mic.js only listens to the singer's microphone: nothing is connected to any speakers
-const OWN_CONTEXT_OK = new Set(['audio-engine.js', 'rig.js', 'mic.js']);
+// pianosound.js (4.49): your piano with no song playing, for the least delay; only while the song player
+// goes to ordinary speakers (never while the sound engine sends the mix itself), to the same speakers
+const OWN_CONTEXT_OK = new Set(['audio-engine.js', 'rig.js', 'mic.js', 'pianosound.js']);
 const MEDIA = /h\(\s*[^)]*['"](video|audio)['"]|createElement\(\s*['"](video|audio)['"]\)|new Audio\(/;
+
+// its quick path must step aside while the sound engine sends the mix (else it's silent there)
+if (!/engine\.native/.test(fs.readFileSync(path.join(DIR, 'pianosound.js'), 'utf8'))) fail('pianosound.js plays on its own path even while the sound engine has the speakers (check engine.native)');
 
 for (const f of files) {
   const src = fs.readFileSync(path.join(DIR, f), 'utf8');

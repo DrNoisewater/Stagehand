@@ -6,7 +6,8 @@
  *
  * Two ways out (4.49): while a song plays, through the app's sound bus for extra sounds (engine.extraOut()),
  * so it stays in time with the song; with no song playing (you play along with PianoVision, or just play),
- * through its own quick sound path, the shortest delay Windows gives, to the same speakers.
+ * through its own quick sound path, the shortest delay Windows gives, to the same speakers (not while
+ * Stagehand's sound engine sends the mix itself: it may hold the speakers, so the piano goes through it).
  * The sustain pedal holds notes and lets them go cleanly when it comes up (4.49: down past 60%, up below
  * 35%, so a pedal that sends every position doesn't flutter); the soft pedal plays quieter; the middle pedal
  * holds the notes already down. Settings › Guitar & bass › Piano keyboard, and the Piano chip's menu.
@@ -123,7 +124,9 @@ export const pianoSound = new (class extends EventTarget {
    * still being made (a moment, the first time).
    */
   _path() {
-    const kind = engine.playing ? 'song' : 'live';
+    // (while Stagehand's sound engine sends the mix itself, it may hold the speakers to itself: then a
+    // separate path would be shut out and silent, so the piano goes through the engine like the song)
+    const kind = engine.playing || engine.native ? 'song' : 'live';
     const P = this.paths[kind];
     if (P && (kind === 'live' || engine.ctx === P.ctx)) return P;
     if (!this._building) this._building = this._build(kind).finally(() => (this._building = null));
