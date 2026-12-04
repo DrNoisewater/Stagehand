@@ -127,7 +127,7 @@ test('pedal marks: none on Easy, down with each chord that rings and up before t
   for (let i = 0; i + 1 < P.length; i++) assert.ok(P[i].t + P[i].d < P[i + 1].t, 'lifted before the next one');
 });
 
-test('Hard: the bass on the beats (repeats held), and the chord under the tune', () => {
+test('Hard: the bass line (repeats held), and the chord under the tune', () => {
   const H = song.levels.hard;
   const L = H.filter((n) => n.hand === 'L');
   // (an octave above the bass guitar, as piano music writes a bass line)

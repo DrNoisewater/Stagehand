@@ -10,6 +10,7 @@
  * opened before that, and the guitar is left alone.
  */
 import { api } from './api.js';
+import { on } from './store.js';
 import { h, icon, showMenu } from './ui.js';
 import { keyboard } from './midi.js';
 import { pianoSound, SOUNDS, FUNNY, SOUND_GROUPS } from './pianosound.js';
@@ -265,18 +266,25 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem })
       S.arr = arrange(src);
       S.loading = false;
       pick();
-      if (!keyboard.input) paintBadge('Plug your piano in by USB to play along (you can still watch)');
-      else if (S.arr.sources.tuneless) {
+      if (S.arr.sources.tuneless) {
         // the chart has the words but not the singer's notes: the recording has them, once it's split
         const canSplit = stage.requestStems && !(stage.stems && stage.stems().includes('vocals'));
-        paintBadge('This song’s chart has the words but not the singer’s notes, so the verses are chords for now.', canSplit ? { label: 'Split the song to read the tune', onClick: () => (stage.requestStems(), paintBadge('Splitting… the tune shows the next time you open the song')) } : null);
-      } else paintBadge('');
+        paintBadge('This song’s chart has the words but not the singer’s notes, so the verses are chords for now.', canSplit ? { label: 'Split the song to read the tune', onClick: () => (stage.requestStems(), paintBadge('Splitting… the tune shows by itself when it’s done')) } : null);
+      } else if (!keyboard.input) paintBadge('Plug your piano in by USB to play along (you can still watch)');
+      else paintBadge('');
     } catch (e) {
       if (token !== S.token) return;
       S.loading = false;
       paintBadge(`Couldn’t write the piano part: ${e.message}`);
     }
   }
+
+  // the song finished splitting while its piano part had no tune: write it again with the singer's notes
+  on('stems-update', (u) => {
+    if (!u || u.state !== 'ready' || !S.song || u.songId !== S.song.id || !S.arr || !S.arr.sources.tuneless || S.loading) return;
+    S.arr = null;
+    if (live() && !view.hidden) prepare();
+  });
 
   async function begin() {
     if (!live() || !S.song) return;

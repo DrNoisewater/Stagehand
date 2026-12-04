@@ -8,8 +8,8 @@
  *   sings (intro, solo, breaks).
  * - The chords are read from what the band plays: the rhythm guitar's chords
  *   and the bass's notes, beat by beat, named as on a lead sheet (E5, Am, G7).
- * - The left hand keeps it light: the bass's notes on the beats (Hard, Expert
- *   in octaves), or the chord's root (Medium). Easy is the tune on its own.
+ * - The left hand follows the bass line (Hard; Expert in octaves), or plays
+ *   the chord's root (Medium). Easy is the tune on its own.
  * - Pedal marks (Medium and up): down with each chord that rings, up just
  *   before the next, as sheet music writes "Ped." under the bass staff.
  * - Everything sits on the song's own beats and bars, so it reads as sheet
@@ -22,8 +22,8 @@ export const TPB = 4;
 export const KEYS_LEVELS = {
   easy: { name: 'Easy', hint: 'The tune, right hand only' },
   medium: { name: 'Medium', hint: 'The tune, and the chord roots in your left hand' },
-  hard: { name: 'Hard', hint: 'The singer’s tune and the guitar’s licks with chords, the bass on the beats' },
-  expert: { name: 'Expert', hint: 'The tune and guitar with full chords under every strum, the bass in octaves' },
+  hard: { name: 'Hard', hint: 'The singer’s tune and the guitar’s licks and solos, the bass line in your left hand' },
+  expert: { name: 'Expert', hint: 'The tune and guitar with chords under every strum, the bass line in octaves' },
 };
 
 const NAMES_SHARP = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
@@ -571,17 +571,17 @@ export function arrange({ lead = null, rhythm = null, bass = null, lyrics = [], 
     }
   }
 
-  // the bass line, lighter: only the notes it starts on a beat, each held to the next (the voice leads, the
-  // left hand keeps time under it instead of copying every run the bass player makes)
+  // the bass line as the bass player plays it, a little lighter: every note on a beat or an eighth (a run of
+  // sixteenths keeps its eighths), and the same note played again off the strong beats is held instead of chugged
   const bassBeats = [];
   for (const n of bassLine) {
-    if (n.k % TPB !== 0) continue;
+    if (n.k % 2 !== 0) continue;
     const prev = bassBeats[bassBeats.length - 1];
-    if (prev && prev.midi === n.midi && prev.k + prev.len >= n.k && n.k % (TPB * 2) !== 0) {
-      prev.len = n.k + n.len - prev.k; // the same note again off the strong beats: hold it
+    if (prev && prev.midi === n.midi && prev.k + prev.len >= n.k - 2 && n.k % (TPB * 2) !== 0) {
+      prev.len = n.k + n.len - prev.k;
       continue;
     }
-    bassBeats.push({ ...n, len: Math.max(TPB, n.len) });
+    bassBeats.push({ ...n, len: Math.max(2, n.len) });
   }
   for (let i = 0; i < bassBeats.length - 1; i++) bassBeats[i].len = Math.min(TPB * 4, bassBeats[i + 1].k - bassBeats[i].k);
 
@@ -659,7 +659,10 @@ export function arrange({ lead = null, rhythm = null, bass = null, lyrics = [], 
     }
     return { harmony, accomp };
   };
-  const hardComp = compose(pointsFor(false), true);
+  // Hard: where the tune rests, a chord only where it changes or a bar starts (the bass line keeps it moving);
+  // Expert: the guitar's strums too
+  const hardComp = compose(sorted, true);
+  const expComp = compose(pointsFor(false), true);
   const medComp = compose(pointsFor(true), false);
   const accomp = medComp.accomp;
   const harmony = hardComp.harmony;
@@ -705,7 +708,7 @@ export function arrange({ lead = null, rhythm = null, bass = null, lyrics = [], 
   levels.hard = [...R([...melody, ...harmony, ...hardComp.accomp]), ...L(bassBeats)];
 
   // Expert: both hands busy, as a pianist would play the song (not the sheet-music version)
-  levels.expert = [...R([...melody, ...expertChords(), ...hardComp.harmony.filter((n) => !melodyAt(n.k)), ...hardComp.accomp]), ...L(expertBass())];
+  levels.expert = [...R([...melody, ...expertChords(), ...expComp.harmony.filter((n) => !melodyAt(n.k)), ...expComp.accomp]), ...L(expertBass())];
 
   /** Chord notes under the tune on every strum and every beat it sounds on: one or two close under it. */
   function expertChords() {
