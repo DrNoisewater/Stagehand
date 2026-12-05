@@ -2350,6 +2350,7 @@ body:has(> .highway:not([hidden])) :is(.hw-opts, .hw-card, .speed-pop, .rep-bar,
 .pk-which button:hover { color: #fff; }
 .pk-which button.on[data-id='stagehand'] { color: #07222a; background: #33d6f0; box-shadow: 0 0 12px #33d6f0aa; }
 .pk-which button.on[data-id='pop2piano'] { color: #2a0722; background: #ff5fc8; box-shadow: 0 0 12px #ff5fc8aa; }
+.pk-which button.on[data-id='mix'] { color: #2a1a02; background: #ffb43c; box-shadow: 0 0 12px #ffb43caa; }
 .pk-which button.busy { animation: pk-which-pulse 1s ease-in-out infinite alternate; }
 @keyframes pk-which-pulse { from { opacity: 1; } to { opacity: 0.45; } }
 /* 4.15.1: Sing and Piano are small icon buttons until switched on (the top bar was overflowing) */

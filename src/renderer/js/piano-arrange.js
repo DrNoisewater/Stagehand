@@ -1041,3 +1041,30 @@ export function coverArrangement(base, notes) {
   const pedals = { easy: [], medium: [], hard: [], expert: [] };
   return { ...base, levels, pedals, sources: { ...base.sources, tuneless: false, cover: true } };
 }
+
+/**
+ * 4.52 (to compare): the Mix: Stagehand's tune (it follows the singer and the lead) on top of Pop2Piano's
+ * hands underneath (it hears the backing). Where Stagehand has no tune, Pop2Piano's right hand plays on.
+ */
+export function mixArrangement(base, notes) {
+  const cover = coverArrangement(base, notes);
+  const melody = base.levels.expert.filter((n) => n.role === 'melody' && n.hand === 'R');
+  const top = new Map(); // step → the tune's note sounding there
+  for (const n of melody) for (let k = n.k; k < n.k + n.len; k++) top.set(k, Math.max(top.get(k) ?? -1, n.midi));
+  const under = [];
+  for (const c of cover.levels.hard) {
+    if (c.hand === 'L') { under.push({ ...c, role: 'bass' }); continue; }
+    const m = top.get(c.k);
+    if (m === undefined) under.push({ ...c }); // no tune here: Pop2Piano's right hand
+    else if (c.midi <= m - 3 && m - c.midi <= HAND_SPAN) under.push({ ...c, role: 'harmony' }); // under the tune, in reach
+  }
+  const sort = (list) => list.sort((a, b) => a.t - b.t || a.midi - b.midi);
+  const copy = (list) => list.map((n) => ({ ...n }));
+  const full = playable(sort([...copy(melody), ...under]));
+  const medium = sort([...copy(melody), ...under.filter((n) => n.hand === 'L' && n.k % TPB === 0)]);
+  const lowOnly = new Map();
+  for (const n of medium) if (n.hand === 'L' && (!lowOnly.has(n.k) || n.midi < lowOnly.get(n.k).midi)) lowOnly.set(n.k, n);
+  const levels = { easy: copy(base.levels.easy), medium: medium.filter((n) => n.hand === 'R' || lowOnly.get(n.k) === n), hard: full, expert: copy(full) };
+  const pedals = { easy: [], medium: [], hard: [], expert: [] };
+  return { ...base, levels, pedals, sources: { ...base.sources, cover: true, mix: true } };
+}

@@ -14,7 +14,7 @@ import { on } from './store.js';
 import { h, icon, showMenu } from './ui.js';
 import { keyboard } from './midi.js';
 import { pianoSound, SOUNDS, FUNNY, SOUND_GROUPS } from './pianosound.js';
-import { arrange, coverArrangement, KeysJudge, KEYS_LEVELS, noteName } from './piano-arrange.js';
+import { arrange, coverArrangement, mixArrangement, KeysJudge, KEYS_LEVELS, noteName } from './piano-arrange.js';
 import { createSheet } from './piano-sheet.js';
 
 const KEY = 'stagehand.keys';
@@ -283,8 +283,8 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, w
 
   /** 4.52: the switch on screen: the part showing is lit; it pulses while being written. */
   function paintWhich() {
-    which.replaceChildren(...[['stagehand', 'Stagehand'], ['pop2piano', 'Pop2Piano']].map(([id, label]) => {
-      const on = prefs().arranger === id || (id === 'stagehand' && prefs().arranger !== 'pop2piano');
+    which.replaceChildren(...[['stagehand', 'Stagehand'], ['mix', 'Mix'], ['pop2piano', 'Pop2Piano']].map(([id, label]) => {
+      const on = (prefs().arranger || 'stagehand') === id;
       const b = h('button', { type: 'button', text: label, 'data-id': id, 'aria-pressed': String(on) });
       b.classList.toggle('on', on);
       b.classList.toggle('busy', on && S.loading);
@@ -329,16 +329,17 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, w
         if (found && !chartTune) src.lyrics = src.lyrics.map((w, i) => (w.p >= 36 && w.p <= 96 ? w : { ...w, p: found[i] && Number.isFinite(found[i].p) ? Math.round(found[i].p) : w.p }));
       }
       S.arr = arrange(src);
-      if (prefs().arranger === 'pop2piano') {
+      if (prefs().arranger === 'pop2piano' || prefs().arranger === 'mix') {
         // 4.51, to compare: the whole part from a Pop2Piano cover of the recording
         const cover = await coverFor(song, src, token);
         if (token !== S.token) return;
         if (cover) {
-          S.arr = coverArrangement(S.arr, cover.notes);
+          const mix = prefs().arranger === 'mix';
+          S.arr = (mix ? mixArrangement : coverArrangement)(S.arr, cover.notes);
           S.loading = false;
           paintWhich();
           pick();
-          paintBadge('Pop2Piano’s cover (a test). Switch back in the menu: Piano part › Stagehand.');
+          paintBadge(mix ? 'The Mix: Stagehand’s tune on top, Pop2Piano’s hands underneath.' : 'Pop2Piano’s cover (a test).');
           return;
         }
         // no cover: Stagehand's part instead, keeping the reason on the badge
@@ -533,7 +534,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, w
       '-',
       // 4.51, to compare: Stagehand's own piano part or a Pop2Piano cover
       { label: 'In Watch, hear the piano part', hint: P('hear', true), keep: true, title: 'With Watch on (top bar), the piano plays its part out loud', onClick: () => (setPref('hear', !prefs().hear), autoStop()) },
-      { label: 'Piano part', submenu: [['stagehand', 'Stagehand'], ['pop2piano', 'Pop2Piano (test)']].map(([id, label]) => ({ label, hint: P('arranger', id), keep: true, onClick: () => setArranger(id) })) },
+      { label: 'Piano part', submenu: [['stagehand', 'Stagehand'], ['mix', 'Mix (Stagehand’s tune, Pop2Piano’s hands)'], ['pop2piano', 'Pop2Piano (test)']].map(([id, label]) => ({ label, hint: P('arranger', id), keep: true, onClick: () => setArranger(id) })) },
       { label: 'Hands', submenu: HANDS.map(([id, label]) => ({ label, hint: P('hands', id), keep: true, onClick: repick('hands', id) })) },
       { label: 'Show', submenu: KEYS_LOOKS.map(([id, label]) => ({ label, hint: P('look', id), keep: true, onClick: look('look', id) })) },
       {
