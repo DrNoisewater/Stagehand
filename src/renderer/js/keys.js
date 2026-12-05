@@ -134,8 +134,12 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, w
   const keyName = h('div.pk-key');
   // 4.52: which piano part is showing, one press to swap (to compare Stagehand's with Pop2Piano's)
   const which = h('div.pk-which', { role: 'group', 'aria-label': 'Piano part' });
+  // what's on screen, to report back: the part, the level and the app's version (big, in the part's colour)
+  const now = h('div.pk-now');
+  let appVersion = '';
+  if (api.app && api.app.info) api.app.info().then((i) => ((appVersion = (i && i.version) || ''), paintWhich())).catch(() => {});
   sheetBox.append(tape, keyName, score);
-  view.append(sheetBox, fallCv, badge, which);
+  view.append(sheetBox, fallCv, badge, which, now);
   root.append(view);
   const g = fallCv.getContext('2d');
   const sheet = createSheet(sheetCv);
@@ -202,6 +206,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, w
 
   /** The part to play: this level, these hands. */
   function pick() {
+    paintWhich();
     if (!S.arr) return;
     const p = prefs();
     const all = S.arr.levels[p.level] || S.arr.levels.medium;
@@ -291,6 +296,12 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, w
       b.onclick = () => setArranger(id);
       return b;
     }));
+    const id = prefs().arranger || 'stagehand';
+    const name = { stagehand: 'Stagehand', mix: 'Mix', pop2piano: 'Pop2Piano' }[id] || 'Stagehand';
+    const lvl = (KEYS_LEVELS[prefs().level] || {}).name || '';
+    now.dataset.id = id;
+    now.classList.toggle('busy', S.loading);
+    now.textContent = `${name}${S.loading ? ' · writing…' : ''}${lvl ? ` · ${lvl}` : ''}${appVersion ? ` · v${appVersion}` : ''}`;
   }
 
   function setArranger(id) {
