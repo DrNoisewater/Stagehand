@@ -184,6 +184,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 
 ## What's new
 
+- **4.51.0:** Try Pop2Piano: an add-on that writes its own piano cover of a song, to compare with Stagehand's piano part (Piano part in the piano's menu). Watch now works on the piano: it plays its part for you, out loud.
 - **4.50.0:** Piano parts play every note the singer sings (like PianoVision) with the real bass line in your left hand. New Singer reader add-on reads the singer far more truly for the piano and Sing along. New Spiral fractals background (a 3D dive). In the headset, look down to see your real guitar. Light show and Valhalla are gone.
 - **4.49.0:** Your piano through Stagehand answers quicker when no song is playing (great with PianoVision), and the sustain pedal lets go cleanly.
 - **4.48.0:** Enter VR right on the highway (it shows how to connect if the headset isn’t yet). In the headset: playing guitar no longer opens the menu, and Play on piano. The window always shows, even after a slow start.

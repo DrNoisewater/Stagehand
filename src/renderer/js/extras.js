@@ -64,6 +64,38 @@ export const EXTRAS = [
     },
     keeps: 'Notes it already read are kept.',
   },
+  {
+    // 4.51, a test: Pop2Piano writes a two-hand piano cover of the song, to compare with Stagehand's own piano part
+    id: 'pop2piano',
+    title: 'Pop2Piano (test)',
+    what: 'Writes a piano cover of a whole song, to compare with Stagehand’s own piano part (Piano part in the piano’s menu). Needs the stem engine.',
+    size: 'about 300 MB',
+    sizeKey: 'pianocover',
+    async status() {
+      return api.pianocover.status().catch(() => ({ installed: false }));
+    },
+    async get() {
+      if (!(await api.pianocover.status().catch(() => ({}))).engine) {
+        if (!(await needExtra('stems', 'Pop2Piano runs on the stem engine'))) return;
+      }
+      const { setJob } = await import('./activity.js');
+      const job = (patch) => setJob('pianocover-get', { kind: 'update', label: 'Setting up Pop2Piano', song: '', ...patch });
+      const off = api.on ? api.on('pianocover:progress', (p) => p && p.setup && job({ state: 'running', progress: p.value, phase: p.step })) : null;
+      job({ state: 'running', progress: null, phase: 'Starting' });
+      try {
+        await api.pianocover.setup();
+        job({ state: 'done', progress: 1, phase: 'Ready: choose Piano part › Pop2Piano in the piano’s menu' });
+      } catch (err) {
+        job({ state: 'failed', progress: null, phase: (err && err.message) || 'The setup failed' });
+      } finally {
+        if (typeof off === 'function') off();
+      }
+    },
+    async remove() {
+      await api.pianocover.remove();
+    },
+    keeps: 'Nothing else is touched.',
+  },
 ];
 
 export const extra = (id) => EXTRAS.find((x) => x.id === id);
