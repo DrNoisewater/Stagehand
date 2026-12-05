@@ -2344,6 +2344,19 @@ body:has(> .highway:not([hidden])) :is(.hw-opts, .hw-card, .speed-pop, .rep-bar,
 .hw-card-ring.keys { --c: #8fe36a; }
 .pk-badge.has-action { pointer-events: auto; }
 .pk-badge button { margin-left: 8px; padding: 2px 8px; font: 700 11px var(--font); color: #231d17; background: #f1ce68; border: 0; border-radius: 2px; cursor: pointer; }
+.pk-which { position: absolute; top: calc(clamp(190px, 30vh, 300px) + 22px); left: 14px; display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: #0009; box-shadow: 0 1px 4px #000a; pointer-events: auto; z-index: 2; }
+.hw-piano[data-look='fall'] .pk-which, .hw-piano[data-look='fall'] .pk-now { top: 16px; }
+.pk-which button { padding: 5px 12px; font: 700 12px var(--font); color: #fff8; background: transparent; border: 0; border-radius: 999px; cursor: pointer; }
+.pk-which button:hover { color: #fff; }
+.pk-which button.on[data-id='stagehand'] { color: #07222a; background: #33d6f0; box-shadow: 0 0 12px #33d6f0aa; }
+.pk-which button.on[data-id='pop2piano'] { color: #2a0722; background: #ff5fc8; box-shadow: 0 0 12px #ff5fc8aa; }
+.pk-which button.on[data-id='mix'] { color: #2a1a02; background: #ffb43c; box-shadow: 0 0 12px #ffb43caa; }
+.pk-now { position: absolute; right: 16px; top: calc(clamp(190px, 30vh, 300px) + 22px); padding: 4px 12px; border-radius: 6px; font: 800 15px var(--font); letter-spacing: 0.02em; color: #33d6f0; background: #000a; border-left: 4px solid currentColor; pointer-events: none; z-index: 2; }
+.pk-now[data-id='mix'] { color: #ffb43c; }
+.pk-now[data-id='pop2piano'] { color: #ff5fc8; }
+.pk-now.busy { animation: pk-which-pulse 1s ease-in-out infinite alternate; }
+.pk-which button.busy { animation: pk-which-pulse 1s ease-in-out infinite alternate; }
+@keyframes pk-which-pulse { from { opacity: 1; } to { opacity: 0.45; } }
 /* 4.15.1: Sing and Piano are small icon buttons until switched on (the top bar was overflowing) */
 .hw-chip.icon-only { padding-left: 9px; padding-right: 9px; gap: 0; }
 /* 4.15.1: on a narrow screen the song's name keeps some room; the score's words go first */
