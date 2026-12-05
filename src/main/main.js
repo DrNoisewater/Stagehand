@@ -18,6 +18,7 @@ const { AudioService } = require('./services/audio');
 const { ClipSessions } = require('./services/clip-sessions');
 const { AudioFinder } = require('./services/audiofind');
 const { StemService, MODELS } = require('./services/stems');
+const { PianoCover } = require('./services/pianocover');
 const { vocalDifficulty } = require('./core/vocaldiff');
 const { ArtService } = require('./services/art');
 const { Companion } = require('./services/companion'); // 4.16: the Quest companion (off until switched on)
@@ -56,6 +57,7 @@ const IS_WIN = process.platform === 'win32';
 const BLANK_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 const ROOT = path.join(__dirname, '..', '..');
 const RENDERER = path.join(__dirname, '..', 'renderer');
+const P2P_SCRIPT = path.join(ROOT, 'engine', 'stagehand_pop2piano.py').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
 const ENGINE_SCRIPT = path.join(ROOT, 'engine', 'stagehand_stems.py').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
 const ICON = path.join(ROOT, 'build', IS_WIN ? 'icon.ico' : 'icon.png');
 
@@ -77,6 +79,7 @@ let tools;
 let audio;
 let finder;
 let stems;
+let pianoCover;
 let art;
 let companion = null; // 4.16: the Quest companion
 let organizer;
@@ -133,6 +136,7 @@ function makeDirs() {
     audio: path.join(local, 'Cache', 'audio'),
     art: path.join(local, 'Cache', 'art'),
     stems: path.join(local, 'Stems'),
+    pianoCover: path.join(local, 'PianoCover'),
     tools: path.join(local, 'Tools'),
     engine: path.join(local, 'Engine'),
     backups: path.join(local, 'Backups'),
@@ -1058,6 +1062,11 @@ function registerIpc() {
   handle('engine:cancel', () => tools.cancelSetup());
   handle('engine:remove', () => tools.removeEngine());
 
+  // 4.51: Pop2Piano piano covers (an add-on, to compare with Stagehand's own piano parts)
+  handle('pianocover:status', () => pianoCover.status());
+  handle('pianocover:setup', () => pianoCover.setup((p) => send('pianocover:progress', { setup: true, ...p })));
+  handle('pianocover:remove', () => pianoCover.remove());
+  handle('pianocover:make', (songId, beats, opts) => pianoCover.cover(songId, beats, opts || {}, (value) => send('pianocover:progress', { songId, value })));
   handle('singer:status', () => tools.singerStatus());
   handle('singer:get', () => tools.getSinger((p) => send('singer:progress', p)));
   handle('singer:remove', () => tools.removeSinger());
@@ -1287,6 +1296,7 @@ function registerIpc() {
     backups: await dirSize(D.backups),
     engine: await dirSize(D.engine),
     singer: (await tools.singerStatus()).size,
+    pianocover: await dirSize(D.pianoCover),
     parts: await dirSize(D.parts),
   }));
   handle('cache:clear', async (which) => {
@@ -1365,6 +1375,7 @@ app.whenReady().then(async () => {
   });
   audio = new AudioService({ cacheDir: D.audio, tools, library, settings, finder, onSong: (s) => send('library:songs', [withStems(s)]), onSearch: (p) => send('audio:search', { state: p.state, songId: p.song.id }), log });
   stems = new StemService({ stemsDir: D.stems, audio, tools, settings, library, engineScript: ENGINE_SCRIPT, log });
+  pianoCover = new PianoCover({ tools, audio, library, dir: D.pianoCover, script: P2P_SCRIPT, log });
   await stems.startup();
   art = new ArtService({ cacheDir: D.art });
   tabs = new TabService({ log });

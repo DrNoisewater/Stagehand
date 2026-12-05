@@ -14,7 +14,7 @@ import { h, icon, esc as escHtml, stemsLeft } from './ui.js';
 
 const KEEP_DONE_MS = 90 * 1000; // a finished job stays in the summary this long
 const jobs = new Map(); // id -> { id, kind, label, song, state, progress, phase, eta, at, endedAt, cancel, retry, first }
-const ICONS = { stems: 'split', singer: 'mic', vocal: 'mic', import: 'download', clip: 'download', update: 'download', record: 'record', tones: 'tones' };
+const ICONS = { stems: 'split', singer: 'mic', vocal: 'mic', import: 'download', clip: 'download', update: 'download', record: 'record', tones: 'tones', pianocover: 'download' };
 
 /** A job started or moved on. state: queued | running | finalizing | done | failed | canceled. */
 export function setJob(id, patch) {

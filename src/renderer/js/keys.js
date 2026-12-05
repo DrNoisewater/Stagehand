@@ -14,7 +14,7 @@ import { on } from './store.js';
 import { h, icon, showMenu } from './ui.js';
 import { keyboard } from './midi.js';
 import { pianoSound, SOUNDS, FUNNY, SOUND_GROUPS } from './pianosound.js';
-import { arrange, KeysJudge, KEYS_LEVELS, noteName } from './piano-arrange.js';
+import { arrange, coverArrangement, KeysJudge, KEYS_LEVELS, noteName } from './piano-arrange.js';
 import { createSheet } from './piano-sheet.js';
 
 const KEY = 'stagehand.keys';
@@ -52,7 +52,7 @@ export const KEYS_SIZES = [
   ['49', '49 keys', 36, 84],
   ['fit', 'Only the keys this song uses', 0, 0],
 ];
-const DEFAULTS = { on: {}, level: 'medium', hands: 'both', look: 'both', colours: 'neon', glow: 'mid', backdrop: 'dark', size: '88', names: true };
+const DEFAULTS = { on: {}, level: 'medium', hands: 'both', look: 'both', colours: 'neon', glow: 'mid', backdrop: 'dark', size: '88', names: true, arranger: 'stagehand' };
 const HANDS = [
   ['both', 'Both hands'],
   ['R', 'Right hand only'],
@@ -247,6 +247,38 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem })
     return [lo, hi];
   }
 
+  /** 4.51: a Pop2Piano cover of the song (written once, then kept), or null with the reason on the badge. */
+  async function coverFor(song, src, token) {
+    if (!api.pianocover) return null;
+    const st = await api.pianocover.status().catch(() => ({}));
+    if (!st.installed) {
+      paintBadge('Pop2Piano isn’t set up yet, so this is Stagehand’s piano part.', { label: 'Get Pop2Piano', onClick: async () => {
+        const { needExtra } = await import('./extras.js');
+        if (await needExtra('pop2piano', 'to write Pop2Piano piano covers')) prepare();
+      } });
+      return null;
+    }
+    const any = src.lead || src.rhythm || src.bass;
+    const beats = ((src.beats || (any && any.beats) || [])).map((b) => (typeof b === 'number' ? b : b.t)).filter(Number.isFinite);
+    paintBadge('Pop2Piano is writing the cover… (a few minutes the first time, see Activity)');
+    const { setJob } = await import('./activity.js');
+    const id = `pianocover-${song.id}`;
+    const job = (patch) => setJob(id, { kind: 'pianocover', label: 'Pop2Piano cover', song: song.title || '', ...patch });
+    const off = api.on ? api.on('pianocover:progress', (p) => p && p.songId === song.id && job({ state: 'running', progress: p.value, phase: 'Listening and writing' })) : null;
+    job({ state: 'running', progress: null, phase: 'Starting' });
+    try {
+      const cover = await api.pianocover.make(song.id, beats);
+      job({ state: 'done', progress: 1, phase: `${cover.notes.length} notes` });
+      return cover && cover.notes && cover.notes.length ? cover : null;
+    } catch (e) {
+      job({ state: 'failed', progress: null, phase: e.message || 'It stopped' });
+      if (token === S.token) paintBadge(`Pop2Piano couldn’t write this one: ${e.message}`);
+      return null;
+    } finally {
+      if (typeof off === 'function') off();
+    }
+  }
+
   async function prepare() {
     const token = ++S.token;
     const song = S.song;
@@ -271,6 +303,22 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem })
         if (found && !chartTune) src.lyrics = src.lyrics.map((w, i) => (w.p >= 36 && w.p <= 96 ? w : { ...w, p: found[i] && Number.isFinite(found[i].p) ? Math.round(found[i].p) : w.p }));
       }
       S.arr = arrange(src);
+      if (prefs().arranger === 'pop2piano') {
+        // 4.51, to compare: the whole part from a Pop2Piano cover of the recording
+        const cover = await coverFor(song, src, token);
+        if (token !== S.token) return;
+        if (cover) {
+          S.arr = coverArrangement(S.arr, cover.notes);
+          S.loading = false;
+          pick();
+          paintBadge('Pop2Piano’s cover (a test). Switch back in the menu: Piano part › Stagehand.');
+          return;
+        }
+        // no cover: Stagehand's part instead, keeping the reason on the badge
+        S.loading = false;
+        pick();
+        return;
+      }
       S.loading = false;
       pick();
       if (S.arr.sources.tuneless) {
@@ -406,6 +454,8 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem })
       { heading: true, label: 'How much to play' },
       ...Object.entries(KEYS_LEVELS).map(([id, l]) => ({ label: l.name, hint: P('level', id), title: l.hint, keep: true, onClick: repick('level', id) })),
       '-',
+      // 4.51, to compare: Stagehand's own piano part or a Pop2Piano cover
+      { label: 'Piano part', submenu: [['stagehand', 'Stagehand'], ['pop2piano', 'Pop2Piano (test)']].map(([id, label]) => ({ label, hint: P('arranger', id), keep: true, onClick: () => { if (prefs().arranger === id) return; log(false); setPref('arranger', id); prepare(); } })) },
       { label: 'Hands', submenu: HANDS.map(([id, label]) => ({ label, hint: P('hands', id), keep: true, onClick: repick('hands', id) })) },
       { label: 'Show', submenu: KEYS_LOOKS.map(([id, label]) => ({ label, hint: P('look', id), keep: true, onClick: look('look', id) })) },
       {

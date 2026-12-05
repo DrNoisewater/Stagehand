@@ -955,3 +955,38 @@ export class KeysJudge {
     return { hit: this.hits, notes: this.judged, acc: this.accuracy, bestStreak: this.bestStreak };
   }
 }
+
+/**
+ * 4.51 (to compare): a Pop2Piano cover as the piano part. `base` is Stagehand's own arrangement of the song
+ * (for its beat grid, key, chords and words); `notes` are the cover's [start, end, midi, velocity] in song seconds.
+ * Expert and Hard play the whole cover; Medium keeps the top right-hand note and the left hand's lowest
+ * note on the beat; Easy keeps only the top note.
+ */
+export function coverArrangement(base, notes) {
+  const { grid } = base;
+  const all = [];
+  for (const [s, e, midi] of notes || []) {
+    if (!Number.isFinite(s) || !Number.isFinite(midi) || midi < 21 || midi > 108) continue;
+    const k = grid.q(s);
+    all.push({ k, len: Math.max(1, grid.q(Math.max(e, s + 0.05)) - k), midi, hand: midi >= 60 ? 'R' : 'L', role: 'melody', t: s, d: Math.max(0.06, e - s) });
+  }
+  all.sort((a, b) => a.t - b.t || a.midi - b.midi);
+  const byOnset = new Map();
+  for (const n of all) (byOnset.get(n.k) || byOnset.set(n.k, []).get(n.k)).push(n);
+  const easy = [];
+  const medium = [];
+  for (const [k, group] of byOnset) {
+    const right = group.filter((n) => n.hand === 'R');
+    const top = (right.length ? right : group).reduce((a, b) => (b.midi > a.midi ? b : a));
+    easy.push({ ...top, hand: 'R' });
+    medium.push({ ...top });
+    const left = group.filter((n) => n.hand === 'L');
+    if (left.length && k % TPB === 0) medium.push({ ...left.reduce((a, b) => (b.midi < a.midi ? b : a)), role: 'bass' });
+  }
+  for (const n of all) if (n.hand === 'L') n.role = 'bass';
+  const copy = (list) => list.map((n) => ({ ...n }));
+  const levels = { easy, medium, hard: copy(all), expert: copy(all) };
+  for (const list of Object.values(levels)) list.sort((a, b) => a.t - b.t || a.midi - b.midi);
+  const pedals = { easy: [], medium: [], hard: [], expert: [] };
+  return { ...base, levels, pedals, sources: { ...base.sources, tuneless: false, cover: true } };
+}
