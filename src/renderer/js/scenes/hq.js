@@ -24,7 +24,7 @@ export const SCENE_LIST = [
   { id: 'strings', name: 'Strings', desc: 'A real guitar neck under a stage light: frets, dots and six strings that ring when the notes are played', scale: 0.8 },
   { id: 'chrome', name: 'Liquid chrome', desc: 'A blob of liquid metal that grows spikes with the bass, in front of a ring light that dances to the song', scale: 0.7 },
   { id: 'space', name: 'Deep space', desc: 'Drift slowly through the stars; play faster and you speed into a wormhole', scale: 0.7 },
-  { id: 'fractal', name: 'Spiral fractals', desc: 'Fly deeper and deeper inside an endless 3D fractal that morphs as you go and with the song; the kick lights the way', scale: 0.55 },
+  { id: 'fractal', name: 'Spiral fractals', desc: 'Fly down a twisting shaft through an endless 3D fractal that changes shape with the song; the kick lights the way down', scale: 0.55 },
   { id: 'warp', name: 'Light tunnel', desc: 'Race down a tunnel of light that changes shape every 8 beats, rings rushing past on the beat', scale: 0.85 },
   { id: 'sunset', name: 'Sunset drive', desc: 'Drive into a neon sunset past palm trees and a city on the horizon', scale: 0.7 },
   { id: 'borealis', name: 'Northern lights', desc: 'Northern lights that leap with the music over snowy mountains, a forest, a cabin and a still lake', scale: 0.7 },
@@ -1240,50 +1240,40 @@ float apo(vec3 p, float s, out vec4 orb) {
     p *= f;
     k *= f;
   }
-  // built from little spheres rather than flat sheets (sheets show as hard lines when seen edge-on)
-  return 0.25 * (length(p) - 0.55) / k;
+  return 0.25 * abs(p.y) / k;
 }
-float gShape, gZoom, gTwist;
-// endless: the fractal laid out in rings of distance round you (log-spherical), so the same detail
-// comes at every size; sliding the rings in makes everything fly at you forever, never running out
-const float K = 6.0 / PI;
+float gTwist, gShape;
+// a shaft down through it that twists as it goes, so the walls spiral round you
 float fmap(vec3 p, out vec4 orb) {
-  float r = max(length(p), 1e-4);
-  float u = log(r);
-  vec3 d = p / r;
-  float th = acos(clamp(d.y, -1.0, 1.0));
-  float ph = atan(d.z, d.x);
-  // deeper rings turn further (a spiral) and the shape changes with depth as well as with the song
-  // (the pattern leans with depth, so the fractal's flat sheets come at you as funnels, never edge-on)
-  float w = u * K + gZoom;
-  vec3 q = vec3(w, th * K + 0.7 * w, ph * K + w * (0.45 + gTwist));
-  float s = gShape + 0.08 * sin(w * 0.35);
-  float dq = apo(q, s, orb);
-  return dq * r * max(sin(th), 0.25) / K * 0.5;
+  p.xz *= rot(p.y * gTwist);
+  float d = apo(p, gShape, orb);
+  float a = atan(p.z, p.x);
+  float rad = 0.3 + 0.07 * sin(a * 3.0 + p.y * 2.1);
+  return max(d, rad - length(p.xz)) * 0.8;
 }
 void main() {
   vec2 p = cen(gl_FragCoord.xy) - vec2(0.0, 0.06 + 0.12 * uHighway);
-  gZoom = uTravel * 0.55;
-  gTwist = 0.18 * sin(uTravel * 0.011);
-  gShape = 1.12 + 0.1 * sin(uTravel * 0.017) + uSlow.x * 0.04;
-  // you sit at the middle of the rings, looking ahead and slowly rolling
-  vec3 ro = vec3(0.0);
-  vec3 fw = normalize(vec3(0.25 * sin(uTravel * 0.023), 0.18 * sin(uTravel * 0.019), -1.0));
-  float roll = uTravel * 0.05;
-  vec3 uu = normalize(cross(fw, vec3(sin(roll), cos(roll), 0.0)));
+  gTwist = 0.9 + 0.3 * sin(uTravel * 0.013);
+  // the shapes slowly change as the song goes, a little more with the bass
+  gShape = 1.16 + 0.07 * sin(uTravel * 0.017) + uSlow.x * 0.03;
+  // going down: the camera looks down the shaft and slowly turns
+  vec3 ro = vec3(0.0, -uTravel * 0.3, 0.0);
+  vec3 fw = normalize(vec3(0.1 * sin(uTravel * 0.031), -1.0, 0.1 * cos(uTravel * 0.023)));
+  float roll = uTravel * 0.06;
+  vec3 uu = normalize(cross(fw, vec3(cos(roll), 0.0, sin(roll))));
   vec3 vv = cross(uu, fw);
   vec3 rd = normalize(p.x * uu + p.y * vv + (1.0 - 0.08 * uPush) * fw);
   vec3 ca = colA(), cb = colB();
-  float t = 0.05, glow = 0.0, steps = 0.0;
+  float t = 0.02, glow = 0.0, steps = 0.0;
   vec4 orb;
   bool hit = false;
-  for (int i = 0; i < 110; i++) {
+  for (int i = 0; i < 96; i++) {
     float d = fmap(ro + rd * t, orb);
-    glow += exp(-d / t * 300.0);
-    if (d < 0.0015 * t) { hit = true; break; }
+    glow += exp(-d * 300.0);
+    if (d < 0.0006 * t) { hit = true; break; }
     t += d;
     steps += 1.0;
-    if (t > 60.0) break;
+    if (t > 7.0) break;
   }
   // far down the shaft: a light at the bottom that beats with the kick
   float down = sat(dot(rd, fw));
@@ -1301,12 +1291,11 @@ void main() {
     base = mix(base, pal(orb.x * 0.6 + uHue), 0.25);
     vec3 lit = base * (0.05 + 0.6 * face * face * face + 0.75 * below * (0.6 + uKick * 0.8));
     // edges catch the light, brighter with the high end
-    lit += cb * pow(1.0 - face, 4.0) * (0.25 + 0.5 * uBands.w) * (1.0 - sat(steps / 60.0));
+    lit += cb * pow(1.0 - face, 4.0) * (0.25 + 0.5 * uBands.w);
     lit *= 0.2 + 0.8 * ao * ao;
-    // things far ahead are the same shapes, smaller: the haze goes by how many sizes away they are
-    col = mix(lit, deep, 1.0 - exp(-max(log(t * 3.0), 0.0) * 0.45));
+    col = mix(lit, deep, 1.0 - exp(-t * 0.5));
   }
-  col += mix(ca, cb, 0.6) * min(glow, 25.0) * 0.003 * (0.6 + uBands.w + uKick * 0.5);
+  col += mix(ca, cb, 0.6) * glow * 0.004 * (0.6 + uBands.w + uKick * 0.5);
   col *= 0.75 + uBands.x * 0.4;
   col = mix(col, col + hue(uGuitar.z) * 0.2 * length(col), uGuitar.x * uGuitar.w * 0.5);
   // notes you play spark round the shaft, in their string's colour

@@ -45,12 +45,13 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
-### Next (not released; branch `claude/fractal-pop2piano-1796432461`) — Spiral fractals inside the fractal, Pop2Piano switch (2026-12-05)
+### Next (not released; branch `claude/fractal-pop2piano-1796432461`) — Pop2Piano switch (2026-12-05)
 
-**Asked:** fractal "like we're going inside of fractals that keep going", morphing deeper; Pop2Piano with a switch to compare ("I don't think I like the current setup").
-**Changed:** `hq.js` `fractal`: endless zoom by log-spherical mapping (each step in looks the same, so it never ends), Apollonian of spheres (flat sheets drew a bright line), shape and twist drift with depth and song. Pop2Piano: `engine/stagehand_pop2piano.py` (model `sweetcocoa/pop2piano` pinned to revision 142e8ed; chart beats replace its beat finder, which needs essentia, no Windows wheels), `services/pianocover.js` (installs transformers, pretty_midi, librosa, scipy, soundfile into the stem engine's Python with uv; covers kept in `PianoCover/covers/`), IPC `pianocover:*`, add-on `pop2piano` in `extras.js`, `coverArrangement()` in `piano-arrange.js` (Expert/Hard whole cover, Medium top note + left hand on beats, Easy top note; hands split at middle C), keys menu **Piano part › Stagehand / Pop2Piano (test)** (pref `arranger`).
+**Asked:** Pop2Piano with a switch to compare ("I don't think I like the current setup").
+**Changed:** Pop2Piano: `engine/stagehand_pop2piano.py` (model `sweetcocoa/pop2piano` pinned to revision 142e8ed; chart beats replace its beat finder, which needs essentia, no Windows wheels), `services/pianocover.js` (installs transformers, pretty_midi, librosa, scipy, soundfile into the stem engine's Python with uv; covers kept in `PianoCover/covers/`), IPC `pianocover:*`, add-on `pop2piano` in `extras.js`, `coverArrangement()` in `piano-arrange.js` (Expert/Hard whole cover, Medium top note + left hand on beats, Easy top note; hands split at middle C), keys menu **Piano part › Stagehand / Pop2Piano (test)** (pref `arranger`).
 **Checked:** the Python script with the real model here (20 s test song, 80 notes, ~10 s on CPU); `coverArrangement` on a few notes; keys test; syntax.
 **Not done / open:** Pop2Piano's licence is unstated on its model page (fine for a personal test, ask before shipping widely). No pedal marks in covers. Version not bumped.
+Also tried an endless-zoom "inside the fractal" version of Spiral fractals; the user: "much worse than the one we had", so `hq.js` is back to 4.50's.
 **Ask the user:** which piano part feels better per level; how long a cover takes on their PC.
 
 ### 4.50.0 — Piano follows every sung note, Singer reader add-on, Spiral fractals, real-guitar window in VR; Valhalla and Light show gone (2026-12-04; not tried on the user's PC)
