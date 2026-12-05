@@ -52,7 +52,7 @@ export const KEYS_SIZES = [
   ['49', '49 keys', 36, 84],
   ['fit', 'Only the keys this song uses', 0, 0],
 ];
-const DEFAULTS = { on: {}, level: 'medium', hands: 'both', look: 'both', colours: 'neon', glow: 'mid', backdrop: 'dark', size: '88', names: true, arranger: 'stagehand' };
+const DEFAULTS = { on: {}, level: 'medium', hands: 'both', look: 'both', colours: 'neon', glow: 'mid', backdrop: 'dark', size: '88', names: true, arranger: 'stagehand', hear: true };
 const HANDS = [
   ['both', 'Both hands'],
   ['R', 'Right hand only'],
@@ -122,7 +122,7 @@ const isBlack = (m) => [1, 3, 6, 8, 10].includes(((m % 12) + 12) % 12);
  * parts { lead, rhythm, bass, lyrics, beats, length }; onShow(on): the
  * highway steps the neck aside (on) or brings it back.
  */
-export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem }) {
+export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, watching = () => false }) {
   const chip = h('button.hw-chip.hw-mode.hw-keys-chip', { type: 'button', hidden: true });
   const view = h('div.hw-piano', { hidden: true, 'aria-hidden': 'true' });
   const sheetCv = h('canvas.pk-sheet');
@@ -388,7 +388,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem })
   /** Writes the run so far to your stats (as the part "keys") and starts a fresh one. */
   function log(full) {
     const j = S.judge;
-    if (!j || !S.song) return null;
+    if (!j || !S.song || watching()) return null; // Watch is never scored
     j.tick(full ? Infinity : S.lastT);
     const sum = j.summary();
     if (sum.notes >= 8 && S.secs >= 5 && j.hits > 0) {
@@ -408,6 +408,53 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem })
       score.textContent = txt;
       score.hidden = !txt;
     }
+  }
+
+  // ----------------------------------------------- Watch: it plays itself --
+  // 4.51: with Watch on, every note of the part is played for you, lit as it's hit and (unless turned off) heard
+  const auto = { at: -Infinity, down: [] }; // down: { midi, end }
+  function autoStop() {
+    for (const n of auto.down) {
+      pianoSound.noteOff(n.midi);
+      if (S.judge) S.judge.release(S.vis, n.midi);
+    }
+    auto.down = [];
+  }
+  function autoPlay(vis, playing) {
+    const on = watching() && playing && S.notes && S.notes.length && S.judge;
+    if (!on || vis < auto.at - 0.05 || vis - auto.at > 0.5) {
+      // stopped, or jumped: let go of everything and carry on from here
+      autoStop();
+      auto.at = vis;
+      if (!on) return;
+    }
+    const hear = prefs().hear !== false;
+    for (let i = auto.down.length - 1; i >= 0; i--) {
+      const n = auto.down[i];
+      if (n.end > vis) continue;
+      if (hear) pianoSound.noteOff(n.midi);
+      S.judge.release(n.end, n.midi);
+      auto.down.splice(i, 1);
+    }
+    const notes = S.notes;
+    let lo = 0;
+    let hi = notes.length;
+    while (lo < hi) {
+      const m = (lo + hi) >> 1;
+      if (notes[m].t <= auto.at) lo = m + 1;
+      else hi = m;
+    }
+    for (let i = lo; i < notes.length && notes[i].t <= vis; i++) {
+      const n = notes[i];
+      const k = S.judge.press(n.t, n.midi);
+      const c = tint(prefs().colours, n.midi, n.hand);
+      S.flare.set(n.midi, { at: performance.now(), c });
+      if (k >= 0) burst(n.midi, c);
+      if (hear) pianoSound.noteOn(n.midi, n.hand === 'L' ? 78 : 92, true);
+      auto.down = auto.down.filter((x) => x.midi !== n.midi);
+      auto.down.push({ midi: n.midi, end: n.t + Math.max(0.08, n.d - 0.02) });
+    }
+    auto.at = vis;
   }
 
   // ------------------------------------------------------- your keys --
@@ -455,6 +502,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem })
       ...Object.entries(KEYS_LEVELS).map(([id, l]) => ({ label: l.name, hint: P('level', id), title: l.hint, keep: true, onClick: repick('level', id) })),
       '-',
       // 4.51, to compare: Stagehand's own piano part or a Pop2Piano cover
+      { label: 'In Watch, hear the piano part', hint: P('hear', true), keep: true, title: 'With Watch on (top bar), the piano plays its part out loud', onClick: () => (setPref('hear', !prefs().hear), autoStop()) },
       { label: 'Piano part', submenu: [['stagehand', 'Stagehand'], ['pop2piano', 'Pop2Piano (test)']].map(([id, label]) => ({ label, hint: P('arranger', id), keep: true, onClick: () => { if (prefs().arranger === id) return; log(false); setPref('arranger', id); prepare(); } })) },
       { label: 'Hands', submenu: HANDS.map(([id, label]) => ({ label, hint: P('hands', id), keep: true, onClick: repick('hands', id) })) },
       { label: 'Show', submenu: KEYS_LOOKS.map(([id, label]) => ({ label, hint: P('look', id), keep: true, onClick: look('look', id) })) },
@@ -903,6 +951,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem })
     /** Every frame while the highway shows: t the song clock, vis the picture's clock. */
     frame(t, vis, playing, speed = 1) {
       if (!live()) return;
+      autoPlay(vis, playing);
       const now = performance.now();
       const dtReal = Math.min(0.1, (now - (S.clockAt || now)) / 1000);
       S.clockAt = now;

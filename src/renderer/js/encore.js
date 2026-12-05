@@ -788,6 +788,7 @@ export function hide({ force = false } = {}) {
  * the last release or two, so a fresh install isn't toured through history).
  */
 export const FEATURES = [
+  { id: '4.51-pianowatch', acts: ['present'], text: 'On the piano, press <em>Watch</em> in the top bar and the piano plays its part for you, out loud, every key lighting up. Turn the sound off in the piano’s menu: <em>In Watch, hear the piano part</em>.' },
   { id: '4.51-pop2piano', acts: ['present'], text: 'Trying something: <em>Pop2Piano</em>, a listener that writes its own piano cover of a whole song. Get it in <em>Settings › Storage</em>, then switch in the piano’s menu: <em>Piano part › Pop2Piano (test)</em> or back to <em>Stagehand</em>.' },
   { id: '4.50-singer', acts: ['sing'], text: 'New add-on: the <em>Singer reader</em>, a listener trained on real singers. It reads the singer’s notes from a split song far more truly, for Sing along and the piano parts. Get it in <em>Settings › Storage</em>, or from the piano when it offers.' },
   { id: '4.50-pianobass', acts: ['present'], text: 'Piano parts on <em>Hard</em> and <em>Expert</em>: your left hand now plays the real bass line, and the right hand stays on the singer’s tune and the guitar solos instead of chord after chord.' },
