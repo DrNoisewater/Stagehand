@@ -132,8 +132,10 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, w
   const score = h('div.pk-score', { hidden: true });
   const badge = h('div.pk-badge', { hidden: true });
   const keyName = h('div.pk-key');
+  // 4.52: which piano part is showing, one press to swap (to compare Stagehand's with Pop2Piano's)
+  const which = h('div.pk-which', { role: 'group', 'aria-label': 'Piano part' });
   sheetBox.append(tape, keyName, score);
-  view.append(sheetBox, fallCv, badge);
+  view.append(sheetBox, fallCv, badge, which);
   root.append(view);
   const g = fallCv.getContext('2d');
   const sheet = createSheet(sheetCv);
@@ -279,11 +281,35 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, w
     }
   }
 
+  /** 4.52: the switch on screen: the part showing is lit; it pulses while being written. */
+  function paintWhich() {
+    which.replaceChildren(...[['stagehand', 'Stagehand'], ['pop2piano', 'Pop2Piano']].map(([id, label]) => {
+      const on = prefs().arranger === id || (id === 'stagehand' && prefs().arranger !== 'pop2piano');
+      const b = h('button', { type: 'button', text: label, 'data-id': id, 'aria-pressed': String(on) });
+      b.classList.toggle('on', on);
+      b.classList.toggle('busy', on && S.loading);
+      b.onclick = () => setArranger(id);
+      return b;
+    }));
+  }
+
+  function setArranger(id) {
+    if ((prefs().arranger || 'stagehand') === id) return;
+    log(false);
+    setPref('arranger', id);
+    S.arr = null;
+    prepare();
+  }
+
   async function prepare() {
     const token = ++S.token;
     const song = S.song;
     S.loading = true;
     S.arr = null;
+    // 4.52: nothing from the last song or the other part stays on screen while this one is written
+    S.notes = [];
+    S.judge = null;
+    paintWhich();
     paintBadge('Writing the piano part…');
     try {
       const src = await parts(song);
@@ -310,16 +336,19 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, w
         if (cover) {
           S.arr = coverArrangement(S.arr, cover.notes);
           S.loading = false;
+          paintWhich();
           pick();
           paintBadge('Pop2Piano’s cover (a test). Switch back in the menu: Piano part › Stagehand.');
           return;
         }
         // no cover: Stagehand's part instead, keeping the reason on the badge
         S.loading = false;
+        paintWhich();
         pick();
         return;
       }
       S.loading = false;
+      paintWhich();
       pick();
       if (S.arr.sources.tuneless) {
         // the chart has the words but not the singer's notes: the recording has them, once it's split
@@ -339,6 +368,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, w
     } catch (e) {
       if (token !== S.token) return;
       S.loading = false;
+      paintWhich();
       paintBadge(`Couldn’t write the piano part: ${e.message}`);
     }
   }
@@ -503,7 +533,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, w
       '-',
       // 4.51, to compare: Stagehand's own piano part or a Pop2Piano cover
       { label: 'In Watch, hear the piano part', hint: P('hear', true), keep: true, title: 'With Watch on (top bar), the piano plays its part out loud', onClick: () => (setPref('hear', !prefs().hear), autoStop()) },
-      { label: 'Piano part', submenu: [['stagehand', 'Stagehand'], ['pop2piano', 'Pop2Piano (test)']].map(([id, label]) => ({ label, hint: P('arranger', id), keep: true, onClick: () => { if (prefs().arranger === id) return; log(false); setPref('arranger', id); prepare(); } })) },
+      { label: 'Piano part', submenu: [['stagehand', 'Stagehand'], ['pop2piano', 'Pop2Piano (test)']].map(([id, label]) => ({ label, hint: P('arranger', id), keep: true, onClick: () => setArranger(id) })) },
       { label: 'Hands', submenu: HANDS.map(([id, label]) => ({ label, hint: P('hands', id), keep: true, onClick: repick('hands', id) })) },
       { label: 'Show', submenu: KEYS_LOOKS.map(([id, label]) => ({ label, hint: P('look', id), keep: true, onClick: look('look', id) })) },
       {
@@ -937,6 +967,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, w
       S.loading = false;
       S.on = !!(song && prefs().on[song.id]);
       paintChip();
+      paintWhich();
       if (live()) begin();
     },
     setBest(v) {

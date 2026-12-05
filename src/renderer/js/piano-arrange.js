@@ -574,6 +574,20 @@ export function arrange({ lead = null, rhythm = null, bass = null, lyrics = [], 
   if (first) kw[first.root] += kw.reduce((a, b) => a + b, 0) * 0.08;
   const key = findKey(kw);
   for (const c of chords) c.name = chordName(c, key.fifths);
+  // 4.52: the singer's line in the key: a short note a little off the key (a slide, a bend, a wobble the reader
+  // caught) goes to the nearest note of the key or the chord under it; long, held ones are kept as sung
+  const scale = (key.minor ? [0, 2, 3, 5, 7, 8, 10, 11] : [0, 2, 4, 5, 7, 9, 11]).map((x) => (x + key.tonic) % 12);
+  let prevV = null;
+  for (const n of melody) {
+    if (n.from !== 'voice') continue;
+    const c = chords.find((x) => x.k <= n.k && n.k < x.k + x.len);
+    const ok = (m) => { const q = ((m % 12) + 12) % 12; return scale.includes(q) || (c && c.pcs.includes(q)); };
+    if (!ok(n.midi) && n.len < TPB * 2) {
+      const toward = prevV !== null && prevV < n.midi ? -1 : 1;
+      for (const d of [toward, -toward, 2 * toward, -2 * toward]) if (ok(n.midi + d)) { n.midi += d; break; }
+    }
+    prevV = n.midi;
+  }
 
   // the bass line, as the bass plays it, in the piano's bass
   // (a bass guitar sounds very low; piano music plays its line an octave up, around the bass staff)
@@ -812,6 +826,7 @@ export function arrange({ lead = null, rhythm = null, bass = null, lyrics = [], 
     }
     list.sort((a, b) => a.t - b.t || a.midi - b.midi);
   }
+  for (const id of Object.keys(levels)) levels[id] = playable(levels[id]);
   for (const c of chords) c.t = grid.timeOf(c.k);
   const sources = { voice: voc.length > 0, riff: riff.length > 0, bass: ev.bass.length > 0, rhythm: ev.rhythm.length > 0, tuneless };
   // the words, for the sheet (under the tune; on their own where the tune isn't known)
@@ -956,6 +971,34 @@ export class KeysJudge {
   }
 }
 
+/** 4.52: how far one hand reaches (an octave) and how many keys it presses at once. */
+const HAND_SPAN = 12;
+const HAND_KEYS = 4;
+
+/**
+ * 4.52: keeps every chord playable: at each moment, each hand presses at most HAND_KEYS keys within an
+ * octave. The right hand keeps its top note (the tune), the left its lowest (the bass); inner notes go first.
+ */
+export function playable(list) {
+  const at = new Map();
+  for (const n of list) {
+    const key = `${n.k}|${n.hand}`;
+    (at.get(key) || at.set(key, []).get(key)).push(n);
+  }
+  const keep = new Set();
+  for (const [key, g] of at) {
+    const right = key.endsWith('|R');
+    g.sort((a, b) => (right ? b.midi - a.midi : a.midi - b.midi));
+    const anchor = g[0].midi;
+    const reach = g.filter((n, i) => i === 0 || Math.abs(n.midi - anchor) <= HAND_SPAN);
+    // too many: keep the anchor, the far end and spread the rest
+    const pickIdx = reach.length <= HAND_KEYS ? reach.map((_, i) => i) : [...new Set(Array.from({ length: HAND_KEYS }, (_, i) => Math.round((i * (reach.length - 1)) / (HAND_KEYS - 1))))];
+    const seen = new Set();
+    for (const i of pickIdx) if (!seen.has(reach[i].midi)) (seen.add(reach[i].midi), keep.add(reach[i]));
+  }
+  return list.filter((n) => keep.has(n));
+}
+
 /**
  * 4.51 (to compare): a Pop2Piano cover as the piano part. `base` is Stagehand's own arrangement of the song
  * (for its beat grid, key, chords and words); `notes` are the cover's [start, end, midi, velocity] in song seconds.
@@ -971,6 +1014,14 @@ export function coverArrangement(base, notes) {
     all.push({ k, len: Math.max(1, grid.q(Math.max(e, s + 0.05)) - k), midi, hand: midi >= 60 ? 'R' : 'L', role: 'melody', t: s, d: Math.max(0.06, e - s) });
   }
   all.sort((a, b) => a.t - b.t || a.midi - b.midi);
+  // 4.52: hands by reach, not a fixed split at middle C: the right hand takes what's within an octave of the top
+  const groups = new Map();
+  for (const n of all) (groups.get(n.k) || groups.set(n.k, []).get(n.k)).push(n);
+  for (const g of groups.values()) {
+    const top = Math.max(...g.map((n) => n.midi));
+    for (const n of g) n.hand = top >= 60 && top - n.midi <= HAND_SPAN ? 'R' : 'L';
+  }
+  all.splice(0, all.length, ...playable(all));
   const byOnset = new Map();
   for (const n of all) (byOnset.get(n.k) || byOnset.set(n.k, []).get(n.k)).push(n);
   const easy = [];
