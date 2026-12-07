@@ -1253,13 +1253,15 @@ float fmap(vec3 p, out vec4 orb) {
 }
 void main() {
   vec2 p = cen(gl_FragCoord.xy) - vec2(0.0, 0.06 + 0.12 * uHighway);
-  gTwist = 0.9 + 0.3 * sin(uTravel * 0.013);
+  // 4.53: a slow, calm drift down (it spun so fast it felt like falling)
+  float tv = uTravel * 0.35;
+  gTwist = 0.45 + 0.15 * sin(tv * 0.013);
   // the shapes slowly change as the song goes, a little more with the bass
-  gShape = 1.16 + 0.07 * sin(uTravel * 0.017) + uSlow.x * 0.03;
+  gShape = 1.16 + 0.07 * sin(tv * 0.017) + uSlow.x * 0.03;
   // going down: the camera looks down the shaft and slowly turns
-  vec3 ro = vec3(0.0, -uTravel * 0.3, 0.0);
-  vec3 fw = normalize(vec3(0.1 * sin(uTravel * 0.031), -1.0, 0.1 * cos(uTravel * 0.023)));
-  float roll = uTravel * 0.06;
+  vec3 ro = vec3(0.0, -tv * 0.3, 0.0);
+  vec3 fw = normalize(vec3(0.06 * sin(tv * 0.031), -1.0, 0.06 * cos(tv * 0.023)));
+  float roll = tv * 0.03;
   vec3 uu = normalize(cross(fw, vec3(cos(roll), 0.0, sin(roll))));
   vec3 vv = cross(uu, fw);
   vec3 rd = normalize(p.x * uu + p.y * vv + (1.0 - 0.08 * uPush) * fw);
