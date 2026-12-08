@@ -4,6 +4,16 @@ Everything that used to be in HANDOFF.md below its two newest releases, newest f
 **Search this file for what you need (e.g. "4.19" or a file name); never read it whole: it is very long.**
 The older reference parts near the bottom (Layout, Testing, Packaging from 1.x–3.x) are out of date; CLAUDE.md and the code win.
 
+# 4.51.0 — Pop2Piano test switch for the piano part (2026-12-05; not tried on the user's PC)
+
+**Asked:** Pop2Piano with a switch to compare ("I don't think I like the current setup").
+**Changed:** Pop2Piano: `engine/stagehand_pop2piano.py` (model `sweetcocoa/pop2piano` pinned to revision 142e8ed; chart beats replace its beat finder, which needs essentia, no Windows wheels), `services/pianocover.js` (installs transformers, pretty_midi, librosa, scipy, soundfile into the stem engine's Python with uv; covers kept in `PianoCover/covers/`), IPC `pianocover:*`, add-on `pop2piano` in `extras.js`, `coverArrangement()` in `piano-arrange.js` (Expert/Hard whole cover, Medium top note + left hand on beats, Easy top note; hands split at middle C), keys menu **Piano part › Stagehand / Pop2Piano (test)** (pref `arranger`).
+**Then:** the user: Watch should work on the piano and you should hear it, to test faster. `keys.js` `autoPlay()`: with Watch on (highway's `prefs.watch`, passed as `watching`), each note is pressed for you (lit, judged as hit, never logged) and sounded through `pianoSound` (forced even when set to "From the piano"); pref `hear` (menu: In Watch, hear the piano part). Song volume: the Mix as usual.
+**Checked:** the Python script with the real model here (20 s test song, 80 notes, ~10 s on CPU); `coverArrangement` on a few notes; keys test; syntax.
+**Not done / open:** Pop2Piano's licence is unstated on its model page (fine for a personal test, ask before shipping widely). No pedal marks in covers.
+Also tried an endless-zoom "inside the fractal" version of Spiral fractals; the user: "much worse than the one we had", so `hq.js` is back to 4.50's.
+**Ask the user:** which piano part feels better per level; how long a cover takes on their PC.
+
 # 4.50.0 — Piano follows every sung note, Singer reader add-on, Spiral fractals, real-guitar window in VR; Valhalla and Light show gone (2026-12-04; not tried on the user's PC)
 
 **Asked:** a new background of spiraling fractals. **Changed:** `scenes/hq.js` new scene `fractal` ("Spiral fractals"): a Julia set whose shape wanders through the seahorse spirals, view centred on the hub the arms spiral into, two copies crossfading so you fall in forever while it twists; kick pulls in and brightens, treble lights the threads, notes spark in string colours. Swatch `.sc-fractal` in `career.css`, Encore `4.50-fractal`. **Checked:** shader compiles in Chromium; one still picture looked right. **Ask the user:** how it looks and moves, too bright/dark, speed. Version not bumped.

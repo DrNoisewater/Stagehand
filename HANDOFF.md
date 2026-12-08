@@ -45,9 +45,15 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 **Open from 4.37.0 (the user hasn't tried any of it yet):** how the bends look, the Coach, Encore, the App tour, Lessons (real scoring with a guitar, and how strictly bends are judged), and the lessons' backing sound.
 
-**Unreleased fixes (2026-12-08, branch claude/busy-euler-sxvawp; not tried):** song "sped up" for ~5 s after leaving a song: the song splicer (`native/host/host.c` `slip_pull`) caught up a stall's backlog in 30 ms skips; now one smooth jump when >100 ms behind (checked: 600 ms backlog back on target at once vs 5.3 s; slip_test ok; exe rebuilt). Spiral fractals spin/fall ~6x/3x slower (`scenes/hq.js`). All-caps lyrics put back in normal case (`core/lyriccase.js`, used in `services/tabs.js`). **Open:** the white flash / negative-looking highway on leaving a song (same hiccup; cause not found: maybe leaving fullscreen while the see-through 3D highway is on screen); asked the user which background and whether Settings › Display's flicker fix helps.
-
 ## Latest releases
+
+### 4.53.0 — no speed-up after leaving a song, calmer Spiral fractals, normal-case lyrics (2026-12-08; not tried)
+
+**Asked:** leaving a song for the list: a white flash, the highway looking like a negative, and the song speeding up ("like it's trying to catch up"); Spiral fractals spin so fast it feels like falling; Steely Dan "Do It Again" lyrics all in capitals.
+**Changed:** `native/host/host.c` `slip_pull`: when the song is >100 ms behind (a stall), one crossfaded jump back to target instead of 30 ms skips every 250 ms (exe rebuilt). `scenes/hq.js` FRACTAL: its own slower clock (`tv`), less twist and roll. `core/lyriccase.js` (`fixLyricCase`, used in `services/tabs.js`): songs ≥90% capitals → small letters, capital at line starts and for "I".
+**Checked:** slip_test ok; a 600 ms backlog now back on target at once (was 5.3 s); lyric case on a made-up verse.
+**Not done / open:** the white flash / negative highway: cause not found (Opus helper ruled out double loops and CSS; guess: leaving fullscreen while the see-through 3D highway is shown, during the same hiccup).
+**Ask the user:** speed-up gone? background in use when it flashed; does Settings › Display's flicker fix stop the flash.
 
 ### 4.52.0 — piano part switch (Stagehand / Mix / Pop2Piano), playable chords, tune in key (2026-12-05; not tried)
 
@@ -58,13 +64,3 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 **Checked:** keys test 18 ok; `playable` on a 9-note chord; Mix on a made-up song.
 **Not done / open:** realistic piano: the sounds are synthesized (`pianovoices.js`); a sampled grand as an add-on (e.g. Salamander, CC-BY) offered to the user, not built.
 **Ask the user:** what each of the three (Stagehand, Mix, Pop2Piano) does well, to tune the Mix; can they tell them apart now; is the tune right or too smoothed; chords still too big.
-
-### 4.51.0 — Pop2Piano test switch for the piano part (2026-12-05; not tried on the user's PC)
-
-**Asked:** Pop2Piano with a switch to compare ("I don't think I like the current setup").
-**Changed:** Pop2Piano: `engine/stagehand_pop2piano.py` (model `sweetcocoa/pop2piano` pinned to revision 142e8ed; chart beats replace its beat finder, which needs essentia, no Windows wheels), `services/pianocover.js` (installs transformers, pretty_midi, librosa, scipy, soundfile into the stem engine's Python with uv; covers kept in `PianoCover/covers/`), IPC `pianocover:*`, add-on `pop2piano` in `extras.js`, `coverArrangement()` in `piano-arrange.js` (Expert/Hard whole cover, Medium top note + left hand on beats, Easy top note; hands split at middle C), keys menu **Piano part › Stagehand / Pop2Piano (test)** (pref `arranger`).
-**Then:** the user: Watch should work on the piano and you should hear it, to test faster. `keys.js` `autoPlay()`: with Watch on (highway's `prefs.watch`, passed as `watching`), each note is pressed for you (lit, judged as hit, never logged) and sounded through `pianoSound` (forced even when set to "From the piano"); pref `hear` (menu: In Watch, hear the piano part). Song volume: the Mix as usual.
-**Checked:** the Python script with the real model here (20 s test song, 80 notes, ~10 s on CPU); `coverArrangement` on a few notes; keys test; syntax.
-**Not done / open:** Pop2Piano's licence is unstated on its model page (fine for a personal test, ask before shipping widely). No pedal marks in covers.
-Also tried an endless-zoom "inside the fractal" version of Spiral fractals; the user: "much worse than the one we had", so `hq.js` is back to 4.50's.
-**Ask the user:** which piano part feels better per level; how long a cover takes on their PC.
