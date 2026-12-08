@@ -45,6 +45,8 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 **Open from 4.37.0 (the user hasn't tried any of it yet):** how the bends look, the Coach, Encore, the App tour, Lessons (real scoring with a guitar, and how strictly bends are judged), and the lessons' backing sound.
 
+**Unreleased fixes (2026-12-08, branch claude/busy-euler-sxvawp; not tried):** song "sped up" for ~5 s after leaving a song: the song splicer (`native/host/host.c` `slip_pull`) caught up a stall's backlog in 30 ms skips; now one smooth jump when >100 ms behind (checked: 600 ms backlog back on target at once vs 5.3 s; slip_test ok; exe rebuilt). Spiral fractals spin/fall ~6x/3x slower (`scenes/hq.js`). All-caps lyrics put back in normal case (`core/lyriccase.js`, used in `services/tabs.js`). **Open:** the white flash / negative-looking highway on leaving a song (same hiccup; cause not found: maybe leaving fullscreen while the see-through 3D highway is on screen); asked the user which background and whether Settings › Display's flicker fix helps.
+
 ## Latest releases
 
 ### 4.52.0 — piano part switch (Stagehand / Mix / Pop2Piano), playable chords, tune in key (2026-12-05; not tried)
