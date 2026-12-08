@@ -4,6 +4,7 @@ const path = require('path');
 const { Psarc } = require('../core/psarc');
 const sng = require('../core/sng');
 const { vocalDifficulty } = require('../core/vocaldiff');
+const { fixLyricCase } = require('../core/lyriccase');
 const { parseXml } = require('../core/xmlarr');
 const { songTones } = require('../core/tones');
 
@@ -112,7 +113,8 @@ class TabService {
     if (!name) return [];
     const parsed = sng.parse(sng.unpack(await psarc.read(name), song.platform === 'mac' ? 'mac' : 'pc'));
     // p: the note to sing (a MIDI number), for Sing along. Charts without notes carry 0, 254 or 255 there.
-    return parsed.vocals.map((v) => ({ t: Math.round(v.time * 1000) / 1000, d: Math.round(v.length * 1000) / 1000, w: v.lyric, p: v.note }));
+    // 4.53: words written all in capitals (a fault in some files) are put back in normal case
+    return fixLyricCase(parsed.vocals.map((v) => ({ t: Math.round(v.time * 1000) / 1000, d: Math.round(v.length * 1000) / 1000, w: v.lyric, p: v.note })));
   }
 }
 

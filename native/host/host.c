@@ -210,21 +210,29 @@ int slip_pull(slip_t *s, ring_t *r, float *L, float *R, int frames) {
   double dt = frames / s->out_rate;
   s->avg += (fill - s->avg) * (dt / (0.4 + dt));
   s->cool -= frames;
-  if (!s->xf && s->cool <= 0) {
-    double err = s->avg - s->target, lim = s->in_rate * 0.008;
+  /* lagging behind (the app stalled for a moment, e.g. leaving a song): catch up in one smooth jump
+   * instead of many small ones, which sounded like the song speeding up for a few seconds */
+  int lagging = !s->xf && fill - s->target > s->in_rate * 0.1;
+  if (!s->xf && (s->cool <= 0 || lagging)) {
+    double err = (lagging ? fill : s->avg) - s->target, lim = s->in_rate * 0.008;
     if (err > lim || err < -lim) {
       int d = (int)(err > 0 ? err : -err);
-      int dmax = (int)(s->in_rate * 0.03), dmin = (int)(s->in_rate * 0.004);
+      int dmax = (int)(s->in_rate * (lagging ? 0.5 : 0.03)), dmin = (int)(s->in_rate * 0.004);
       if (d > dmax) d = dmax;
       if (d < dmin) d = dmin;
       slip_fetch(s, r);
       int span = (int)(s->in_rate * 0.003);
+      if (lagging) {
+        int room = (int)(s->w - s->rp) - span - s->xf_len - 300;
+        if (d > room) d = room;
+        if (d < dmin) d = dmin;
+      }
       int ok = err > 0 ? (s->w - s->rp > d + span + s->xf_len + 256) : (s->rp - (s->w - SLIPN) > d + span + 256 && s->rp > d + span + 256);
       if (ok) {
         int k = slip_search(s, err > 0 ? d : -d);
         s->xf_from = s->rp, s->xf_to = s->rp + k, s->xf = s->xf_len;
         s->splices++;
-        s->avg -= k;
+        s->avg = (lagging ? fill : s->avg) - k;
         s->cool = (int)(s->in_rate * 0.25);
       }
     }
