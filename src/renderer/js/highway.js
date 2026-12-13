@@ -337,12 +337,23 @@ export function createHighway(stage) {
   /** The song's parts for the piano part: lead, rhythm and bass (whichever it has), its words and beats. */
   async function pianoParts(song) {
     const list = H.song && H.song.id === song.id && H.parts ? H.parts : await api.tab.list(song.id);
-    const of = (type) => list.find((p) => p.type === type && !p.bonus) || list.find((p) => p.type === type);
-    const load = (p) => (p ? api.tab.load(song.id, p.id).catch(() => null) : null);
-    const [lead, rhythm, bass] = await Promise.all([load(of('lead') || of('combo')), load(of('rhythm')), load(of('bass'))]);
-    const any = lead || rhythm || bass;
-    if (!any) throw new Error('this song has no guitar or bass part to write it from');
-    return { lead, rhythm: rhythm && rhythm !== lead ? rhythm : null, bass, lyrics: any.lyrics || [], beats: any.beats, length: any.length };
+    // Try representative charts first. An empty or unreadable arrangement
+    // should not hide another usable part of the same instrument.
+    async function load(...types) {
+      const candidates = list.filter(p => types.includes(p.type)).sort((a, b) =>
+        Number(!!a.bonus) - Number(!!b.bonus) || Number(!!b.represent) - Number(!!a.represent)
+        || types.indexOf(a.type) - types.indexOf(b.type));
+      for (const p of candidates) {
+        const tab = await api.tab.load(song.id, p.id).catch(() => null);
+        if (tab?.notes?.length || tab?.chordEvents?.length) return tab;
+      }
+      return null;
+    }
+    const [lead, rhythm, bass] = await Promise.all([load('lead', 'combo'), load('rhythm'), load('bass')]);
+    const tabs = [lead, rhythm, bass].filter(Boolean);
+    if (!tabs.length) throw new Error('this song has no guitar or bass notes to write it from');
+    return { lead, rhythm, bass, lyrics: tabs.find(t => t.lyrics?.length)?.lyrics || [],
+      beats: tabs.find(t => t.beats?.length > 1)?.beats, length: Math.max(...tabs.map(t => t.length || 0)) };
   }
   root.__hw = H; // for tests
   root.__openSync = () => openSync(); // for tests
@@ -603,7 +614,7 @@ export function createHighway(stage) {
   /** The singer's own line on an instrument's card (Sing & play): their numbers, apart from the guitar's. */
   function singLine(vs) {
     const pitch = vs.pitch === null || vs.pitch === undefined ? 'pitch not scored' : `pitch ${pctOf(vs.pitch)}`;
-    return h('div.hw-card-sing', null, h('span.sing-pct', { html: `${icon('mic')}<b>${pctOf(vs.pitch ?? vs.takingPart)}</b>` }), h('span', { text: `Singing · ${SING_LEVEL[vs.level] || 'Medium'} · ${pitch} · ${pctOf(vs.takingPart)} words sung · ${vs.goodLines}/${vs.lines} good lines${vs.coverage !== null && vs.coverage !== undefined && vs.coverage < 0.999 ? ` · ${pctOf(vs.coverage)} had a note` : ''}` }));
+    return h('div.hw-card-sing', null, h('span.sing-pct', { html: `${icon('mic')}<b>${pctOf(vs.acc ?? vs.pitch ?? vs.takingPart)}</b>` }), h('span', { text: `Singing · ${SING_LEVEL[vs.level] || 'Medium'} · ${pitch} · ${pctOf(vs.takingPart)} words sung · ${vs.goodLines}/${vs.lines} good lines${vs.coverage !== null && vs.coverage !== undefined && vs.coverage < 0.999 ? ` · ${pctOf(vs.coverage)} had a note` : ''}` }));
   }
   function againButton() {
     const again = h('button.hw-chip.hw-card-again', { type: 'button', html: `${icon('play')}<span>Play again</span>` });
@@ -619,16 +630,15 @@ export function createHighway(stage) {
     const x = h('button.hw-card-x', { type: 'button', title: 'Close', 'aria-label': 'Close', html: icon('x') });
     x.onclick = hideCard;
     const best = v.notes >= 20 && (v.prev === undefined || v.prev === null || v.acc > v.prev + 0.005);
-    // the ring shows pitch when enough of the song had notes; otherwise the words sung, said as timing
-    const byPitch = v.pitch !== null && v.pitch !== undefined && (v.coverage || 0) >= 0.25;
-    const ring = ringEl('sing', byPitch ? v.pitch : v.takingPart || 0, byPitch ? 'pitch' : 'timing', byPitch ? 'Pitch accuracy' : 'Words sung on time (this song has few notes to sing)');
+    // Match the live score and saved best. Pitch and participation remain separate below.
+    const ring = ringEl('sing', v.acc || 0, 'score', 'Share of syllables hit at this difficulty');
     const eyebrow = v.full === false ? 'Stopped early' : best ? (v.prev === undefined || v.prev === null ? 'First time singing it' : 'New best!') : 'Song complete';
     const how = `${v.karaoke ? 'Karaoke' : 'Sing & play'} · ${SING_LEVEL[v.level] || 'Medium'}${v.mode === 'rhythm' ? ' · timing only' : v.mode === 'stem' ? ' · notes from the recording' : ' · notes from the chart'}`;
     card.append(h('div.hw-card-head', null, ring, h('div.hw-card-titles', null, h('div.hw-card-eyebrow', { text: eyebrow }), titleEl(), h('p', { html: `${icon('mic')} ${esc(how)}` })), x), singFacts(v), againButton());
     card.hidden = false;
   }
   // 4.15: how the piano went: a card of its own (the guitar isn't scored while piano is on)
-  const KEYS_LEVEL = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+  const KEYS_LEVEL = { expert: 'Expert', easy: 'Easy', medium: 'Medium', hard: 'Hard' };
   function showKeysCard(v, vs) {
     card.innerHTML = '';
     const x = h('button.hw-card-x', { type: 'button', title: 'Close', 'aria-label': 'Close', html: icon('x') });
@@ -2852,12 +2862,18 @@ export function createHighway(stage) {
       }
       const kk = missed ? Math.min(k, 0.3) : k;
       const r = Math.min(x1 - x0, 2 * hh) * 0.12;
+      const socket = nt.f !== 0 && HX.style?.gem?.cut;
+      if (socket) {
+        HX.gem(3, (x0+x1)/2, y, z, (x1-x0)/2, hh, 0.008, r, hex, missed, kk, 0, 1, 0);
+        R3.mute(true);
+      }
       const rc = col(hex, Math.min(1, 0.35 + kk), 0.8 + 1.4 * kk);
       glow.up(x0, x1, y + hh - r, y + hh, z, rc);
       glow.up(x0, x1, y - hh, y - hh + r, z, rc);
       glow.up(x0, x0 + r, y - hh, y + hh, z, rc);
       glow.up(x1 - r, x1, y - hh, y + hh, z, rc);
       alpha.up(x0, x1, y - hh, y + hh, z + 0.004, col(hex, 0.08 + 0.3 * kk));
+      if (socket) R3.mute(false);
       // the last moments and while it rings: a white-hot rim and a halo in the string's colour
       // (4.34.1: not with a style's own notes: its gem lands there and glows itself; a white rim on top washed it out)
       if (!missed && kk > 0.6 && !hdSpot) {
