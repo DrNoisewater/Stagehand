@@ -4,6 +4,16 @@ Everything that used to be in HANDOFF.md below its two newest releases, newest f
 **Search this file for what you need (e.g. "4.19" or a file name); never read it whole: it is very long.**
 The older reference parts near the bottom (Layout, Testing, Packaging from 1.x–3.x) are out of date; CLAUDE.md and the code win.
 
+# 4.52.0 — piano part switch (Stagehand / Mix / Pop2Piano), playable chords, tune in key (2026-12-05; not tried)
+
+**Asked:** hard to tell Stagehand's piano part from Pop2Piano's (old song's notes stayed up while a cover was written); stray sharps/flats from the singer's small bends; chords needing 8–9 fingers; piano sounds too synthetic.
+**Changed:** `keys.js`: `.pk-which` switch on the piano screen (Stagehand teal, Pop2Piano pink, pulses while writing; `setArranger`), `prepare()` clears the shown notes first. `piano-arrange.js`: `playable()` on every level (≤4 keys per hand within an octave; right keeps its top, left its lowest); covers split hands by reach, not at middle C; sung-line notes under 2 beats that are off the key and the chord move to the nearest key note. CSS in `v3.css`, Encore `4.52-pianoswitch`.
+**Then:** **Mix** (third choice on the switch, amber; menu too): `mixArrangement()` in `piano-arrange.js`: Stagehand's tune (expert R melody) on top, Pop2Piano's notes 3+ below the tune within an octave, its left hand, and its right hand where Stagehand has no tune. Easy = Stagehand's Easy; Medium = tune + Pop2Piano's lowest left note on beats.
+**Then:** `.pk-now` label top right of the piano screen, in the part's colour: part · writing… · level · app version (so the user can report what they tested); the old part clears and the new one appears by itself when written.
+**Checked:** keys test 18 ok; `playable` on a 9-note chord; Mix on a made-up song.
+**Not done / open:** realistic piano: the sounds are synthesized (`pianovoices.js`); a sampled grand as an add-on (e.g. Salamander, CC-BY) offered to the user, not built.
+**Ask the user:** what each of the three (Stagehand, Mix, Pop2Piano) does well, to tune the Mix; can they tell them apart now; is the tune right or too smoothed; chords still too big.
+
 # 4.51.0 — Pop2Piano test switch for the piano part (2026-12-05; not tried on the user's PC)
 
 **Asked:** Pop2Piano with a switch to compare ("I don't think I like the current setup").
