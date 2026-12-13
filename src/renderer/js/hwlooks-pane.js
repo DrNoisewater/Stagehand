@@ -67,7 +67,11 @@ function change(fn) {
   fn(st);
   saveLooks(st);
 }
-const pickStyle = (id) => change((s) => (s.theme = id));
+const pickStyle = (id) => change((s) => {
+  // Show the eclipse on selection. The background picker can still replace it.
+  if (id === 'totality' && s.theme !== id) s.bg = 'own';
+  s.theme = id;
+});
 const setTheme = (k, v) => change((st) => {
   st.per[st.theme] = { ...(st.per[st.theme] || {}), [k]: v };
 });

@@ -172,6 +172,23 @@ export const THEMES = [
     pal: { line: '#7ff0ff', lineA: 0.08, laneA: '#06404c', laneB: '#04303a', laneFill: 0.92, laneMid: '#2aa8b8', laneMidA: 0.06, laneLine: '#bff8ff', laneLineA: 0.45, rail: '#7ff0ff', railHot: '#ffd27a', beat: '#bff8ff', beatA: 0.34, wash: '#7ff0ff', inlay: '#bff8ff', inlayEdge: '#5ac8d4', inlayA: 0.4, postA: '#7ff0ff', postB: '#3ad0e8' },
     swatch: ['#013040', '#0a6a7a', '#06323c', '#7ff0ff'],
   },
+  {
+    id: 'totality',
+    name: 'Totality',
+    isNew: true,
+    hd: 'totality',
+    wink: 'The sun went out. Keep playing.',
+    about: 'Black glass, fine gold rails and a solar eclipse over a mountain lake.',
+    def: { bright: 1, glow: 0.82, refl: 'soft', fog: 0.24, gem: 'glass', hit: 'embers', amb: true },
+    sig: { floor: 'gloss', rails: 'chrome', pool: 0.14, beat: 0.32, amb: 'dust' },
+    sky: { top: '#060912', mid: '#182934', hor: '#a3592e', near: '#030509', far: '#16212b', pattern: 0, patA: 0, key: 0.18, keyCol: '#ffd3a0', horLine: 0.18, horW: 0.025, horCol: '#ffb54f' },
+    fogCol: '#142031',
+    bloom: [0, 0, 1], // glow drawn directly in material shaders
+    reflK: 0.16,
+    shadows: false,
+    pal: { line: '#adcde3', lineA: 0.09, laneA: '#162d40', laneB: '#071120', laneFill: 0.94, laneMid: '#60b7cc', laneMidA: 0.11, laneLine: '#9acada', laneLineA: 0.38, rail: '#ffcb77', railHot: '#fff2ce', beat: '#ffda9e', beatA: 0.38, wash: '#539abb', inlay: '#f4ce8e', inlayEdge: '#bb8649', inlayA: 0.45, postA: '#ffc472', postB: '#fff2c5' },
+    swatch: ['#08101b', '#213d50', '#c87936', '#ffe9ad'],
+  },
 ];
 // every style starts with Effects: Full
 for (const t of THEMES) t.def = { fx: 'full', ...t.def };

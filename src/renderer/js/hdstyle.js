@@ -241,8 +241,15 @@ void main() {
   // the light. The outline (the footprint) is the same box as before.
   float rxy = max(1e-4, min(iB.w, min(hs.x, hs.y)));
   vec3 rr = vec3(rxy, rxy, max(1e-4, min(rxy, hs.z)));
+#ifdef CUT_GEM
+  // Cut stones use normalized contours. Shorten the cuts on long, thin bars.
+  vec3 lp = position * hs;
+  if (iA.w > 0.5 && iA.w < 2.5) lp.xy = sign(position.xy) * (hs.xy - (1.0 - abs(position.xy)) * min(hs.x, hs.y));
+  vec3 nl = normalize(normal / ((iA.w > 0.5 && iA.w < 2.5) ? vec3(vec2(min(hs.x, hs.y)), hs.z) : hs));
+#else
   vec3 lp = aIn * (hs - rr) + normal * rr;
   vec3 nl = normalize(normal / rr);
+#endif
   vNl = nl;
   vR = rr;
   vec3 wp = vec3(iA.x, iA.y, iA.z + hs.z) + lp;
@@ -793,13 +800,23 @@ export function createHD(R3, { ratio }) {
       parts.sky = addMesh(g, m, -10);
       parts.meshes.push(parts.sky);
     }
+    // Optional static, batched room geometry. It shares the style lifecycle,
+    // camera and clock, including precompilation, switching and disposal.
+    if (def.room) {
+      const r = def.room;
+      const m = mat(LIB + r.vs, LIB + r.fs, skyU, { depthWrite: true, side: THREE.DoubleSide });
+      m.transparent = false;
+      parts.room = addMesh(r.geometry, m, -8);
+      parts.meshes.push(parts.room);
+    }
     if (def.gem) {
-      const geo = roundedBox(4);
+      const geo = def.gem.cut || roundedBox(4);
       parts.gems = new Batch(geo, ['iA', 'iB', 'iC', 'iD'], 256);
       // 4.34.2: a note's face lies exactly where the usual pieces round it do (a chord's glass panel, the target
       // at the neck), and the two then took turns showing from frame to frame (the note flickered). Pulled a
       // hair toward you in the depth test only, so the note is always in front; nothing moves on screen.
       const gm = mat(GEM_VS, GEM_FS(def.gem.glsl), def.gem.uniforms || {}, { depthWrite: true });
+      if (def.gem.cut) gm.defines.CUT_GEM = 1;
       gm.polygonOffset = true;
       gm.polygonOffsetFactor = -1;
       gm.polygonOffsetUnits = -4;
@@ -964,8 +981,8 @@ export function createHD(R3, { ratio }) {
   }
 
   /** 4.36: the style's pictures, loaded and sent to the graphics card before it shows (nothing is uploaded mid-song). */
-  async function loadTextures(parts) {
-    const low = U.uQ.value < 1;
+  async function loadTextures(parts, quality) {
+    const low = quality < 1;
     const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 1);
     await Promise.all(
       parts.tex.map(async (t) => {
@@ -1043,6 +1060,7 @@ export function createHD(R3, { ratio }) {
     use(LK) {
       const id = LK && LK.hd;
       if (id === want) return;
+      const ticket = ++loading; // switching straight back to Classic cancels queued work too
       want = id || null;
       if (!want) {
         drop(cur);
@@ -1051,13 +1069,12 @@ export function createHD(R3, { ratio }) {
         R3.setHaze(0, null);
         return;
       }
-      const ticket = ++loading;
       load(want)
         .then(async (fn) => {
           if (ticket !== loading) return;
           if (typeof fn !== 'function') throw new Error('not a style');
           const parts = build(want, fn);
-          await loadTextures(parts);
+          await loadTextures(parts, LK.quality);
           if (ticket !== loading) return drop(parts);
           await warm(parts);
           if (ticket !== loading) return drop(parts);
@@ -1108,6 +1125,14 @@ export function createHD(R3, { ratio }) {
       const p = cur;
       if (!p || p.laneN >= 8) return;
       lanes[p.laneN++].set(za, zb, xa, xb);
+      // Raised edge mouldings share the existing instanced string batch.
+      if (p.def.floor?.rails && p.tubes) {
+        const rail = p.def.floor.rails;
+        for (let i = 0; i < 2; i++) {
+          const x = i ? xb + rail.offset : xa - rail.offset;
+          this.tube(4, x, rail.y, za, x, rail.y, zb, rail.radius, rail.color, 0);
+        }
+      }
     },
     /** A beat line across the highway at z (bar: the first beat of a bar). */
     beat(z, bar) {
@@ -1115,7 +1140,7 @@ export function createHD(R3, { ratio }) {
       if (!p || p.beatN >= 40) return;
       beats[p.beatN++].set(z, bar ? 1 : 0.4);
     },
-    /** A note (kind 0), an open string's bar (1) or a chord frame's bar (2): its front face's middle x, y at depth z. */
+    /** A note (kind 0), an open string's bar (1), a chord frame's bar (2), or a cut landing marker (3): its front face's middle x, y at depth z. */
     gem(kind, x, y, z, hw, hh, depth, radius, hex, missed, near, flare, fade, flags) {
       const p = cur;
       if (!p || !p.gems) return;
@@ -1250,6 +1275,7 @@ export function createHD(R3, { ratio }) {
       if (p.sky) {
         const sky = !!F.own && !R3.seeThrough;
         p.sky.visible = sky;
+        if (p.room) p.room.visible = sky;
         R3.skyOwn(sky);
         if (sky) {
           skyU.uInvVP.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).invert();

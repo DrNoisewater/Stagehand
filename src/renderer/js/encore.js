@@ -788,6 +788,9 @@ export function hide({ force = false } = {}) {
  * the last release or two, so a fresh install isn't toured through history).
  */
 export const FEATURES = [
+  { id: '4.54-totality', acts: ['present'], text: 'New highway style: <em>Totality</em>. A solar eclipse overhead, brass rails and cut-gem notes. Pick it in the highway’s <em>Style</em> menu, right after Deep Ocean.' },
+  { id: '4.54-pianosolo', acts: ['present'], text: 'A second piano part to try: <em>Solo (new)</em>, right next to <em>Stagehand</em> on the piano screen. Flip between them and keep the one you like.' },
+  { id: '4.54-singscore', acts: ['sing'], text: 'Singing is scored more fairly now. Easy takes your note in any octave, the line under the words fills up and turns gold at 70%, and good lines build a streak.' },
   { id: '4.51-pianowatch', acts: ['present'], text: 'On the piano, press <em>Watch</em> in the top bar and the piano plays its part for you, out loud, every key lighting up. Turn the sound off in the piano’s menu: <em>In Watch, hear the piano part</em>.' },
   { id: '4.52-pianoswitch', acts: ['present'], text: 'Comparing piano parts? The <em>Stagehand | Mix | Pop2Piano</em> switch now sits right on the piano screen. Mix puts Stagehand’s tune over Pop2Piano’s hands. The lit one is what you’re seeing, and it pulses while it’s being written. Chords now fit in one hand, and the tune no longer jumps to stray sharps and flats.' },
   { id: '4.51-pop2piano', acts: ['present'], text: 'Trying something: <em>Pop2Piano</em>, a listener that writes its own piano cover of a whole song. Get it in <em>Settings › Storage</em>, then switch in the piano’s menu: <em>Piano part › Pop2Piano (test)</em> or back to <em>Stagehand</em>.' },
