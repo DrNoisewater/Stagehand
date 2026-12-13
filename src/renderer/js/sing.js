@@ -16,7 +16,7 @@ export const SING_LEVELS = {
   hard: { name: 'Hard', cents: 60, bar: 0.7, slack: 0.1, lines: true, tell: 'A narrow band, tight timing, every slide and run as the singer sang it, and fewer hints.' },
 };
 /** 4.23: the way singing is counted (saved with each result, so older bests aren't compared as if the same). */
-export const SING_SCORING = 2;
+export const SING_SCORING = 3;
 /** How early or late a syllable may be sung and still count (seconds). */
 export const SLACK = 0.15;
 /** A line is a good one when this share of its syllables counted. */
@@ -303,7 +303,7 @@ export class VoiceTracker {
     this.lastT = t;
     if (midi === null || midi === undefined || !Number.isFinite(midi)) {
       // a breath or a consonant: keep the note a moment, then let it go
-      if (this.est !== null && t - this.lastHeard <= this.hold) return { voiced: true, midi: this.est, level };
+      if (this.est !== null && t - this.lastHeard <= this.hold) return { voiced: true, midi: this.est, level, carried: true };
       this.est = null;
       this.recent = [];
       this.octSince = null;
@@ -382,7 +382,7 @@ export class SingJudge {
   rewind(t) {
     let first = this.syl.length;
     for (let i = 0; i < this.syl.length; i++) {
-      if (this.syl[i].t + this.syl[i].d + this.slack > t) {
+      if (this.syl[i].t + this.syl[i].d > t) {
         first = i;
         break;
       }
@@ -409,8 +409,47 @@ export class SingJudge {
       this.lineResult[l] = null;
     }
     this.streak = 0;
+    this.active = -1;
+    this.resumeAt = first;
+    if (this.latest) for (let i = first; i < this.syl.length; i++) this.syl[i] = this.latest[i];
     this.next = from; // first syllable not settled yet
     this.lastT = t;
+  }
+
+  // Keep what the player saw and sang. New analysis takes effect only on
+  // syllables outside the timing window. All sources use the same word IDs.
+  updateTargets(syl) {
+    if (syl.length !== this.syl.length) return this.syl;
+    this.latest = syl;
+    // Keep the array shared with the renderer so a rewind can restore
+    // the latest analysis without changing previously earned scores.
+    this.syl = syl.map((s, i) => i < this.next || s.t - this.slack <= this.lastT ? this.syl[i] : s);
+    return this.syl;
+  }
+
+  target(s, t = this.lastT) {
+    return SING_LEVELS[this.level].lines ? noteAt(s, t) : s.p;
+  }
+
+  // Easy gives partial credit for rhythm, but a pitched word always
+  // needs some pitch match. Other difficulties keep their original thresholds.
+  progress(i) {
+    const s = this.syl[i];
+    const match = this.good[i] / s.d;
+    if (this.level !== 'easy' || s.p === null) return Math.min(1, match);
+    return match > 0 ? Math.min(1, match * 0.75 + 0.25 * this.voiced[i] / s.d) : 0;
+  }
+
+  phrase(line) {
+    const l = this.lines[line];
+    if (!l) return 0;
+    if (this.lineResult[line] !== null) return this.lineResult[line];
+    let total = 0;
+    for (let i = l.from; i < l.to; i++) {
+      if (this.level !== 'easy' && this.result[i] === 'miss') continue;
+      total += Math.min(1, this.progress(i) / SING_LEVELS[this.level].bar);
+    }
+    return total / Math.max(1, l.to - l.from);
   }
 
   get accuracy() {
@@ -421,6 +460,7 @@ export class SingJudge {
   on(i, voice, t = this.lastT) {
     if (!voice || !voice.voiced) return false;
     const s = this.syl[i];
+    if (voice.carried && !this.held[i]) return false;
     if (s.p === null) return true;
     // once you're on the note, you get a little more room to stay there (holding a note is
     // the hard part; a wobble shouldn't drop you off it)
@@ -434,29 +474,40 @@ export class SingJudge {
     return false;
   }
 
-  /**
-   * What the microphone heard at song time t: { voiced, midi } (midi may be
-   * null for a voice with no clear note). Time since the last push is
-   * credited to every syllable in reach that this voice is on.
-   */
-  push(t, voice) {
-    const dt = Math.max(0, Math.min(0.25, t - this.lastT)); // a slow picture still credits the time between looks
-    this.lastT = t;
-    if (!dt) return;
-    for (let i = this.next; i < this.syl.length; i++) {
+  // Adjacent windows overlap. Credit a sample to one syllable, preferring
+  // a matching pitch, then the closest syllable in time.
+  targetIndex(t, voice) {
+    let chosen = -1, best = Infinity;
+    for (let i = Math.max(this.next, this.resumeAt); i < this.syl.length; i++) {
       const s = this.syl[i];
       if (s.t - this.slack > t) break;
-      if (t > s.t + s.d + this.slack) continue;
-      if (voice && voice.voiced) this.voiced[i] = Math.min(s.d, this.voiced[i] + dt);
-      const on = this.on(i, voice, t);
-      this.held[i] = on ? 1 : 0;
-      if (!on) continue;
-      this.good[i] = Math.min(s.d, this.good[i] + dt);
-      const sp = this.spans[i];
-      const last = sp[sp.length - 1];
-      if (last && t - dt - last[1] < 0.06) last[1] = t;
-      else sp.push([t - dt, t]);
+      const gap = Math.max(0, s.t - t, t - s.t - s.d);
+      if (gap > this.slack) continue;
+      const cost = gap + (this.on(i, voice, t) ? 0 : this.slack) + Math.abs(t - s.t - s.d / 2) * 0.001;
+      if (cost < best) { best = cost; chosen = i; }
     }
+    return chosen;
+  }
+
+  push(t, voice) {
+    const dt = Math.max(0, Math.min(0.075, t - this.lastT));
+    this.lastT = t;
+    if (!dt) return;
+    const i = this.targetIndex(t, voice);
+    if (this.active >= 0 && this.active !== i) this.held[this.active] = 0;
+    this.active = i;
+    if (i < 0 || (voice?.carried && !this.held[i])) return;
+    const s = this.syl[i];
+    const elapsed = Math.min(dt, t - (s.t - this.slack));
+    if (voice?.voiced) this.voiced[i] = Math.min(s.d, this.voiced[i] + elapsed);
+    const on = this.on(i, voice, t);
+    this.held[i] = on ? 1 : 0;
+    if (!on) return;
+    this.good[i] = Math.min(s.d, this.good[i] + elapsed);
+    const sp = this.spans[i];
+    const last = sp[sp.length - 1];
+    if (last && t - elapsed - last[1] < 0.06) last[1] = t;
+    else sp.push([t - elapsed, t]);
   }
 
   /** Settles syllables (and lines) whose time is over at song time t. */
@@ -465,18 +516,20 @@ export class SingJudge {
     while (this.next < this.syl.length) {
       const i = this.next;
       const s = this.syl[i];
+      // A seek into a phrase must not turn skipped words into misses.
+      if (i < this.resumeAt) { this.next++; continue; }
       if (t <= s.t + s.d + this.slack) break;
-      const hit = this.good[i] / s.d >= L.bar;
+      const hit = this.progress(i) >= L.bar;
       this.result[i] = hit ? 'hit' : 'miss';
       this.judged++;
       if (hit) this.hits++;
       this.next++;
       this.events.push({ type: hit ? 'hit' : 'miss', i });
       const line = this.lines[s.line];
-      if (line && i === line.to - 1) {
+      if (line && line.from >= this.resumeAt && i === line.to - 1) {
         let n = 0;
         for (let k = line.from; k < line.to; k++) if (this.result[k] === 'hit') n++;
-        const share = n / Math.max(1, line.to - line.from);
+        const share = this.level === 'easy' ? this.phrase(s.line) : n / Math.max(1, line.to - line.from);
         this.lineResult[s.line] = share;
         this.doneLines++;
         if (share >= GOOD_LINE) {

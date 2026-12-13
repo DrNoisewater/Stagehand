@@ -16,7 +16,7 @@ import { mic } from './mic.js';
 import { offerSinger, singerJob } from './singer-upgrade.js';
 import { autotune, TUNE_STYLES, TUNE_NOTES, TUNE_LEVELS, TUNE_VOICES } from './autotune.js';
 import { setJob } from './activity.js';
-import { buildSing, SingJudge, SING_LEVELS, SLACK, SING_SCORING, pitchCoverage, pitchedShare, nearOctave, foldCents, flatChart, checkNotes, noteAt, tuneNotes } from './sing.js';
+import { buildSing, SingJudge, SING_LEVELS, SING_SCORING, pitchCoverage, pitchedShare, nearOctave, foldCents, flatChart, checkNotes, tuneNotes } from './sing.js';
 
 const KEY = 'stagehand.sing';
 // the stage's own colours (as the highway's top bar and cards): warm cream ink, stage gold,
@@ -47,7 +47,7 @@ export const SING_LOOKS = [
 function prefs() {
   try {
     const p = JSON.parse(localStorage.getItem(KEY) || '{}') || {};
-    return { on: {}, level: 'medium', look: 'bars', ...p };
+    return { on: {}, look: 'bars', ...p, level: Object.hasOwn(SING_LEVELS, p.level) ? p.level : 'medium' };
   } catch (_) {
     return { on: {}, level: 'medium', look: 'bars' };
   }
@@ -144,13 +144,19 @@ function readingJob(song, p) {
     : { kind: 'singer', label: 'Reading the singer’s notes', song: song.title || '', state: 'running', progress: p, phase: 'Listening to the vocals' })).catch(() => {});
 }
 /** Every syllable's note and line ({ p, c, q }), read off the song's vocals stem (null when it has none). */
-export async function notesFromStem(song, syl, engine, { line: wantLine = false } = {}) {
+export async function notesFromStem(song, syl, engine, { line: wantLine = false, windows = false } = {}) {
   const st = await api.stems.status(song.id).catch(() => null);
   const f = st && st.state === 'ready' && Array.isArray(st.stems) ? st.stems.find((x) => x.name === 'vocals') : null;
   if (!f || !f.url) return null;
   // 4.50: the singer reader add-on, when it's downloaded (its notes are kept apart from the built-in reader's)
   const withModel = !!(api.singer && (await api.singer.status().catch(() => null) || {}).installed);
-  const key = `${song.id}|${f.url}|${syl.length}${withModel ? '|m' : ''}`;
+  // The same song ID and lyric count can survive a chart timing edit.
+  let timing = 2166136261;
+  for (const s of syl) {
+    timing = Math.imul(timing ^ Math.round(s.t * 1000), 16777619);
+    timing = Math.imul(timing ^ Math.round(s.d * 1000), 16777619);
+  }
+  const key = `${song.id}|${f.url}|${timing}|${syl.length}${windows ? '|windows' : ''}${withModel ? '|m' : ''}`;
   const had = cachedNotes(key);
   const hadLine = wantLine ? cachedLine(key) : null;
   if (had && had.length === syl.length && (!wantLine || hadLine)) return Object.assign(had, { line: hadLine });
@@ -256,7 +262,9 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
   // a strip of tape on the case saying what this lane is, as on the rest of the stage
   const tape = h('div.sw-tape', { text: 'Vocals' });
   // the score so far rides on a second strip of tape at the right, clear of the bars
-  const score = h('div.sw-score', { hidden: true });
+  const scoreText = h('span');
+  const phraseFill = h('span', { style: { display: 'block', height: '3px', transformOrigin: 'left center', transition: 'transform 80ms linear' } });
+  const score = h('div.sw-score', { hidden: true }, scoreText, phraseFill);
   // auto-tune and the voice changer on their own strip of tape, right on the lane
   const tuneTape = h('button.sw-tape.sw-tune', { type: 'button', title: 'Click for auto-tune, voices and hearing yourself' });
   const paintTune = () => {
@@ -341,6 +349,8 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
   }
 
   function newJudge() {
+    S.praise = null;
+    S.rng = null;
     S.judge = new SingJudge(S.cur.syl, S.cur.lines, prefs().level);
     S.judge.rewind(stage.engine.position);
     S.lastT = stage.engine.position;
@@ -356,23 +366,25 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
    * (the recording wins where they disagree; see checkNotes). Not split: the chart's notes, unless
    * they look made up, then timing only. "Notes to sing" in the menu overrides it per song.
    */
-  async function prepare() {
+  async function prepare(refresh = false) {
     const token = ++S.token;
     const song = S.song;
-    S.cur = S.base;
-    S.check = null;
-    const share = pitchedShare(S.base.syl);
-    S.flat = share >= 0.6 && flatChart(S.base.syl);
+    const continuing = refresh && !!S.judge;
     const pick = notesPick(song);
-    // until the singer has been read (a few seconds the first time), or when they can't be
-    const chartOk = share >= 0.6 && (pick === 'chart' || (pick === 'auto' && !S.flat));
-    S.mode = chartOk ? 'charted' : 'rhythm';
-    if (!chartOk && share > 0) S.cur = { syl: S.base.syl.map((x) => ({ ...x, p: null })), lines: S.base.lines };
-    S.reading = false;
-    newJudge();
-    paintBadge();
-    autotune.setSong(S.mode === 'charted' ? S.cur.syl : null);
-    offerSinger(song); // 4.19: a cleaner singer for this song? (asks once, never waits)
+    if (!continuing) {
+      S.cur = S.base;
+      S.check = null;
+      const share = pitchedShare(S.base.syl);
+      S.flat = flatChart(S.base.syl);
+      const chartOk = share > 0 && (pick === 'chart' || (pick === 'auto' && !S.flat));
+      S.mode = chartOk ? 'charted' : 'rhythm';
+      if (!chartOk && share > 0) S.cur = { syl: S.base.syl.map(x => ({ ...x, p: null })), lines: S.base.lines };
+      S.reading = false;
+      newJudge();
+      paintBadge();
+      autotune.setSong(S.mode === 'charted' ? S.cur.syl : null);
+      offerSinger(song);
+    }
     if (pick === 'chart') return;
     S.reading = true;
     paintBadge();
@@ -389,9 +401,9 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
     S.reading = false;
     if (found) {
       const { syl, check } = checkNotes(S.base.syl, found, S.base.lines, pick === 'recording' ? 'recording' : 'auto');
-      if (pitchedShare(syl) >= 0.4) {
-        // carry on from where the song is: what was sung so far on the chart's notes is let go
-        S.cur = { syl, lines: S.base.lines };
+      if (check.heard && S.judge) {
+        // Never reset the performance when background analysis completes.
+        S.cur = { syl: S.judge.updateTargets(syl), lines: S.base.lines };
         S.mode = 'stem';
         S.check = check;
         keepCheck(song.id, check);
@@ -401,7 +413,6 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
             .vocalDiff(syl.map((x) => ({ t: x.t, d: x.d, p: x.p === null ? 0 : x.p })))
             .then((d) => d && d.level && keepCheck(song.id, { ...check, diff: { level: d.level, score: d.score, rate: d.rate, range: d.range, guess: d.guess, why: d.why } }))
             .catch(() => {});
-        newJudge();
         autotune.setSong(tuneNotes(S.cur.syl));
       }
     }
@@ -480,19 +491,22 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
     S.split = 'working';
     paintBadge();
     toast({ title: 'Splitting this song for singing', message: 'Stagehand takes the singer out to find their real notes (and for karaoke). Until it’s done, your words are scored on timing.', kind: 'info', timeout: 9000 });
+    const song = S.song;
     const actions = await import('./actions.js');
-    await actions.requestStems([S.song.id]).catch(() => {});
+    if (S.song !== song || !live()) return;
+    await actions.requestStems([song.id]).catch(() => {});
+    if (S.song !== song || !live()) return;
     S.split = splitPhase();
     paintBadge();
   }
   onStore('singer-upgrade', (u) => S.song && u && u.songId === S.song.id && S.on && paintBadge());
   onStore('stems', () => {
-    if (!S.on || !S.song) return;
+    if (!live() || !S.song) return;
     const was = S.split;
     S.split = splitPhase();
     if (was === 'working' && S.split === 'ready') {
-      prepare(); // the singer's real notes, now that they can be read
-      toast({ title: 'Real notes ready', message: 'The song is split: the notes now follow the singer.', kind: 'ok' });
+      prepare(true);
+      toast({ title: 'Song split', message: 'Checking upcoming notes against the singer.', kind: 'ok' });
     } else paintBadge();
   });
 
@@ -500,14 +514,15 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
     if (!S.on || !S.open || !S.song) return;
     lane.hidden = false;
     lane.dataset.look = singLook();
-    const token = S.token + 1;
+    const activeSong = S.song;
     prepare();
     stageKaraoke(S.karaoke);
     needSplit();
     const ok = await mic.start('sing');
-    if (ok && !window.__NOFAST) autotune.listen('sing', true); // the fast note reader, for the score
-    if (token !== S.token || !S.on) return;
+    if (activeSong !== S.song || !S.on || !S.open) return;
+    if (ok && !window.__NOFAST) autotune.listen('sing', true);
     if (!ok) {
+      S.karaoke = false;
       turn(false);
       toast({ title: 'No microphone', message: mic.error || 'Plug in a microphone to sing along.', kind: 'err' });
       return;
@@ -622,6 +637,14 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
       '-',
       v ? { label: 'Take the singer out of the song', hint: check(() => v.muted), keep: true, onClick: () => stage.setStem('vocals', { muted: !v.muted }) } : null,
       {
+        label: 'Mic delay',
+        sub: 'Increase if your voice registers late',
+        submenu: [0, 30, 60, 90, 120, 160, 200, 250, 300].map(ms => ({
+          label: ms + ' ms', hint: check(() => (prefs().micDelay ?? 60) === ms),
+          keep: true, onClick: () => setPref('micDelay', ms),
+        })),
+      },
+      {
         label: 'Microphone',
         submenu: () =>
           list.length
@@ -714,19 +737,9 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
     return { W: w, Hh: hgt, Z };
   }
 
-  /** The syllable being sung at t (within the level's slack), or null. */
-  function sylAt(t) {
-    const syl = S.cur.syl;
-    const slack = S.judge ? S.judge.slack : SLACK;
-    let best = null;
-    for (let i = S.judge ? Math.max(0, S.judge.next - 2) : 0; i < syl.length; i++) {
-      const s = syl[i];
-      if (s.t - slack > t) break;
-      if (t <= s.t + s.d + slack) {
-        if (!best || (t >= s.t && t <= s.t + s.d)) best = s;
-      }
-    }
-    return best;
+  // The dot, words meter and scorer use the same target in overlapping windows.
+  function currentTarget(voice) {
+    return S.cur.syl[S.judge.targetIndex(S.voiceTime, voice)] || null;
   }
 
   /**
@@ -735,7 +748,7 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
    */
   function shownVoice(t, voice, target) {
     if (!voice || !voice.voiced) return null;
-    const want = target && target.p !== null ? noteAt(target, t - MIC_DELAY) : null;
+    const want = target && target.p !== null ? S.judge.target(target, S.voiceTime) : null;
     const near = want !== null ? want : S.view ? S.view.c : 60;
     const p = voice.midi === null || voice.midi === undefined ? null : nearOctave(voice.midi, near);
     let ok = false;
@@ -758,7 +771,7 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
       for (const x of syl) {
         if (x.p === null) continue;
         ps.push(x.p);
-        if (x.c) for (const [, v] of x.c) ps.push(v);
+        if (x.c && SING_LEVELS[S.judge.level].lines) for (const [, v] of x.c) ps.push(v);
       }
       ps.sort((x, y) => x - y);
       const sLo = ps.length ? ps[Math.floor((ps.length - 1) * 0.03)] : 55;
@@ -963,7 +976,7 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
     const clampY = (y) => Math.max(top - 4, Math.min(bot + 4, y));
     const midY = (top + bot) / 2;
     const fade = (x) => (x < nowX ? Math.max(0, Math.min(1, x / (nowX * 0.35))) * 0.55 : 1);
-    const target = sylAt(t - MIC_DELAY);
+    const target = currentTarget(voice);
 
     // the ladder: a faint line for every semitone, a stronger one at every C, named at the left
     g.font = `700 ${Z.big ? 11 : 9}px ${FONT}`;
@@ -1103,7 +1116,7 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
       }
     }
     if (aim) {
-      const y = clampY(Y(noteAt(aim, Math.max(t, aim.t))));
+      const y = clampY(Y(j.target(aim, Math.max(S.voiceTime, aim.t))));
       const r = Z.dot;
       g.globalAlpha = aim.t > t ? 0.45 : 0.95;
       g.fillStyle = GOLD;
@@ -1205,11 +1218,16 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
   /** The score tape: how much you've sung right, and good lines in a row. */
   function paintScore() {
     const j = S.judge;
-    const txt = j && j.judged ? `${Math.round(j.accuracy * 100)}%${j.streak >= 2 ? ` ×${j.streak}` : ''}` : '';
-    if (score.textContent !== txt) {
-      score.textContent = txt;
-      score.hidden = !txt;
-    }
+    const label = S.praise && S.voiceTime < S.praise.until ? S.praise.text + '  ' : '';
+    const txt = j && j.judged ? `${label}${Math.round(j.accuracy * 100)}%${j.streak >= 2 ? ` ×${j.streak}` : ''}` : '';
+    const li = j ? lineAt(S.voiceTime) : -1;
+    const value = li >= 0 ? j.phrase(li) : 0;
+    phraseFill.style.transform = `scaleX(${value})`;
+    phraseFill.style.backgroundColor = value >= 0.7 ? GOLD : CYAN_SOFT;
+    score.title = li < 0 ? 'Song score' : `Phrase ${Math.round(value * 100)}% · ${j.streak} good lines in a row`;
+    const display = txt || (value > 0 ? 'Opening line' : '');
+    if (scoreText.textContent !== display) scoreText.textContent = display;
+    score.hidden = !display;
   }
 
   /** The line on show at t: the one being sung stays until its last word is over. */
@@ -1230,7 +1248,7 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
     const syl = S.cur.syl;
     const i = lineAt(t);
     wordsBox.style.visibility = i < 0 ? 'hidden' : 'visible';
-    if (i < 0) return;
+    if (i < 0) { micWatch(voice); return paintScore(); }
     const line = S.cur.lines[i];
     const text = (k) => syl[k].text + (syl[k].joined || k === line.to - 1 ? '' : ' ');
     if (i !== S.line) {
@@ -1248,17 +1266,18 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
       if (spans[k - line.from].className !== cls) spans[k - line.from].className = cls;
     }
     // your voice against the note: the dot sits in the middle when you're on it, above when sharp
-    const target = sylAt(t - MIC_DELAY);
+    const target = currentTarget(voice);
     const dot = meter.lastChild;
     const cents = SING_LEVELS[prefs().level].cents;
     if (voice && voice.voiced) {
-      let off = target && target.p !== null && voice.midi !== null && voice.midi !== undefined ? foldCents(voice.midi, noteAt(target, t - MIC_DELAY)) : 0;
+      let off = target && target.p !== null && voice.midi !== null && voice.midi !== undefined ? foldCents(voice.midi, S.judge.target(target, S.voiceTime)) : 0;
       const i = target ? syl.indexOf(target) : -1;
       const ok = i >= 0 && j ? j.on(i, voice) : !!target && Math.abs(off) <= cents;
       if (ok) off *= 0.3; // on the note: the dot settles in the middle
       dot.style.top = `${50 - Math.max(-50, Math.min(50, (off / 300) * 50))}%`;
       dot.className = ok ? 'ok' : 'off';
     } else dot.className = '';
+    micWatch(voice);
     meterBar.style.setProperty('--lv', String(Math.min(1, (voice ? voice.level : 0) * 6)));
     paintScore();
   }
@@ -1316,16 +1335,27 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
       const j = S.judge;
       if (t < S.lastT - 0.05 || t - S.lastT > 0.5) {
         j.rewind(t);
+        if (j.latest) {
+          S.rng = null;
+          autotune.setSong(tuneNotes(j.syl));
+        }
+        S.praise = null;
         S.trail = [];
       }
       const dt = Math.max(0, Math.min(0.25, t - S.lastT));
       S.lastT = t;
       const voice = mic.read();
+      const delay = prefs().micDelay;
+      S.voiceTime = t - (Number.isFinite(delay) ? delay / 1000 : MIC_DELAY) * speed;
       autotune.clock(t, playing ? speed : 0); // auto-tune follows the song's notes
       if (playing) {
-        const tm = t - MIC_DELAY * speed;
+        const tm = S.voiceTime;
         j.push(tm, voice);
         j.tick(tm);
+        for (const e of j.events) if (e.type === 'line') {
+          const text = e.share >= 0.999 ? 'Full line!' : e.share >= 0.85 ? 'Great!' : e.share >= 0.7 ? 'Nice!' : '';
+          S.praise = text ? { text, until: tm + 1.15 } : null;
+        }
         j.events.length = 0;
         S.secs += dt;
         S.slowest = Math.min(S.slowest, speed);
