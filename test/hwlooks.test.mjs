@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 const store = new Map();
 globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
 const L = await import('../src/renderer/js/hwlooks.js');
-const NEW = ['neon', 'synthwave', 'inferno', 'frozen', 'ocean'];
+const NEW = ['neon', 'synthwave', 'inferno', 'frozen', 'ocean', 'totality'];
 
 test('Classic is the default and changes nothing', () => {
   const st = L.clean(null);
@@ -25,8 +25,8 @@ test('Classic is the default and changes nothing', () => {
   assert.equal(lk.sig.rails, 'tube');
 });
 
-test('six styles, Classic first; only the new ones are marked new; every look has a name, a wink and a palette', () => {
-  assert.equal(L.THEMES.length, 6);
+test('seven styles, Classic first; only the new ones are marked new; every look has a name, a wink and a palette', () => {
+  assert.equal(L.THEMES.length, 7);
   assert.equal(L.THEMES[0].id, 'classic');
   assert.deepEqual(L.THEMES.filter((t) => t.isNew).map((t) => t.id), NEW);
   const keys = Object.keys(L.THEMES.find((t) => t.id === 'classic').pal).sort();
@@ -47,7 +47,7 @@ test('stored settings are made safe; only brightness and effects are kept per st
 
 test('note finishes: each style has its own', () => {
   const by = Object.fromEntries(L.THEMES.map((t) => [t.id, t.def.gem]));
-  assert.deepEqual(by, { classic: 'solid', neon: 'neon', synthwave: 'neon', inferno: 'solid', frozen: 'glass', ocean: 'satin' });
+  assert.deepEqual(by, { classic: 'solid', neon: 'neon', synthwave: 'neon', inferno: 'solid', frozen: 'glass', ocean: 'satin', totality: 'glass' });
 });
 
 test('each style keeps its own brightness and effects', () => {
@@ -185,4 +185,46 @@ test('saving tells listeners and is read back', () => {
   L._reset();
   assert.equal(L.loadLooks().theme, 'ocean', 'saved and read back');
   assert.equal(L.loadLooks().per.ocean.fx, 'calm');
+});
+
+test('Totality uses a single bounded scenery mesh and supports the venue override', async () => {
+  const THREE = await import('../src/renderer/vendor/three/three.module.min.js');
+  const { default: build } = await import('../src/renderer/js/styles/totality.js');
+  const def = build({ THREE, field() {}, emitter() { return { burst() {} }; } });
+  const g = def.room.geometry;
+  const count = g.attributes.position.count;
+  assert.ok(count > 0 && count <= 12000);
+  assert.equal(count % 3, 0);
+  for (const attr of Object.values(g.attributes)) {
+    assert.equal(attr.count, count);
+    assert.ok(attr.array.every(Number.isFinite));
+  }
+  g.dispose();
+  const look = L.resolveLook(L.clean({ theme: 'totality', bg: 'venue', per: { totality: { fx: 'off' } } }));
+  assert.equal(look.hd, 'totality');
+  assert.equal(look.own, false);
+  assert.equal(look.fxK, 0);
+  assert.equal(look.bloom, null);
+  assert.notEqual(look.refl, 'mirror');
+});
+
+test('Totality cut gems fit the existing timing plane and note bounds', async () => {
+  const THREE = await import('../src/renderer/vendor/three/three.module.min.js');
+  const { default: build } = await import('../src/renderer/js/styles/totality.js');
+  const def = build({ THREE, field() {}, emitter() { return { burst() {} }; } });
+  const g = def.gem.cut;
+  assert.ok(g.isInstancedBufferGeometry);
+  assert.equal(g.attributes.position.count, 92 * 3);
+  g.computeBoundingBox();
+  assert.deepEqual(g.boundingBox.min.toArray(), [-1, -1, -1]);
+  assert.deepEqual(g.boundingBox.max.toArray(), [1, 1, 1]);
+  const normal = new THREE.Vector3();
+  for (let i = 0; i < g.attributes.position.count; i++) {
+    normal.fromBufferAttribute(g.attributes.normal, i);
+    assert.ok(Math.abs(normal.length() - 1) < 1e-5);
+    if (g.attributes.position.getZ(i) === -1 && Math.abs(normal.z) > 0.99) assert.ok(normal.z < 0);
+  }
+  assert.ok(def.floor.rails.offset > def.floor.rails.radius);
+  g.dispose();
+  def.room.geometry.dispose();
 });
