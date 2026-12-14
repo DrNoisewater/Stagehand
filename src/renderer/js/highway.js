@@ -47,6 +47,7 @@ import { paintSpeedChip, openSpeedPopover, createRepeatBar } from './speedpop.js
 import { openToneMenu } from './tonemenu.js';
 import { createSing, notesFromStem } from './singlane.js';
 import { createKeys } from './keys.js';
+import { loadPianoParts } from './piano-solo.js';
 
 const STRING = ['#ff4b55', '#ffcf3a', '#3da5ff', '#ff9a3c', '#45d07c', '#b67dff'];
 const STRING_DARK = ['#7a1d27', '#7a5e12', '#164e80', '#7a4515', '#1c6a3c', '#55307f'];
@@ -337,23 +338,7 @@ export function createHighway(stage) {
   /** The song's parts for the piano part: lead, rhythm and bass (whichever it has), its words and beats. */
   async function pianoParts(song) {
     const list = H.song && H.song.id === song.id && H.parts ? H.parts : await api.tab.list(song.id);
-    // Try representative charts first. An empty or unreadable arrangement
-    // should not hide another usable part of the same instrument.
-    async function load(...types) {
-      const candidates = list.filter(p => types.includes(p.type)).sort((a, b) =>
-        Number(!!a.bonus) - Number(!!b.bonus) || Number(!!b.represent) - Number(!!a.represent)
-        || types.indexOf(a.type) - types.indexOf(b.type));
-      for (const p of candidates) {
-        const tab = await api.tab.load(song.id, p.id).catch(() => null);
-        if (tab?.notes?.length || tab?.chordEvents?.length) return tab;
-      }
-      return null;
-    }
-    const [lead, rhythm, bass] = await Promise.all([load('lead', 'combo'), load('rhythm'), load('bass')]);
-    const tabs = [lead, rhythm, bass].filter(Boolean);
-    if (!tabs.length) throw new Error('this song has no guitar or bass notes to write it from');
-    return { lead, rhythm, bass, lyrics: tabs.find(t => t.lyrics?.length)?.lyrics || [],
-      beats: tabs.find(t => t.beats?.length > 1)?.beats, length: Math.max(...tabs.map(t => t.length || 0)) };
+    return loadPianoParts(list, id => api.tab.load(song.id, id));
   }
   root.__hw = H; // for tests
   root.__openSync = () => openSync(); // for tests
