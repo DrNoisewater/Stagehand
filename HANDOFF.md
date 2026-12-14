@@ -47,6 +47,15 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
+### 4.56.0 — Melody piano part (2026-12-14; not tried)
+
+**Asked:** after a week of four piano methods, still wrong notes ("like the guitar playing on top of the vocals"). Wanted: while someone sings, play their tune with the bass; between lines, the guitar riff or solo. The user sent 12 songs and a real "Intermediate Piano" cover of Life of a Showgirl.
+**Found:** (1) Solo slipped guitar notes (lead *and* rhythm) into every small gap between sung words: on the user's songs 97 to 300 guitar notes per song in the right hand while singing. (2) Official songs' lyric "notes" are not the sung tune (Footloose's stored notes wander; the singer sings an A-major line), yet Stagehand/Solo trusted them. (3) Reading the tune off the whole mix agrees with the clean vocals on only 65% of words in Footloose (rock); clean vocals are needed for truth.
+**Changed:** new part `melody` (now the default, everyone switched to it once via `melodyFirst`): `piano-tune.js` reads one key per sung word at the chart's word time, extra keys for held runs, the pitch where the voice rests (`dwell`), in-between pitches toward the band's notes then the key; `piano-melody.js` arranges: tune only inside sung lines (`singingSpans`), lead guitar only outside, chords where nothing else plays, bass chart (or bass stem) left. `singlane.js` `singerTrack` + worker `wantTrack`: the whole RMVPE line from the vocals stem, or the song itself until split (badge offers Split). No words charted: only a split vocals track counts (`vocalOnly` drops guitar leaking into it). Solo's helpers exported for reuse. Encore entry, README line.
+**Checked:** `test/piano-melody.test.mjs` (4), keys and piano-solo tests pass. Offline on the user's songs (RMVPE + the singer model run here): 0 guitar notes in the right hand while singing (Solo: 97 to 300); Showgirl: 78% of sung notes match the human Intermediate cover's right hand (most misses are the arranger playing a chord note where the singer clearly sings another).
+**Not done / open:** gaps with no guitar chart (e.g. ABBA's piano intro) only get chords; could transcribe the piano/guitar stem there. Duets keep one octave shift for the whole song.
+**Ask the user:** try Melody on Footloose, Grease and a Taylor Swift song after splitting them; which notes still sound wrong (song + time).
+
 ### 4.55.0 — Solo piano part v2 from ChatGPT (2026-12-14; not tried)
 
 **Asked:** bring in ChatGPT's v2 piano/singing package (Stagehand-Piano-Singing-Claude-v2.zip).
@@ -54,12 +63,3 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 **Checked:** 10 test files, 71/71 pass. No app run.
 **Not done / open:** everything from 4.54.0 still untried.
 **Ask the user:** Solo vs Stagehand on real songs; does the first visit's stem check take too long.
-
-### 4.54.0 — ChatGPT's piano Solo part, Totality highway, new singing score (2026-12-13; not tried)
-
-**Asked:** bring in the user's ChatGPT package (Stagehand-Combined-Claude.zip, built on 4.53.0): fix the piano, add its new highway, replace our singing with its one; keep our piano part visible beside the new one; easy to go back if disliked.
-**Changed:** patch applied as-is (it fit 4.53.0 exactly), except: the new piano part got its own slot `solo` ("Solo (new)") instead of taking over `stagehand`, so our part keeps its name and saved choice (keys.js); the level descriptions in `piano-arrange.js` kept ours. New: `piano-solo.js`, `piano-bass.js` + worker, `styles/totality.js` + 4 webp, singing scoring in `sing.js`/`singlane.js`, sturdier part loading in `highway.js`. Encore: 3 entries. One commit per feature, so each can be reverted alone.
-**Checked:** the package's 10 test files, 52/52 pass. No pictures or app run.
-**Not done / open:** Totality speed on a real GPU; how Solo sounds; real-mic singing delay (starts at 60 ms).
-**Ask the user:** Solo vs Stagehand on a few songs; Totality look and smoothness; singing score fair? Keep, or revert any of the three.
-
