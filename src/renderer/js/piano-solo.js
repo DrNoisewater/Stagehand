@@ -31,7 +31,7 @@ export async function loadPianoParts(list, read) {
 
 // A partial beat map must not hide the pickup or the ending on the sheet.
 // Extend at the local tempo only where there are notes beyond the map.
-function soloGrid(beats, length, events, lyrics, line) {
+export function soloGrid(beats, length, events, lyrics, line) {
   const markers = [];
   for (const b of beats || []) {
     if (Number.isFinite(b?.t) && (!markers.length || b.t - markers.at(-1).t >= 0.05)) markers.push(b);
@@ -96,7 +96,7 @@ function unreliable(words, reads, index) {
 
 // Respect an intentional rest in the bass chart. Only fill a substantial
 // hole if the isolated track supports a phrase of distinct stable pitches.
-function bassLine(chart, audio) {
+export function bassLine(chart, audio) {
   if (!audio.length) return chart;
   const stem = audio.map(n => ({ ...n, stem: true }));
   if (!chart.length) return stem;
@@ -320,7 +320,7 @@ function harmonize(right, left, chords, expert, grid) {
 
 // Clear the pedal at a bar line or a moving non-chord tone. A long
 // repeated harmony should not sustain an entire scale or verse.
-function pedalMarks(chords, notes, grid) {
+export function pedalMarks(chords, notes, grid) {
   const pedal = [];
   let i = 0;
   for (const c of chords) {
@@ -347,7 +347,7 @@ function pedalMarks(chords, notes, grid) {
 // A repeating picked pattern can spell one chord across a measure.
 // Require several strings and an exact pitch-class match. Keep the
 // original single-note attacks for the melody and for guitar solos.
-function brokenChords(events, grid) {
+export function brokenChords(events, grid) {
   const bars = new Map();
   for (const e of events) {
     const bar = grid.bars[grid.barAt(grid.q(e.t))];

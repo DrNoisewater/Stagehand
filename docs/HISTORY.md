@@ -4,6 +4,14 @@ Everything that used to be in HANDOFF.md below its two newest releases, newest f
 **Search this file for what you need (e.g. "4.19" or a file name); never read it whole: it is very long.**
 The older reference parts near the bottom (Layout, Testing, Packaging from 1.x–3.x) are out of date; CLAUDE.md and the code win.
 
+# 4.54.0 — ChatGPT's piano Solo part, Totality highway, new singing score (2026-12-13; not tried)
+
+**Asked:** bring in the user's ChatGPT package (Stagehand-Combined-Claude.zip, built on 4.53.0): fix the piano, add its new highway, replace our singing with its one; keep our piano part visible beside the new one; easy to go back if disliked.
+**Changed:** patch applied as-is (it fit 4.53.0 exactly), except: the new piano part got its own slot `solo` ("Solo (new)") instead of taking over `stagehand`, so our part keeps its name and saved choice (keys.js); the level descriptions in `piano-arrange.js` kept ours. New: `piano-solo.js`, `piano-bass.js` + worker, `styles/totality.js` + 4 webp, singing scoring in `sing.js`/`singlane.js`, sturdier part loading in `highway.js`. Encore: 3 entries. One commit per feature, so each can be reverted alone.
+**Checked:** the package's 10 test files, 52/52 pass. No pictures or app run.
+**Not done / open:** Totality speed on a real GPU; how Solo sounds; real-mic singing delay (starts at 60 ms).
+**Ask the user:** Solo vs Stagehand on a few songs; Totality look and smoothness; singing score fair? Keep, or revert any of the three.
+
 # 4.53.0 — no speed-up after leaving a song, calmer Spiral fractals, normal-case lyrics (2026-12-08; not tried)
 
 **Asked:** leaving a song for the list: a white flash, the highway looking like a negative, and the song speeding up ("like it's trying to catch up"); Spiral fractals spin so fast it feels like falling; Steely Dan "Do It Again" lyrics all in capitals.

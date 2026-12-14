@@ -17,7 +17,9 @@ import { pianoSound, SOUNDS, FUNNY, SOUND_GROUPS } from './pianosound.js';
 import { hasPitch } from './sing.js';
 import { bassFromStem } from './piano-bass.js';
 import { soloArrangement } from './piano-solo.js';
-import { arrange, coverArrangement, mixArrangement, KeysJudge, KEYS_LEVELS, noteName } from './piano-arrange.js';
+import { melodyArrangement, vocalOnly } from './piano-melody.js';
+import { singerTune } from './piano-tune.js';
+import { arrange, coverArrangement, mixArrangement, KeysJudge, KEYS_LEVELS, noteName, partEvents, findKey } from './piano-arrange.js';
 import { createSheet } from './piano-sheet.js';
 
 const KEY = 'stagehand.keys';
@@ -55,7 +57,7 @@ export const KEYS_SIZES = [
   ['49', '49 keys', 36, 84],
   ['fit', 'Only the keys this song uses', 0, 0],
 ];
-const DEFAULTS = { on: {}, level: 'medium', hands: 'both', look: 'both', colours: 'neon', glow: 'mid', backdrop: 'dark', size: '88', names: true, arranger: 'stagehand', hear: true };
+const DEFAULTS = { on: {}, level: 'medium', hands: 'both', look: 'both', colours: 'neon', glow: 'mid', backdrop: 'dark', size: '88', names: true, arranger: 'melody', hear: true };
 const HANDS = [
   ['both', 'Both hands'],
   ['R', 'Right hand only'],
@@ -77,6 +79,14 @@ function prefs() {
     prefCache = { ...DEFAULTS };
   }
   if (!KEYS_COLOURS[prefCache.colours]) prefCache.colours = DEFAULTS.colours;
+  // 4.56: everyone starts on the new Melody part once (any part can still be picked after)
+  if (!prefCache.melodyFirst) {
+    prefCache = { ...prefCache, arranger: 'melody', melodyFirst: true };
+    try {
+      localStorage.setItem(KEY, JSON.stringify(prefCache));
+      prefRaw = localStorage.getItem(KEY);
+    } catch (_) {}
+  }
   return prefCache;
 }
 function setPref(k, v) {
@@ -125,7 +135,7 @@ const isBlack = (m) => [1, 3, 6, 8, 10].includes(((m % 12) + 12) % 12);
  * parts { lead, rhythm, bass, lyrics, beats, length }; onShow(on): the
  * highway steps the neck aside (on) or brings it back.
  */
-export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, watching = () => false }) {
+export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, singerTrack, watching = () => false }) {
   const chip = h('button.hw-chip.hw-mode.hw-keys-chip', { type: 'button', hidden: true });
   const view = h('div.hw-piano', { hidden: true, 'aria-hidden': 'true' });
   const sheetCv = h('canvas.pk-sheet');
@@ -210,7 +220,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, w
   // Easy is a solo melody. If the player explicitly asks to practise
   // their left hand, give them Solo's simplified bass instead of silence.
   function easyBass(p) {
-    return p.arranger === 'solo' && p.level === 'easy' && p.hands === 'L';
+    return (p.arranger === 'solo' || p.arranger === 'melody') && p.level === 'easy' && p.hands === 'L';
   }
   function levelNotes(p) {
     if (easyBass(p)) return S.arr.levels.medium.filter(n => n.hand === 'L');
@@ -302,16 +312,16 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, w
 
   /** 4.52: the switch on screen: the part showing is lit; it pulses while being written. */
   function paintWhich() {
-    which.replaceChildren(...[['stagehand', 'Stagehand'], ['solo', 'Solo (new)'], ['mix', 'Mix'], ['pop2piano', 'Pop2Piano']].map(([id, label]) => {
-      const on = (prefs().arranger || 'stagehand') === id;
+    which.replaceChildren(...[['melody', 'Melody'], ['stagehand', 'Stagehand'], ['solo', 'Solo'], ['mix', 'Mix'], ['pop2piano', 'Pop2Piano']].map(([id, label]) => {
+      const on = (prefs().arranger || 'melody') === id;
       const b = h('button', { type: 'button', text: label, 'data-id': id, 'aria-pressed': String(on) });
       b.classList.toggle('on', on);
       b.classList.toggle('busy', on && S.loading);
       b.onclick = () => setArranger(id);
       return b;
     }));
-    const id = prefs().arranger || 'stagehand';
-    const name = { stagehand: 'Stagehand', solo: 'Solo (new)', mix: 'Mix', pop2piano: 'Pop2Piano' }[id] || 'Stagehand';
+    const id = prefs().arranger || 'melody';
+    const name = { melody: 'Melody', stagehand: 'Stagehand', solo: 'Solo', mix: 'Mix', pop2piano: 'Pop2Piano' }[id] || 'Melody';
     const lvl = easyBass(prefs()) ? 'Easy bass' : (KEYS_LEVELS[prefs().level] || {}).name || '';
     now.dataset.id = id;
     now.classList.toggle('busy', S.loading);
@@ -319,11 +329,51 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, w
   }
 
   function setArranger(id) {
-    if ((prefs().arranger || 'stagehand') === id) return;
+    if ((prefs().arranger || 'melody') === id) return;
     log(false);
     setPref('arranger', id);
     S.arr = null;
     prepare();
+  }
+
+  /**
+   * 4.56: the Melody part. The singer's tune is read off the vocals stem (or the song itself until it's
+   * split) by the singer reader add-on; the bass comes from the chart, or the bass stem where it has none.
+   */
+  async function prepareMelody(src, song, token) {
+    const words = (src.lyrics || []).filter((w) => Number.isFinite(w.t));
+    const weights = Array(12).fill(0);
+    for (const t of [src.lead, src.rhythm, src.bass]) for (const e of partEvents(t)) for (const m of e.midis) weights[m % 12]++;
+    const key = weights.some(Boolean) ? findKey(weights) : null;
+    let track = null;
+    if (singerTrack) {
+      paintBadge('Listening to the singer… (about a minute, the first time)');
+      track = await singerTrack(song).catch(() => null);
+      if (token !== S.token) return;
+    }
+    let tune = track ? singerTune(track, { words, key }) : [];
+    // with no words charted, only a split vocals track tells the singer from the guitar
+    if (!words.length) tune = track?.from === 'vocals' ? vocalOnly(tune, src.lead) : [];
+    paintBadge('Checking for an isolated bass track…');
+    src.bassEvents = await bassFromStem(api, song, stage.engine).catch(() => []);
+    if (token !== S.token) return;
+    S.arr = melodyArrangement({ ...src, tune });
+    const split = track?.from === 'vocals';
+    S.arr.checkStems = !split || !src.bassEvents.length;
+    S.loading = false;
+    paintWhich();
+    pick();
+    const canSplit = stage.requestStems && !split && !(stage.stems && stage.stems().includes('vocals'));
+    const splitBtn = canSplit ? { label: 'Split the song', onClick: () => (stage.requestStems(), paintBadge('Splitting… the piano part will update when ready')) } : null;
+    if (!track && (words.length || !src.lead)) {
+      paintBadge('Melody · The singer’s tune needs the singer reader add-on.', { label: 'Get it', onClick: async () => {
+        const { needExtra } = await import('./extras.js');
+        if (await needExtra('singer', 'to read the singer’s tune for the piano')) prepare();
+      } });
+    } else if (!tune.length && words.length) paintBadge('Melody · No clear singing found, so the verses use chords.', splitBtn);
+    else if (!tune.length && !src.lead) paintBadge('Melody · No words charted: split the song so the singer can be told from the guitar.', splitBtn);
+    else if (!tune.length) paintBadge('Melody · No words charted, so the lead guitar is the tune.');
+    else paintBadge(split ? 'Melody · The singer’s tune, the bass, and the riffs in between.' : 'Melody · Tune read from the whole song. Split it for a cleaner tune.', splitBtn);
   }
 
   async function prepare() {
@@ -344,6 +394,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, w
     try {
       const src = await parts(song);
       if (token !== S.token) return;
+      if (prefs().arranger === 'melody') return void (await prepareMelody(src, song, token));
       // Solo also checks pitched songs for runs and incorrect chart phrases.
       // A long run of a single placeholder pitch is common in lyric-only CDLC.
       const pitches = (src.lyrics || []).filter(w => hasPitch(w.p));
@@ -607,7 +658,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, w
       '-',
       // 4.51, to compare: Stagehand's own piano part or a Pop2Piano cover
       { label: 'In Watch, hear the piano part', hint: P('hear', true), keep: true, title: 'With Watch on (top bar), the piano plays its part out loud', onClick: () => (setPref('hear', !prefs().hear), autoStop()) },
-      { label: 'Piano part', submenu: [['stagehand', 'Stagehand'], ['solo', 'Solo (new)'], ['mix', 'Mix (Stagehand’s tune, Pop2Piano’s hands)'], ['pop2piano', 'Pop2Piano (test)']].map(([id, label]) => ({ label, hint: P('arranger', id), keep: true, onClick: () => setArranger(id) })) },
+      { label: 'Piano part', submenu: [['melody', 'Melody (the singer’s tune, the bass, riffs between)'], ['stagehand', 'Stagehand'], ['solo', 'Solo'], ['mix', 'Mix (Stagehand’s tune, Pop2Piano’s hands)'], ['pop2piano', 'Pop2Piano (test)']].map(([id, label]) => ({ label, hint: P('arranger', id), keep: true, onClick: () => setArranger(id) })) },
       { label: 'Hands', submenu: HANDS.map(([id, label]) => ({ label, hint: P('hands', id), keep: true, onClick: repick('hands', id) })) },
       { label: 'Show', submenu: KEYS_LOOKS.map(([id, label]) => ({ label, hint: P('look', id), keep: true, onClick: look('look', id) })) },
       {

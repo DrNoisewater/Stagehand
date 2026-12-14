@@ -45,7 +45,7 @@ import { lessonChart, lessonAudio, LEVELS, saveResult, stars, PASS } from './les
 import { createRepeat } from './repeat.js';
 import { paintSpeedChip, openSpeedPopover, createRepeatBar } from './speedpop.js';
 import { openToneMenu } from './tonemenu.js';
-import { createSing, notesFromStem } from './singlane.js';
+import { createSing, notesFromStem, singerTrack } from './singlane.js';
 import { createKeys } from './keys.js';
 import { loadPianoParts } from './piano-solo.js';
 
@@ -240,6 +240,7 @@ export function createHighway(stage) {
     stage,
     parts: pianoParts,
     notesFromStem: (song, lyrics, opts) => notesFromStem(song, lyrics.map((w) => ({ t: w.t, d: w.d || 0.3 })), stage.engine, opts),
+    singerTrack: (song) => singerTrack(song, stage.engine),
     onAsk: () => playAs('piano'),
     watching: () => !!prefs.watch, // 4.51: Watch plays the piano part for you
     onShow: (on) => {
