@@ -184,6 +184,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 
 ## What's new
 
+- **4.55.0:** The Solo piano part listens to the split vocals and bass for truer notes, and changes chords under long held notes.
 - **4.54.0:** A new piano part to try, Solo, next to Stagehand’s own. New highway style: Totality. Fairer singing scores.
 - **4.53.0:** Leaving a song no longer makes the music rush to catch up. Spiral fractals drifts down calmly. Songs whose words are all in capitals now show them normally.
 - **4.51.0:** Try Pop2Piano: an add-on that writes its own piano cover of a song, to compare with Stagehand's piano part (Piano part in the piano's menu). Watch now works on the piano: it plays its part for you, out loud.

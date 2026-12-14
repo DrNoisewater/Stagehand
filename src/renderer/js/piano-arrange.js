@@ -139,28 +139,30 @@ export function snapper(grid, feel) {
 
 // --------------------------------------------------------- the parts --
 /** A guitar or bass part as sounding events: { t, end, midis[], top, low }. Muted notes are left out; held-on notes lengthen the note before. */
-export function partEvents(tab) {
+export function partEvents(tab, { followPitch = false } = {}) {
   if (!tab) return [];
   const out = [];
-  const lastOn = new Map(); // string → its last event (for held-on notes)
+  const lastOn = new Map(); // string → last event and fret
   const all = [];
   for (const n of tab.notes || []) all.push({ t: n.t, sus: n.sus || 0, strings: [n] });
   for (const c of tab.chordEvents || []) all.push({ t: c.t, sus: c.sus || 0, strings: c.strings || [], chord: c.chord });
   all.sort((a, b) => a.t - b.t);
   for (const e of all) {
-    const live = e.strings.filter((x) => !x.mute);
-    if (!live.length) continue;
-    const fresh = live.filter((x) => !x.linked);
-    for (const x of live) {
-      if (!x.linked) continue;
+    if (!Number.isFinite(e.t)) continue;
+    const fresh = [];
+    for (const x of e.strings) {
+      if (x.mute || !Number.isInteger(x.f) || x.f < 0 || !Number.isFinite(concertMidi(tab, x.s, x.f))) continue;
       const prev = lastOn.get(x.s);
-      if (prev) prev.end = Math.max(prev.end, e.t + Math.max(e.sus, x.sus || 0));
+      // A slide to a new pitch is one pick on guitar, but two keys on piano.
+      if (!x.linked || (followPitch && prev?.f !== x.f)) fresh.push(x);
+      else if (prev) prev.event.end = Math.max(prev.event.end, e.t + Math.max(e.sus, x.sus || 0));
     }
     if (!fresh.length) continue;
     const midis = [...new Set(fresh.map((x) => concertMidi(tab, x.s, x.f)))].sort((a, b) => a - b);
     const ev = { t: e.t, end: e.t + e.sus, midis, top: midis[midis.length - 1], low: midis[0], chord: e.chord, held: e.sus > 0 };
+    if (followPitch && fresh.length === 1) ev.string = fresh[0].s;
     out.push(ev);
-    for (const x of fresh) lastOn.set(x.s, ev);
+    for (const x of fresh) lastOn.set(x.s, { event: ev, f: x.f });
   }
   return out;
 }

@@ -86,12 +86,18 @@ export function notate(notes, grid, fifths = 0, { clefMid = 34 } = {}) {
   bars.forEach((bar, bi) => {
     const barLen = bar.k1 - bar.k0;
     const list = inBar[bi].sort((a, b) => a.k - b.k || a.midi - b.midi);
-    // chords: notes that start together
+    // A held melody and its inner voices can start and release at
+    // different times. Only tie the keys sounding across each boundary.
+    const cuts = [...new Set(list.flatMap(n => [n.k, n.k + n.len]))].sort((a,b) => a - b);
     const groups = [];
-    for (const n of list) {
-      const g = groups[groups.length - 1];
-      if (g && g.k === n.k) g.notes.push(n);
-      else groups.push({ k: n.k, notes: [n] });
+    let active = [], cursor = 0;
+    for (let j = 0; j + 1 < cuts.length; j++) {
+      const k = cuts[j], stop = cuts[j + 1];
+      active = active.filter(n => n.k + n.len > k);
+      while (cursor < list.length && list[cursor].k === k) active.push(list[cursor++]);
+      if (active.length) groups.push({ k, len: stop - k, notes: active.map(n => ({
+        ...n, word: n.k === k ? n.word : undefined, tie: n.tie || n.k + n.len > stop,
+      })).sort((a,b) => a.midi - b.midi) });
     }
     const alter = new Map(); // step → alteration in force in this bar
     let at = bar.k0;
@@ -107,13 +113,9 @@ export function notate(notes, grid, fifths = 0, { clefMid = 34 } = {}) {
         p += len;
       }
     };
-    groups.forEach((g, gi) => {
-      const next = gi + 1 < groups.length ? groups[gi + 1].k : bar.k1;
+    groups.forEach(g => {
       pushRest(at, g.k);
-      const longest = Math.max(...g.notes.map((n) => n.len));
-      const len = Math.max(1, Math.min(longest, next - g.k));
-      // a note cut short by the next one isn't tied on
-      const tieOn = g.notes.some((n) => n.tie) && longest <= next - g.k;
+      const len = g.len;
       const pieces = splitValues(g.k - bar.k0, len, barLen);
       let p = g.k;
       pieces.forEach(([plen, value, dots], pi) => {
@@ -124,7 +126,7 @@ export function notate(notes, grid, fifths = 0, { clefMid = 34 } = {}) {
           const now = alter.has(sp.step) ? alter.get(sp.step) : keySig[sp.letter];
           const show = pi === 0 && now !== sp.acc ? sp.acc : null;
           if (pi === 0) alter.set(sp.step, sp.acc);
-          return { midi: n.midi, step: sp.step, acc: sp.acc, show, tie: !last || (tieOn && n.tie) };
+          return { midi: n.midi, step: sp.step, acc: sp.acc, show, tie: !last || n.tie };
         });
         // no doubled keys in one chord
         const seen = new Set();

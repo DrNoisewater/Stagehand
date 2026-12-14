@@ -789,6 +789,7 @@ export function hide({ force = false } = {}) {
  */
 export const FEATURES = [
   { id: '4.54-totality', acts: ['present'], text: 'New highway style: <em>Totality</em>. A solar eclipse overhead, brass rails and cut-gem notes. Pick it in the highway’s <em>Style</em> menu, right after Deep Ocean.' },
+  { id: '4.55-pianosolo2', acts: ['present'], text: 'The <em>Solo (new)</em> piano part got smarter: it listens to the split vocals and bass for truer notes, and the badge on the piano says what it used.' },
   { id: '4.54-pianosolo', acts: ['present'], text: 'A second piano part to try: <em>Solo (new)</em>, right next to <em>Stagehand</em> on the piano screen. Flip between them and keep the one you like.' },
   { id: '4.54-singscore', acts: ['sing'], text: 'Singing is scored more fairly now. Easy takes your note in any octave, the line under the words fills up and turns gold at 70%, and good lines build a streak.' },
   { id: '4.51-pianowatch', acts: ['present'], text: 'On the piano, press <em>Watch</em> in the top bar and the piano plays its part for you, out loud, every key lighting up. Turn the sound off in the piano’s menu: <em>In Watch, hear the piano part</em>.' },

@@ -4,6 +4,14 @@ Everything that used to be in HANDOFF.md below its two newest releases, newest f
 **Search this file for what you need (e.g. "4.19" or a file name); never read it whole: it is very long.**
 The older reference parts near the bottom (Layout, Testing, Packaging from 1.x–3.x) are out of date; CLAUDE.md and the code win.
 
+# 4.53.0 — no speed-up after leaving a song, calmer Spiral fractals, normal-case lyrics (2026-12-08; not tried)
+
+**Asked:** leaving a song for the list: a white flash, the highway looking like a negative, and the song speeding up ("like it's trying to catch up"); Spiral fractals spin so fast it feels like falling; Steely Dan "Do It Again" lyrics all in capitals.
+**Changed:** `native/host/host.c` `slip_pull`: when the song is >100 ms behind (a stall), one crossfaded jump back to target instead of 30 ms skips every 250 ms (exe rebuilt). `scenes/hq.js` FRACTAL: its own slower clock (`tv`), less twist and roll. `core/lyriccase.js` (`fixLyricCase`, used in `services/tabs.js`): songs ≥90% capitals → small letters, capital at line starts and for "I".
+**Checked:** slip_test ok; a 600 ms backlog now back on target at once (was 5.3 s); lyric case on a made-up verse.
+**Not done / open:** the white flash / negative highway: cause not found (Opus helper ruled out double loops and CSS; guess: leaving fullscreen while the see-through 3D highway is shown, during the same hiccup).
+**Ask the user:** speed-up gone? background in use when it flashed; does Settings › Display's flicker fix stop the flash.
+
 # 4.52.0 — piano part switch (Stagehand / Mix / Pop2Piano), playable chords, tune in key (2026-12-05; not tried)
 
 **Asked:** hard to tell Stagehand's piano part from Pop2Piano's (old song's notes stayed up while a cover was written); stray sharps/flats from the singer's small bends; chords needing 8–9 fingers; piano sounds too synthetic.

@@ -163,18 +163,33 @@ export async function notesFromStem(song, syl, engine, { line: wantLine = false,
   const { loadTrackData } = await import('./audio-engine.js');
   const data = await loadTrackData(f.url, undefined, { rate: engine.sampleRate, frames: engine.frames });
   if (!worker) worker = new Worker(new URL('../workers/vocal-pitch-worker.js', import.meta.url), { type: 'module' });
+  const active = worker;
   const id = ++jobs;
   const found = await new Promise((resolve, reject) => {
+    const cleanup = () => {
+      active.removeEventListener('message', on);
+      active.removeEventListener('error', failed);
+      active.removeEventListener('messageerror', failed);
+      if (withModel) readingJob(song, null);
+    };
+    // A failed worker import must release every pending reader so Piano
+    // can fall back to the chart. The next request gets a fresh worker.
+    const failed = e => {
+      cleanup();
+      if (worker === active) { active.terminate(); worker = null; }
+      reject(new Error(e.message || 'Vocal reader unavailable'));
+    };
     const on = (e) => {
       if (e.data.id !== id) return;
       if (e.data.progress !== undefined) return void readingJob(song, e.data.progress);
       if (e.data.warn) return void console.warn(`Singer reader: ${e.data.warn}`);
-      worker.removeEventListener('message', on);
-      if (withModel) readingJob(song, null);
+      cleanup();
       e.data.error ? reject(new Error(e.data.error)) : resolve(Object.assign(e.data.notes, { line: e.data.line || null }));
     };
-    worker.addEventListener('message', on);
-    worker.postMessage({ id, buffer: data.buffer, dataOffset: data.wav.dataOffset, frames: data.wav.frames, channels: data.wav.channels, sampleRate: data.wav.sampleRate, syl: syl.map((s) => ({ t: s.t, d: s.d })), modelUrl: withModel ? 'stagehand://model/rmvpe.onnx' : null }, [data.buffer]);
+    active.addEventListener('message', on);
+    active.addEventListener('error', failed);
+    active.addEventListener('messageerror', failed);
+    active.postMessage({ id, buffer: data.buffer, dataOffset: data.wav.dataOffset, frames: data.wav.frames, channels: data.wav.channels, sampleRate: data.wav.sampleRate, syl: syl.map((s) => ({ t: s.t, d: s.d })), modelUrl: withModel ? 'stagehand://model/rmvpe.onnx' : null }, [data.buffer]);
   });
   keepNotes(key, found);
   if (found.line) keepLine(key, found.line);

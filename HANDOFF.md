@@ -47,6 +47,14 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
+### 4.55.0 — Solo piano part v2 from ChatGPT (2026-12-14; not tried)
+
+**Asked:** bring in ChatGPT's v2 piano/singing package (Stagehand-Piano-Singing-Claude-v2.zip).
+**Changed:** its `upgrade-from-v1.patch`, with the new part kept in its own slot `solo` (keys.js edits renamed from `stagehand`). Solo now checks vocal and bass stems on every song, follows slides as new keys, changes chords under held notes, Easy + left hand only gives a simple bass; badge says what it used. Part loading moved to `piano-solo.js` (`loadPianoParts`). Shared by all parts: `partEvents` skips bad notes (`piano-arrange.js`), sheet music ties held notes across chord changes (`piano-sheet.js`). Singing: a failed singer reader no longer leaves the piano waiting (`singlane.js`).
+**Checked:** 10 test files, 71/71 pass. No app run.
+**Not done / open:** everything from 4.54.0 still untried.
+**Ask the user:** Solo vs Stagehand on real songs; does the first visit's stem check take too long.
+
 ### 4.54.0 — ChatGPT's piano Solo part, Totality highway, new singing score (2026-12-13; not tried)
 
 **Asked:** bring in the user's ChatGPT package (Stagehand-Combined-Claude.zip, built on 4.53.0): fix the piano, add its new highway, replace our singing with its one; keep our piano part visible beside the new one; easy to go back if disliked.
@@ -54,12 +62,4 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 **Checked:** the package's 10 test files, 52/52 pass. No pictures or app run.
 **Not done / open:** Totality speed on a real GPU; how Solo sounds; real-mic singing delay (starts at 60 ms).
 **Ask the user:** Solo vs Stagehand on a few songs; Totality look and smoothness; singing score fair? Keep, or revert any of the three.
-
-### 4.53.0 — no speed-up after leaving a song, calmer Spiral fractals, normal-case lyrics (2026-12-08; not tried)
-
-**Asked:** leaving a song for the list: a white flash, the highway looking like a negative, and the song speeding up ("like it's trying to catch up"); Spiral fractals spin so fast it feels like falling; Steely Dan "Do It Again" lyrics all in capitals.
-**Changed:** `native/host/host.c` `slip_pull`: when the song is >100 ms behind (a stall), one crossfaded jump back to target instead of 30 ms skips every 250 ms (exe rebuilt). `scenes/hq.js` FRACTAL: its own slower clock (`tv`), less twist and roll. `core/lyriccase.js` (`fixLyricCase`, used in `services/tabs.js`): songs ≥90% capitals → small letters, capital at line starts and for "I".
-**Checked:** slip_test ok; a 600 ms backlog now back on target at once (was 5.3 s); lyric case on a made-up verse.
-**Not done / open:** the white flash / negative highway: cause not found (Opus helper ruled out double loops and CSS; guess: leaving fullscreen while the see-through 3D highway is shown, during the same hiccup).
-**Ask the user:** speed-up gone? background in use when it flashed; does Settings › Display's flicker fix stop the flash.
 

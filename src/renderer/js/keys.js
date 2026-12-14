@@ -207,13 +207,23 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, w
     badge.hidden = !text;
   }
 
+  // Easy is a solo melody. If the player explicitly asks to practise
+  // their left hand, give them Solo's simplified bass instead of silence.
+  function easyBass(p) {
+    return p.arranger === 'solo' && p.level === 'easy' && p.hands === 'L';
+  }
+  function levelNotes(p) {
+    if (easyBass(p)) return S.arr.levels.medium.filter(n => n.hand === 'L');
+    return S.arr.levels[p.level] || S.arr.levels.medium;
+  }
+
   /** The part to play: this level, these hands. */
   function pick() {
     paintWhich();
     if (!S.arr) return;
     autoStop();
     const p = prefs();
-    const all = S.arr.levels[p.level] || S.arr.levels.medium;
+    const all = levelNotes(p);
     S.notes = p.hands === 'both' ? all : all.filter((n) => n.hand === p.hands);
     S.judge = new KeysJudge(S.notes);
     S.judge.rewind(stage.engine.position);
@@ -226,8 +236,8 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, w
     }
     if (lo === Infinity) (lo = 48), (hi = 84);
     S.range = keyRange(lo, hi, p.size);
-    sheet.set({ notes: S.notes, grid: S.arr.grid, key: S.arr.key, chords: S.arr.chords, feel: S.arr.feel, words: S.arr.sources.tuneless ? S.arr.words : [], pedals: (S.arr.pedals && S.arr.pedals[p.level]) || [] });
     S.pedals = p.hands === 'R' ? [] : (S.arr.pedals && S.arr.pedals[p.level]) || [];
+    sheet.set({ notes: S.notes, grid: S.arr.grid, key: S.arr.key, chords: S.arr.chords, feel: S.arr.feel, words: S.arr.sources.tuneless ? S.arr.words : [], pedals: S.pedals });
     keyName.textContent = `${S.arr.key.name} · ${S.arr.grid.bars[1] ? S.arr.grid.bars[1].beats : 4}/4${S.arr.feel === 'swing' ? ' · swing' : ''}`;
     S.secs = 0;
     S.at = Date.now();
@@ -302,7 +312,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, w
     }));
     const id = prefs().arranger || 'stagehand';
     const name = { stagehand: 'Stagehand', solo: 'Solo (new)', mix: 'Mix', pop2piano: 'Pop2Piano' }[id] || 'Stagehand';
-    const lvl = (KEYS_LEVELS[prefs().level] || {}).name || '';
+    const lvl = easyBass(prefs()) ? 'Easy bass' : (KEYS_LEVELS[prefs().level] || {}).name || '';
     now.dataset.id = id;
     now.classList.toggle('busy', S.loading);
     now.textContent = `${S.arr?.fallback ? 'Classic (fallback)' : name}${S.loading ? ' · writing…' : ''}${lvl ? ` · ${lvl}` : ''}${appVersion ? ` · v${appVersion}` : ''}`;
@@ -334,7 +344,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, w
     try {
       const src = await parts(song);
       if (token !== S.token) return;
-      // songs without the singer's notes in the chart: read them off the recording when it's been split
+      // Solo also checks pitched songs for runs and incorrect chart phrases.
       // A long run of a single placeholder pitch is common in lyric-only CDLC.
       const pitches = (src.lyrics || []).filter(w => hasPitch(w.p));
       if (prefs().arranger === 'solo' && pitches.length >= 16 && pitches.every(w => w.p === pitches[0].p))
@@ -349,27 +359,26 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, w
       const windows = solo && !words.length && src.length > 0
         ? Array.from({ length: Math.ceil(src.length / 15) }, (_, i) => ({ t: i * 15, d: Math.min(15, src.length - i * 15) }))
         : words;
-      const needsVoice = solo ? pitched < words.length || !words.length : !chartTune;
-      const reader = (!solo || needsVoice) && !!(await api.singer.status().catch(() => ({}))).installed;
+      const reader = !!(await api.singer?.status().catch(() => null))?.installed;
       if (token !== S.token) return;
-      if (windows.length && (needsVoice || reader) && notesFromStem) {
-        if (reader) paintBadge('Listening to the singer… (about a minute, the first time)');
+      if (windows.length && (solo || !chartTune || reader) && notesFromStem) {
+        paintBadge(reader ? 'Listening to the singer… (about a minute, the first time)' : 'Checking the vocal stem…');
         const found = await notesFromStem(song, windows, { line: true, windows: !words.length }).catch(() => null);
         if (token !== S.token) return;
         if (found?.line?.length) src.singerLine = found.line;
-        if (found && !chartTune && (!solo || !found.line?.length)) {
+        if (solo && words.length && found) src.singerWords = found;
+        if (!solo && found && !chartTune) {
           src.lyrics = words.map((w, i) => (w.p >= 36 && w.p <= 96 ? w : { ...w, p: Number.isFinite(found[i]?.p) ? Math.round(found[i].p) : w.p }));
         }
-        fromStem = !!found;
+        fromStem = !!(found?.line?.length || (words.length && found?.some(n => hasPitch(n?.p))));
       }
-      if (solo && !src.bass) {
+      if (solo) {
         paintBadge('Checking for an isolated bass track…');
         src.bassEvents = await bassFromStem(api, song, stage.engine).catch(() => []);
         if (token !== S.token) return;
       }
       S.arr = solo ? soloArrangement(src) : arrange(src);
-      S.arr.retryBass = solo && !src.bass && !src.bassEvents?.length;
-      S.arr.retryVocals = solo && needsVoice && !fromStem;
+      S.arr.checkStems = solo && (!fromStem || !src.bassEvents.length);
       if (prefs().arranger === 'pop2piano' || prefs().arranger === 'mix') {
         // 4.51, to compare: the whole part from a Pop2Piano cover of the recording
         const cover = await coverFor(song, src, token);
@@ -392,10 +401,22 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, w
       S.loading = false;
       paintWhich();
       pick();
-      if (S.arr.sources.tuneless || S.arr.retryVocals || S.arr.retryBass) {
+      if (solo) {
+        const { stemVoice, stemBass } = S.arr.sources;
+        const used = [stemVoice && 'vocals', stemBass && 'bass'].filter(Boolean);
+        const canSplit = stage.requestStems && !fromStem && !src.bassEvents.length &&
+          !(stage.stems && stage.stems().includes('vocals'));
+        const label = used.length ? 'Solo · Chart + isolated ' + used.join(' and ')
+          : canSplit ? 'Solo · Chart only. Split the song to check vocals and bass.'
+          : 'Solo · Using chart notes';
+        paintBadge(label, canSplit ? { label: 'Split the song', onClick: () => {
+          stage.requestStems();
+          paintBadge('Splitting… the piano part will update when ready');
+        } } : null);
+      } else if (S.arr.sources.tuneless) {
         // the chart has the words but not the singer's notes: the recording has them, once it's split
         const canSplit = stage.requestStems && !(stage.stems && stage.stems().includes('vocals'));
-        paintBadge(solo ? 'Solo is using the chart. Split stems can supply missing vocals or bass.' : 'This chart has words without pitches, so the verses use chords.', canSplit ? { label: 'Split the song', onClick: () => (stage.requestStems(), paintBadge('Splitting… the piano part will update when ready')) } : null);
+        paintBadge('This chart has words without pitches, so the verses use chords.', canSplit ? { label: 'Split the song', onClick: () => (stage.requestStems(), paintBadge('Splitting… the piano part will update when ready')) } : null);
       } else if (fromStem && !reader && S.arr.sources.voice) {
         // 4.50: the tune came off the singer's recording with the built-in reader; the add-on reads it far better
         if (token !== S.token) return;
@@ -417,7 +438,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, w
 
   // the song finished splitting while its piano part had no tune: write it again with the singer's notes
   on('stems-update', (u) => {
-    if (!u || u.state !== 'ready' || !S.song || u.songId !== S.song.id || !S.arr || !(S.arr.sources.tuneless || S.arr.retryVocals || S.arr.retryBass) || S.loading) return;
+    if (!u || u.state !== 'ready' || !S.song || u.songId !== S.song.id || !S.arr || !(S.arr.sources.tuneless || S.arr.checkStems) || S.loading) return;
     // Never discard an active score or replace notes under the player's fingers.
     if (live() && !watching() && (S.secs > 0 || S.judge?.judged)) {
       S.refreshPending = true;
@@ -533,7 +554,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, w
       const c = tint(prefs().colours, n.midi, n.hand);
       S.flare.set(n.midi, { at: performance.now(), c });
       if (k >= 0) burst(n.midi, c);
-      if (hear) pianoSound.noteOn(n.midi, n.hand === 'L' ? 78 : 92, true);
+      if (hear) pianoSound.noteOn(n.midi, n.hand === 'L' ? 78 : n.role === 'chord' ? 65 : 92, true);
       auto.down = auto.down.filter((x) => x.midi !== n.midi);
       auto.down.push({ midi: n.midi, end: n.t + Math.max(0.08, n.d - 0.02) });
     }
@@ -624,7 +645,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, w
   };
   /** The piano size changed: the same part, the same score, a different keyboard drawn. */
   function rerange() {
-    const all = S.arr.levels[prefs().level] || S.arr.levels.medium;
+    const all = levelNotes(prefs());
     let lo = Infinity;
     let hi = -Infinity;
     for (const n of all) (lo = Math.min(lo, n.midi)), (hi = Math.max(hi, n.midi));
