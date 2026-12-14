@@ -788,6 +788,7 @@ export function hide({ force = false } = {}) {
  * the last release or two, so a fresh install isn't toured through history).
  */
 export const FEATURES = [
+  { id: '4.56-pianomelody', acts: ['present'], text: 'A new piano part, <em>Melody</em>, now the first one: your right hand plays exactly what the singer sings, your left hand the bass, and the guitar’s riffs and solos only fill the gaps between lines. Split the song for the cleanest tune.' },
   { id: '4.54-totality', acts: ['present'], text: 'New highway style: <em>Totality</em>. A solar eclipse overhead, brass rails and cut-gem notes. Pick it in the highway’s <em>Style</em> menu, right after Deep Ocean.' },
   { id: '4.55-pianosolo2', acts: ['present'], text: 'The <em>Solo (new)</em> piano part got smarter: it listens to the split vocals and bass for truer notes, and the badge on the piano says what it used.' },
   { id: '4.54-pianosolo', acts: ['present'], text: 'A second piano part to try: <em>Solo (new)</em>, right next to <em>Stagehand</em> on the piano screen. Flip between them and keep the one you like.' },

@@ -196,6 +196,62 @@ export async function notesFromStem(song, syl, engine, { line: wantLine = false,
   return found;
 }
 
+/**
+ * 4.56: the singer's whole line (the singer reader add-on on the vocals stem, or on the song itself when
+ * it hasn't been split), for the Melody piano part: { t0, hop, midi, clear, from: 'vocals'|'song' }.
+ * null when the add-on isn't there. Kept for the last few songs while the app is open.
+ */
+const tracks = new Map();
+export async function singerTrack(song, engine, { song: useSong = true } = {}) {
+  if (!api.singer || !(await api.singer.status().catch(() => null) || {}).installed) return null;
+  const st = await api.stems.status(song.id).catch(() => null);
+  const f = st && st.state === 'ready' && Array.isArray(st.stems) ? st.stems.find((x) => x.name === 'vocals') : null;
+  let url = f && f.url;
+  let from = 'vocals';
+  if (!url) {
+    if (!useSong) return null;
+    const info = await api.audio.prepare(song.id).catch(() => null);
+    url = info && info.url;
+    from = 'song';
+  }
+  if (!url) return null;
+  const key = `${song.id}|${url}`;
+  if (tracks.has(key)) return tracks.get(key);
+  const job = (async () => {
+    const { loadTrackData } = await import('./audio-engine.js');
+    const data = await loadTrackData(url, undefined, { rate: engine.sampleRate, frames: engine.frames });
+    if (!worker) worker = new Worker(new URL('../workers/vocal-pitch-worker.js', import.meta.url), { type: 'module' });
+    const active = worker;
+    const id = ++jobs;
+    return new Promise((resolve, reject) => {
+      const cleanup = () => {
+        active.removeEventListener('message', on);
+        active.removeEventListener('error', failed);
+        readingJob(song, null);
+      };
+      const failed = (e) => {
+        cleanup();
+        if (worker === active) { active.terminate(); worker = null; }
+        reject(new Error(e.message || 'Singer reader unavailable'));
+      };
+      const on = (e) => {
+        if (e.data.id !== id) return;
+        if (e.data.progress !== undefined) return void readingJob(song, e.data.progress);
+        if (e.data.warn) return void console.warn(`Singer reader: ${e.data.warn}`);
+        cleanup();
+        e.data.error || !e.data.track ? reject(new Error(e.data.error || 'No singer line')) : resolve({ ...e.data.track, from });
+      };
+      active.addEventListener('message', on);
+      active.addEventListener('error', failed);
+      active.postMessage({ id, buffer: data.buffer, dataOffset: data.wav.dataOffset, frames: data.wav.frames, channels: data.wav.channels, sampleRate: data.wav.sampleRate, syl: [], modelUrl: 'stagehand://model/rmvpe.onnx', wantTrack: true }, [data.buffer]);
+    });
+  })();
+  tracks.set(key, job);
+  job.catch(() => tracks.delete(key));
+  while (tracks.size > 3) tracks.delete(tracks.keys().next().value);
+  return job;
+}
+
 // 4.50: every note the singer sang (the piano's tune), the last 10 songs
 const LKEY = 'stagehand.singerLine';
 function cachedLine(key) {
