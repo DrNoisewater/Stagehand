@@ -160,6 +160,19 @@ export async function notesFromStem(song, syl, engine, { line: wantLine = false,
   const had = cachedNotes(key);
   const hadLine = wantLine ? cachedLine(key) : null;
   if (had && had.length === syl.length && (!wantLine || hadLine)) return Object.assign(had, { line: hadLine });
+  // 4.55.1: asked again while this song is still being read (the piano part restarted)? Wait for
+  // that reading instead of starting a second one beside it, which slowed both to a crawl.
+  if (reading.has(key)) return reading.get(key);
+  const job = readVocals(song, syl, engine, f, withModel, key);
+  reading.set(key, job);
+  try {
+    return await job;
+  } finally {
+    reading.delete(key);
+  }
+}
+const reading = new Map();
+async function readVocals(song, syl, engine, f, withModel, key) {
   const { loadTrackData } = await import('./audio-engine.js');
   const data = await loadTrackData(f.url, undefined, { rate: engine.sampleRate, frames: engine.frames });
   if (!worker) worker = new Worker(new URL('../workers/vocal-pitch-worker.js', import.meta.url), { type: 'module' });

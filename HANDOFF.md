@@ -47,6 +47,13 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
+### 4.55.1 — Piano status line moved, singer reading no longer stalls (2026-12-14; not tried)
+
+**Asked:** the "Solo (new) · writing… · Expert · v4.55.0" line sat on the right over the mixer; move it near "Listening to the singer". Listening said about a minute but still flashed "writing…" after 5 minutes; leaving the song and coming back made it quick.
+**Changed:** the line now sits centred just under the piano's note (`v3.css` `.pk-now`). When the piano part restarted while the singer was being read, a second reading of the same song started beside the first, slowing both; now it waits for the one already running (`singlane.js` `notesFromStem`).
+**Checked:** syntax check only.
+**Ask the user:** does the first Solo visit now finish in about a minute; is the line in a good spot.
+
 ### 4.55.0 — Solo piano part v2 from ChatGPT (2026-12-14; not tried)
 
 **Asked:** bring in ChatGPT's v2 piano/singing package (Stagehand-Piano-Singing-Claude-v2.zip).
@@ -54,12 +61,4 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 **Checked:** 10 test files, 71/71 pass. No app run.
 **Not done / open:** everything from 4.54.0 still untried.
 **Ask the user:** Solo vs Stagehand on real songs; does the first visit's stem check take too long.
-
-### 4.54.0 — ChatGPT's piano Solo part, Totality highway, new singing score (2026-12-13; not tried)
-
-**Asked:** bring in the user's ChatGPT package (Stagehand-Combined-Claude.zip, built on 4.53.0): fix the piano, add its new highway, replace our singing with its one; keep our piano part visible beside the new one; easy to go back if disliked.
-**Changed:** patch applied as-is (it fit 4.53.0 exactly), except: the new piano part got its own slot `solo` ("Solo (new)") instead of taking over `stagehand`, so our part keeps its name and saved choice (keys.js); the level descriptions in `piano-arrange.js` kept ours. New: `piano-solo.js`, `piano-bass.js` + worker, `styles/totality.js` + 4 webp, singing scoring in `sing.js`/`singlane.js`, sturdier part loading in `highway.js`. Encore: 3 entries. One commit per feature, so each can be reverted alone.
-**Checked:** the package's 10 test files, 52/52 pass. No pictures or app run.
-**Not done / open:** Totality speed on a real GPU; how Solo sounds; real-mic singing delay (starts at 60 ms).
-**Ask the user:** Solo vs Stagehand on a few songs; Totality look and smoothness; singing score fair? Keep, or revert any of the three.
 
