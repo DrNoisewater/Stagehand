@@ -149,10 +149,19 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
   const which = h('div.pk-which', { role: 'group', 'aria-label': 'Piano part' });
   // what's on screen, to report back: the part, the level and the app's version (big, in the part's colour)
   const now = h('div.pk-now');
+  // 4.56.1: while the part is written, a card in the middle says what's happening and how far along it is;
+  // the song waits, and starts by itself the moment the part is ready
+  const waitTitle = h('div.pk-wait-title');
+  const waitStep = h('div.pk-wait-step');
+  const waitFill = h('div.pk-wait-fill');
+  const waitBar = h('div.pk-wait-bar', null, waitFill);
+  const waitNote = h('div.pk-wait-note', { text: 'The song starts by itself when it’s ready' });
+  const waitGo = h('button', { type: 'button', text: 'Play now' });
+  const wait = h('div.pk-wait', { hidden: true }, h('div.pk-wait-icon'), waitTitle, waitStep, waitBar, h('div.pk-wait-foot', null, waitNote, waitGo));
   let appVersion = '';
   if (api.app && api.app.info) api.app.info().then((i) => ((appVersion = (i && i.version) || ''), paintWhich())).catch(() => {});
   sheetBox.append(tape, keyName, score);
-  view.append(sheetBox, fallCv, badge, which, now);
+  view.append(sheetBox, fallCv, badge, which, now, wait);
   root.append(view);
   const g = fallCv.getContext('2d');
   const sheet = createSheet(sheetCv);
@@ -180,6 +189,10 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     flare: new Map(), // key → { at, c } a burst where a note was hit
     wrongAt: new Map(), // key → when a wrong key went down
     playing: false,
+    waitText: '',
+    waitJob: null, // the background job (Activity) the part is waiting on
+    hold: false, // the song waits for the part
+    held: false, // ...and this paused it, so this starts it again
   };
   const live = () => S.on && S.open;
 
@@ -207,6 +220,11 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
   };
 
   function paintBadge(text, action = null) {
+    if (S.loading && !action) {
+      S.waitText = text || '';
+      badge.hidden = true;
+      return void paintWait();
+    }
     badge.textContent = text || '';
     if (text && action) {
       const b = h('button', { type: 'button', text: action.label });
@@ -310,6 +328,34 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     }
   }
 
+  /** 4.56.1: the wait card, and the song held until the part is ready (then it plays, every time). */
+  function paintWait() {
+    wait.hidden = !(S.loading && live());
+    if (!wait.hidden) {
+      const j = S.waitJob;
+      const pct = j && Number.isFinite(j.progress) ? Math.max(0, Math.min(1, j.progress)) : null;
+      waitTitle.textContent = j ? j.label : 'Writing the piano part';
+      waitStep.textContent = j ? `${j.phase || ''}${pct !== null ? ` · ${Math.round(pct * 100)}%` : ''}` : (S.waitText && !S.waitText.startsWith('Writing the piano part') ? S.waitText : 'Getting started…');
+      waitBar.classList.toggle('busy', pct === null);
+      waitFill.style.width = pct === null ? '' : `${Math.round(pct * 1000) / 10}%`;
+      waitGo.hidden = !S.hold;
+      waitNote.textContent = S.hold ? 'The song starts by itself when it’s ready' : 'Playing while it’s written';
+    }
+    if (!S.loading) release();
+  }
+  function release(play = true) {
+    S.hold = false;
+    if (!S.held) return;
+    S.held = false;
+    if (play && !stage.engine.playing) stage.toggle();
+  }
+  waitGo.onclick = () => (release(), (stage.engine.playing || stage.toggle()), paintWait());
+  import('./activity.js').then(({ watchJobs }) => watchJobs((j) => {
+    if (!S.loading || !S.song || !String(j.id).endsWith(S.song.id)) return;
+    S.waitJob = ['running', 'queued', 'finalizing'].includes(j.state) ? j : null;
+    paintWait();
+  })).catch(() => {});
+
   /** 4.52: the switch on screen: the part showing is lit; it pulses while being written. */
   function paintWhich() {
     which.replaceChildren(...[['melody', 'Melody'], ['stagehand', 'Stagehand'], ['solo', 'Solo'], ['mix', 'Mix'], ['pop2piano', 'Pop2Piano']].map(([id, label]) => {
@@ -326,6 +372,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     now.dataset.id = id;
     now.classList.toggle('busy', S.loading);
     now.textContent = `${S.arr?.fallback ? 'Classic (fallback)' : name}${S.loading ? ' · writing…' : ''}${lvl ? ` · ${lvl}` : ''}${appVersion ? ` · v${appVersion}` : ''}`;
+    paintWait();
   }
 
   function setArranger(id) {
@@ -382,6 +429,9 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     autoStop();
     S.refreshPending = false;
     S.loading = true;
+    S.waitJob = null;
+    S.waitText = '';
+    S.hold = true;
     S.arr = null;
     // 4.52: nothing from the last song or the other part stays on screen while this one is written
     S.notes = [];
@@ -518,6 +568,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
   function end() {
     log(false);
     autoStop();
+    release();
     if (S.refreshPending) S.arr = null;
     keyboard.stop('keys');
     view.hidden = true;
@@ -1081,6 +1132,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     },
     setSong(song) {
       if (S.song && song && S.song.id === song.id) return;
+      release(false); // a new song plays (or not) by itself
       if (live()) end();
       S.song = song || null;
       S.arr = null;
@@ -1108,6 +1160,12 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     /** Every frame while the highway shows: t the song clock, vis the picture's clock. */
     frame(t, vis, playing, speed = 1) {
       if (!live()) return;
+      if (playing && S.loading && S.hold) {
+        // the song waits for its piano part, and starts again when it's ready
+        stage.engine.pause();
+        S.held = true;
+        playing = false;
+      }
       autoPlay(vis, playing);
       const now = performance.now();
       const dtReal = Math.min(0.1, (now - (S.clockAt || now)) / 1000);

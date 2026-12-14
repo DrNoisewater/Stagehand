@@ -138,10 +138,10 @@ export function checkWords(c) {
 let worker = null;
 let jobs = 0;
 /** The singer reader's progress in Activity (it takes about a minute a song, the first time). */
-function readingJob(song, p) {
+function readingJob(song, p, phase = 'Listening to the vocals') {
   import('./activity.js').then(({ setJob }) => setJob(`singer:${song.id}`, p === null
     ? { kind: 'singer', label: 'Reading the singer’s notes', song: song.title || '', state: 'done', progress: null, phase: 'Done' }
-    : { kind: 'singer', label: 'Reading the singer’s notes', song: song.title || '', state: 'running', progress: p, phase: 'Listening to the vocals' })).catch(() => {});
+    : { kind: 'singer', label: 'Reading the singer’s notes', song: song.title || '', state: 'running', progress: p, phase })).catch(() => {});
 }
 /** Every syllable's note and line ({ p, c, q }), read off the song's vocals stem (null when it has none). */
 export async function notesFromStem(song, syl, engine, { line: wantLine = false, windows = false } = {}) {
@@ -218,8 +218,11 @@ export async function singerTrack(song, engine, { song: useSong = true } = {}) {
   const key = `${song.id}|${url}`;
   if (tracks.has(key)) return tracks.get(key);
   const job = (async () => {
+    // 4.56.1: shown straight away (opening the song and starting the reader took half a minute with nothing showing)
+    readingJob(song, undefined, 'Opening the song');
     const { loadTrackData } = await import('./audio-engine.js');
     const data = await loadTrackData(url, undefined, { rate: engine.sampleRate, frames: engine.frames });
+    readingJob(song, undefined, 'Starting the singer reader');
     if (!worker) worker = new Worker(new URL('../workers/vocal-pitch-worker.js', import.meta.url), { type: 'module' });
     const active = worker;
     const id = ++jobs;
@@ -236,7 +239,7 @@ export async function singerTrack(song, engine, { song: useSong = true } = {}) {
       };
       const on = (e) => {
         if (e.data.id !== id) return;
-        if (e.data.progress !== undefined) return void readingJob(song, e.data.progress);
+        if (e.data.progress !== undefined) return void readingJob(song, e.data.progress, from === 'vocals' ? 'Listening to the vocals' : 'Listening to the singer');
         if (e.data.warn) return void console.warn(`Singer reader: ${e.data.warn}`);
         cleanup();
         e.data.error || !e.data.track ? reject(new Error(e.data.error || 'No singer line')) : resolve({ ...e.data.track, from });
@@ -247,7 +250,7 @@ export async function singerTrack(song, engine, { song: useSong = true } = {}) {
     });
   })();
   tracks.set(key, job);
-  job.catch(() => tracks.delete(key));
+  job.catch(() => (tracks.delete(key), readingJob(song, null)));
   while (tracks.size > 3) tracks.delete(tracks.keys().next().value);
   return job;
 }

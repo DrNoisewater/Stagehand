@@ -4,6 +4,14 @@ Everything that used to be in HANDOFF.md below its two newest releases, newest f
 **Search this file for what you need (e.g. "4.19" or a file name); never read it whole: it is very long.**
 The older reference parts near the bottom (Layout, Testing, Packaging from 1.x–3.x) are out of date; CLAUDE.md and the code win.
 
+# 4.55.0 — Solo piano part v2 from ChatGPT (2026-12-14; not tried)
+
+**Asked:** bring in ChatGPT's v2 piano/singing package (Stagehand-Piano-Singing-Claude-v2.zip).
+**Changed:** its `upgrade-from-v1.patch`, with the new part kept in its own slot `solo` (keys.js edits renamed from `stagehand`). Solo now checks vocal and bass stems on every song, follows slides as new keys, changes chords under held notes, Easy + left hand only gives a simple bass; badge says what it used. Part loading moved to `piano-solo.js` (`loadPianoParts`). Shared by all parts: `partEvents` skips bad notes (`piano-arrange.js`), sheet music ties held notes across chord changes (`piano-sheet.js`). Singing: a failed singer reader no longer leaves the piano waiting (`singlane.js`).
+**Checked:** 10 test files, 71/71 pass. No app run.
+**Not done / open:** everything from 4.54.0 still untried.
+**Ask the user:** Solo vs Stagehand on real songs; does the first visit's stem check take too long.
+
 # 4.54.0 — ChatGPT's piano Solo part, Totality highway, new singing score (2026-12-13; not tried)
 
 **Asked:** bring in the user's ChatGPT package (Stagehand-Combined-Claude.zip, built on 4.53.0): fix the piano, add its new highway, replace our singing with its one; keep our piano part visible beside the new one; easy to go back if disliked.

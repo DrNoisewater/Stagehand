@@ -47,6 +47,13 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
+### 4.56.1 — Piano waits with progress on screen, then plays (2026-12-14; not tried)
+
+**Asked:** Melody works; move the part/level/version label off the mixer to the middle; while the piano part is written show progress on the piano screen (only Activity had it, and that showed nothing for ~30 s); start playing by itself when ready, every time (had to back out and come back).
+**Changed:** `keys.js`: a wait card in the middle (`.pk-wait`: what it's doing, step, % bar, "Play now"), fed by plain badge messages while loading and by Activity jobs for this song (`activity.js` `watchJobs`); the song is paused while the part is written (`S.hold`/`S.held` in `frame`) and played when it's ready or fails (`release`). `singlane.js` `singerTrack`: Activity job shows at once ("Opening the song", "Starting the singer reader", then %), and ends on failure. CSS: `.pk-now` centred, `.pk-badge` moved below it.
+**Checked:** syntax only. No app run.
+**Ask the user:** does the card show the steps and %, and does the song start by itself every time.
+
 ### 4.56.0 — Melody piano part (2026-12-14; not tried)
 
 **Asked:** after a week of four piano methods, still wrong notes ("like the guitar playing on top of the vocals"). Wanted: while someone sings, play their tune with the bass; between lines, the guitar riff or solo. The user sent 12 songs and a real "Intermediate Piano" cover of Life of a Showgirl.
@@ -55,11 +62,3 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 **Checked:** `test/piano-melody.test.mjs` (4), keys and piano-solo tests pass. Offline on the user's songs (RMVPE + the singer model run here): 0 guitar notes in the right hand while singing (Solo: 97 to 300); Showgirl: 78% of sung notes match the human Intermediate cover's right hand (most misses are the arranger playing a chord note where the singer clearly sings another). Pink (no words charted, bass-only chart): Solo played the bass line as the tune (449 of 487 right-hand notes); Melody plays the 643 sung notes off the vocals. Scratch kit used here (not in the repo): vgmstream + the singer model on CPU (~17 min a song) + RMVPE via onnxruntime-node.
 **Not done / open:** gaps with no guitar chart (e.g. ABBA's piano intro) only get chords; could transcribe the piano/guitar stem there. Duets keep one octave shift for the whole song.
 **Ask the user:** try Melody on Footloose, Grease and a Taylor Swift song after splitting them; which notes still sound wrong (song + time).
-
-### 4.55.0 — Solo piano part v2 from ChatGPT (2026-12-14; not tried)
-
-**Asked:** bring in ChatGPT's v2 piano/singing package (Stagehand-Piano-Singing-Claude-v2.zip).
-**Changed:** its `upgrade-from-v1.patch`, with the new part kept in its own slot `solo` (keys.js edits renamed from `stagehand`). Solo now checks vocal and bass stems on every song, follows slides as new keys, changes chords under held notes, Easy + left hand only gives a simple bass; badge says what it used. Part loading moved to `piano-solo.js` (`loadPianoParts`). Shared by all parts: `partEvents` skips bad notes (`piano-arrange.js`), sheet music ties held notes across chord changes (`piano-sheet.js`). Singing: a failed singer reader no longer leaves the piano waiting (`singlane.js`).
-**Checked:** 10 test files, 71/71 pass. No app run.
-**Not done / open:** everything from 4.54.0 still untried.
-**Ask the user:** Solo vs Stagehand on real songs; does the first visit's stem check take too long.
