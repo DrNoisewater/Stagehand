@@ -24,6 +24,13 @@ export function setJob(id, patch) {
   if (!['done', 'failed', 'canceled'].includes(j.state)) delete j.endedAt;
   jobs.set(id, j);
   schedule();
+  for (const fn of watchers) try { fn(j); } catch (_) {}
+}
+/** 4.56.1: anything else that wants to show a job as it moves (the piano's wait card). */
+const watchers = new Set();
+export function watchJobs(fn) {
+  watchers.add(fn);
+  return () => watchers.delete(fn);
 }
 /** A job that's no longer worth showing (e.g. a split undone). */
 export function dropJob(id) {

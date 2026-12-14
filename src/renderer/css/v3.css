@@ -2336,14 +2336,14 @@ body:has(> .highway:not([hidden])) :is(.hw-opts, .hw-card, .speed-pop, .rep-bar,
 .pk-score { position: absolute; right: 22px; top: -12px; z-index: 1; padding: 2px 12px 3px; font: 900 15px/1.2 var(--font); font-stretch: 80%; letter-spacing: 0.02em; color: #231d17; background: #e6dfcf; box-shadow: 0 1px 3px #000a; transform: rotate(1.2deg); clip-path: polygon(0 6%, 98% 0, 100% 94%, 3% 100%); }
 .pk-score[hidden] { display: none; }
 .pk-fall { flex: 1; min-height: 0; width: 100%; display: block; }
-.pk-badge { position: absolute; top: calc(clamp(190px, 30vh, 300px) + 26px); left: 50%; transform: translateX(-50%) rotate(-0.6deg); padding: 4px 12px 5px; font: 700 12px 'Typewriter Stagehand', 'Liberation Mono', monospace; letter-spacing: 0.04em; color: #231d17; background: #e6dfcf; box-shadow: 0 1px 3px #000a; }
+.pk-badge { position: absolute; top: calc(clamp(190px, 30vh, 300px) + 62px); left: 50%; transform: translateX(-50%) rotate(-0.6deg); padding: 4px 12px 5px; font: 700 12px 'Typewriter Stagehand', 'Liberation Mono', monospace; letter-spacing: 0.04em; color: #231d17; background: #e6dfcf; box-shadow: 0 1px 3px #000a; }
 .hw-piano .pk-badge { max-width: calc(100% - 600px); text-align: center; box-sizing: border-box; }
 @media (max-width: 900px) {
   .hw-piano .pk-badge { max-width: 94%; width: max-content; margin-top: 34px; }
 }
 .pk-badge[hidden] { display: none; }
 .hw-piano[data-look='fall'] .pk-sheet-box { height: 0; visibility: hidden; margin: 0; }
-.hw-piano[data-look='fall'] .pk-badge { top: 20px; }
+.hw-piano[data-look='fall'] .pk-badge { top: 56px; }
 .hw-piano[data-look='sheet'] .pk-fall { display: none; }
 .hw-piano[data-look='sheet'] .pk-sheet-box { height: clamp(260px, 46vh, 460px); margin-top: 6vh; }
 .hw-card-ring.keys { --c: #8fe36a; }
@@ -2357,12 +2357,26 @@ body:has(> .highway:not([hidden])) :is(.hw-opts, .hw-card, .speed-pop, .rep-bar,
 .pk-which button.on[data-id='pop2piano'] { color: #2a0722; background: #ff5fc8; box-shadow: 0 0 12px #ff5fc8aa; }
 .pk-which button.on[data-id='classic'] { color: #221e18; background: #e6dfcf; }
 .pk-which button.on[data-id='mix'] { color: #2a1a02; background: #ffb43c; box-shadow: 0 0 12px #ffb43caa; }
-.pk-now { position: absolute; right: 16px; top: calc(clamp(190px, 30vh, 300px) + 22px); padding: 4px 12px; border-radius: 6px; font: 800 15px var(--font); letter-spacing: 0.02em; color: #33d6f0; background: #000a; border-left: 4px solid currentColor; pointer-events: none; z-index: 2; }
+.pk-now { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; top: calc(clamp(190px, 30vh, 300px) + 22px); padding: 4px 12px; border-radius: 6px; font: 800 15px var(--font); letter-spacing: 0.02em; color: #33d6f0; background: #000a; border-left: 4px solid currentColor; pointer-events: none; z-index: 2; }
 .pk-now[data-id='mix'] { color: #ffb43c; }
 .pk-now[data-id='pop2piano'] { color: #ff5fc8; }
 .pk-now.busy { animation: pk-which-pulse 1s ease-in-out infinite alternate; }
 .pk-which button.busy { animation: pk-which-pulse 1s ease-in-out infinite alternate; }
 @keyframes pk-which-pulse { from { opacity: 1; } to { opacity: 0.45; } }
+/* 4.56.1: the wait card in the middle while the piano part is written */
+.pk-wait { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3; width: min(420px, 86%); box-sizing: border-box; padding: 20px 24px 16px; display: grid; justify-items: center; gap: 8px; text-align: center; color: #e6e9f4; background: #0b0f17ee; border: 1px solid #33d6f055; border-radius: 16px; box-shadow: 0 8px 30px #000c, 0 0 24px #33d6f022; pointer-events: auto; }
+.pk-wait[hidden] { display: none; }
+.pk-wait-icon { width: 44px; height: 44px; border-radius: 50%; border: 4px solid #33d6f033; border-top-color: #33d6f0; animation: pk-wait-spin 0.9s linear infinite; }
+@keyframes pk-wait-spin { to { transform: rotate(360deg); } }
+.pk-wait-title { font: 800 17px var(--font); color: #fff; }
+.pk-wait-step { font: 600 13px var(--font); color: #33d6f0; min-height: 1.2em; }
+.pk-wait-bar { position: relative; width: 100%; height: 8px; border-radius: 999px; background: #ffffff1a; overflow: hidden; }
+.pk-wait-fill { height: 100%; width: 0; border-radius: inherit; background: #33d6f0; box-shadow: 0 0 10px #33d6f0; transition: width 0.3s ease; }
+.pk-wait-bar.busy .pk-wait-fill { width: 30%; animation: pk-wait-slide 1.4s ease-in-out infinite; }
+@keyframes pk-wait-slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+.pk-wait-foot { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 4px; font: 500 12px var(--font); color: #fff9; }
+.pk-wait-foot button { padding: 4px 12px; font: 700 12px var(--font); color: #07222a; background: #33d6f0; border: 0; border-radius: 999px; cursor: pointer; }
+.pk-wait-foot button[hidden] { display: none; }
 /* 4.15.1: Sing and Piano are small icon buttons until switched on (the top bar was overflowing) */
 .hw-chip.icon-only { padding-left: 9px; padding-right: 9px; gap: 0; }
 /* 4.15.1: on a narrow screen the song's name keeps some room; the score's words go first */
