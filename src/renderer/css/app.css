@@ -4176,9 +4176,16 @@ ol.how-steps li b {
 .nv-root { position: fixed; inset: 0; z-index: 250; background: #050307; color: var(--ink); font-family: var(--font); display: flex; flex-direction: column; }
 .nv-top { display: flex; align-items: center; gap: 10px; padding: 12px 20px; background: #070a12; border-bottom: 1px solid var(--rule); }
 .nv-grow { flex: 1; }
-.nv-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #000; }
+.nv-tab { display: block; width: 100%; height: 112px; flex: none; background: linear-gradient(#0a0a0f, #0c0b10); border-bottom: 1px solid rgba(255,255,255,.06); pointer-events: none; }
+.nv-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #060508; }
 .nv-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.nv-tab { position: absolute; left: 0; top: 0; width: 100%; height: 21%; pointer-events: none; }
+.nv-vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(120% 95% at 55% 45%, transparent 55%, rgba(0,0,0,.55) 100%), linear-gradient(rgba(0,0,0,.35), transparent 14%); }
+/* chord name (top left) and what the next note asks for (bottom middle): fade in and out */
+.nv-chord, .nv-hint { position: absolute; pointer-events: none; opacity: 0; transform: translateY(6px); transition: opacity .18s, transform .18s; }
+.nv-chord.on, .nv-hint.on { opacity: 1; transform: none; }
+.nv-chord { left: 28px; top: 22px; font-size: 44px; font-weight: 800; letter-spacing: -.01em; color: #fff; text-shadow: 0 2px 18px rgba(0,0,0,.8); }
+.nv-hint { left: 50%; bottom: 26px; translate: -50% 0; display: flex; align-items: center; gap: 10px; padding: 9px 18px 9px 14px; border-radius: 999px; background: rgba(12,11,16,.82); border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(8px); font-size: 15px; font-weight: 700; color: #fff; white-space: nowrap; }
+.nv-hint i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px var(--c); }
 .hw-dock {
   position: absolute;
   top: 96px;

@@ -47,12 +47,13 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
-### 4.56.1 — Piano waits with progress on screen, then plays (2026-12-14; not tried)
+### 4.57.1 — Watch on real guitar rebuilt (2026-12-16; not tried)
 
-**Asked:** Melody works; move the part/level/version label off the mixer to the middle; while the piano part is written show progress on the piano screen (only Activity had it, and that showed nothing for ~30 s); start playing by itself when ready, every time (had to back out and come back).
-**Changed:** `keys.js`: a wait card in the middle (`.pk-wait`: what it's doing, step, % bar, "Play now"), fed by plain badge messages while loading and by Activity jobs for this song (`activity.js` `watchJobs`); the song is paused while the part is written (`S.hold`/`S.held` in `frame`) and played when it's ready or fails (`release`). `singlane.js` `singerTrack`: Activity job shows at once ("Opening the song", "Starting the singer reader", then %), and ends on failure. CSS: `.pk-now` centred, `.pk-badge` moved below it.
-**Checked:** syntax only. No app run.
-**Ask the user:** does the card show the steps and %, and does the song start by itself every time.
+**Asked:** the 3D guitar looked like “half-tried AI slop”: raise its quality a lot; then “a couple orders of magnitude” more, cameras must move smoothly. **No 3D fingers/hands** (the user: tried before, looked bad after hours of work; don't suggest them again).
+**Changed:** `neckview.js` scene rewritten (song reading, clock and controls kept): rosewood, flame-maple sunburst and pearl painted per pixel with noise; rounded neck back, thin binding, side dots, dot inlays, crowned frets, bone nut, wood headstock and tuners, nickel humbuckers, bridge and tailpiece; studio reflections, soft shadows, shade baked where frets meet the wood. Notes are glossy 3D discs in the string colours (dark number when lit) that cast shadows. Lens depth of focus (`BokehPass`, vendored from three r170 with `BokehShader`) + film grain; glows, rings and labels are on layer 1, drawn after the blur (`overlay` pass) so they stay crisp; shadow map drawn once a picture. Camera: a spring (`damp`, eases in and out) aiming at where the hand is now and 0.4/0.9 s ahead, zooms in a little up the neck, slow tiny drift; key light moves in shadow-pixel steps (no shimmer). Pixel ratio capped at 1.5; blur and grain switch off by themselves if pictures are slow. Tab strip its own band, chord name/next technique as crisp labels. `app.css`, `encore.js`, README.
+**Checked:** pictures in headless Chromium (riff with bend/slide/h-p, G chord at the nut, bass). Not run on a real song or PC; camera motion not seen moving.
+**Not done / open:** opening paints the textures (a short pause).
+**Ask the user:** does it look real now, is the camera smooth, is it smooth on their PC.
 
 ### 4.57.0 — Watch on real guitar (2026-12-16; not tried)
 

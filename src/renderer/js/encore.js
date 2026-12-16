@@ -788,7 +788,7 @@ export function hide({ force = false } = {}) {
  * the last release or two, so a fresh install isn't toured through history).
  */
 export const FEATURES = [
-  { id: '4.57-realguitar', acts: ['present'], text: 'New next to <em>Watch</em> on the highway: press its little arrow and pick <em>Watch on real guitar</em>. The song plays on a lifelike guitar or bass neck seen from above, with gold finger numbers landing on every note, bends, slides and chords.' },
+  { id: '4.57-realguitar', acts: ['present'], text: 'New next to <em>Watch</em> on the highway: press its little arrow and pick <em>Watch on real guitar</em>. The song plays on a lifelike guitar or bass neck seen from above, with finger numbers in each string’s colour landing on every note, bends, slides and chords.' },
   { id: '4.56-pianomelody', acts: ['present'], text: 'A new piano part, <em>Melody</em>, now the first one: your right hand plays exactly what the singer sings, your left hand the bass, and the guitar’s riffs and solos only fill the gaps between lines. Split the song for the cleanest tune.' },
   { id: '4.54-totality', acts: ['present'], text: 'New highway style: <em>Totality</em>. A solar eclipse overhead, brass rails and cut-gem notes. Pick it in the highway’s <em>Style</em> menu, right after Deep Ocean.' },
   { id: '4.55-pianosolo2', acts: ['present'], text: 'The <em>Solo (new)</em> piano part got smarter: it listens to the split vocals and bass for truer notes, and the badge on the piano says what it used.' },
