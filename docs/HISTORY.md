@@ -4,6 +4,13 @@ Everything that used to be in HANDOFF.md below its two newest releases, newest f
 **Search this file for what you need (e.g. "4.19" or a file name); never read it whole: it is very long.**
 The older reference parts near the bottom (Layout, Testing, Packaging from 1.x–3.x) are out of date; CLAUDE.md and the code win.
 
+# 4.56.1 — Piano waits with progress on screen, then plays (2026-12-14; not tried)
+
+**Asked:** Melody works; move the part/level/version label off the mixer to the middle; while the piano part is written show progress on the piano screen (only Activity had it, and that showed nothing for ~30 s); start playing by itself when ready, every time (had to back out and come back).
+**Changed:** `keys.js`: a wait card in the middle (`.pk-wait`: what it's doing, step, % bar, "Play now"), fed by plain badge messages while loading and by Activity jobs for this song (`activity.js` `watchJobs`); the song is paused while the part is written (`S.hold`/`S.held` in `frame`) and played when it's ready or fails (`release`). `singlane.js` `singerTrack`: Activity job shows at once ("Opening the song", "Starting the singer reader", then %), and ends on failure. CSS: `.pk-now` centred, `.pk-badge` moved below it.
+**Checked:** syntax only. No app run.
+**Ask the user:** does the card show the steps and %, and does the song start by itself every time.
+
 # 4.56.0 — Melody piano part (2026-12-14; not tried)
 
 **Asked:** after a week of four piano methods, still wrong notes ("like the guitar playing on top of the vocals"). Wanted: while someone sings, play their tune with the bass; between lines, the guitar riff or solo. The user sent 12 songs and a real "Intermediate Piano" cover of Life of a Showgirl.

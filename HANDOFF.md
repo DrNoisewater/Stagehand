@@ -47,12 +47,13 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
-### 4.56.1 — Piano waits with progress on screen, then plays (2026-12-14; not tried)
+### 4.57.1 — Watch on real guitar rebuilt (2026-12-16; not tried)
 
-**Asked:** Melody works; move the part/level/version label off the mixer to the middle; while the piano part is written show progress on the piano screen (only Activity had it, and that showed nothing for ~30 s); start playing by itself when ready, every time (had to back out and come back).
-**Changed:** `keys.js`: a wait card in the middle (`.pk-wait`: what it's doing, step, % bar, "Play now"), fed by plain badge messages while loading and by Activity jobs for this song (`activity.js` `watchJobs`); the song is paused while the part is written (`S.hold`/`S.held` in `frame`) and played when it's ready or fails (`release`). `singlane.js` `singerTrack`: Activity job shows at once ("Opening the song", "Starting the singer reader", then %), and ends on failure. CSS: `.pk-now` centred, `.pk-badge` moved below it.
-**Checked:** syntax only. No app run.
-**Ask the user:** does the card show the steps and %, and does the song start by itself every time.
+**Asked:** the 3D guitar looked like “half-tried AI slop”: raise its quality a lot.
+**Changed:** `neckview.js` scene rewritten (song reading, clock and controls kept): rosewood, flame-maple sunburst and pearl painted per pixel with noise; rounded C-shaped neck back, thin binding, side dots, dot inlays, crowned frets, bone nut, wood headstock with tuners, nickel humbuckers, tune-o-matic and tailpiece; studio reflections and soft shadows; a dark room with soft out-of-focus lights instead of stage beams and crowd (drawn once, not every frame). Notes use the string colours (same as highway/tab), smaller and sat on the strings; picked-string glow toned down; a faint band where the hand sits; small fret numbers. Tab strip is its own band (`.nv-tab`), chord name and next technique are crisp labels (`.nv-chord`, `.nv-hint`). Dots button now “Markers”. `app.css`, `encore.js` line, README line.
+**Checked:** pictures in headless Chromium (guitar riff with bend/slide/h-p, a G chord at the nut, bass). Not run on a real song or PC.
+**Not done / open:** opening paints the textures (a short pause, maybe ¼–½ s); hand is still just markers (no 3D fingers).
+**Ask the user:** does it look real now, is it smooth on their PC, and is the camera angle right.
 
 ### 4.57.0 — Watch on real guitar (2026-12-16; not tried)
 
