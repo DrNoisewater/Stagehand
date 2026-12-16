@@ -21,6 +21,8 @@ import { EffectComposer } from '../vendor/three/addons/postprocessing/EffectComp
 import { RenderPass } from '../vendor/three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from '../vendor/three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js';
+import { BokehPass } from '../vendor/three/addons/postprocessing/BokehPass.js';
+import { ShaderPass } from '../vendor/three/addons/postprocessing/ShaderPass.js';
 import { h, icon, esc } from './ui.js';
 
 const KEY = 'stagehand.neckview';
@@ -169,7 +171,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
 
   // ---------- renderer, camera, light ----------
   const renderer = new THREE.WebGLRenderer({ canvas: cvs, antialias: false, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+  renderer.setPixelRatio(Math.min(1.5, devicePixelRatio || 1));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
   renderer.shadowMap.enabled = true;
@@ -180,10 +182,45 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
   const msRT = new THREE.WebGLRenderTarget(512, 512, { samples: 8, type: THREE.HalfFloatType });
   const composer = new EffectComposer(renderer, msRT);
   composer.addPass(new RenderPass(scene, camera));
+  // a camera lens: sharp where the hand plays, softly out of focus further along the neck and behind.
+  // Glows, rings and labels live on layer 1: they are drawn after the lens, so they stay crisp.
+  renderer.shadowMap.autoUpdate = false; // shadows are drawn once a picture, not once per pass
+  const dof = new BokehPass(scene, camera, { focus: 28, aperture: 0.0003, maxblur: 0.006 });
+  {
+    const run = dof.render.bind(dof);
+    dof.render = (...args) => {
+      const bgk = scene.background;
+      scene.background = null;
+      run(...args);
+      scene.background = bgk;
+    };
+  }
+  composer.addPass(dof);
+  const overlay = new RenderPass(scene, camera);
+  overlay.clear = false;
+  {
+    const run = overlay.render.bind(overlay);
+    overlay.render = (...args) => {
+      const bgk = scene.background;
+      scene.background = null;
+      camera.layers.set(1);
+      run(...args);
+      camera.layers.set(0);
+      scene.background = bgk;
+    };
+  }
+  composer.addPass(overlay);
   // only the lit-up notes are bright enough to glow; the guitar itself never blooms
-  const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.55, 0.55, 1.05);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.5, 0.5, 1.05);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
+  // a whisper of film grain, so flat dark areas don't look computer-made
+  const grain = new ShaderPass({
+    uniforms: { tDiffuse: { value: null }, t: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform sampler2D tDiffuse; uniform float t; varying vec2 vUv; void main() { vec4 c = texture2D(tDiffuse, vUv); float n = fract(sin(dot(vUv * 917.3 + t, vec2(12.9898, 78.233))) * 43758.5453); c.rgb += (n - 0.5) * 0.026; gl_FragColor = c; }',
+  });
+  composer.addPass(grain);
 
   // studio reflections: one big soft box overhead, two tall strips at the sides, a dark floor
   {
@@ -288,6 +325,13 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
     }
   });
   woodTex.wrapS = woodTex.wrapT = THREE.RepeatWrapping;
+  const woodBase = document.createElement('canvas');
+  woodBase.width = woodTex.image.width;
+  woodBase.height = woodTex.image.height;
+  woodBase.getContext('2d').drawImage(woodTex.image, 0, 0);
+  const woodBump = new THREE.CanvasTexture(woodBase);
+  woodBump.wrapS = woodBump.wrapT = THREE.RepeatWrapping;
+  texs.push(woodBump);
   // carved flame-maple top under a sunburst finish (amber centre to near-black edge)
   const BURST = kind === 'bass'
     ? [[0, [214, 150, 70]], [0.42, [176, 92, 34]], [0.7, [96, 36, 14]], [0.88, [36, 10, 5]], [1, [12, 4, 3]]]
@@ -359,7 +403,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
 
   // ---------- materials ----------
   const M = {
-    board: new THREE.MeshStandardMaterial({ map: woodTex, bumpMap: woodTex, bumpScale: 0.9, roughness: 0.62, envMapIntensity: 0.35 }),
+    board: new THREE.MeshStandardMaterial({ map: woodTex, bumpMap: woodBump, bumpScale: 0.9, roughness: 0.62, envMapIntensity: 0.35 }),
     neck: new THREE.MeshPhysicalMaterial({ color: kind === 'bass' ? 0x2a1a12 : 0x4a2412, roughness: 0.42, clearcoat: 0.6, clearcoatRoughness: 0.35, envMapIntensity: 0.7 }),
     bind: new THREE.MeshPhysicalMaterial({ color: 0xc9b994, roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.35, envMapIntensity: 0.35 }),
     bone: new THREE.MeshStandardMaterial({ color: 0xeadfc8, roughness: 0.55, envMapIntensity: 0.4 }),
@@ -479,6 +523,35 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
   zone.renderOrder = 2;
   zone.frustumCulled = false;
 
+  // soft shade where the fret wire meets the wood, at the nut, and along both edges of the board
+  function shadeBoard() {
+    const c = woodTex.image, g = c.getContext('2d'), W = c.width, H = c.height, wb = wAt(xe) + 0.4;
+    g.drawImage(woodBase, 0, 0);
+    const row = (z) => H * (0.5 + z / wb);
+    g.save();
+    g.filter = 'blur(5px)';
+    g.strokeStyle = 'rgba(0,0,0,.5)';
+    g.lineWidth = 12;
+    for (const sg of [1, -1]) {
+      g.beginPath();
+      g.moveTo(0, row((sg * I.w0) / 2));
+      g.lineTo(W, row((sg * wAt(xe)) / 2));
+      g.stroke();
+    }
+    g.restore();
+    const band = (px, r, a) => {
+      const gr = g.createLinearGradient(px - r, 0, px + r, 0);
+      gr.addColorStop(0, 'rgba(0,0,0,0)');
+      gr.addColorStop(0.5, `rgba(0,0,0,${a})`);
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr;
+      g.fillRect(px - r, 0, 2 * r, H);
+    };
+    band(0, 16, 0.6);
+    for (let k = 1; k <= I.frets; k++) band((fx(k) / xe) * W, 9, 0.42);
+    woodTex.needsUpdate = true;
+  }
+
   function build() {
     if (group) {
       scene.remove(group);
@@ -490,8 +563,11 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
     wAt = (x) => I.w0 + ((I.w12 - I.w0) * Math.max(x, 0)) / (I.L / 2);
     xe = fx(I.frets) + 0.7;
     const w0 = I.w0, we = wAt(xe), L = I.L, n = I.n;
-    woodTex.repeat.set(1 / xe, 1 / (we + 0.4));
-    woodTex.offset.set(0, 0.5);
+    for (const t of [woodTex, woodBump]) {
+      t.repeat.set(1 / xe, 1 / (we + 0.4));
+      t.offset.set(0, 0.5);
+    }
+    shadeBoard();
     // fretboard with a thin cream binding along both edges, and the rounded neck under it
     slab(shapeOf([[0, -w0 / 2], [xe, -we / 2], [xe, we / 2], [0, w0 / 2]]), 0.5, M.board, 0);
     for (const sg of [1, -1]) slab(shapeOf([[0, sg * w0 / 2], [xe, sg * we / 2], [xe, sg * (we / 2 + 0.1)], [0, sg * (w0 / 2 + 0.1)]]), 0.5, M.bind, 0.004);
@@ -592,6 +668,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
     }
     group.add(zone);
     pool.forEach((p) => group.add(p));
+    pucks.forEach((p) => group.add(p.m));
     ribs.forEach((r) => group.add(r.mesh));
   }
 
@@ -605,61 +682,11 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
     c.offsetHSL(0, 0, k);
     return '#' + c.getHexString();
   };
-  // on: lit and filled in the string's colour; next: dark glass with a bright ring; later: dimmer ring
-  function noteTex(s, st, txt) {
-    return tex(`n${s}${st}${txt}`, CS, CS, (g) => {
-      const c = CS / 2, r = CR, col = STRING_COLORS[s];
-      g.fillStyle = 'rgba(0,0,0,.55)';
-      g.beginPath();
-      g.arc(c, c + 4, r + 10, 0, 7);
-      g.fill();
-      if (st === 'on') {
-        const gr = g.createRadialGradient(c - r * 0.35, c - r * 0.45, r * 0.05, c, c, r);
-        gr.addColorStop(0, shade(col, 0.1));
-        gr.addColorStop(0.55, col);
-        gr.addColorStop(1, shade(col, -0.2));
-        g.fillStyle = gr;
-        g.beginPath();
-        g.arc(c, c, r, 0, 7);
-        g.fill();
-        g.lineWidth = 6;
-        g.strokeStyle = 'rgba(255,255,255,.9)';
-        g.beginPath();
-        g.arc(c, c, r - 4, 0, 7);
-        g.stroke();
-        g.fillStyle = '#fff';
-        g.shadowColor = 'rgba(0,0,0,.55)';
-        g.shadowBlur = 10;
-        g.shadowOffsetY = 3;
-      } else {
-        const next = st === 'next';
-        const gr = g.createRadialGradient(c, c - r * 0.5, r * 0.1, c, c, r);
-        gr.addColorStop(0, next ? 'rgba(46,44,52,.97)' : 'rgba(30,29,34,.9)');
-        gr.addColorStop(1, next ? 'rgba(14,13,17,.97)' : 'rgba(10,10,12,.88)');
-        g.fillStyle = gr;
-        g.beginPath();
-        g.arc(c, c, r, 0, 7);
-        g.fill();
-        g.lineWidth = next ? 15 : 10;
-        g.strokeStyle = next ? col : shade(col, -0.12);
-        g.globalAlpha = next ? 1 : 0.75;
-        g.beginPath();
-        g.arc(c, c, r - g.lineWidth / 2, 0, 7);
-        g.stroke();
-        g.globalAlpha = 1;
-        g.fillStyle = next ? '#fff' : 'rgba(235,232,240,.82)';
-      }
-      g.font = FONT(800, txt.length > 1 ? 96 : 122);
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillText(txt, c, c + 6);
-    });
-  }
   // where a bend or slide has to arrive: a dashed ring, solid once it's reached
   function ghostTex(s, lock) {
     return tex(`g${s}${lock}`, CS, CS, (g) => {
       const c = CS / 2, r = CR, col = STRING_COLORS[s];
-      g.fillStyle = lock ? col + '55' : col + '1a';
+      g.fillStyle = lock ? col + '30' : col + '1a';
       g.beginPath();
       g.arc(c, c, r, 0, 7);
       g.fill();
@@ -727,19 +754,10 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
       g.fillRect(0, 0, 128, 128);
     });
   }
-  function shadowTex() {
-    return tex('shadow', 128, 128, (g) => {
-      const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-      r.addColorStop(0, 'rgba(0,0,0,.8)');
-      r.addColorStop(0.5, 'rgba(0,0,0,.4)');
-      r.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = r;
-      g.fillRect(0, 0, 128, 128);
-    });
-  }
   function sprite() {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ depthTest: false, depthWrite: false, toneMapped: false, transparent: true }));
     s.renderOrder = 10;
+    s.layers.set(1);
     return s;
   }
   const pool = Array.from({ length: 220 }, sprite);
@@ -757,6 +775,86 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
     s.position.set(x, y, z);
     s.scale.set(size * aspect, size, 1);
     s.renderOrder = order;
+  }
+
+  // ---------- note discs: small glossy pucks in the string's colour that sit on the string, cast a real
+  // shadow and catch the studio light; the finger (or fret) is printed on top, turned to read upright ----------
+  const PR = 1, PH = 0.36, PE = 0.13;
+  const puckGeo = (() => {
+    const V = THREE.Vector2, P = [new V(0, 0), new V(PR - PE, 0)];
+    for (let i = 1; i <= 6; i++) {
+      const a = -Math.PI / 2 + ((Math.PI / 2) * i) / 6;
+      P.push(new V(PR - PE + PE * Math.cos(a), PE + PE * Math.sin(a)));
+    }
+    for (let i = 0; i <= 6; i++) {
+      const a = ((Math.PI / 2) * i) / 6;
+      P.push(new V(PR - PE + PE * Math.cos(a), PH - PE + PE * Math.sin(a)));
+    }
+    P.push(new V(0.5, PH + 0.025), new V(0, PH + 0.03));
+    return new THREE.LatheGeometry(P, 56);
+  })();
+  const decalGeo = new THREE.CircleGeometry(0.74, 48);
+  // the number on a disc: dark on a lit disc (as in the tab strip), white on the others
+  function digitTex(t, mode) {
+    return tex(`d${t}${mode}`, 128, 128, (g) => {
+      g.font = FONT(800, t.length > 1 ? 70 : 92);
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      if (mode === 'on') {
+        g.shadowColor = 'rgba(255,255,255,.45)';
+        g.shadowBlur = 6;
+        g.fillStyle = '#16120e';
+      } else {
+        g.shadowColor = 'rgba(0,0,0,.7)';
+        g.shadowBlur = 8;
+        g.shadowOffsetY = 2;
+        g.fillStyle = mode === 'later' ? 'rgba(255,255,255,.8)' : '#fff';
+      }
+      g.fillText(t, 64, 69);
+    });
+  }
+  const pucks = [];
+  for (let i = 0; i < 90; i++) {
+    const m = new THREE.Mesh(puckGeo, new THREE.MeshPhysicalMaterial({ roughness: 0.32, clearcoat: 0.7, clearcoatRoughness: 0.12, envMapIntensity: 0.75 }));
+    m.castShadow = true;
+    m.visible = false;
+    m.renderOrder = 6;
+    const d = new THREE.Mesh(decalGeo, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    d.position.y = PH + 0.036;
+    d.rotation.x = -Math.PI / 2;
+    d.renderOrder = 7;
+    m.add(d);
+    pucks.push({ m, d });
+  }
+  let puckUsed = 0;
+  const _pm = new THREE.Matrix4(), _pn = new THREE.Vector3(), _pu = new THREE.Vector3(), _pr = new THREE.Vector3(), _pd = new THREE.Vector3(), _pc = new THREE.Vector3();
+  // (x, y, z): where its base sits; size: across; state: on (being played), next, later
+  function puck(s, state, txt, x, y, z, size, op) {
+    const P = pucks[puckUsed++];
+    if (!P) return;
+    const { m, d } = P, mat = m.material, c = COL[s];
+    // lies on the board, tipped part of the way toward the camera so the number reads easily
+    _pc.subVectors(camL, _pd.set(x, y, z)).normalize();
+    _pn.set(0, 1, 0).lerp(_pc, 0.45).normalize();
+    _pu.copy(camU).addScaledVector(_pn, -camU.dot(_pn)).normalize();
+    _pr.crossVectors(_pu, _pn);
+    _pm.makeBasis(_pr, _pn, _pu.negate());
+    m.quaternion.setFromRotationMatrix(_pm);
+    m.position.set(x, y, z);
+    m.scale.setScalar(size / 2);
+    m.visible = true;
+    mat.color.copy(c);
+    mat.emissive.copy(c);
+    if (state === 'on') mat.emissiveIntensity = 0.22;
+    else if (state === 'next') mat.emissiveIntensity = 0.12;
+    else {
+      mat.color.multiplyScalar(0.32);
+      mat.emissiveIntensity = 0.06;
+    }
+    mat.opacity = op;
+    mat.transparent = op < 0.999;
+    d.material.map = digitTex(txt, state);
+    d.material.opacity = op;
   }
 
   // ---------- ribbons: soft lines that always face the camera (string glow, trails, arcs, rings, outlines) ----------
@@ -779,6 +877,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
       const m = new THREE.Mesh(g, mat);
       m.frustumCulled = false;
       m.visible = false;
+      m.layers.set(1);
       ribs.push({ mesh: m, g });
     }
   }
@@ -1059,29 +1158,58 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), v3 = new THREE.Vector3();
   const AP = 1.1; // beats the timing ring takes to close on a marker
   // the player's own view: eyes above the low-string edge, toward the body, looking down along the neck
-  const NV_CAM = { fov: 30, x: 13, y: 17, z: 19 };
+  const NV_CAM = { fov: 30, x: 11, y: 16, z: 18 };
+  const cam = { v: 0, d: 1, dv: 0 };
+  let slow = 0;
+  // a smooth spring toward a moving goal (speed carries over between pictures, so no sudden starts or stops)
+  const damp = (cur, goal, vel, T, dt) => {
+    const w = 2 / T, x = w * dt, e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x), ch = cur - goal, tmp = (vel + w * ch) * dt;
+    return [goal + (ch + tmp) * e, (vel - w * tmp) * e];
+  };
+  // the key light moves with the camera in steps of one shadow pixel, so shadows never shimmer
+  const LD = new THREE.Vector3(18, 34, 16).normalize();
+  const LR = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), LD).normalize();
+  const LU = new THREE.Vector3().crossVectors(LD, LR);
+  const TEX = 30 / 2048;
+  function placeKey(x) {
+    const p = _a.set(x, 0, 0), u = Math.round(p.dot(LR) / TEX) * TEX, v = Math.round(p.dot(LU) / TEX) * TEX, w = p.dot(LD);
+    key.target.position.copy(LR).multiplyScalar(u).addScaledVector(LU, v).addScaledVector(LD, w);
+    key.position.copy(key.target.position).addScaledVector(LD, 42);
+  }
   // one picture: songT in seconds; dt and sec in real seconds
   function frame(songT, dt, sec) {
     const now = songT * K;
     win = near(now - 0.3, now + LOOK + 0.05);
-    const a = Math.max(1, data.anchorAt(songT).fret);
-    if (camX === null) anchorS = a;
-    anchorS += (a - anchorS) * Math.min(1, dt * 4);
-    const tgt = fx(anchorS + 1.6);
-    camX = camX === null ? tgt : camX + (tgt - camX) * Math.min(1, dt * 2.6);
+    // where the hand is now and where it is about to go: the camera aims a little ahead, so it is
+    // already gliding when the hand shifts, and it eases in and out (it has weight, it never jerks)
+    const af = (t) => Math.max(1, data.anchorAt(t).fret);
+    const a = af(songT);
+    const aim = fx(a * 0.45 + af(songT + 0.4) * 0.35 + af(songT + 0.9) * 0.2 + 1.6);
+    const dGoal = clamp(0.8 + (0.2 * (fx(a + 1) - fx(a))) / (fx(2) - fx(1)), 0.8, 1); // closer in where frets are narrow
+    if (camX === null) {
+      anchorS = a;
+      camX = aim;
+      cam.v = 0;
+      cam.d = dGoal;
+      cam.dv = 0;
+    }
+    anchorS += (a - anchorS) * Math.min(1, dt * 6);
+    [camX, cam.v] = damp(camX, aim, cam.v, 0.5, dt);
+    [cam.d, cam.dv] = damp(cam.d, dGoal, cam.dv, 0.9, dt);
     const look = v3.set(camX + 1.5, -0.4, 0.4);
-    camera.fov = NV_CAM.fov * Math.max(1, Math.min(1.8, 1.78 / Math.max(0.5, camera.aspect)));
-    camera.updateProjectionMatrix();
-    camera.position.set(look.x + NV_CAM.x, look.y + NV_CAM.y, look.z + NV_CAM.z);
+    // a slow, tiny drift, as if held by a steady hand
+    const dx = Math.sin(sec * 0.23) * 0.2, dy = Math.sin(sec * 0.31 + 1.3) * 0.12;
+    camera.position.set(look.x + NV_CAM.x * cam.d + dx, look.y + NV_CAM.y * cam.d + dy, look.z + NV_CAM.z * cam.d);
     camera.up.set(0, 1, 0);
     camera.lookAt(look);
+    dof.uniforms.focus.value = camera.position.distanceTo(look);
+    grain.uniforms.t.value = sec % 10;
     camera.updateMatrixWorld();
     const me = camera.matrixWorld.elements;
     camL.copy(camera.position);
     camR.set(me[0], me[1], me[2]);
     camU.set(me[4], me[5], me[6]);
-    key.position.set(camX + 18, 34, 16);
-    key.target.position.set(camX + 2, 0, 0);
+    placeKey(camX + 2);
     fill.position.set(camX - 20, 14, 24);
     fill.target.position.set(camX, 0, 0);
     rim.position.set(camX - 14, 10, -26);
@@ -1097,6 +1225,8 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
     ribUsed = 0;
     pool.forEach((p) => (p.visible = false));
     used = 0;
+    pucks.forEach((p) => (p.m.visible = false));
+    puckUsed = 0;
     // strings: from the pressed fret to the bridge the string rings; behind the fret it stays still
     for (let s = 0; s < I.n; s++) {
       const n = activeOn(s, now);
@@ -1170,7 +1300,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
       // where the string meets the fret: a small bright spot in the string's colour
       if (act && n.f > 0) {
         sf(fx(fr), _a);
-        put(glowTex(), _a.x, _a.y + 0.05, _a.z, dia * 0.9, 0.7, 1.6, 9, 1, true, C);
+        put(glowTex(), _a.x, _a.y + 0.05, _a.z, dia * 0.8, 0.4, 1.1, 9, 1, true, C);
       }
       // a slide: its path shown ahead of time, the place it ends, and a trail while it moves
       if (n.slide != null && !past) {
@@ -1224,8 +1354,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
       }
       // contact shadow on the wood, then the marker itself
       if (!covered) {
-        put(shadowTex(), p.x - 0.1, p.y + 0.05, p.z + 0.12, dia * 1.5, 0.55 * op, 1, 11);
-        put(noteTex(s, state, txt), p.x, py, p.z, dia / CK, op, 1, act ? 15 : state === 'next' ? 13 : 12);
+        puck(s, state, txt, p.x, p.y + 0.06, p.z, dia, op);
       }
       // timing: a ring in the string's colour closes onto the marker and lands on the beat; on the hit it flashes outward
       if (dtA > 0 && dtA < AP) {
@@ -1235,7 +1364,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
       if (act && hitAge < 0.3) {
         const e = hitAge / 0.3;
         ribbon(circlePts(new THREE.Vector3(p.x, py, p.z), (dia / 2) * (1.05 + 0.9 * e), 48), 0.07 * (1 - e) + 0.015, rgb(s, 2), (1 - e) * (1 - e), 17, 0.5);
-        put(glowTex(), p.x, py, p.z, dia * (1.5 + 1.2 * e), 0.5 * (1 - e) * (1 - e), 1.6, 14, 1, true, C);
+        put(glowTex(), p.x, py, p.z, dia * (1.6 + 1.4 * e), 0.28 * (1 - e) * (1 - e), 1, 14, 1, true, C);
       }
       const lb = techLabel(n);
       if (lb && dtA < 0.9 && (act || dtA > 0) && (!hintAt || n.t < hintAt)) {
@@ -1261,6 +1390,10 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
       sp.material.opacity = on ? 1 : 0.85;
       sp.scale.set(on ? 1.35 : 1.0, on ? 1.0 : 0.75, 1);
     });
+    // if this PC can't keep a smooth picture, the lens blur and grain switch off by themselves
+    slow = dt > 0.028 ? slow + dt : Math.max(0, slow - dt * 0.5);
+    if (slow > 1.5 && dof.enabled) dof.enabled = grain.enabled = false;
+    renderer.shadowMap.needsUpdate = true;
     composer.render();
     drawTab(now);
   }
@@ -1272,6 +1405,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
     renderer.setSize(w, hh, false);
     composer.setSize(w, hh);
     camera.aspect = w / hh;
+    camera.fov = NV_CAM.fov * Math.max(1, Math.min(1.8, 1.78 / Math.max(0.5, camera.aspect)));
     camera.updateProjectionMatrix();
   }
   const ro = new ResizeObserver(resize);
@@ -1336,6 +1470,8 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
     for (const t of texs) t.dispose();
     if (scene.environment) scene.environment.dispose();
     bloom.dispose();
+    dof.dispose();
+    grain.dispose();
     composer.dispose();
     msRT.dispose();
     renderer.dispose();
