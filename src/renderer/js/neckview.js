@@ -434,6 +434,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
     return t||(n.tech==='H'?'hammer-on':n.tech==='P'?'pull-off':n.chord||(n.slide!=null?'slide':null));}
   const _a=new THREE.Vector3(),_b=new THREE.Vector3(),_c=new THREE.Vector3();
 
+  const NV_CAM = { fov: 34, x: 16, y: 20, z: 22, ux: 0, uy: 1, uz: 0 };
   // one picture: songT in seconds; dt and sec in real seconds
   function frame(songT, dt, sec) {
     const now = songT * K;
@@ -444,10 +445,12 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
     const tgt = fx(anchorS + 1.5);
     camX = camX === null ? tgt : camX + (tgt - camX) * Math.min(1, dt * 3);
     const look = new THREE.Vector3(camX + 2, 0, -1.2);
-    camera.fov = 20 * Math.max(1, Math.min(1.8, 1.78 / Math.max(0.5, camera.aspect)));
+    // the player's own view: eyes above the thick-string edge and toward the body, looking down
+    // along the neck, so the fretboard is seen at a steep slant, not flat as on a lap
+    camera.fov = NV_CAM.fov * Math.max(1, Math.min(1.8, 1.78 / Math.max(0.5, camera.aspect)));
     camera.updateProjectionMatrix();
-    camera.position.copy(look).add(v3.set(5, 33, 13));
-    camera.up.set(0.08, 0, -1).normalize();
+    camera.position.copy(look).add(v3.set(NV_CAM.x, NV_CAM.y, NV_CAM.z));
+    camera.up.set(NV_CAM.ux, NV_CAM.uy, NV_CAM.uz).normalize();
     camera.lookAt(look);
   
   camera.updateMatrixWorld();const me=camera.matrixWorld.elements;
