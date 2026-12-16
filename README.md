@@ -184,6 +184,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 
 ## What's new
 
+- **4.57.0:** Watch on real guitar: press the little arrow next to Watch and see the song played on a real-looking guitar or bass neck, from your own view, with finger numbers on every note.
 - **4.56.1:** While a piano part is being written, a card in the middle shows how far along it is, and the song starts by itself when it’s ready.
 - **4.56.0:** A new piano part, Melody: the singer’s tune in your right hand, the bass in your left, guitar riffs only between the sung lines.
 - **4.55.0:** The Solo piano part listens to the split vocals and bass for truer notes, and changes chords under long held notes.
