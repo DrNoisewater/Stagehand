@@ -54,7 +54,7 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 **Checked:** syntax only. No app run.
 **Ask the user:** does the card show the steps and %, and does the song start by itself every time.
 
-### Unreleased — Watch on real guitar (2026-12-16; not tried)
+### 4.57.0 — Watch on real guitar (2026-12-16; not tried)
 
 **Asked:** the 3D neck mockup moved into the app. Under Watch, a small menu: *Play song on highway* (default, same as a plain click) and *Watch on real guitar*.
 **Changed:** `neckview.js` (new): the mockup's three.js neck driven by the real chart (`H.tab` notes, chords with their fingers, anchors for the hand, bends, slides, h/p, vibrato, bass = 4 strings) and the highway's song clock; Back, play/pause, time, *Dots: finger/fret* (kept in `stagehand.neckview`). `highway.js`: Watch is a split button (`.hw-split`, arrow opens `showMenu`); picking the neck turns Watch on and the highway's own drawing pauses while it's up. `app.css` (`nv-` classes), `encore.js` entry. Camera (`NV_CAM`): the user said the mockup's view looked like a guitar on your lap, so it now sits above the thick-string edge toward the body, looking down along the neck at a steep slant. `ui.js`: new `neck` icon.
