@@ -4167,6 +4167,18 @@ ol.how-steps li b {
 .menu { z-index: 300; }
 .toasts, .toast-stack { z-index: 300; }
 .hw-chip[hidden] { display: none; }
+/* Watch with a little arrow beside it: the arrow opens Play song on highway / Watch on real guitar */
+.hw-split { display: inline-flex; }
+.hw-split .hw-chip:first-child { border-radius: 16px 0 0 16px; }
+.hw-split .hw-more { border-radius: 0 16px 16px 0; padding: 0 8px; margin-left: -1px; }
+.hw-split .hw-more svg { width: 14px; height: 14px; }
+/* Watch on real guitar: the 3D neck over the highway (above it at 250, below menus at 300) */
+.nv-root { position: fixed; inset: 0; z-index: 250; background: #050307; color: var(--ink); font-family: var(--font); display: flex; flex-direction: column; }
+.nv-top { display: flex; align-items: center; gap: 10px; padding: 12px 20px; background: #070a12; border-bottom: 1px solid var(--rule); }
+.nv-grow { flex: 1; }
+.nv-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #000; }
+.nv-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.nv-tab { position: absolute; left: 0; top: 0; width: 100%; height: 21%; pointer-events: none; }
 .hw-dock {
   position: absolute;
   top: 96px;

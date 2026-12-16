@@ -43,6 +43,7 @@ import { createClassicHighway } from './highway-classic.js';
 import { trainingChart, trainingTimes, trainingAudio, TRAINING_SONG } from './training-song.js';
 import { lessonChart, lessonAudio, LEVELS, saveResult, stars, PASS } from './lessons.js';
 import { createRepeat } from './repeat.js';
+import { openNeckView, neckOpen } from './neckview.js';
 import { paintSpeedChip, openSpeedPopover, createRepeatBar } from './speedpop.js';
 import { openToneMenu } from './tonemenu.js';
 import { createSing, notesFromStem, singerTrack } from './singlane.js';
@@ -165,6 +166,9 @@ export function createHighway(stage) {
   // your own part or riff on screen: fix its chart (charteditor.js), and the highway picks up the changes
   const editBtn = h('button.hw-chip', { type: 'button', title: 'Check and fix this chart', html: `${icon('edit')}<span>Edit chart</span>`, hidden: true });
   const watchBtn = h('button.hw-chip', { type: 'button', title: 'Watch: every note lights up as it’s played, nothing is scored', html: `${icon('eye')}<span>Watch</span>` });
+  // the little arrow beside Watch: Play song on highway (the usual Watch) or Watch on real guitar (the 3D neck)
+  const watchMore = h('button.hw-chip.hw-more', { type: 'button', title: 'More ways to watch', 'aria-label': 'More ways to watch', 'aria-haspopup': 'menu', html: icon('chevron') });
+  const watchBox = h('div.hw-split', null, watchBtn, watchMore);
   // Stagehand 3: the whole song plays; take your part out in the Mix panel instead.
   playAlong.style.display = 'none';
   // your guitar: one pill, a mute button and the tone (with REAL when a real amp plays)
@@ -206,7 +210,7 @@ export function createHighway(stage) {
   const rep = stage.repeat || createRepeat({ engine: stage.engine, setLoop: (l) => stage.setLoop(l), getLoop: () => (stage.getLoop ? stage.getLoop() : null) });
   speedChip.onclick = () => openSpeedPopover(speedChip, { engine: stage.engine, repeat: rep });
   const transport = h('div.hw-transport', null, playBtn, time, speedChip);
-  top.append(back, goBtn, titleBox, transport, h('span.grow'), score, h('span.grow'), views, parts, editBtn, watchBtn, vrChip(), playAlong, rigBox);
+  top.append(back, goBtn, titleBox, transport, h('span.grow'), score, h('span.grow'), views, parts, editBtn, watchBox, vrChip(), playAlong, rigBox);
   const msg = h('div.hw-msg', { hidden: true });
   // what the song is doing when it isn't playing yet: loading, waiting for stems, or failed (with a way out)
   const statusBox = h('div.hw-status', { hidden: true, role: 'status' });
@@ -419,6 +423,35 @@ export function createHighway(stage) {
     applyPlayAlong();
     renderControls();
     toast({ title: prefs.watch ? 'Watching' : 'Playing', message: prefs.watch ? 'Every note lights up as it’s played. Nothing is scored.' : 'Back to scoring what you play.', kind: 'info' });
+  };
+  const watchOn = () => {
+    if (prefs.watch) return;
+    prefs.watch = true;
+    save();
+    resetJudge();
+    applyPlayAlong();
+    renderControls();
+  };
+  let neck = null;
+  /** Watch on real guitar: Watch goes on (nothing is scored) and the 3D neck opens over the highway. */
+  function openNeck() {
+    if (!H.tab || !H.song || neckOpen()) return;
+    watchOn();
+    neck = openNeckView({
+      engine: stage.engine,
+      toggle: () => stage.toggle(),
+      tab: H.tab,
+      title: H.song.title,
+      sub: `${H.song.artist || ''}${H.tab.name ? ` · ${H.tab.name}` : ''}`,
+      onClose: () => { neck = null; H.drawnAt = 0; },
+    });
+  }
+  watchMore.onclick = () => {
+    const r = watchBox.getBoundingClientRect();
+    showMenu(r.left, r.bottom + 6, [
+      { label: 'Play song on highway', sub: 'Every note lights up as it’s played', icon: 'eye', onClick: watchOn },
+      { label: 'Watch on real guitar', sub: 'The neck seen from above, with finger numbers', icon: 'neck', onClick: openNeck },
+    ]);
   };
   playAlong.onclick = () => {
     if (!stage.stems().length) return toast({ title: 'Split stems first', message: 'Play along takes your part out of the song, which needs the song’s stems.', kind: 'info' });
@@ -1518,6 +1551,7 @@ export function createHighway(stage) {
   }
 
   function close() {
+    if (neck) neck.close();
     closeTraining();
     H.open = false;
     sing.setOpen(false);
@@ -2000,7 +2034,7 @@ export function createHighway(stage) {
       applyScale();
       // 4.30: a frame rate cap draws fewer pictures; the song clock, listening and scoring above still run every frame
       const cap = LK.fpsCap;
-      if (!cap || !H.drawnAt || now - H.drawnAt >= 1000 / cap - 4) {
+      if (!neck && (!cap || !H.drawnAt || now - H.drawnAt >= 1000 / cap - 4)) { // the 3D neck view is up: skip the highway's own drawing
         const gap = H.drawnAt ? now - H.drawnAt : 16; // the real wait since the last picture (not capped)
         const ddt = cap && H.drawnAt ? Math.min(0.1, gap / 1000) : dt;
         H.drawnAt = now;
@@ -3822,6 +3856,7 @@ export function createHighway(stage) {
     }
     const hasStems = stage.stems().length > 0;
     watchBtn.setAttribute('aria-pressed', String(!!prefs.watch));
+    watchMore.setAttribute('aria-pressed', String(!!prefs.watch));
     editBtn.hidden = !(t && t.mine && t.partId);
     const pa = hasStems && (prefs.playAlong ?? true);
     playAlong.setAttribute('aria-pressed', String(pa));
@@ -3956,7 +3991,7 @@ export function createHighway(stage) {
   document.addEventListener(
     'keydown',
     (e) => {
-      if (!H.open) return;
+      if (!H.open || neckOpen()) return; // the 3D neck view takes the keys while it's up
       // a menu that's open handles its own keys (arrows, Enter, Escape)
       if (document.querySelector('.menu[role="menu"]')) return;
       if (!syncBox.hidden || trainSnap) {
