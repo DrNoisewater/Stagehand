@@ -56,13 +56,17 @@ function dateText(d, o) {
 }
 const fmtDate = (ms, o = { year: 'numeric', month: 'short', day: 'numeric' }) => (ms ? dateText(new Date(ms), o) : '—');
 
+let loadSeq = 0;
 async function load() {
+  const my = ++loadSeq;
   try {
     const [d, t, life] = await Promise.all([api.stats.summary(P.period), api.takes.list(), api.career ? api.career.lifetime().catch(() => null) : null]);
+    if (my !== loadSeq) return; // (a newer look, e.g. another period picked meanwhile, has the say)
     P.data = d;
     P.takes = t || [];
     P.life = life;
   } catch (err) {
+    if (my !== loadSeq) return;
     P.data = null;
   }
   // 4.5: the page refreshes every few seconds while it's open; redraw only when something changed

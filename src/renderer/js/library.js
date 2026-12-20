@@ -4,10 +4,10 @@ import { decorativeImage } from './menu-art.js';
 /** Centre pane: the song table (virtualised) and the cover grid. */
 import { api } from './api.js';
 import { modesHtml, runMode, modesMenu } from './playmodes.js';
-import { isOfficial, state, on, emit, visibleSongs, viewTitle, persistUi, bump, setSelection, setView, accBand, hasPart, loadLibrary, lastSearch, clearSearch, viewHas } from './store.js';
+import { isOfficial, state, on, emit, visibleSongs, viewTitle, persistUi, bump, setSelection, setView, accBand, hasPart, lastSearch, clearSearch, viewHas } from './store.js';
 import { previewSong } from './preview.js';
 import { singerJob } from './singer-upgrade.js';
-import { h, icon, esc, fmtDuration, debounce } from './ui.js';
+import { h, icon, esc, fmtDuration, debounce, perFrame } from './ui.js';
 import * as actions from './actions.js';
 import { addFolder } from './sidebar.js';
 
@@ -801,7 +801,7 @@ export function showSong(id) {
 const ro = new ResizeObserver(debounce(() => renderWindow(), 16));
 ro.observe(scroller);
 
-on('library', render);
+on('library', perFrame(render)); // (a burst of song updates draws the list once)
 // 4.0.4: coming back to a list (after opening a song, or from another list) keeps your place
 const savedTop = new Map();
 const viewKey = () => `${state.layout}|${JSON.stringify(state.view)}`;
@@ -862,9 +862,6 @@ on('search', () => {
 
 buildHead();
 render();
-void hasPart;
-void emit;
-void loadLibrary;
 
 // Your best changes when practice is logged: rebuild the visible rows and tiles.
 // 4.5: and when levels change (badges: song of the week, new bests). Pictures are kept (artkeep).

@@ -36,7 +36,7 @@
 #app .nav-section[aria-current='page'] svg { color:#292016; }
 #app .nav-section:hover:not([aria-current='page']) { background:#393126; color:#f6e9cf; }
 #app .nav-item[aria-current='true'] { background:#3b3428; color:#f7df9f; border-left:2px solid #d4b45e; }
-#app .nav-group-label { font-weight:850; letter-spacing:.12em; color:#c8b78d; }
+
 #app .roadshow-sticker { display:flex; align-items:center; gap:8px; margin:16px 6px 8px; padding:7px; border-block:1px dashed #796951; color:#cfbea0; pointer-events:none; }
 #app .roadshow-sticker img { width:64px; height:76px; object-fit:contain; transform:rotate(-9deg); }
 #app .roadshow-sticker span { max-width:90px; font-size:11px; font-weight:900; line-height:1.2; letter-spacing:.04em; transform:rotate(-3deg); }
@@ -73,11 +73,7 @@
 #app .rknob .ring { filter:drop-shadow(2px 3px 2px #0008); }
 #app .bk { border-radius:2px; border-color:#74654c; background:#302a20; }
 #app .bk-art { height:74px; }
-#app .dis-tabs { border-bottom:2px solid #85613e; }
-#app .dis-card { border-radius:2px; border-color:#65503a; }
-#app .goal-card.earned { border-color:#b9c45e; background:#2c301d; animation:none; }
-#app .gr-hero { background:#36232d; border:1px solid #775165; border-radius:2px; }
-#app .gr-hero h1 { font-stretch:65%; text-transform:uppercase; }
+
 /* All dialogs, wizards, settings panes, downloads and menus inherit the same
    treatment, except while the highway is visible (including its own dialogs). */
 body:not(:has(.highway:not([hidden]))) #overlays { --ink:#f4e8d0; --ink-2:#cec0a6; --ink-3:#b4a68f; --card:#29241e; --rule:#635541; --well:#171410; --focus:#f2d16e; }
@@ -125,16 +121,7 @@ body:not(:has(.highway:not([hidden]))) :is(.menu,.context-menu,.toast) { backgro
 .gear-faceplate .gear-enlarge { margin-inline:auto; }
 .gear-face .gear-hotspot:disabled { cursor:not-allowed; opacity:.45; }
 .gear-faceplate[hidden] { display:none; }
-.drop-pedal-face { position:relative; width:155px; aspect-ratio:936/1681; margin:4px auto 8px; }
-.drop-pedal-face > img { width:100%; height:100%; object-fit:contain; pointer-events:none; }
-.drop-pedal-face .drop-photo-knob { position:absolute; left:49.5%; top:18.5%; width:27%; height:42px; display:block; padding:0; transform:translate(-50%,-50%); touch-action:none; z-index:2; }
-.drop-pedal-face .drop-photo-knob .ring { width:43px; height:43px; background:#1d1b18; border:2px solid #bdb6a4; }
-.drop-pedal-face .drop-photo-knob .kn-name { display:none; }
-.drop-pedal-face .drop-photo-knob .kn-val { position:absolute; top:100%; left:50%; transform:translateX(-50%); background:#17120f; padding:2px 6px; border-radius:2px; color:#fff0d1; white-space:nowrap; }
-.drop-pedal-face .drop-foot { position:absolute; left:49.5%; top:82.7%; transform:translate(-50%,-50%); width:33px; height:33px; border-radius:50%; background:radial-gradient(circle at 35% 30%,#fff,#aaa 40%,#454545 65%,#ddd 70%); border:2px solid #d2d0c7; box-shadow:2px 3px #0008; }
-.drop-pedal-face .drop-foot[aria-pressed='true'] { outline:2px solid #f6c751; outline-offset:3px; }
-.drop-pedal-face .drop-photo-led { position:absolute; left:49.5%; top:71.3%; width:8px; height:8px; transform:translate(-50%,-50%); border-radius:50%; background:#49211b; border:1px solid #210d09; }
-.drop-pedal-face.on .drop-photo-led { background:#ff6444; box-shadow:0 0 7px #ff412e; }
+
 #app .gear-picture.photo-failed > .gear-art,body:not(:has(.highway:not([hidden]))) #overlays .gear-picture.photo-failed > .gear-art,.jam .gear-picture.photo-failed > .gear-art { display:block; }
 .gear-picture.photo-failed > .gear-photo { display:none !important; }
 html[data-decoration='reduced'] #app :is(.identity-art,.roadshow-sticker) { display:none; }
@@ -161,12 +148,6 @@ html[data-decoration='reduced'] #overlays :is(.roadshow-settings-art,.roadshow-c
   #app.page-songs .workspace { grid-template-rows:112px minmax(0,1fr); }
 }
 @media(prefers-reduced-motion:reduce) { #app .btn:hover { transform:none; } }
-
-.drop-position {position:absolute;width:4.8%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:#47100d;pointer-events:none;}
-.drop-position.lit {background:#fff1b3;box-shadow:0 0 5px 2px #ff452a;}
-.drop-momentary {position:absolute;left:79%;top:28.8%;transform:translate(-50%,-50%);width:24px;height:28px;border:1px solid #d5d1c6;border-radius:50%;background:linear-gradient(100deg,#595959,#eee,#535353);}
-.drop-momentary::after {content:'';position:absolute;left:9px;top:11px;width:5px;height:15px;background:linear-gradient(90deg,#aaa,#fff,#777);border:1px solid #555;border-radius:2px;transform-origin:top;}
-.drop-momentary[aria-pressed='true']::after {transform:rotate(180deg);}
 
 @media(max-width:800px) and (max-height:760px) {
   #app.page-songs .workspace { grid-template-rows:112px minmax(200px,1fr) minmax(170px,.65fr); }

@@ -88,9 +88,19 @@ export const keyboard = new (class extends EventTarget {
     if (this.input) this.input.removeEventListener('midimessage', this._msg);
     this.input = null;
     this.on = false;
-    this.held.clear();
-    this.pedal = false;
+    this._letGo();
     this.dispatchEvent(new Event('change'));
+  }
+
+  /** Keys and pedals still down when the keyboard goes away are let up, so no sound keeps ringing. */
+  _letGo() {
+    const at = performance.now();
+    for (const midi of [...this.held.keys()]) this.dispatchEvent(Object.assign(new Event('note'), { midi, vel: 0, on: false, at }));
+    this.held.clear();
+    if (this.pedal) this.dispatchEvent(Object.assign(new Event('pedal'), { down: false, value: 0 }));
+    this.pedal = false;
+    if (this.midPedal) this.dispatchEvent(Object.assign(new Event('midpedal'), { down: false }));
+    this.midPedal = false;
   }
 
   /** Listens to the keyboard you picked, or the first one there is. */
@@ -101,7 +111,7 @@ export const keyboard = new (class extends EventTarget {
     if (want === this.input) return;
     if (this.input) this.input.removeEventListener('midimessage', this._msg);
     this.input = want;
-    this.held.clear();
+    this._letGo();
     if (want) want.addEventListener('midimessage', this._msg);
     else this.error = 'No keyboard found. Plug the piano in by USB and turn it on.';
   }
@@ -124,7 +134,8 @@ export const keyboard = new (class extends EventTarget {
     } else if (kind === 0xb0 && d[1] === 67) {
       this.dispatchEvent(Object.assign(new Event('softpedal'), { down: d[2] >= 64 })); // the soft pedal (left)
     } else if (kind === 0xb0 && d[1] === 66) {
-      this.dispatchEvent(Object.assign(new Event('midpedal'), { down: d[2] >= 64 })); // the middle pedal (sostenuto)
+      this.midPedal = d[2] >= 64;
+      this.dispatchEvent(Object.assign(new Event('midpedal'), { down: this.midPedal })); // the middle pedal (sostenuto)
     }
   }
 })();

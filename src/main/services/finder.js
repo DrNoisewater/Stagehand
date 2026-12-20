@@ -771,7 +771,15 @@ function createFinder(o) {
     site.webContents.on('did-finish-load', () => site && site.webContents.setZoomFactor(zoom));
     site.webContents.loadURL(home).catch(() => {});
     // the Updated CDLC tab can be opened without the address changing: look now and then (a light check)
-    updatesTimer = setInterval(() => checkUpdates().catch(() => {}), 2500);
+    // (one look at a time: a look can take longer than the gap between them)
+    let looking = false;
+    updatesTimer = setInterval(() => {
+      if (looking) return;
+      looking = true;
+      checkUpdates()
+        .catch(() => {})
+        .finally(() => (looking = false));
+    }, 2500);
   }
 
   /** The site's zoom: smaller fits more of its wide table; Fit picks the size that fits the window. */

@@ -133,14 +133,19 @@ class Library extends EventEmitter {
         if (!found.has(np)) this._dropFile(np, true);
       }
 
+      // look at the files 32 at a time (one by one took seconds on big libraries, at every start)
+      const list = [...found];
+      const stats = new Array(list.length);
+      for (let i = 0; i < list.length; i += 32) {
+        const batch = list.slice(i, i + 32);
+        const got = await Promise.all(batch.map(([, p]) => fsp.stat(p).catch(() => null)));
+        got.forEach((st, k) => (stats[i + k] = st));
+      }
       const todo = [];
-      for (const [np, p] of found) {
-        let st;
-        try {
-          st = await fsp.stat(p);
-        } catch (_) {
-          continue;
-        }
+      for (let i = 0; i < list.length; i++) {
+        const [np, p] = list[i];
+        const st = stats[i];
+        if (!st) continue;
         const rec = this.data.files[np];
         if (full || !rec || rec.size !== st.size || rec.mtimeMs !== st.mtimeMs) todo.push({ np, p, st });
         // 4.0.2: files read before Stagehand could find audio stored differently get one more look
@@ -172,9 +177,10 @@ class Library extends EventEmitter {
       this.emit('reset');
     } finally {
       this.scanning = false;
+      if (this._watching) this.watch(); // (a folder whose watch stopped, e.g. a drive plugged back in)
       if (this.rescanQueued) {
         this.rescanQueued = false;
-        setTimeout(() => this.scan(), 50);
+        setTimeout(() => this.scan().catch((e) => this.emit('log', `Library scan failed: ${e.message}`)), 50);
       }
     }
   }
@@ -413,6 +419,7 @@ class Library extends EventEmitter {
 
   // ------------------------------------------------------------- watching --
   watch() {
+    this._watching = true;
     for (const [p, w] of this._watchers) {
       if (!this.data.folders.some((f) => norm(f.path) === p)) {
         w.close();
@@ -426,9 +433,16 @@ class Library extends EventEmitter {
         const w = fs.watch(f.path, { recursive: true }, (_evt, name) => {
           if (!name || !/\.psarc$/i.test(name) || isTemp(path.basename(String(name)))) return;
           clearTimeout(this._watchTimer);
-          this._watchTimer = setTimeout(() => this.scan(), 1500);
+          this._watchTimer = setTimeout(() => this.scan().catch((e) => this.emit('log', `Library scan failed: ${e.message}`)), 1500);
         });
-        w.on('error', () => {});
+        // a drive that went away: drop the watch, the next scan starts it again
+        w.on('error', (e) => {
+          this.emit('log', `Stopped watching ${f.path}: ${e.message}`);
+          try {
+            w.close();
+          } catch (_) {}
+          if (this._watchers.get(key) === w) this._watchers.delete(key);
+        });
         this._watchers.set(key, w);
       } catch (_) {
         /* recursive watch unsupported: manual rescan only */
@@ -437,6 +451,7 @@ class Library extends EventEmitter {
   }
 
   close() {
+    this._watching = false;
     for (const w of this._watchers.values()) w.close();
     this._watchers.clear();
   }

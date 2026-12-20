@@ -315,13 +315,27 @@ async function boot() {
   loadTones()
     .catch((err) => console.warn('Tones failed to load', err))
     .finally(() => rig.autoStart().catch((err) => console.warn('Guitar failed to start', err)));
+  // your best scores are asked for alongside the songs, so the list usually draws once, with them
+  let bestIn = false;
+  const firstBest = api.stats
+    .best()
+    .then((b) => {
+      state.best = b || {};
+      bestIn = true;
+    })
+    .catch(() => {});
   await loadLibrary();
+  const drawnWithBest = bestIn;
+  firstBest.then(() => {
+    if (drawnWithBest || !bestIn) return;
+    bump();
+    emit('best');
+  });
   // 4.1.4: newer Stagehand on GitHub: a button in the menu, and a note once
   import('./updates.js').then((u) => u.initUpdates()).catch((err) => console.warn('Updates failed to start', err));
   // 4.1.2: a fresh install with no songs is offered Getting started (once; "Not now" is fine)
   import('./guide.js').then((g) => g.offerGuide()).catch((err) => console.warn('Getting started failed', err));
   loadRocksmith();
-  loadBest();
   searchbox.sync();
   discover.init().catch((err) => console.warn('Discover failed to start', err));
   // Pick up changes made in the game while Stagehand was in the background.

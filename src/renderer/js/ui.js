@@ -459,6 +459,18 @@ export function debounce(fn, ms) {
   };
 }
 
+/** fn at most once a picture, however often it's asked for (a burst of updates draws once). */
+export function perFrame(fn) {
+  let id = 0;
+  return () => {
+    if (!id)
+      id = requestAnimationFrame(() => {
+        id = 0;
+        fn();
+      });
+  };
+}
+
 export function isTyping() {
   const a = document.activeElement;
   return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable);

@@ -408,6 +408,7 @@ class WebBackend {
     if (this.ctx) this.ctx.close().catch(() => {});
     this.ctx = null;
     this.node = null;
+    this.sp = this.spQuiet = null; // (they belonged to the closed sound; a new start makes new ones)
   }
 
   async setSink(id) {
@@ -466,7 +467,7 @@ class WebBackend {
     if (!this.ctx || !this.src) return;
     if (on && !this.sp) {
       this.sp = this.ctx.createScriptProcessor(2048, 1, 1);
-      const quiet = this.ctx.createGain();
+      const quiet = (this.spQuiet = this.ctx.createGain());
       quiet.gain.value = 0;
       this.sp.onaudioprocess = (e) => this.rig._feedTaps(new Float32Array(e.inputBuffer.getChannelData(0)));
       this.src.connect(this.sp);
@@ -476,8 +477,9 @@ class WebBackend {
       try {
         this.src.disconnect(this.sp);
         this.sp.disconnect();
+        if (this.spQuiet) this.spQuiet.disconnect();
       } catch (_) {}
-      this.sp = null;
+      this.sp = this.spQuiet = null;
     }
   }
 
@@ -676,7 +678,7 @@ export class Rig extends EventTarget {
     }};
     this._monitors=this._monitors||new Set();this._monitors.add(listener);backend._cmd({cmd:'monitor',on:1});
     let timeout;try{await Promise.race([ready,new Promise((_,reject)=>timeout=setTimeout(()=>reject(Error('Recording audio is unavailable. Reinstall the updated Stagehand audio helper.')),3000))]);}catch(e){alive=false;this._monitors.delete(listener);if(!this._monitors.size)backend._cmd({cmd:'monitor',on:0});await ctx.close();throw e;}finally{clearTimeout(timeout);}
-    return {ctx,node,close:()=>{alive=false;this._monitors.delete(listener);if(!this._monitors.size)backend._cmd({cmd:'monitor',on:0});ctx.close();}};
+    return {ctx,node,close:()=>{alive=false;this._monitors.delete(listener);if(!this._monitors.size)backend._cmd({cmd:'monitor',on:0});ctx.close().catch(()=>{});}};
   }
 
   /** Listen to the raw guitar (before the amp), e.g. for recording. fn(Float32Array) */

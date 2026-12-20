@@ -1082,16 +1082,36 @@ function setHex(c, hex) {
   c.setRGB(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255, THREE.LinearSRGBColorSpace);
 }
 
-// pictures are loaded and prepared once (softened copy + a "lights" copy for the beat)
+// pictures are loaded and prepared once (softened copy + a "lights" copy for the beat);
+// only the few used last are kept (each holds two big pictures; venues that change by themselves piled up)
 const PHOTOS = new Map();
+const PHOTO_KEEP = 4;
+let lastPhoto = '';
 function photoTextures(name) {
   let p = PHOTOS.get(name);
-  if (p) return p;
+  if (p) {
+    if (lastPhoto !== name) {
+      PHOTOS.delete(name); // (most recently used last)
+      PHOTOS.set(name, p);
+      lastPhoto = name;
+    }
+    return p;
+  }
+  while (PHOTOS.size >= PHOTO_KEEP) {
+    const [old, q] = PHOTOS.entries().next().value;
+    PHOTOS.delete(old);
+    q.dead = true;
+    if (q.soft) q.soft.dispose();
+    if (q.lit) q.lit.dispose();
+    q.soft = q.lit = null;
+    q.ready = false;
+  }
+  lastPhoto = name;
   p = { ready: false, w: 16, h: 9, soft: null, lit: null };
   const img = new Image();
   img.decoding = 'async';
   const build = () => {
-    if (p.ready) return;
+    if (p.ready || p.dead) return;
     const w = img.naturalWidth;
     const h = img.naturalHeight;
     const mk = (cw, ch, filter) => {

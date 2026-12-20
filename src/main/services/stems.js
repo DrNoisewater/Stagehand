@@ -103,6 +103,38 @@ class StemService extends EventEmitter {
     return this.index;
   }
 
+  /** The same index, read without blocking (at start, with many split songs, this took a moment). */
+  async _idxAsync() {
+    const index = new Map();
+    let names = [];
+    try {
+      names = (await fsp.readdir(this.dir, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name);
+    } catch (_) {}
+    const metaKey = async (name, key8) => {
+      for (const model of Object.keys(MODELS)) {
+        try {
+          const meta = JSON.parse(await fsp.readFile(path.join(this.dir, name, model, 'meta.json'), 'utf8'));
+          return meta.key && meta.key.startsWith(key8) ? meta.key : null;
+        } catch (_) {}
+      }
+      return null;
+    };
+    for (let i = 0; i < names.length; i += 32) {
+      const batch = names.slice(i, i + 32);
+      const keys = await Promise.all(
+        batch.map((name) => {
+          if (KEY_RE.test(name)) return { key: name, bare: true }; // the old layout: the bare key
+          const m = /\[([a-f0-9]{8})\]$/.exec(name);
+          return m ? metaKey(name, m[1]).then((key) => key && { key }) : null;
+        })
+      );
+      // (as _idx: a named folder wins over an old bare-key one)
+      batch.forEach((name, k) => keys[k] && (!keys[k].bare || !index.has(keys[k].key)) && index.set(keys[k].key, name));
+    }
+    if (!this.index) this.index = index; // (something that looked meanwhile already has one)
+    return this.index;
+  }
+
   /** The folder that holds (or will hold) this key's stems. */
   keyDir(key) {
     return path.join(this.dir, this._idx().get(key) || key);
@@ -216,7 +248,7 @@ class StemService extends EventEmitter {
       // splits that never finished (the app closed, or the PC stopped)
       await fsp.rm(path.join(this.dir, '.work'), { recursive: true, force: true });
       this.index = null;
-      this._idx();
+      await this._idxAsync();
     } catch (err) {
       this.log(`Stems: start failed: ${err.message}`);
     }

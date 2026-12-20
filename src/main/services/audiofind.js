@@ -25,6 +25,7 @@ const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const { Psarc } = require('../core/psarc');
+const { writeTextAtomic } = require('../core/files');
 const { fnv1, parseBank, bankEvents, bankSongMedia } = require('../core/wwise');
 
 const WEM = /\.(wem|ogg)$/i;
@@ -100,10 +101,7 @@ class AudioFinder {
     const files = {};
     for (const [p, rec] of this.files) files[p] = rec;
     try {
-      await fsp.mkdir(path.dirname(this.cacheFile), { recursive: true });
-      const tmp = `${this.cacheFile}.tmp`;
-      await fsp.writeFile(tmp, JSON.stringify({ v: INDEX_VERSION, files }));
-      await fsp.rename(tmp, this.cacheFile);
+      await writeTextAtomic(this.cacheFile, JSON.stringify({ v: INDEX_VERSION, files }));
     } catch (err) {
       this.log(`Audio search: index not saved: ${err.message}`);
     }

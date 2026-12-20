@@ -36,28 +36,6 @@ export function vocalOnly(tune, lead) {
   return tune.filter((n, k) => !echo[k]);
 }
 
-/** What the band's charts play at a moment: (t) => Set of note names (0-11), for reading in-between sung notes. */
-export function soundingAt(...tabs) {
-  const events = tabs.flatMap((t) => partEvents(t)).sort((a, b) => a.t - b.t);
-  return (t) => {
-    const out = new Set();
-    let lo = 0;
-    let hi = events.length;
-    while (lo < hi) {
-      const m = (lo + hi) >> 1;
-      if (events[m].t <= t) lo = m + 1;
-      else hi = m;
-    }
-    // the notes struck in the last half second (or still held), and any struck right now
-    for (let i = lo - 1; i >= 0 && events[i].t > t - 2; i--) {
-      const e = events[i];
-      if (e.t >= t - 0.5 || e.end > t) for (const m of e.midis) out.add(pc(m));
-    }
-    for (let i = lo; i < events.length && events[i].t < t + 0.08; i++) for (const m of events[i].midis) out.add(pc(m));
-    return out;
-  };
-}
-
 /** Where the singer sings: lines of words (or tune notes) with less than `gap` seconds between them. */
 export function singingSpans(tune, lyrics, gap = 1.6) {
   const marks = [];

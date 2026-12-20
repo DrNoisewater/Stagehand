@@ -442,7 +442,3 @@ export function isOfficial(s) {
   return !!s && !!s.official;
 }
 
-/** A file with no creator stamp (official DLC, or a custom made without one): its audio may be in another file. */
-export function noStamp(s) {
-  return !!s && !s.toolkit && !s.author && !s.packageVersion;
-}
