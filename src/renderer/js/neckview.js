@@ -506,6 +506,44 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
   const sh = (x) => 0.26 + (0.3 * Math.min(x, I.L)) / I.L;
   const dotX = (fr) => (fr <= 0.001 ? -0.75 : fx(fr) - 0.4 * (fx(fr) - fx(fr - 1)));
   const dirOf = (s) => (s >= I.n / 2 ? 1 : -1); // treble strings bend toward the low strings, low strings away
+  // a string's tube: points along it, a ring of points round each; reshaped in place by shapeTube
+  const TUBE_SEG = 240, TUBE_RAD = 10;
+  const RING_SIN = Float32Array.from({ length: TUBE_RAD + 1 }, (_, j) => Math.sin((j / TUBE_RAD) * Math.PI * 2));
+  const RING_COS = Float32Array.from({ length: TUBE_RAD + 1 }, (_, j) => -Math.cos((j / TUBE_RAD) * Math.PI * 2));
+  const tubePts = new Float32Array((TUBE_SEG + 1) * 3), _tp = new THREE.Vector3();
+  function shapeTube(geo, f, a, b, rad) {
+    for (let i = 0; i <= TUBE_SEG; i++) {
+      f(a + ((b - a) * i) / TUBE_SEG, _tp);
+      tubePts[i * 3] = _tp.x;
+      tubePts[i * 3 + 1] = _tp.y;
+      tubePts[i * 3 + 2] = _tp.z;
+    }
+    const P = geo.attributes.position.array, Nn = geo.attributes.normal.array;
+    for (let i = 0; i <= TUBE_SEG; i++) {
+      const i0 = Math.max(0, i - 1) * 3, i1 = Math.min(TUBE_SEG, i + 1) * 3;
+      let tx = tubePts[i1] - tubePts[i0], ty = tubePts[i1 + 1] - tubePts[i0 + 1], tz = tubePts[i1 + 2] - tubePts[i0 + 2];
+      const tl = Math.hypot(tx, ty, tz) || 1;
+      tx /= tl;
+      ty /= tl;
+      tz /= tl;
+      // the ring's sides: N = up × T, B = T × N (the string runs along the neck, never straight up)
+      const nl = Math.hypot(tz, tx) || 1, nx = tz / nl, nz = -tx / nl;
+      const bx = ty * nz, by = tz * nx - tx * nz, bz = -ty * nx;
+      const px = tubePts[i * 3], py = tubePts[i * 3 + 1], pz = tubePts[i * 3 + 2];
+      for (let j = 0; j <= TUBE_RAD; j++) {
+        const k = (i * (TUBE_RAD + 1) + j) * 3, c = RING_COS[j], sn = RING_SIN[j];
+        const ox = c * nx + sn * bx, oy = sn * by, oz = c * nz + sn * bz;
+        Nn[k] = ox;
+        Nn[k + 1] = oy;
+        Nn[k + 2] = oz;
+        P[k] = px + rad * ox;
+        P[k + 1] = py + rad * oy;
+        P[k + 2] = pz + rad * oz;
+      }
+    }
+    geo.attributes.position.needsUpdate = true;
+    geo.attributes.normal.needsUpdate = true;
+  }
   class SCurve extends THREE.Curve {
     constructor(f, a, b) {
       super();
@@ -650,13 +688,15 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
     rbox(1.5, 1.0, zb + 1.2, M.chrome, L + 5.2, -0.9, 0, 0.42);
     for (const zz of [-1, 1]) cyl(0.42, 0.9, M.chrome, L + 5.2, -1.1, zz * (zb / 2 + 0.85), 'y');
     windTex.repeat.set((L + 5) / (I.r[0] * 1.1) / 8, 1);
-    // the strings themselves are rebuilt each picture (they bend and ring)
+    // the strings are made once and reshaped in place each picture (they bend and ring);
+    // making a new tube per ringing string every picture made chords stutter
     strings = [];
     for (let s = 0; s < n; s++) {
-      const m = new THREE.Mesh(undefined, s < I.wound ? M.wound : M.plain);
+      const m = new THREE.Mesh(new THREE.TubeGeometry(new SCurve(stringFn(s, null), 0, L + 5), TUBE_SEG, I.r[s] * 1.4, TUBE_RAD), s < I.wound ? M.wound : M.plain);
       m.castShadow = true;
+      m.frustumCulled = false; // (it moves; its first bounds would go stale)
       group.add(m);
-      strings.push({ m, key: '-' });
+      strings.push({ m, key: '-', glow: Array.from({ length: 65 }, () => new THREE.Vector3()) });
     }
     // fret numbers, small, along the player's edge of the neck
     fretNums = [];
@@ -1241,19 +1281,15 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
       S.n = n;
       if (k !== S.key) {
         S.key = k;
-        if (S.m.geometry) S.m.geometry.dispose();
-        S.m.geometry = new THREE.TubeGeometry(new SCurve(stringFn(s, st), 0, I.L + 5), 240, I.r[s] * 1.4, 10);
+        shapeTube(S.m.geometry, stringFn(s, st), 0, I.L + 5, I.r[s] * 1.4);
       }
     }
     // a picked string glows in its colour, brightest just after the pick, fading as it rings out
     for (let s = 0; s < I.n; s++) {
       const st = strings[s].st;
       if (!st) continue;
-      const x0 = st.fr > 0 ? fx(st.fr) : 0, f = stringFn(s, { fr: st.fr, off: st.off, amp: 0 }), pts = [];
-      for (let i = 0; i <= 64; i++) {
-        f(x0 + ((I.L - x0) * i) / 64, _a);
-        pts.push(_a.clone());
-      }
+      const x0 = st.fr > 0 ? fx(st.fr) : 0, f = stringFn(s, { fr: st.fr, off: st.off, amp: 0 }), pts = strings[s].glow;
+      for (let i = 0; i <= 64; i++) f(x0 + ((I.L - x0) * i) / 64, pts[i]);
       const e = st.env, r = I.r[s];
       ribbon(pts, (u) => 0.1 + 0.16 * e * Math.sin(Math.PI * u) ** 0.6, rgb(s), (u) => 0.09 * (0.3 + e) * Math.sin(Math.PI * Math.min(1, u * 1.15)) ** 0.4, 7, 0.95);
       ribbon(pts, r * 1.2 + 0.01, rgb(s, 1.2), (u) => (0.22 + 0.4 * e) * (1 - 0.7 * u), 9, 0.35);

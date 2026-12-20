@@ -50,7 +50,7 @@
 .tkc-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .1); color: var(--ink); font-weight: 650; font-size: 12.5px; animation: tkc-in .35s cubic-bezier(.2, 1.4, .4, 1) both; }
 .tkc-chip .i { width: 14px; height: 14px; }
 .tkc-chip.tkc-name { background: transparent; border-style: dashed; color: var(--ink-2); font-weight: 700; }
-.tkc-chip.tkc-check { color: var(--tungsten); border-color: rgba(255, 181, 71, .5); background: rgba(255, 181, 71, .1); }
+
 @keyframes tkc-in { from { opacity: 0; transform: translateY(6px) scale(.92); } }
 :root[data-calm='true'] :is(.tkc-sweep, .tkc-dot, .tkc-chip) { animation: none; }
 @media (prefers-reduced-motion: reduce) { :is(.tkc-sweep, .tkc-dot, .tkc-chip) { animation: none; } }

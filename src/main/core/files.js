@@ -191,10 +191,32 @@ async function readWavInfo(file) {
   }
 }
 
-async function writeJsonAtomic(file, value) {
+// Saves of one file wait for the one before, so a slow older save can't land after a newer one.
+const writing = new Map();
+
+function writeJsonAtomic(file, value) {
+  let text;
+  try {
+    text = JSON.stringify(value, null, 1); // what it holds now, even if it waits its turn
+  } catch (err) {
+    return Promise.reject(err);
+  }
+  return writeTextAtomic(file, text);
+}
+
+/** Writes beside the file, then swaps it in, so a crash never leaves half a file. */
+function writeTextAtomic(file, text) {
+  const run = (writing.get(file) || Promise.resolve()).then(() => swapIn(file, text));
+  const mine = run.catch(() => {});
+  writing.set(file, mine);
+  mine.then(() => writing.get(file) === mine && writing.delete(file));
+  return run;
+}
+
+async function swapIn(file, text) {
   const tmp = `${file}.${crypto.randomBytes(3).toString('hex')}.tmp`;
   await fsp.mkdir(path.dirname(file), { recursive: true });
-  await fsp.writeFile(tmp, JSON.stringify(value, null, 1));
+  await fsp.writeFile(tmp, text);
   try {
     await fsp.rename(tmp, file);
   } catch (err) {
@@ -235,4 +257,4 @@ async function dirSize(dir) {
   return total;
 }
 
-module.exports = { unzip, zipList, zipExtract, sha1File, moveFile, readWavInfo, writeJsonAtomic, readJson, dirSize };
+module.exports = { unzip, zipList, zipExtract, sha1File, moveFile, readWavInfo, writeJsonAtomic, writeTextAtomic, readJson, dirSize };

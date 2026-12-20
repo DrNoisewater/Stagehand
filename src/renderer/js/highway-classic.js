@@ -360,7 +360,8 @@ export function createClassicHighway(stage) {
       if (name === 'you') v = rig.on ? Math.sqrt((rig.levels() || {}).output || 0) * 1.5 : 0;
       else if (name === 'master') v = Math.sqrt(stage.engine.masterLevel ? stage.engine.masterLevel() : 0) * 1.4;
       else v = stage.engine.level(stage.trackIndex(name)) * 2.6;
-      el.style.width = `${Math.min(100, v * 100)}%`;
+      const w = Math.round(Math.min(100, v * 100) * 2) / 2; // (only when it moved: no style work for a still meter)
+      if (el._w !== w) el.style.width = `${(el._w = w)}%`;
     }
   }
 
@@ -564,7 +565,11 @@ export function createClassicHighway(stage) {
       processEvents(vis);
       followTone(H.clock);
       draw(vis, dt);
-      root.classList.toggle('hw-quiet', eng.playing && now - lastInteraction > 2500 && !mixOpen && !document.querySelector('.menu[role="menu"]') && !root.querySelector(':focus-visible'));
+      // (four times a second is plenty: looking through the page every picture slowed it)
+      if (now - (H.quietAt || 0) > 250) {
+        H.quietAt = now;
+        root.classList.toggle('hw-quiet', eng.playing && now - lastInteraction > 2500 && !mixOpen && !document.querySelector('.menu[role="menu"]') && !root.querySelector(':focus-visible'));
+      }
       updateHud(H.clock);
       updateMixLevels();
       H.raf = requestAnimationFrame(step);

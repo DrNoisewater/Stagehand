@@ -8,7 +8,7 @@ import './jam.js';
 import { api } from './api.js';
 import { state, on, setView, setPage, loadLibrary, emit, rsListIds, rsListLabel, rsListKeys, accBand, hasPart, missingParts } from './store.js';
 const storeFns = { accBand };
-import { h, icon, esc, showMenu, confirmDialog, toast, morph } from './ui.js';
+import { h, icon, esc, showMenu, confirmDialog, toast, morph, perFrame } from './ui.js';
 import { counts as discoverCounts } from './discover.js';
 import { updateLabel, openUpdate } from './updates.js';
 import { unreadAll } from './room.js';
@@ -59,7 +59,11 @@ function item({ kind, id, label, iconName, count, cls = '', onContext, drop, cur
     b.addEventListener('drop', (e) => {
       b.classList.remove('drop-target');
       const ids = JSON.parse(e.dataTransfer.getData('application/x-stagehand-songs') || '[]');
-      if (ids.length) drop(ids);
+      // a drop that fails says so (it used to do nothing, as if the songs were added)
+      if (ids.length)
+        Promise.resolve()
+          .then(() => drop(ids))
+          .catch((err) => toast({ title: 'Couldn’t add the songs', message: (err && err.message) || 'Try again in a moment.', kind: 'err' }));
     });
   }
   return b;
@@ -495,7 +499,7 @@ export async function addFolder(p) {
   }
 }
 
-on('library', render);
+on('library', perFrame(render)); // (a burst of song updates builds the menu once)
 // Backstage's count of new messages
 let lastUnread = 0;
 const roomCount = () => {

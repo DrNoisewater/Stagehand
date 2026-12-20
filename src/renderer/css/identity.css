@@ -51,7 +51,7 @@ html[data-decoration='reduced'] .identity-art-wrap { display:none; }
 .nav-section[aria-current='page'] svg { color:var(--select); filter:none; }
 .nav-section:hover { background:#282f33; }
 .nav-sub { padding-left:15px; }
-.nav-group-label { color:var(--ink-3); }
+
 .nav-item[aria-current='true'] { background:#253536; color:#d8ffff; }
 .guitar-card { border-radius:6px; background:#1c2422; border-color:#3a5046; box-shadow:none; padding:11px; }
 .guitar-card.idle { background:#21262a; border-color:#41494f; }
@@ -133,11 +133,9 @@ html[data-decoration='reduced'] .identity-art-wrap { display:none; }
 /* Progress and results: rewards earn the emphasis, not every card. */
 #page-progress { background:#171b1c; }
 .prog-head h1 { font-size:22px; }
-.ptile { border-top:2px solid var(--gel); }
+
 .pt-value { font-weight:850; font-stretch:82%; }
-.goal-card { border-radius:7px; }
-.goal-card.earned { border-color:#91be65; background:#243024; }
-.lv-panel { border-radius:8px; box-shadow:none; }
+
 .lvup-card { border-radius:10px; box-shadow:0 8px 40px #0008; }
 .hw-card { background:#181d20f5; border-color:#5a686c; border-radius:10px; }
 /* Backstage keeps earned passes and real identities, with a cleaner poster wall. */
@@ -147,16 +145,15 @@ html[data-decoration='reduced'] .identity-art-wrap { display:none; }
 .gr-neon.page-title { color:#f9c1dd; -webkit-text-stroke:0; filter:none; font-weight:900; font-stretch:65%; letter-spacing:-.02em; font-size:30px; }
 .gr-neon .gr-tube { animation:none; }
 .gr-sub { color:var(--ink-2); }
-.gr-clip { border-radius:6px; transform:none; background:#27222b; border-color:#51434f; }
-.gr-clip:hover { transform:none; border-color:#d29abd; }
+
 .gr-thread { border-radius:7px; background:#1e1d22; border-color:#4b414d; }
 .gr-bubble { background:#302b34; border-radius:7px 7px 7px 2px; }
 .gr-msg.out .gr-bubble { border-radius:7px 7px 2px 7px; background:#46374d; }
 /* Playing: chrome only. No selectors here affect canvas, strings, notes or frets. */
 .hw-top, .hw-bottom, .hw-dock, .np-head { --deck:#1b2023; --rule:#424d52; }
 .hw-top { background:linear-gradient(#0f1419e8,#0f141900); }
-.hw-chip, .hw-btn { border-radius:5px; }
-.hw-mix, .hw-repeat, .hw-tonepanel, .np-pane { background:#191f23ed; border-color:#455158; }
+.hw-chip { border-radius:5px; }
+.hw-mix, .np-pane { background:#191f23ed; border-color:#455158; }
 .hw-bottom { border-top:1px solid #ffffff12; }
 .hw-title { font-weight:800; }
 .np-side { background:#171d21; border-color:#414b51; }
@@ -263,7 +260,7 @@ html[data-decoration='reduced'] .identity-kicker::before { display:none; }
 html[data-decoration='reduced'] .identity-kicker { color:var(--poster); }
 .gs-modal .gs { background:#1c2226; }
 .gs-modal .gs-steps { background:#151a1e; border-color:var(--rule); }
-.gs-modal h3, .gs-modal .gs-title { font-stretch:80%; }
+.gs-modal h3 { font-stretch:80%; }
 .gs-modal .gs-card { border-radius:7px; border-color:var(--rule); }
 @media (max-width:800px) {
   #app.page-songs .workspace { grid-template-rows:116px minmax(200px,1fr) minmax(170px,.65fr); }

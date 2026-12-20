@@ -163,14 +163,6 @@
 /* ------------------------------------------- the highway venue picker (locks) */
 .hw-venue.locked { position:relative; }
 .hw-venue.locked img, .hw-venue.locked i { filter:grayscale(.7) brightness(.55); }
-.hw-venue-preview { display:grid; grid-template-columns:200px minmax(0,1fr); gap:14px; align-items:center; margin-top:8px; padding:10px; border-radius:10px; background:#0008; border:1px solid #ffffff1a; }
-.hw-venue-preview .pv-pic { width:200px; height:112px; border-radius:8px; overflow:hidden; background:#000; }
-.hw-venue-preview .pv-pic img, .hw-venue-preview .pv-pic .vsw { width:100%; height:100%; object-fit:cover; display:block; }
-.hw-venue-preview b { display:block; font-size:17px; }
-.hw-venue-preview p { margin:4px 0 8px; color:#cfc6b6; font-size:13px; }
-.hw-venue-preview .pv-bar { height:7px; border-radius:4px; background:#ffffff14; overflow:hidden; }
-.hw-venue-preview .pv-bar i { display:block; height:100%; background:linear-gradient(90deg,#33c8e0,#9bdb5a); }
-.hw-venue-preview small { color:#a99f8f; }
 
 /* ------------------------------------------------- milestone celebrations */
 .lvup.milestone .lvup-card { transform:scale(1.12); }
@@ -187,7 +179,7 @@
 .lvup.calm .lvup-lights, .lvup.calm .lvup-burst { display:none; }
 @media (prefers-reduced-motion: reduce) { .lvup-lights i { animation:none; } .pg-xpbar i { transition:none; } }
 .tier-immortal { --t1:#ffe08a; --t2:#ff6bd5; }
-.lv-medal.tier-immortal, .pg-level.tier-immortal { background:linear-gradient(135deg,#fff3c4,#ffd36b 35%,#ff9ad5 70%,#9ad7ff); color:#2a1606; }
+.pg-level.tier-immortal { background:linear-gradient(135deg,#fff3c4,#ffd36b 35%,#ff9ad5 70%,#9ad7ff); color:#2a1606; }
 .gr-pass.tier-immortal .gr-badge { box-shadow:0 16px 26px -12px #000,0 0 0 2px #ffd36b,0 0 30px -2px #ffd36b,0 0 50px -6px #ff9ad5; }
 
 /* ======================================================= Rehearsal Room */
@@ -310,7 +302,7 @@ html[data-look='opera'] #app .sbadge { border-radius:2px; font-family:var(--rr-m
 .dc.compact .dc-amt { font-size:32px; }
 .dc.compact .dc-step { height:30px; font-size:12px; }
 /* the old photo pedal is gone from the Play card */
-.drop-pedal-face { display:none !important; }
+
 html[data-look='opera'] #app .dc { border-radius:3px; }
 
 /* ============================================ configuration windows (4.5)

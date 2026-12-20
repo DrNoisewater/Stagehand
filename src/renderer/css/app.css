@@ -134,14 +134,9 @@ svg.i.fill {
 #app.idle {
   grid-template-rows: var(--titlebar-h) minmax(0, 1fr) 0 64px;
 }
-#app.idle .stage-resizer {
-  visibility: hidden;
-}
+
 #app.idle .stage-body {
   display: none;
-}
-#app.resizing {
-  transition: none;
 }
 
 .workspace {
@@ -505,10 +500,7 @@ kbd {
   width: 22px;
   height: 22px;
 }
-.nav-actions {
-  display: flex;
-  gap: 2px;
-}
+
 .nav-label .icon-btn:disabled {
   opacity: 0.3;
 }
@@ -871,45 +863,6 @@ kbd {
 }
 .stars:hover button.hot {
   color: var(--tungsten-hi);
-}
-
-.stem-dot {
-  width: 22px;
-  height: 14px;
-  display: flex;
-  align-items: flex-end;
-  gap: 2px;
-}
-.stem-dot i {
-  flex: 1;
-  border-radius: 1px;
-  background: var(--rule);
-}
-.stem-dot.ready i:nth-child(1) {
-  background: var(--gel-guitar);
-  height: 70%;
-}
-.stem-dot.ready i:nth-child(2) {
-  background: var(--gel-bass);
-  height: 100%;
-}
-.stem-dot.ready i:nth-child(3) {
-  background: var(--gel-vocals);
-  height: 55%;
-}
-.stem-dot i {
-  height: 40%;
-}
-.stem-dot.busy i {
-  background: var(--tungsten);
-  animation: eq 1s ease-in-out infinite;
-  transform-origin: bottom;
-}
-.stem-dot.busy i:nth-child(2) {
-  animation-delay: -0.33s;
-}
-.stem-dot.busy i:nth-child(3) {
-  animation-delay: -0.66s;
 }
 
 /* grid view */
@@ -1291,43 +1244,14 @@ kbd {
 }
 
 /* ---------------------------------------------------------- the stage -- */
-.stage-resizer {
-  cursor: row-resize;
-  background: var(--house);
-  border-top: 1px solid var(--rule-soft);
-  position: relative;
-}
-.stage-resizer::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 2px;
-  width: 36px;
-  height: 3px;
-  margin-left: -18px;
-  border-radius: 2px;
-  background: var(--rule);
-  opacity: 0;
-  transition: opacity 0.15s;
-}
-.stage-resizer:hover::after {
-  opacity: 1;
-}
+
 .stage {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   min-height: 0;
   background: #131517;
 }
-.stage-head {
-  display: grid;
-  grid-template-columns: minmax(200px, 1fr) auto minmax(200px, 1fr);
-  align-items: center;
-  gap: 18px;
-  height: 64px;
-  padding: 0 16px;
-  border-bottom: 1px solid var(--rule-soft);
-}
+
 .np {
   display: flex;
   align-items: center;
@@ -1371,28 +1295,7 @@ kbd {
   align-items: center;
   gap: 10px;
 }
-.play-btn {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  border: 0;
-  display: grid;
-  place-items: center;
-  background: var(--ink);
-  color: var(--house);
-  transition: transform 0.12s var(--ease), background 0.12s;
-}
-.play-btn:hover {
-  transform: scale(1.06);
-  background: #fff;
-}
-.play-btn svg {
-  width: 18px;
-  height: 18px;
-}
-.play-btn:disabled {
-  opacity: 0.35;
-}
+
 .timecode {
   min-width: 120px;
   font-variant-numeric: tabular-nums;
@@ -1405,12 +1308,7 @@ kbd {
   color: var(--ink-3);
   font-weight: 450;
 }
-.stage-right {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 12px;
-}
+
 .vol {
   display: flex;
   align-items: center;
@@ -2457,11 +2355,7 @@ input[type='range'].fader:hover::-webkit-slider-thumb {
   margin: 10px auto;
   padding: 26px 0;
 }
-.dv-progress {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
+
 .dv-loading.col .fine {
   margin: 0;
   text-align: center;
@@ -3117,10 +3011,7 @@ ol.how-steps {
   display: grid;
   gap: 10px;
 }
-ol.how-steps.cols3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
+
 ol.how-steps li {
   counter-increment: step;
   display: grid;
@@ -3413,9 +3304,7 @@ ol.how-steps li b {
   .dv-row.head > :nth-child(4) {
     display: none;
   }
-  ol.how-steps.cols3 {
-    grid-template-columns: minmax(0, 1fr);
-  }
+
   .stats {
     grid-template-columns: 1fr 1fr 1fr;
   }
@@ -3425,29 +3314,12 @@ ol.how-steps li b {
 }
 
 /* ------------------------------------------------------------ tab view -- */
-.stage-right .seg button svg {
-  width: 14px;
-  height: 14px;
-}
+
 #app.idle .tab-view {
   display: none;
 }
 /* The hidden list and resizer leave the grid, so the stage takes the second row. */
-#app.tab-max {
-  grid-template-rows: var(--titlebar-h) minmax(0, 1fr);
-}
-.stage-right .seg button {
-  white-space: nowrap;
-}
-@media (max-width: 1360px) {
-  .stage-right .spectrum {
-    display: none;
-  }
-}
-#app.tab-max .workspace,
-#app.tab-max .stage-resizer {
-  display: none;
-}
+
 .tab-view {
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
@@ -3467,16 +3339,7 @@ ol.how-steps li b {
 .tab-bar .grow {
   flex: 1;
 }
-.tab-sep {
-  width: 1px;
-  height: 22px;
-  background: var(--rule);
-  margin: 0 4px;
-}
-.tab-label {
-  color: var(--ink-3);
-  font-size: 12px;
-}
+
 .tab-parts {
   display: flex;
   gap: 6px;
@@ -3498,10 +3361,7 @@ ol.how-steps li b {
 .tab-parts .chip[aria-pressed='true'] .sub {
   color: #d9a35a;
 }
-.tab-speed button {
-  font-variant-numeric: tabular-nums;
-  padding: 0 8px;
-}
+
 .tab-toggle {
   display: inline-flex;
   align-items: center;
@@ -4127,18 +3987,7 @@ ol.how-steps li b {
 }
 .hw-play svg { width: 20px; height: 20px; fill: currentColor; }
 .hw-time { font: 700 15px var(--font); font-variant-numeric: tabular-nums; color: var(--ink-2); }
-.hw-label { font-size: 12px; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.08em; }
-.hw-speed { display: flex; border: 1px solid var(--rule); border-radius: 16px; overflow: hidden; }
-.hw-speed button {
-  height: 30px;
-  padding: 0 10px;
-  border: 0;
-  background: rgba(28, 35, 55, 0.85);
-  color: var(--ink-2);
-  font: 600 12px var(--font);
-  cursor: pointer;
-}
-.hw-speed button[aria-pressed='true'] { background: var(--tungsten); color: var(--tungsten-ink); }
+
 .hw-score { display: flex; align-items: baseline; gap: 6px; font-size: 13px; color: var(--ink-3); }
 .hw-score b { font-size: 22px; font-weight: 800; color: var(--ink); margin-left: 12px; font-variant-numeric: tabular-nums; }
 .hw-score span b { font-size: 13px; margin: 0; color: var(--tungsten-hi); }
@@ -4165,7 +4014,7 @@ ol.how-steps li b {
 .hw-st-spin { width: 22px; height: 22px; border-radius: 50%; border: 3px solid #33c8e033; border-top-color: #33c8e0; animation: hw-spin 0.9s linear infinite; }
 @keyframes hw-spin { to { transform: rotate(360deg); } }
 .menu { z-index: 300; }
-.toasts, .toast-stack { z-index: 300; }
+.toasts { z-index: 300; }
 .hw-chip[hidden] { display: none; }
 /* Watch with a little arrow beside it: the arrow opens Play song on highway / Watch on real guitar */
 .hw-split { display: inline-flex; }

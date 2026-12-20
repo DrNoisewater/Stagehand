@@ -269,11 +269,26 @@ input.addEventListener('input', () => {
     else setPage('songs', { keepSearch: true });
   }
   bump();
-  emit('search');
-  build();
+  // the list and the suggestions follow once a frame: fast typing in a big library no longer
+  // redraws them for every letter (the box itself shows each letter at once)
+  if (!typing) typing = requestAnimationFrame(showTyped);
 });
 
+let typing = 0;
+function showTyped() {
+  typing = 0;
+  emit('search');
+  build();
+}
+/** Anything a key does next (Enter, the arrows) sees the list for what's typed now. */
+function flushTyped() {
+  if (!typing) return;
+  cancelAnimationFrame(typing);
+  showTyped();
+}
+
 input.addEventListener('keydown', (e) => {
+  flushTyped();
   const k = e.key;
   if (k === 'Escape') {
     if (isOpen() && input.value) close();
@@ -322,6 +337,7 @@ input.addEventListener('keyup', (e) => {
 input.addEventListener('click', showGhost);
 input.addEventListener('focus', () => build());
 input.addEventListener('blur', () => {
+  flushTyped();
   // a search you looked at counts as recent
   if (input.value.trim().length >= 2 && !inDiscover()) remember(input.value);
   close();

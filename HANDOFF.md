@@ -47,6 +47,19 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
+### 4.57.2 — Smoother and tidier all round (2026-12-20; not tried)
+
+**Asked:** comb through the whole project: clean up, run smoother, polish what can be.
+**Changed:** four read-only reviewers (background, screens, highway, rig), then fixes checked one by one:
+- Background (`main.js`, `files.js`, `library.js`, `stems.js`, `finder.js`, `audiofind.js`): saves of one file go in order (`writeJsonAtomic`/`writeTextAtomic` queue); quitting lets every save finish (`allSettled`); the `stagehand://` handler looks at files without blocking; the library checks song files 32 at a time; a folder watch that stopped (drive gone) is logged and started again on the next scan; the stems index is read without blocking at start; Song finder's Updated CDLC check never overlaps itself.
+- Screens: search, Discover search, and song updates (`'library'`) redraw once a frame (`perFrame` in `ui.js`); best scores are asked for alongside the songs at start; Progress ignores an older answer; a failed drop onto a setlist says so.
+- Play: Watch on real guitar reshapes its strings in place (`shapeTube`, checked against three.js's tube: same shape) instead of a new tube per ringing string per picture; the classic highway's controls-hide check 4×/s; mixer meters only write when they move; only the last 4 venue photos are kept (`highway3d.js`).
+- Sound: keys and pedals still down are let up when the keyboard goes (`midi.js` `_letGo`); the in-app raw tap's silent gain is disconnected.
+- Removed: ~370 unused style selectors (Chromium check: every remaining rule identical) and 4 unused animations, 5 unused functions/constants. `piano-solo` and `sing-feedback` tests added to `npm test` (they pass).
+**Checked:** syntax of every script; audiofind, core, finder, stems-queue, piano-melody, sing, piano-solo, sing-feedback tests pass. Not run on Windows.
+**Not done / open (judged not worth the risk):** opening the window before every store loads; the neck view's shadow map each picture (quality); Mouthpiece's tap sends each piece at once (that's for low delay); loading rarely used pages later.
+**Ask the user:** does start-up, searching a big library and Watch on real guitar with chords feel smoother?
+
 ### 4.57.1 — Watch on real guitar rebuilt (2026-12-16; not tried)
 
 **Asked:** the 3D guitar looked like “half-tried AI slop”: raise its quality a lot; then “a couple orders of magnitude” more, cameras must move smoothly. **No 3D fingers/hands** (the user: tried before, looked bad after hours of work; don't suggest them again).
@@ -54,11 +67,3 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 **Checked:** pictures in headless Chromium (riff with bend/slide/h-p, G chord at the nut, bass). Not run on a real song or PC; camera motion not seen moving.
 **Not done / open:** opening paints the textures (a short pause).
 **Ask the user:** does it look real now, is the camera smooth, is it smooth on their PC.
-
-### 4.57.0 — Watch on real guitar (2026-12-16; not tried)
-
-**Asked:** the 3D neck mockup moved into the app. Under Watch, a small menu: *Play song on highway* (default, same as a plain click) and *Watch on real guitar*.
-**Changed:** `neckview.js` (new): the mockup's three.js neck driven by the real chart (`H.tab` notes, chords with their fingers, anchors for the hand, bends, slides, h/p, vibrato, bass = 4 strings) and the highway's song clock; Back, play/pause, time, *Dots: finger/fret* (kept in `stagehand.neckview`). `highway.js`: Watch is a split button (`.hw-split`, arrow opens `showMenu`); picking the neck turns Watch on and the highway's own drawing pauses while it's up. `app.css` (`nv-` classes), `encore.js` entry. Camera (`NV_CAM`): the user said the mockup's view looked like a guitar on your lap, so it now sits above the thick-string edge toward the body, looking down along the neck at a steep slant. `ui.js`: new `neck` icon.
-**Checked:** syntax only (and one picture if noted below). Not run on a real song or PC.
-**Not done / open:** only the Wide layout; no speed buttons (the app's speed rules); the mockup's extra fingers behind a bend are not drawn; fingers for single notes come from the hand position.
-**Ask the user:** open it on a guitar song and a bass song: do the finger numbers, bends and slides look right, and is it smooth?

@@ -17,8 +17,6 @@ export const SING_LEVELS = {
 };
 /** 4.23: the way singing is counted (saved with each result, so older bests aren't compared as if the same). */
 export const SING_SCORING = 3;
-/** How early or late a syllable may be sung and still count (seconds). */
-export const SLACK = 0.15;
 /** A line is a good one when this share of its syllables counted. */
 export const GOOD_LINE = 0.7;
 /** Once on a note, the room to stay on it grows by this much. */

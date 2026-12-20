@@ -87,7 +87,6 @@ html[data-look='opera'] #app #discover .meter.full > i { background:repeating-li
 #app #discover .state.want { background:var(--sc-gold-soft); color:var(--sc-gold-hi); }
 #app #discover .state.miss, #app #discover .state.muted { background:none; color:var(--ink-3); box-shadow:inset 0 0 0 1px #4a443c; }
 #app #discover .state .sbadge { text-transform:none; letter-spacing:0; }
-#app #discover .dv-row .acts .btn.want-on { color:var(--sc-gold-hi); }
 
 /* tick boxes in the gold of the app */
 #app #discover input.check { border-radius:2px; border-color:#5b5043; background:#0b0a09; box-shadow:inset 0 1px 2px #000; }
@@ -191,7 +190,7 @@ html[data-look='opera'] .dv-selbar { border-color:#3d3630; background:var(--rr-g
 /* 4.24: the artist header takes less room (the albums are what you came for) */
 #app #discover .dv-artist { gap:16px; padding:14px 18px; }
 #app #discover .dv-artist .dv-title h1 { font-size:36px; }
-#app #discover .dv-artist .cover, #app #discover .dv-artist .dv-av { width:84px; height:84px; }
+#app #discover .dv-artist .cover { width:84px; height:84px; }
 /* 4.24 Wanted: the Now card, the steps, whose turn it is, the queue in order */
 #app #discover .want-now { display:grid; gap:10px; padding:14px 16px; margin-bottom:10px; border-left:3px solid var(--sc-gold,#e3c26a); }
 #app #discover .want-now[hidden] { display:none; }
@@ -373,11 +372,7 @@ html[data-look='opera'] #app #discover .card { background:var(--rr-grain),var(--
 /* the request: in a dialog of its own */
 .req-dialog { display:grid; gap:12px; min-width:min(460px,80vw); }
 .req-dialog > p { margin:0; color:var(--ink-2); font-size:13px; }
-.req-songs { margin:0; padding:8px 12px; list-style:none; max-height:180px; overflow:auto; border:1px solid #3f382e; border-radius:2px; background:#0000002e; }
-.req-songs li { padding:3px 0; font-size:13px; color:var(--ink-3); border-bottom:1px solid #ffffff0b; }
-.req-songs li:last-child { border-bottom:0; }
-.req-songs li b { color:var(--ink); font-weight:750; }
-.req-songs li.more { font-style:italic; }
+
 .req-field { display:grid; gap:5px; }
 .req-field > span { font-family:var(--sc-mono,monospace); font-size:10.5px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--ink-2); }
 .req-field .input { width:100%; box-sizing:border-box; }
@@ -524,7 +519,7 @@ html[data-look='opera'] #app #discover .dv-reading { background:radial-gradient(
 #app #discover .rd-rig.fallback { aspect-ratio:auto; display:grid; place-items:center; padding:clamp(20px,3vw,36px) 0; background:var(--dv-panel); }
 #app #discover .dv-reading:not(.compact) .rd-info { grid-area:info; padding-left:clamp(18px,2.4vw,28px); }
 #app #discover .rd-more { grid-area:more; display:grid; gap:10px; min-width:0; padding-right:clamp(18px,2.4vw,28px); }
-#app #discover .rd-anim { width:100%; max-width:520px; aspect-ratio:1; object-fit:contain; }
+
 #app #discover .rd-standin { display:grid; justify-items:center; gap:22px; width:100%; }
 #app #discover .rd-deck { position:relative; width:min(100%,340px); aspect-ratio:1; }
 #app #discover .rd-glow { position:absolute; inset:-12%; border-radius:50%; background:radial-gradient(circle,#e3c26a30,transparent 62%); animation:rd-breathe 3.2s ease-in-out infinite; }

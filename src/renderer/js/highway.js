@@ -476,7 +476,6 @@ export function createHighway(stage) {
   // you can see at a glance. Timing is set by a sync check, not by guessing.
   // 3.9: the options live in the Master Settings pullout, with the mix and the Drop
   const opts = h('div.hw-master-opts');
-  function closeOpts() {}
   function toggle(label, on, onFlip, sub) {
     const b = h('button.hw-opt-toggle', { type: 'button', role: 'switch', 'aria-checked': String(!!on) }, h('span.hw-switch'), h('span', null, h('b', { text: label }), sub ? h('small', { text: sub }) : null));
     // 4.33: flip just this switch; rebuilding the whole block made the side menu jump back to the top
@@ -1424,7 +1423,8 @@ export function createHighway(stage) {
       if (name === 'you') v = rig.on ? Math.sqrt((rig.levels() || {}).output || 0) * 1.5 : 0;
       else if (name === 'master') v = Math.sqrt(stage.engine.masterLevel ? stage.engine.masterLevel() : 0) * 1.4;
       else v = stage.engine.level(stage.trackIndex(name)) * 2.6;
-      el.style.width = `${Math.min(100, v * 100)}%`;
+      const w = Math.round(Math.min(100, v * 100) * 2) / 2; // (only when it moved: no style work for a still meter)
+      if (el._w !== w) el.style.width = `${(el._w = w)}%`;
     }
   }
 
@@ -2054,7 +2054,7 @@ export function createHighway(stage) {
           fpsBox.textContent = `${Math.round(1 / Math.max(0.001, H.fpsAcc))} fps · worst ${Math.round(H.worst)} ms · ours ${(tm.build + tm.gpu || 0).toFixed(1)} ms (scene ${(tm.build || 0).toFixed(1)}, draw ${(tm.gpu || 0).toFixed(1)}) · waiting ${H.other.toFixed(1)} ms · ${R3 ? Math.round(R3.scale * 100) : 0}% · ${R3 ? R3.gpuName : ''}`;
         }
       }
-      fpsBox.hidden = !prefs.showFps;
+      if (fpsBox.hidden !== !prefs.showFps) fpsBox.hidden = !prefs.showFps;
       if (now - (H.quietAt || 0) > 250) {
         H.quietAt = now;
         root.classList.toggle('hw-quiet', eng.playing && now - lastInteraction > 2500 && !mixOpen && !document.querySelector('.menu[role="menu"]') && !root.querySelector(':focus-visible'));

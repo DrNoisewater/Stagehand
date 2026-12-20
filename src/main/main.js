@@ -372,7 +372,9 @@ async function serve(req) {
       return notFound();
     }
   }
-  if (!file || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return notFound();
+  // (an async look: a blocking one here held up every picture, script and sound the window asks for)
+  const st = file ? await fsp.stat(file).catch(() => null) : null;
+  if (!st || st.isDirectory()) return notFound();
   const res = await net.fetch(pathToFileURL(file).toString());
   if (u.host === 'art') {
     const headers = new Headers(res.headers);
@@ -1567,7 +1569,9 @@ app.on('before-quit', async (e) => {
     discover.cancelGaps();
     stems.stopAll();
     killTracked();
-    await Promise.all([helperGone, room ? room.close() : null, library.save(), settings.save(), discover.save(), importer.save(), toneStore.flush(), multiFxStore ? multiFxStore.flush() : null, stats.flush(), toneIndex ? toneIndex.flush() : null]);
+    // every save gets to finish even if one fails (one failing used to let the app close on the others)
+    const ends = await Promise.allSettled([helperGone, room ? room.close() : null, library.save(), settings.save(), discover.save(), importer.save(), toneStore.flush(), multiFxStore ? multiFxStore.flush() : null, stats.flush(), toneIndex ? toneIndex.flush() : null]);
+    for (const e of ends) if (e.status === 'rejected') log(`Saving on quit: ${e.reason && e.reason.message}`);
   } catch (_) {}
   clearTimeout(hard);
   app.quit();

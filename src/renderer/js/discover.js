@@ -13,7 +13,7 @@ import { api } from './api.js';
 import { state, on, emit, setView, rsListIds, rsListLabel, loadRocksmith, upsertSongs, loadLibrary, missingParts } from './store.js';
 import { setJob } from './activity.js';
 import { artImg, harvest } from './artkeep.js';
-import { h, icon, esc, toast, showMenu, fmtDuration, fmtDate, fmtDateTime, modal, debounce } from './ui.js';
+import { h, icon, esc, toast, showMenu, fmtDuration, fmtDate, fmtDateTime, modal, debounce, perFrame } from './ui.js';
 import * as actions from './actions.js';
 import { readingView, libraryHas, sameArtist } from './discover-reading.js';
 
@@ -150,6 +150,7 @@ export function openArtist({ id = null, name = '' }, from = sub() === 'artist' ?
 }
 
 /** Titlebar search box, while Discover is open. */
+const typedSoon = perFrame(() => render());
 let searchTimer = null;
 let searchSeq = 0;
 export function setQuery(q, { now = false } = {}) {
@@ -165,9 +166,10 @@ export function setQuery(q, { now = false } = {}) {
     return;
   }
   D.searching = true;
-  // your own matches show while you type; MusicBrainz is asked once you pause
+  // your own matches show while you type (once a picture, however fast); MusicBrainz is asked once you pause
   if (D.error) D.error = null;
-  render();
+  if (now) render();
+  else typedSoon();
   searchTimer = setTimeout(runSearch, now ? 0 : 700);
 }
 
