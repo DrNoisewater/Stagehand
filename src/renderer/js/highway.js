@@ -13,7 +13,10 @@ import { h, icon, esc, showMenu, toast, instrumentTag, stemsLeft } from './ui.js
 import { rig, TONES } from './rig.js';
 import { songToneChoice, saveToneChoice } from './tab.js';
 import { tonelib, useTone, nowPlayingTone, activeSlot, slotKey } from './tonelib.js';
-import { linkChains, noteTech, heldBend, bendStart } from './performance-math.js';
+import { linkChains, markRakes, noteTech, heldBend, bendStart, bendLabel, vibOf, vibPulse, vibratoAt, tremoloRate } from './performance-math.js';
+import { TechniqueEar, FLASH, SKILLS, summarize, lessonMark, remember } from './technique.js';
+import { createScope, miniGraph } from './lessonscope.js';
+import { freshLesson, freshDone, canMake } from './lessonmaker.js';
 import { createFluidDriver } from './reactive-bg.js';
 import { createFeatures } from './music-features.js';
 import { createVisuals } from './visuals.js';
@@ -41,7 +44,7 @@ import { StruggleWatch, nearestPick } from './struggle.js';
 import { state, on, splitFirst, setPage } from './store.js';
 import { createClassicHighway } from './highway-classic.js';
 import { trainingChart, trainingTimes, trainingAudio, TRAINING_SONG } from './training-song.js';
-import { lessonChart, lessonAudio, LEVELS, saveResult, stars, PASS } from './lessons.js';
+import { lessonChart, lessonAudio, LEVELS, saveResult, stars, PASS, UNITS, lessonById, skillOf } from './lessons.js';
 import { createRepeat } from './repeat.js';
 import { openNeckView, neckOpen } from './neckview.js';
 import { paintSpeedChip, openSpeedPopover, createRepeatBar } from './speedpop.js';
@@ -722,6 +725,17 @@ export function createHighway(stage) {
       notes.append(h('div.work', null, h('span', { html: icon('repeat') }), h('span', null, 'Work on: ', h('b', { text: `${b.weakest.label} · ${Math.round(b.weakest.acc * 100)}%` })), rep));
     }
     if (notes.childNodes.length) card.append(notes);
+    // 4.60: how you played it, not only what: the weakest thing the Coach heard, with a drill for it
+    const heard = H.ear ? summarize(H.ear, H.judge) : {};
+    const instr = instrument();
+    remember(instr, heard);
+    const low = Object.entries(heard).filter(([, x]) => x.say !== 'good' && x.n >= 3).sort((x, y) => x[1].score - y[1].score)[0];
+    if (low) {
+      const [k, x] = low;
+      const go = canMake(k, instr) ? h('button.hw-chip', { type: 'button', html: `${icon('sparkle')}<span>Drill it</span>` }) : null;
+      if (go) go.onclick = () => { hideCard(); startTraining({ lesson: freshLesson(k, instr), level: 1, demo: false }); };
+      card.append(h('div.hw-card-notes', null, h('div.work', null, h('span', { html: icon(SKILLS[k].icon) }), h('span', null, h('b', { text: `${SKILLS[k].name}: ` }), x.tip), go)));
+    }
     if (b.kinds.length > 1) {
       const kinds = h('div.hw-card-kinds');
       for (const k of b.kinds) kinds.append(h(`span.${bandCls(k.acc)}`, { title: `${k.hit}/${k.notes}` }, `${k.label} `, h('b', { text: `${Math.round(k.acc * 100)}%` })));
@@ -763,7 +777,12 @@ export function createHighway(stage) {
   // say how late you play; the notes are then shown that much later.
   const syncBox = h('div.hw-syncbox', { hidden: true, role: 'dialog', 'aria-label': 'Timing check' });
   const trainBar = h('div.hw-trainbar', { hidden: true, role: 'status' });
-  root.append(syncBox, trainBar);
+  // 4.60: a bend or vibrato lesson shows the pitch: where it should go, and where yours goes
+  const scopeCanvas = h('canvas.hw-scope-cv');
+  const scopeBox = h('div.hw-scope', { hidden: true, 'aria-hidden': 'true' }, h('div.hw-scope-key', null, h('i.want'), 'the note', h('i.you'), 'you'), scopeCanvas);
+  const scope = createScope(scopeCanvas);
+  const scopeOn = () => !scopeBox.hidden && !!(H.training && H.training.lesson && H.ear);
+  root.append(syncBox, trainBar, scopeBox);
   let syncHold = 0;
   let trainSnap = null; // the song you had, to go back to
   let trainTimer = 0;
@@ -940,10 +959,15 @@ export function createHighway(stage) {
     renderStatus();
     renderTrainBar(0);
     trainBar.hidden = false;
+    scopeBox.hidden = !(spec && (spec.lesson.goals || []).some((g) => g === 'bend' || g === 'vibrato') && H.ear);
+    scopeBox.classList.toggle('demo', !!(spec && spec.demo));
     await eng.play();
     if (token !== trainToken) return;
     trainTimer = setInterval(trainTick, 100);
   }
+
+  /** Slow, Steady, Full speed; a fresh drill has its step instead. */
+  const levelName = (L) => (L.lesson.fresh ? `step ${L.lesson.stage}` : LEVELS[L.level - 1].name);
 
   function renderTrainBar(t) {
     const tr = H.training;
@@ -959,7 +983,7 @@ export function createHighway(stage) {
     stop.onclick = () => closeSync();
     trainBar.append(
       h('span.hw-train-icon', { html: icon(L ? L.lesson.icon || 'guitar' : 'clock') }),
-      h('b', { text: L ? `${L.lesson.title} · ${LEVELS[L.level - 1].name}` : 'Timing check' }),
+      h('b', { text: L ? `${L.lesson.title} · ${levelName(L)}` : 'Timing check' }),
       h('span', { text: key === 'ready' ? 'Get ready: the sticks count you in' : L ? (L.demo ? 'Watch and listen: this is how it goes' : L.lesson.cue) : 'Play each note as it reaches the strings · red, yellow and blue only' }),
       h('span.hw-train-count', { text: `${done} of ${n}` }),
       stop
@@ -987,6 +1011,7 @@ export function createHighway(stage) {
     tr.finished = true;
     stage.engine.pause();
     trainBar.hidden = true;
+    scopeBox.hidden = true;
     if (tr.lesson) return lessonResult(tr);
     const r = matchTiming(tr.notes, tr.picks);
     syncBox.hidden = false;
@@ -1003,6 +1028,7 @@ export function createHighway(stage) {
     root.classList.remove('hw-training');
     rep.paused = false;
     trainBar.hidden = true;
+    scopeBox.hidden = true;
     const eng = stage.engine;
     if (eng.playing) eng.pause();
     prefs.detect = s.detect;
@@ -1076,7 +1102,7 @@ export function createHighway(stage) {
   function lessonResult(tr) {
     const L = tr.lesson;
     const les = L.lesson;
-    const lvName = LEVELS[L.level - 1].name;
+    const lvName = levelName(L);
     syncBox.hidden = false;
     syncBox.innerHTML = '';
     const btn = (label, fn, cls = 'ghost') => {
@@ -1106,26 +1132,64 @@ export function createHighway(stage) {
       again.focus();
       return;
     }
-    const acc = b.acc;
+    // 4.60: how you played counts too: half the mark, in a lesson that's about it (bends, vibrato …)
+    const goals = les.goals || [];
+    const heard = H.ear ? summarize(H.ear, H.judge) : {};
+    const acc = lessonMark(b.acc, heard, goals);
+    remember(les.for, heard);
     const pct = Math.round(acc * 100);
     const st = stars(acc);
-    const best = saveResult(les.id, L.level, acc);
     const passed = acc >= PASS;
-    const nextLv = passed && L.level < 3 ? L.level + 1 : null;
+    const skill = skillOf(les);
+    const step = les.fresh ? freshDone(les, acc) : null;
+    const best = les.fresh || les.slice ? false : saveResult(les.id, L.level, acc);
+    window.dispatchEvent(new Event('stagehand-lesson')); // the Coach page redraws its stars
+    const nextLv = !les.fresh && passed && L.level < 3 ? L.level + 1 : null;
     const row = h('div.hw-lesson-stars', { 'aria-label': `${st} of 3 stars` }, ...[1, 2, 3].map((i) => h(`span${i <= st ? '.on' : ''}`, { text: '★' })));
     const actions = [done, watch, again];
-    if (nextLv) actions.push(btn(`Next: ${LEVELS[nextLv - 1].name}`, () => startTraining({ ...L, level: nextLv, demo: false }), 'primary'));
+    const fresh = () => startTraining({ lesson: freshLesson(skill, les.for), level: 1, demo: false });
+    if (les.fresh) actions.push(btn('Another one', fresh, 'primary'));
+    else if (nextLv) actions.push(btn(`Next: ${LEVELS[nextLv - 1].name}`, () => startTraining({ ...L, level: nextLv, demo: false }), 'primary'));
+    else if (passed && les.slice) actions.push(btn('Now in the song', () => { closeSync(); import('./actions.js').then((a) => a.practiseSection(les.song, les.part, { start: les.slice.from, end: les.slice.to, label: les.where || 'This lick' }, 1)); }, 'primary'));
+    else if (passed) {
+      // the next lesson on the path
+      const u = UNITS.find((x) => x.id === les.unit);
+      const id = u && u.order[u.order.indexOf(les.id) + 1];
+      const after = id && lessonById(id);
+      actions.push(after ? btn(`Next: ${after.title}`, () => startTraining({ lesson: after, level: 1, demo: true }), 'primary') : btn('A fresh drill', fresh, 'primary'));
+    }
+    const verdict = les.fresh
+      ? (step.stage > step.was ? `Step ${step.was} done. The next one is a little harder.` : step.stage < step.was ? 'The next one eases off a little.' : 'One more at this step.')
+      : passed ? (nextLv ? `Passed. ${LEVELS[nextLv - 1].name} is open.` : 'You’ve got it at full speed.') : `${Math.round(PASS * 100)}% passes. Watch it once more, or try again.`;
     syncBox.append(
       h('div.hw-sync-eyebrow', { text: `${les.title} · ${lvName}${best ? ' · your best' : ''}` }),
       h('div.hw-sync-big', { text: `${pct}%` }),
       row,
-      h('p', { text: passed ? (nextLv ? `Passed. ${LEVELS[nextLv - 1].name} is open.` : 'You’ve got it at full speed.') : `${Math.round(PASS * 100)}% passes. Watch it once more, or try again.` }),
+      h('p', { text: verdict }),
+      heardBox(heard, goals, b.acc),
       h('div.hw-sync-actions', null, ...actions)
     );
     (actions[actions.length - 1]).focus();
+    const tip = goals.map((g) => heard[g]).filter((x) => x && x.say !== 'good').sort((x, y) => x.score - y.score)[0];
     if (st === 3) say(`<em>${pct}%!</em> Three stars. Take a bow.`, ['bow', 'conduct'], 'great');
-    else if (passed) say(nextLv ? `<em>${pct}%</em>. Passed. Ready for ${LEVELS[nextLv - 1].name.toLowerCase()}?` : `<em>${pct}%</em> at full speed. That’s yours now.`, ['fistpump'], 'great');
-    else say(`<em>${pct}%</em>. Nearly. ${les.how[0][0]}: ${les.how[0][1].charAt(0).toLowerCase()}${les.how[0][1].slice(1)}`, ['shrug'], 'low');
+    else if (passed) say(nextLv ? `<em>${pct}%</em>. Passed. Ready for ${LEVELS[nextLv - 1].name.toLowerCase()}?` : les.fresh ? `<em>${pct}%</em>. Another?` : `<em>${pct}%</em>${les.slice && L.level < 3 ? '' : ' at full speed'}. That’s yours now.`, ['fistpump'], 'great');
+    else say(`<em>${pct}%</em>. ${tip ? tip.tip : `Nearly. ${les.how[0][0]}: ${les.how[0][1].charAt(0).toLowerCase()}${les.how[0][1].slice(1)}`}`, ['shrug'], 'low');
+  }
+
+  /** 4.60: what the Coach heard: a bar per thing the lesson is about, one tip, and each bend drawn over its target. */
+  function heardBox(heard, goals, notesAcc) {
+    const rows = goals.filter((g) => heard[g]);
+    if (!rows.length) return '';
+    const line = (name, ico, score, title = '') => h(`div.hw-heard-row${score >= 0.85 ? '.good' : score >= 0.6 ? '.close' : '.weak'}`, { title }, h('span.ico', { html: icon(ico) }), h('b', { text: name }), h('span.bar', null, h('i', { style: { width: `${Math.round(score * 100)}%` } })), h('em', { text: `${Math.round(score * 100)}%` }));
+    const box = h('div.hw-heard', null, line('Right notes', 'target', notesAcc));
+    for (const g of rows) box.append(line(SKILLS[g].name, SKILLS[g].icon, heard[g].score, `${heard[g].good} of ${heard[g].n}`));
+    if (goals.includes('bend') || goals.includes('vibrato')) {
+      const pics = H.ear.spots.map((s) => miniGraph(s, H.ear.traces.get(s.id), H.ear.results.get(s.id))).filter((x, i) => x && (H.ear.spots[i].kinds.includes('bend') || H.ear.spots[i].kinds.includes('vibrato'))).slice(0, 8);
+      if (pics.length) box.append(h('div.hw-heard-pics', { html: pics.join('') }), h('div.hw-scope-key', null, h('i.want'), 'the note', h('i.you'), 'you'));
+    }
+    const worst = rows.map((g) => heard[g]).sort((x, y) => x.score - y.score)[0];
+    box.append(h('p.hw-heard-tip', { text: worst.tip }));
+    return box;
   }
 
   function syncResult(offs, N, { hits = null } = {}) {
@@ -1741,6 +1805,7 @@ export function createHighway(stage) {
     }
     H.sustainEnds = sustainIndex(t);
     linkChains(t); // a picked note's gem shows the bends and vibrato of the notes held on from it
+    markRakes(t);
     return t;
   }
 
@@ -1841,6 +1906,9 @@ export function createHighway(stage) {
     }
     analyzer.an = new Analyzer(rig.sampleRate);
     analyzer.on = new OnsetTracker();
+    // 4.60: hears how each note is played (bends, vibrato, how long it rings …): technique.js
+    H.ear = H.targets.length ? new TechniqueEar(H.targets, { shift: instrumentShift.st }) : null;
+    H.words = [];
     H.bursts = [];
     H.hits = [];
     H.lands = [];
@@ -1858,7 +1926,19 @@ export function createHighway(stage) {
     const f = analyzer.an.frame(buf);
     const onset = analyzer.on.update(t, f);
     H.judge.push(t, f, onset);
+    if (H.ear) hearHow(t, buf, f.rms);
     if (H.training && onset === 'attack') trainingPick(t, buf); // the timing check
+  }
+
+  /** 4.60: how the note was played, and one word about it by your strings: every note a lesson is about, only bends and vibrato in a song. */
+  function hearHow(t, buf, rms) {
+    H.ear.push(t, { buf, sr: rig.sampleRate, rms, speed: stage.engine.speed || 1 });
+    const goals = H.training ? (H.training.lesson && H.training.lesson.lesson.goals) || [] : ['bend', 'vibrato'];
+    for (const { spot, res } of H.ear.events.splice(0)) {
+      const kind = goals.find((k) => res[k] && res[k].say !== 'good') || goals.find((k) => res[k]);
+      if (!kind || !FLASH[kind]) continue;
+      H.words.push({ text: FLASH[kind][res[kind].say], good: res[kind].say === 'good', at: performance.now(), s: spot.nt.s, id: spot.id });
+    }
   }
 
   /** Newly judged notes light up (or don't); with no scoring, notes still land with a soft flash. */
@@ -2015,6 +2095,7 @@ export function createHighway(stage) {
           H.judge.next = lower(H.judge.targets, raw - H.judge.early);
           H.judge.events = []; H.judge.frames = []; H.judge.onsets = [];
         }
+        if (H.ear) H.ear.rewind(raw);
         if (H.watch) H.watch.reset();
         H.landNext = lower(H.targets, raw);
         H.lands = []; H.hits = []; H.bursts = []; H.misses = [];
@@ -2336,6 +2417,8 @@ export function createHighway(stage) {
     drawNeckFront(t, a, f0, f1);
     drawLabels();
     drawHitsFront(t, a, dt);
+    drawWords();
+    if (scopeOn()) scope.draw(H.ear, t, { mine: !H.training.lesson.demo });
     drawFire(a, dt);
     HX.end();
     const T2 = performance.now();
@@ -3024,7 +3107,6 @@ export function createHighway(stage) {
   // a held-on note keeps the bend it was left at (4.0.6)
   const bendAt = heldBend;
   // charts often give a full bend as 1.97 or 2.03: name it by the nearest quarter step
-  const bendLabel = (b0) => { const b = Math.round(b0 * 2) / 2; return ({ 0.5: '¼', 1: '½', 1.5: '¾', 2: 'full', 2.5: '1¼', 3: '1½', 3.5: '1¾', 4: '2' })[b] || `${b / 2}`; };
   const maxBend = (nt) => (nt.bends && nt.bends.length ? Math.max(...nt.bends.map((p) => p.step)) : nt.bend || 0);
   const judged = (tg) => (H.judge && scoreOn() && rig.on ? H.judge.state.get(tg.id) : null);
   const isChord = (tg) => tg.kind === 'chord' || (tg.kind === 'mute' && tg.notes.length > 1);
@@ -3060,16 +3142,17 @@ export function createHighway(stage) {
       const an = anchorAt(tg.t);
       if (isChord(tg)) buildChord(tg, z, an, missed);
       else for (const nt of tg.notes) buildGem(nt, z, an, missed, tg.kind === 'mute');
+      if (tg.rake) buildRake(tg, an);
     }
   }
 
   /**
    * A note's sustain from t0 to t1 (song times): a flat glowing ribbon at its
    * string's height. Each technique has its own look, so they read at a glance:
-   * a bend climbs (with ↑ and how far); vibrato is quick little bends, smooth and
-   * round, the same way (a bent note's bend wobbles: one bend that wobbles, 4.0.6);
-   * tremolo picking is a sharp sideways zigzag with hard corners (as in Rocksmith),
-   * so the two never look alike.
+   * a bend climbs (with ↑ and how far); vibrato swells the ribbon into beads, one
+   * for every push of your finger, at the speed it really goes and as wide as the chart
+   * says it is (4.60); tremolo picking is a sharp sideways zigzag with hard corners
+   * (as in Rocksmith), one corner for every stroke of the pick, so the two never look alike.
    */
   function buildTrail(nt, tg, t0, t1, an, st) {
     const { alpha, glow } = R3.L;
@@ -3080,14 +3163,18 @@ export function createHighway(stage) {
     const x0 = noteX(nt, an);
     const slideTo = nt.slideTo !== undefined ? nt.slideTo : nt.slideUnpitchTo;
     const x1 = slideTo !== undefined ? laneC(Math.max(1, slideTo)) : x0;
-    const half = open ? 0.5 * (anX1(an) - anX0(an)) - 0.15 : laneW(Math.max(1, nt.f)) * 0.16;
+    const full = open ? 0.5 * (anX1(an) - anX0(an)) - 0.15 : laneW(Math.max(1, nt.f)) * 0.16;
+    const half = nt.vibrato && !open ? full * 0.55 : full; // (vibrato: a thin ribbon with beads on it)
     const L0 = level(nt.s);
     const lw = laneW(Math.max(1, nt.f || an.fret));
     const duration = noteEnd(nt, tg) - tg.t;
     const vib = !!nt.vibrato && !open;
-    const VIB_WAVE_HZ = 3; // the wave drawn for vibrato: a sign, slow enough to read at any speed
+    const V = vibOf(nt);
+    const swell = vib ? 0.35 + V.wide * 0.9 : 0; // how far a bead sticks out past the ribbon (gentle, normal, wide)
     const trem = !!nt.tremolo && !open;
-    const TREM_HZ = 6; // zigzags per second
+    // 4.60: a zig is one pick stroke, a zag the next: an even split of the song's own beat (it was always 6 a second)
+    if (trem && !tg.strokes) tg.strokes = tremoloRate(H.tab && H.tab.beats, tg.t);
+    const TREM_HZ = trem ? tg.strokes / 2 : 6;
     const posAt = (time) => {
       const u = duration > 0 ? (time - tg.t) / duration : 0;
       const e = Math.min(1, Math.max(0, u));
@@ -3101,14 +3188,14 @@ export function createHighway(stage) {
       }
       // 4.37: the ribbon's height is exactly how far to bend, and nothing else. Vibrato used
       // to move it up and down too, so a held bend with vibrato looked like bend-release-bend
-      // and turned into a squiggle; vibrato is now a wave drawn on the ribbon (below)
+      // and turned into a squiggle; vibrato is the ribbon's width (below)
       const bend = heldBend(nt, time);
       const direction = L0 > (G.n-1)/2 ? -1 : 1; // push lower strings inward; pull upper strings inward
       const L = L0 + direction * bend * .70;
       return [x, nY(L) - G.gy * 0.12, zOf(time), L];
     };
     // enough points for the vibrato wave to stay round and the tremolo corners sharp
-    const steps = Math.max(6, Math.min(vib || trem ? 400 : 120, Math.round((t1 - t0) * (trem ? TREM_HZ * 16 : vib ? VIB_WAVE_HZ * 16 : 40))));
+    const steps = Math.max(6, Math.min(vib || trem ? 400 : 120, Math.round((t1 - t0) * (trem ? TREM_HZ * 16 : vib ? V.hz * 12 : 40))));
     const b0 = nt.linked ? bendStart(nt) : 0;
     const bending = maxBend(nt) > 0 || b0 > 0 || vib;
     let prev = null;
@@ -3142,16 +3229,24 @@ export function createHighway(stage) {
           glow.quad([prev[0] - cw, prev[1] + 0.003, prev[2]], [prev[0] + cw, prev[1] + 0.003, prev[2]], [p[0] + cw, p[1] + 0.003, p[2]], [p[0] - cw, p[1] + 0.003, p[2]], col('#ffffff', rip(prev[2]), 1.3), col('#ffffff', rip(prev[2]), 1.3), col('#ffffff', rip(p[2]), 1.3), col('#ffffff', rip(p[2]), 1.3));
         }
       }
-      // 4.37: vibrato: a smooth bright wave running down the middle of the ribbon, kept inside
-      // it, so the height still says how far to bend and the wave says "shake it"
-      // (kept and drawn after the loop, so the HD styles' own ribbons show it too)
+      // 4.60: vibrato: beads down the ribbon, so the height still says how far to bend and each
+      // bead says "push" (kept and drawn after the loop, so the HD styles' own ribbons show it too)
       if (vib && prev && !missed) wave.push([prevT, prev, tk, p]);
       prev = p;
       prevT = tk;
     }
     if (hdR) R3.mute(false);
-    const wv = (tt, pp) => pp[0] + Math.sin((tt - tg.t) * Math.PI * 2 * VIB_WAVE_HZ) * half * 0.6;
-    for (const [ta, pa, tb, pb] of wave) glow.bar([wv(ta, pa), pa[1] + 0.006, pa[2]], [wv(tb, pb), pb[1] + 0.006, pb[2]], 0.05, col('#ffffff', 0.9, holding ? 2 : 1.5));
+    // (gold once your own vibrato is going, white until then)
+    const mine = holding && H.shaking && H.shaking.on;
+    const beadC = mine ? '#ffc446' : '#ffffff';
+    for (const [ta, pa, tb, pb] of wave) {
+      const ka = vibPulse(nt, ta);
+      const kb = vibPulse(nt, tb);
+      const wa = full * (0.55 + (0.45 + swell) * ka);
+      const wb = full * (0.55 + (0.45 + swell) * kb);
+      alpha.quad([pa[0] - wa, pa[1] + 0.005, pa[2]], [pa[0] + wa, pa[1] + 0.005, pa[2]], [pb[0] + wb, pb[1] + 0.005, pb[2]], [pb[0] - wb, pb[1] + 0.005, pb[2]], mix(hex, beadC, 0.2 + 0.5 * (ka + kb) / 2, holding ? 0.9 : 0.75, 1.1));
+      for (const side of [-1, 1]) glow.bar([pa[0] + side * wa, pa[1] + 0.007, pa[2]], [pb[0] + side * wb, pb[1] + 0.007, pb[2]], 0.045, col(beadC, 0.9, holding ? 2 : 1.4));
+    }
     // 4.37: where a bend starts, a ladder stands on the note: a rung for every half step up
     // to a gold bar at how far to bend, with the amount on top, so you know before you pick
     const mb = maxBend(nt) > b0 + 0.25 ? maxBend(nt) : 0;
@@ -3171,9 +3266,27 @@ export function createHighway(stage) {
       const what = [];
       if (b0 > 0.25 && endB > b0 - 0.4) what.push(`hold ↑${bendLabel(Math.max(b0, endB))}`);
       if (b0 > 0.25 && endB <= b0 - 0.4) what.push(endB < 0.25 ? '↓ let down' : `↓ to ${bendLabel(endB)}`);
-      if (vib) what.push('〰 vibrato');
+      if (vib) what.push(nt.vib === 3 ? '〰 wide vibrato' : '〰 vibrato');
       if (what.length) label(what.join('  '), posAt(tg.t)[0], yB(Math.max(b0, endB)) + G.gy * 0.35, zS, { size: 0.26, min: 11, max: 22, color: '#fff3d6', base: 'bottom' });
     }
+  }
+
+  /** 4.60: a rake or a sweep is one move of the pick: a bright line joins its strings, with its name. */
+  function buildRake(tg, an) {
+    const { glow } = R3.L;
+    const R = tg.rake;
+    const at = (x) => [noteX(x.notes[0], an), strH(x.notes[0].s), zOf(x.t) - 0.03];
+    let prev = at(R.list[0]);
+    if (prev[2] < 0 || prev[2] > G.zF * 0.9) return;
+    const hex = STRING[R.list[R.list.length - 1].notes[0].s];
+    for (const x of R.list.slice(1)) {
+      const p = at(x);
+      glow.bar(prev, p, 0.14, col(hex, 0.35, 1.2));
+      glow.bar(prev, p, 0.05, col('#ffffff', 0.9, 1.6));
+      prev = p;
+    }
+    const a = at(R.list[0]);
+    label(`${R.kind} ${R.down ? '↓' : '↑'}`, a[0], Math.max(a[1], prev[1]) + G.gy * 0.75, a[2], { size: 0.26, min: 11, max: 20, color: '#fff3d6', base: 'bottom' });
   }
 
   /**
@@ -3181,40 +3294,57 @@ export function createHighway(stage) {
    * a rail up to how far to bend (with the amount), a bright mark where the
    * chart's bend is right now, and a white mark for how far you've bent (heard
    * from your guitar), so you can match it.
+   * 4.60: your mark follows your string at once (it used to lag), and its colour says how close:
+   * green in tune, white still under, red past it. Vibrato has the gauge too: the string-coloured
+   * mark rocks at the speed to shake, and yours rocks with your finger.
    */
   function buildBendGauge(t) {
     const { alpha, glow } = R3.L;
     const T = H.targets;
     let heard = null;
+    const live = rig.on && stage.engine.playing && H.ear ? H.ear.live(H.ear.at) : null;
+    H.shaking = live && live.spot.kinds.includes('vibrato') ? H.ear.shaking() : null;
     for (let i = Math.max(0, lower(T, t - 8)); i < T.length && T[i].t <= t; i++) {
       const tg = T[i];
       for (const nt of tg.notes) {
         const held = nt.linked ? bendStart(nt) : 0;
-        if (t > noteEnd(nt, tg) || !(maxBend(nt) > 0 || held > 0)) continue;
+        const shake = !!nt.vibrato && nt.f !== 0 && (tg.sus || 0) > 0.3 && !isChord(tg);
+        const bends = maxBend(nt) > 0 || held > 0;
+        if (t > noteEnd(nt, tg) || !(bends || shake)) continue;
         const an = anchorAt(tg.t);
         const L0 = level(nt.s);
         const dir = L0 > (G.n - 1) / 2 ? -1 : 1; // the same way the sustain ribbon bends
-        const yAt = (b) => nY(L0 + dir * b * 0.7);
+        const big = bends ? 1 : 2.4; // vibrato on a straight note moves so little that it's drawn larger
+        const yAt = (b) => nY(L0 + dir * b * 0.7 * big);
         const x = noteX(nt, an) + laneW(Math.max(1, nt.f || an.fret)) * 0.32;
-        const top = Math.max(maxBend(nt), held);
-        const now = heldBend(nt, t); // 4.37: as the ribbon shows it (vibrato no longer moves it)
+        const wide = vibOf(nt).wide;
+        const top = bends ? Math.max(maxBend(nt), held) : wide;
+        const plain = heldBend(nt, t);
+        const now = shake ? plain + vibratoAt(nt, t, plain) : plain;
         const z = -0.06;
         alpha.bar([x, yAt(0), z], [x, yAt(top), z], 0.07, col('#fff3d6', 0.45));
         // the target: a bar across, gold
         glow.bar([x - 0.18, yAt(top), z], [x + 0.18, yAt(top), z], 0.06, col('#ffc446', 0.95, 1.6));
         // a rung for every half step, and the amount above the gold bar
-        for (let k = 1; k < top - 0.25; k++) alpha.bar([x - 0.09, yAt(k), z], [x + 0.09, yAt(k), z], 0.03, col('#fff3d6', 0.6));
-        label(`↑${bendLabel(top)}`, x, yAt(top) + G.gy * 0.3, 0.02, { size: 0.24, min: 11, max: 20, color: '#ffc446', base: 'bottom' });
+        if (bends) for (let k = 1; k < top - 0.25; k++) alpha.bar([x - 0.09, yAt(k), z], [x + 0.09, yAt(k), z], 0.03, col('#fff3d6', 0.6));
+        label(bends ? `↑${bendLabel(top)}` : nt.vib === 3 ? '〰 wide' : '〰', x, yAt(top) + G.gy * 0.3, 0.02, { size: 0.24, min: 11, max: 20, color: '#ffc446', base: 'bottom' });
         // where the chart is right now
         glow.bar([x - 0.13, yAt(now), z - 0.002], [x + 0.13, yAt(now), z - 0.002], 0.09, col(STRING[nt.s], 1, 2));
         // how far you've bent, heard from your guitar
         if (rig.on && stage.engine.playing) {
-          if (heard === null) {
-            const p = rig.pitch();
-            heard = p ? p.midi + p.cents / 100 : NaN;
+          let mine;
+          if (live && live.p !== null && live.spot.nt.s === nt.s) mine = live.p + live.spot.nt.f - nt.f;
+          else {
+            if (heard === null) {
+              const p = rig.pitch();
+              heard = p ? p.midi + p.cents / 100 : NaN;
+            }
+            mine = heard - (nt.midi + instrumentShift.st);
           }
-          const mine = heard - (nt.midi + instrumentShift.st);
-          if (Number.isFinite(mine) && mine > -0.6 && mine < top + 1.5) glow.bar([x - 0.14, yAt(Math.max(0, mine)), z - 0.004], [x + 0.14, yAt(Math.max(0, mine)), z - 0.004], 0.03, col('#ffffff', 0.95, 1.8));
+          const off = mine - plain;
+          const near = shake ? off > -wide - 0.3 && off < wide + 0.3 : Math.abs(off) < 0.3;
+          const c = near ? '#6dffa8' : off > 0 ? '#ff6b5e' : '#ffffff';
+          if (Number.isFinite(mine) && mine > -0.9 && mine < top + 1.5) glow.bar([x - 0.17, yAt(Math.max(-0.3, mine)), z - 0.004], [x + 0.17, yAt(Math.max(-0.3, mine)), z - 0.004], 0.045, col(c, 0.95, 1.9));
         }
       }
     }
@@ -3699,6 +3829,20 @@ export function createHighway(stage) {
     }
   }
 
+  /** 4.60: one word about how you played it: "↑ more", "wider", or a tick. */
+  function drawWords() {
+    const now = performance.now();
+    H.words = (H.words || []).filter((w) => now - w.at < 1100).slice(-2);
+    for (const w of H.words) {
+      const tg = H.targets[w.id];
+      if (!tg || !w.text) continue;
+      const age = (now - w.at) / 1100;
+      const an = anchorAt(tg.t);
+      const [px, py] = R3.project(noteX(tg.notes[0], an) + laneW(Math.max(1, tg.notes[0].f || an.fret)) * 0.9, strH(w.s), 0);
+      txt(w.text, w.good ? '#6dffa8' : '#ffd38a', 900, px, py - age * 22, Math.round(Math.min(30, HH * 0.028)), 'middle', Math.min(1, (1 - age) * 2.5), 'left');
+    }
+  }
+
   /** Without scoring: notes still land with a soft flash on their string, so the timing reads. */
   function buildLands(t, a) {
     const { glow } = R3.L;
@@ -3769,6 +3913,7 @@ export function createHighway(stage) {
   function jumpTo(t) {
     stage.seek(t);
     if (H.judge) H.judge.rewind(t);
+    if (H.ear) H.ear.rewind(t);
   }
   // The repeat: the bar under the strip ("Repeating Verse 2 → Chorus 3", its speed,
   // Speed up each time, ✕), and the repeated sections marked on the strip.

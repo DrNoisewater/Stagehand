@@ -474,7 +474,7 @@ const PAGES = [
     group: 'Read more: Stagehand',
     title: 'Coach',
     says: ['Ten good minutes beat an hour of noodling. I’ll pick them.', 'conduct'],
-    show: { title: 'Coach', at: '.nav-section[data-page="coach"]', go: () => setPage('coach'), tip: 'Today’s practice, the sections costing you notes, the songs you nearly have, and songs like the ones you’ve mastered.' },
+    show: { title: 'Coach', at: '.nav-section[data-page="coach"]', go: () => setPage('coach'), tip: 'What to practise next and why, a path of lessons, a dial for every skill, and the spots costing you notes in your songs.' },
     draw: () =>
       h(
         'div',

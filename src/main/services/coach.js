@@ -177,4 +177,15 @@ function coachSkills(sessions, now = Date.now()) {
   return out;
 }
 
-module.exports = { coachRuns, coachSkills, ArtistTags };
+/** 4.60: the days you played in the last two weeks, as 'YYYY-MM-DD' on this PC's clock. */
+function coachDays(sessions, now = Date.now()) {
+  const days = new Set();
+  for (const s of sessions || []) {
+    if (!s || !(s.at > now - 15 * 86400000)) continue;
+    const d = new Date(s.at);
+    days.add(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+  }
+  return [...days];
+}
+
+module.exports = { coachRuns, coachSkills, coachDays, ArtistTags };

@@ -41,7 +41,7 @@ function tech(n) {
   on('slideUnpitchTo', n.slideUnpitchTo !== undefined && n.slideUnpitchTo >= 0 ? n.slideUnpitchTo : -1);
   on('tap', n.tap ? 1 : 0);
   on('tremolo', n.tremolo ? 1 : 0);
-  on('vibrato', n.vibrato ? 80 : 0);
+  on('vibrato', n.vibrato ? { 1: 40, 3: 120 }[n.vib] || 80 : 0);
   on('slap', n.slap ? 1 : -1);
   on('pluck', n.pop ? 1 : -1);
   return a.join(' ');

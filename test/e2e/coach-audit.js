@@ -7,13 +7,16 @@ module.exports = async ({ page, outDir, check }) => {
   const shot = (n) => page.screenshot({ path: path.join(outDir, `coach-${n}.png`) });
   await page.evaluate(async () => (await import('./js/store.js')).setPage('coach'));
   await page.waitForTimeout(1500);
-  check((await page.locator('#page-coach .co-lesson').count()) >= 8, 'the Coach lists the lessons');
   check((await page.locator('#page-coach .co-step.skill').count()) === 1, 'today has a technique step');
+  check((await page.locator('#page-coach .co-hero .co-go').count()) === 1, 'today says what to do next');
   await shot('page');
-  await page.locator('#page-coach .co-lessons').scrollIntoViewIfNeeded();
-  await page.waitForTimeout(400);
-  await shot('lessons');
-  await page.locator('.co-lesson', { hasText: 'Bends' }).first().click();
+  for (const [tab, sel, n] of [['Songs', '.co-jump', 1], ['Skills', '.co-skill', 5], ['Path', '.co-lesson', 30]]) {
+    await page.locator('#page-coach .co-tab', { hasText: tab }).click();
+    await page.waitForTimeout(500);
+    check((await page.locator(`#page-coach ${sel}`).count()) >= n, `${tab} shows`);
+    await shot(tab.toLowerCase());
+  }
+  await page.locator('.co-lesson[title="Bends"]').click();
   await page.waitForTimeout(800);
   check((await page.locator('.co-sheet .co-level').count()) === 3, 'the lesson sheet has three levels');
   check(await page.locator('.co-sheet .co-level').nth(1).isDisabled(), 'Steady waits until Slow is passed');

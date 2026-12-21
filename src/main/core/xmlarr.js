@@ -42,7 +42,10 @@ function tech(a) {
   if (num(a.slap, -1) > 0) t.slap = true;
   if (num(a.pluck, -1) > 0) t.pop = true;
   if (num(a.accent)) t.accent = true;
-  if (num(a.vibrato)) t.vibrato = true;
+  if (num(a.vibrato)) {
+    t.vibrato = true;
+    t.vib = num(a.vibrato) <= 50 ? 1 : num(a.vibrato) <= 100 ? 2 : 3; // 40, 80, 120: gentle, normal, wide
+  }
   if (num(a.linkNext)) t.linkNext = true;
   if (num(a.slideTo, -1) >= 0) t.slideTo = num(a.slideTo);
   if (num(a.slideUnpitchTo, -1) >= 0) t.slideUnpitchTo = num(a.slideUnpitchTo);

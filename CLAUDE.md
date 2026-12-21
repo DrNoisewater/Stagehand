@@ -35,6 +35,7 @@ A session once started from a copy several versions old (3.9 while GitHub had 4.
   - Sing along (add-on, off until its chip is pressed): `sing.js`, `singlane.js`, `mic.js`, `vocal-melody.js` (the singer's pitch line read off the vocals stem).
   - Auto-tune and voice changer: `autotune.js` + `worklets/autotune-worklet.js`.
   - `playmodes.js` a song's Lead/Rhythm/Bass/Sing & play/Karaoke buttons; `activity.js` Activity; `stemcard.js` the stem splitting card (the user's Unmixer animation, `vendor/unmixer/`); `displaysettings.js` + `src/main/services/display.js` Settings › Display.
+  - Coach: `coach.js` (page), `coach-math.js` (what to do next), `technique.js` (hears how you play), `lessons.js` + `lessonbook.js` (the lessons), `lessonmaker.js` (fresh drills, licks from songs), `lessonscope.js` (pitch pictures).
   - Piano (add-on): `piano-arrange.js`, `piano-sheet.js`, `keys.js`, `midi.js`.
 - `src/companion/`: the Quest companion's page (served by `src/main/services/companion.js` over HTTPS on the home network, only when switched on in Settings › Quest headset; `core/ws.js` and `core/selfcert.js` are its WebSocket and certificate). Its piano: `pianofind.js` + `pianoroom.js` + `roomanchor.js` (where your piano is), `pianovr.js` (how it looks); the song in its speakers: `headaudio.js` + the PC’s `headsound.js`.
 - `engine/stagehand_stems.py`: stem splitting (Demucs/PyTorch, installed on the user's PC at runtime).

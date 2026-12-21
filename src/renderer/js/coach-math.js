@@ -10,7 +10,8 @@
  *       because: [{ seed, picks }], styles: { yours: [tag], tryNext: [{ tag, picks }] }, starter }
  */
 
-import { lessonFor, lessonsFor, nextLevel, PASS } from './lessons.js';
+import { lessonFor, lessonsFor, lessonsForSkill, nextLevel, PASS } from './lessons.js';
+import { SKILLS } from './technique.js';
 
 export const MASTERED = 0.9; // the same line Songs uses for "mastered"
 export const CLOSE = 0.6;
@@ -144,7 +145,7 @@ function median(xs) {
   return a.length ? a[Math.floor(a.length / 2)] : 0;
 }
 
-export function buildCoach({ songs, runs, tags = {}, now = Date.now(), sectionLabel = null, part: wantPart = null, skills = {}, lessonsDone = {} }) {
+export function buildCoach({ songs, runs, tags = {}, now = Date.now(), sectionLabel = null, part: wantPart = null, skills = {}, lessonsDone = {}, heard = {} }) {
   const list = Array.isArray(songs) ? songs : [...(songs || [])];
   const byId = new Map(list.map((s) => [s.id, s]));
   const mine = (runs || []).filter((r) => byId.has(r.songId) && GUITAR.includes(r.part));
@@ -250,7 +251,14 @@ export function buildCoach({ songs, runs, tags = {}, now = Date.now(), sectionLa
   const techs = techniques(skills[part], instr);
   const weak = techs.find((x) => x.acc < 0.85 && x.lesson);
   const unfinished = (l) => !((lessonsDone[l.id] || {})[3] >= PASS);
-  const skillLesson = weak ? weak.lesson : lessonsFor(instr).find(unfinished) || null;
+  // 4.60: or what the Coach's ear hears you struggle with most, when that's worse (technique.js)
+  const ear = Object.entries(heard)
+    .filter(([k, x]) => SKILLS[k] && x.n >= 5 && x.score < 0.8)
+    .sort((a, b) => a[1].score - b[1].score)
+    .map(([k, x]) => ({ kind: k, acc: x.score, tip: x.tip, lesson: lessonsForSkill(k, instr).find(unfinished) }))
+    .find((x) => x.lesson && (!weak || x.acc < weak.acc));
+  const pick = ear || weak;
+  const skillLesson = pick ? pick.lesson : lessonsFor(instr).find(unfinished) || null;
 
   // today's practice: warm up, a technique, fix two spots, run the closest song, try something new
   const today = [];
@@ -259,7 +267,7 @@ export function buildCoach({ songs, runs, tags = {}, now = Date.now(), sectionLa
     .filter((s) => s.length > 0)
     .sort((a, b) => (runOf.get(a.id).lastAt - runOf.get(b.id).lastAt) || a.length - b.length)[0];
   if (warm) today.push({ kind: 'warm', song: warm, part, minutes: Math.max(2, Math.round(warm.length / 60)) });
-  if (skillLesson) today.push({ kind: 'skill', song: null, lesson: skillLesson, level: nextLevel(skillLesson.id, lessonsDone), technique: weak ? weak.kind : null, acc: weak ? weak.acc : null, part, minutes: 2 });
+  if (skillLesson) today.push({ kind: 'skill', song: null, lesson: skillLesson, level: nextLevel(skillLesson.id, lessonsDone), technique: pick ? pick.kind : null, acc: pick ? pick.acc : null, tip: ear ? ear.tip : null, part, minutes: 2 });
   const fixed = new Set();
   for (const d of topDrills) {
     if (today.filter((x) => x.kind === 'fix').length >= 2) break;
@@ -346,4 +354,20 @@ export function techniques(kinds, instr = 'guitar') {
     .filter(([k, v]) => TECHNIQUE[k] && Array.isArray(v) && v[1] >= 20)
     .map(([kind, [hit, notes]]) => ({ kind, name: TECHNIQUE[kind], acc: hit / notes, notes, lesson: lessonFor(kind, instr) }))
     .sort((a, b) => a.acc - b.acc);
+}
+
+/**
+ * 4.60: one line per skill for the Coach's Skills page: how it goes in your songs (the notes you hit) and how
+ * you play it (what the ear heard), in SKILLS order. score is null until there is something to go on.
+ */
+export function skillBoard(kinds, heard, instr = 'guitar') {
+  return Object.keys(SKILLS)
+    .filter((k) => !(instr === 'bass' && (k === 'chord' || k === 'tremolo' || k === 'bend')) || (heard[k] && heard[k].n >= 5))
+    .map((kind) => {
+      const row = (kinds || {})[kind];
+      const songs = Array.isArray(row) && row[1] >= 20 ? row[0] / row[1] : null;
+      const ear = heard[kind] && heard[kind].n >= 3 ? heard[kind] : null;
+      const score = ear && songs !== null ? ear.score * 0.6 + songs * 0.4 : ear ? ear.score : songs;
+      return { kind, ...SKILLS[kind], songs, ear, score, tip: ear ? ear.tip : null, trend: ear ? ear.trend : 0, history: ear ? ear.history : [] };
+    });
 }
