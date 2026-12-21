@@ -258,6 +258,8 @@ contextBridge.exposeInMainWorld('stagehand', {
     allowFirewall: () => call('companion:allowFirewall'),
     state: (st) => ipcRenderer.send('companion:state', st),
     chart: (ch) => ipcRenderer.send('companion:chart', ch),
+    audio: (a) => ipcRenderer.send('companion:audio', a), // 4.58: the song, for the headset's speakers
+    live: (m) => ipcRenderer.send('companion:live', m), // 4.58: your piano's keys, the moment they move
   },
   settings: {
     get: () => call('settings:get'),

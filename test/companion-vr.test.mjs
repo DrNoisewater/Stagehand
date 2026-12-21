@@ -143,10 +143,13 @@ test('every menu page: buttons big enough for a finger, on the panel, not on top
   for (const t of TABS) pages.push([t.id, { ...menuModel(), tab: t.id }]);
   pages.push(['letters', { ...menuModel(), letters: true }]);
   pages.push(['guitar', { ...menuModel(), tab: 'place', placeWhat: 'guitar' }]);
+  // 4.58: with the piano on: its own page, and putting it on yours
+  const piano = { piano: true, opts: { level: 'hard', hands: 'both', arranger: 'pianist', wait: false, names: true }, room: { state: 'ok', share: 1 }, trim: { x: 0.002, y: 0, z: -0.004, yaw: 0.01 }, sound: 'headset' };
+  pages.push(['piano', { ...menuModel(), tab: 'piano' }, piano], ['piano place', { ...menuModel(), tab: 'place', placeWhat: 'piano' }, piano], ['piano not found', { ...menuModel(), tab: 'place', placeWhat: 'piano' }, { ...piano, room: { state: 'look', share: 0.3 } }], ['piano view', { ...menuModel(), tab: 'view' }, piano]);
   // the panel is 64 cm wide: 1024 px is 0.625 mm a pixel; a fingertip needs about 2.5 cm
   const MIN = 0.025 / (0.64 / W);
-  for (const [name, m] of pages) {
-    const btns = layout(m, ctx());
+  for (const [name, m, more] of pages) {
+    const btns = layout(m, ctx(more));
     const press = btns.filter((b) => !['label', 'value'].includes(b.kind));
     assert.ok(press.length > 3, name);
     for (const b of btns) {

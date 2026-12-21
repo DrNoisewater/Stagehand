@@ -111,7 +111,9 @@ export class AudioEngine extends EventTarget {
     // Native output: the final mix goes to the native sound engine instead of
     // a Windows device, and everything we hear is that much later.
     this.native = null; // { portFactory: () => Promise<MessagePort>, onRate: (rate) => void }
-    this.extraLatency = 0;
+    this._nativeLag = 0;
+    // 4.58: the song in the Quest headset's speakers instead: { onSong(samples, time), delay (s) }, or null
+    this.headset = null;
     this.tap = null;
     this.relayPort = null;
     this.relayMode = (() => {
@@ -131,23 +133,55 @@ export class AudioEngine extends EventTarget {
     this.dispatchEvent(new Event('route'));
   }
 
+  /** How much later than usual everything is heard: on its way through the native engine, or to the headset. */
+  get extraLatency() {
+    return this.headset ? this.headset.delay : this._nativeLag;
+  }
+  set extraLatency(sec) {
+    this._nativeLag = sec;
+  }
+
+  /** 4.58: the song to the headset's speakers (and off this computer's), or back with null. */
+  async routeToHeadset(to) {
+    const was = !!this.headset;
+    this.headset = to || null;
+    if (was !== !!to) await this._applyRoute();
+    this.dispatchEvent(new Event('route'));
+  }
+  /** When a piece of the song made at `time` (the player's clock) is due to be heard: ms on performance.now()'s clock. */
+  heardAt(time) {
+    const ts = this.ctx.getOutputTimestamp ? this.ctx.getOutputTimestamp() : null;
+    const now = performance.now();
+    const at = ts && ts.contextTime > 0 && ts.performanceTime > 0 ? ts.performanceTime + (time - ts.contextTime) * 1000 : now + (time - this.ctx.currentTime) * 1000;
+    return at + this.extraLatency * 1000;
+  }
+
   async _applyRoute() {
     const ctx = this.ctx;
     if (!ctx) return;
-    if (this.native) {
+    if (this.native || this.headset) {
       if (!this.tap) {
         this.tap = new AudioWorkletNode(ctx, 'stagehand-song-tap', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit' });
         this.masterAnalyser.connect(this.tap);
         this.tap.connect(ctx.destination);
         this.tap.port.onmessage = (e) => {
           const m = e.data;
-          if (m && m.type === 'song' && this.relayPort) this.relayPort.postMessage({ t: 'song', d: m.d });
+          if (m && m.type === 'song' && this.headset) this.headset.onSong(m.d, m.t);
+          else if (m && m.type === 'song' && this.relayPort) this.relayPort.postMessage({ t: 'song', d: m.d });
         };
       }
       if (ctx.setSinkId) await ctx.setSinkId({ type: 'none' }).catch(() => {});
+      if (this.headset) {
+        // the native engine keeps your guitar; the song goes only to the headset
+        if (this.relayPort) this.relayPort.close();
+        this.relayPort = null;
+        this.tap.port.postMessage({ type: 'port', port: null });
+        this.tap.port.postMessage({ type: 'relay', on: true });
+        return;
+      }
       const route = this.native;
       const port = await route.portFactory().catch(() => null);
-      if (this.native !== route || this.ctx !== ctx) {
+      if (this.native !== route || this.headset || this.ctx !== ctx) {
         if (port) port.close();
         return;
       }
@@ -249,7 +283,7 @@ export class AudioEngine extends EventTarget {
       const old = prev[i] || {};
       this.tracks.push({ name: old.name || null, loaded: false, volume: old.volume ?? 0.8, muted: !!old.muted, solo: !!old.solo, gain, analyser, level: 0 });
     }
-    if (this.native) await this._applyRoute();
+    if (this.native || this.headset) await this._applyRoute();
     else if (this.sinkId && this.ctx.setSinkId) this.ctx.setSinkId(this.sinkId).catch(() => {});
     this._applyGains(true);
     this.extra = null;
@@ -282,7 +316,7 @@ export class AudioEngine extends EventTarget {
       clearTimeout(this._plugT);
       this._plugT = setTimeout(() => {
         const c = this.ctx;
-        if (this.sinkId && !this.native && c && c.setSinkId) c.setSinkId('').then(() => this.sinkId && c.setSinkId(this.sinkId)).catch(() => {});
+        if (this.sinkId && !this.native && !this.headset && c && c.setSinkId) c.setSinkId('').then(() => this.sinkId && c.setSinkId(this.sinkId)).catch(() => {});
       }, 1200);
     });
   }
@@ -290,7 +324,7 @@ export class AudioEngine extends EventTarget {
   async setSink(id) {
     this._hookPlug();
     this.sinkId = id || '';
-    if (this.native) return; // the native engine owns the output for now
+    if (this.native || this.headset) return; // the native engine (or the headset) owns the output for now
     if (this.ctx && this.ctx.setSinkId) await this.ctx.setSinkId(this.sinkId);
   }
 

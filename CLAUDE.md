@@ -36,7 +36,7 @@ A session once started from a copy several versions old (3.9 while GitHub had 4.
   - Auto-tune and voice changer: `autotune.js` + `worklets/autotune-worklet.js`.
   - `playmodes.js` a song's Lead/Rhythm/Bass/Sing & play/Karaoke buttons; `activity.js` Activity; `stemcard.js` the stem splitting card (the user's Unmixer animation, `vendor/unmixer/`); `displaysettings.js` + `src/main/services/display.js` Settings › Display.
   - Piano (add-on): `piano-arrange.js`, `piano-sheet.js`, `keys.js`, `midi.js`.
-- `src/companion/`: the Quest companion's page (served by `src/main/services/companion.js` over HTTPS on the home network, only when switched on in Settings › Quest headset; `core/ws.js` and `core/selfcert.js` are its WebSocket and certificate).
+- `src/companion/`: the Quest companion's page (served by `src/main/services/companion.js` over HTTPS on the home network, only when switched on in Settings › Quest headset; `core/ws.js` and `core/selfcert.js` are its WebSocket and certificate). Its piano: `pianofind.js` + `pianoroom.js` + `roomanchor.js` (where your piano is), `pianovr.js` (how it looks); the song in its speakers: `headaudio.js` + the PC’s `headsound.js`.
 - `engine/stagehand_stems.py`: stem splitting (Demucs/PyTorch, installed on the user's PC at runtime).
 - `native/`: the sound engine in plain C. `dsp/` is the amp, cab, effects and NAM code, shared by the Windows helper (`host/io_wasapi.c` → `native/bin/stagehand-audio.exe`, **prebuilt and committed**) and the in-app WebAssembly engine (`src/renderer/worklets/rig-dsp.wasm`, **committed**).
 - `windows/`: the installers: `install.ps1` + `Install Stagehand.bat` (zip install), and `setup/` (the Setup .exe, C, cross-compiled).

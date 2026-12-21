@@ -1,6 +1,7 @@
 /** Settings › Quest (4.16): the Quest companion switch, the address and code, the headsets it knows. */
 import { api } from './api.js';
 import { h, toast } from './ui.js';
+import { soundChoice } from './headsound.js';
 
 const ago = (t) => {
   if (!t) return 'never';
@@ -21,7 +22,7 @@ export async function pane(el, setting) {
   el.append(
     setting(
       'Quest companion',
-      'Play from a Meta Quest headset: the highway and your backgrounds all around you, or falling notes on your real piano. Your guitar, piano and the sound stay on this PC, exactly as now; the headset only shows things. Off: Stagehand doesn’t use your network for this.',
+      'Play from a Meta Quest headset: the highway and your backgrounds all around you, or falling notes on your real piano. Your guitar and piano stay plugged into this PC, exactly as now. Off: Stagehand doesn’t use your network for this.',
       sw
     ),
     body
@@ -64,6 +65,7 @@ export async function pane(el, setting) {
     card.append(h('div.quest-foot', null, h('span.quest-d', { text: where.length ? `If that address doesn’t open, try: ${where.map((w) => `https://${w.address}:${st.port} (${w.name})`).join(', ')}` : 'The Quest must be on the same home network as this PC.' }), newCode));
     body.append(card);
     if (!st.devices.some((d) => d.online)) body.append(reach());
+    body.append(h('div.quest-card', null, h('div.quest-k', { text: 'Play the music through' }), soundChoice(h)));
     body.append(h('p.quest-note', { text: 'The headset remembers this PC: next time, open the same address and it connects by itself.' }));
     body.append(devices());
   };

@@ -226,6 +226,44 @@ function blasterBuffer(ctx, f0) {
 }
 
 /**
+ * Where every piano sound goes on its way out (here, and in the Quest headset): the made-up sounds through a
+ * squeeze and a lift, the recorded ones past it (`clean`), both through a small room and a limiter, into node.
+ */
+export function soundChain(ctx, node, vol) {
+  // a little room around the sound, then a limiter so big chords don't clip
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -10;
+  comp.ratio.value = 6;
+  comp.attack.value = 0.003;
+  comp.release.value = 0.2;
+  const out = ctx.createGain();
+  out.gain.value = vol;
+  const dry = ctx.createGain();
+  const wet = ctx.createGain();
+  wet.gain.value = 0.18;
+  const verb = ctx.createConvolver();
+  verb.buffer = roomImpulse(ctx, 1.6);
+  dry.connect(comp);
+  wet.connect(verb).connect(comp);
+  // 4.44: louder (it was far quieter than the song): lifted about 10 dB, with a limiter
+  // after it so big chords and loud sounds can't crack
+  const lift = ctx.createGain();
+  lift.gain.value = 3.2;
+  const limit = ctx.createDynamicsCompressor();
+  limit.threshold.value = -3;
+  limit.knee.value = 0;
+  limit.ratio.value = 20;
+  limit.attack.value = 0.001;
+  limit.release.value = 0.12;
+  comp.connect(lift).connect(limit).connect(out).connect(node);
+  // 4.58: the recorded piano skips the squeezing the made-up sounds need, so soft stays soft and loud stays loud
+  const clean = ctx.createGain();
+  clean.gain.value = 1.3;
+  clean.connect(limit);
+  return { ctx, out, dry, wet, clean, noise: noiseBuffer(ctx) };
+}
+
+/**
  * One note in one sound: sources → (filters) → its own gain → the room and the dry mix.
  * S: { ctx, dry, wet, noise }. Returns { release(t), stop(t, fade) }.
  */

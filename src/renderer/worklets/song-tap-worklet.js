@@ -34,6 +34,7 @@ class StagehandSongTap extends AudioWorkletProcessor {
     const R = inp && (inp[1] || inp[0]);
     const len = L ? L.length : 128;
     for (let i = 0; i < len; i++) {
+      if (!this.n) this.t = currentTime + i / sampleRate; // when this piece starts, on the player's clock
       this.buf[this.n * 2] = L ? L[i] : 0;
       this.buf[this.n * 2 + 1] = R ? R[i] : 0;
       if (++this.n === CHUNK) {
@@ -41,7 +42,7 @@ class StagehandSongTap extends AudioWorkletProcessor {
         this.buf = new Float32Array(CHUNK * 2);
         this.n = 0;
         try {
-          if (this.relay) this.port.postMessage({ type: 'song', d });
+          if (this.relay) this.port.postMessage({ type: 'song', d, t: this.t });
           else this.out.postMessage({ t: 'song', d });
         } catch (_) {
           this.out = null;

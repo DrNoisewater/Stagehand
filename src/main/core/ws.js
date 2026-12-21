@@ -32,6 +32,13 @@ class Conn extends EventEmitter {
     return true;
   }
 
+  /** 4.58: bytes (the song's sound). A headset that has fallen far behind skips a piece rather than hearing it late. */
+  sendBytes(buf) {
+    if (!this.open || this.socket.writableLength > 262144) return false;
+    this._frame(0x2, buf);
+    return true;
+  }
+
   close(code = 1000) {
     if (!this.open) return;
     const b = Buffer.alloc(2);

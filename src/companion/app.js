@@ -1,10 +1,11 @@
 /**
  * 4.16: the Quest companion page (step 1, the bridge). Pairs with Stagehand on the PC, lists the
  * library, and follows the PC's song: pick a song or play/pause/seek on either screen.
- * Nothing plays here; the sound stays on the PC.
+ * 4.58: the song plays on the PC's speakers, or in the headset (headaudio.js): picked on either screen.
  */
 import { PcClock, songPos } from './clock.js';
 import { prepChart, Marks } from './chart.js';
+import { HeadAudio } from './headaudio.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'stagehand.companion';
@@ -29,6 +30,7 @@ const deviceName = (() => {
 })();
 
 const clock = new PcClock();
+const headAudio = new HeadAudio({ clock, send: (m) => send(m), onChange: () => drawSound() });
 let sock = null;
 let paired = false;
 let pcName = '';
@@ -55,6 +57,7 @@ function send(m) {
 
 function connect() {
   const s = new WebSocket(`wss://${location.host}/ws`);
+  s.binaryType = 'arraybuffer';
   sock = s;
   s.onopen = () => {
     retry = 600;
@@ -62,6 +65,7 @@ function connect() {
     ping(true);
   };
   s.onmessage = (e) => {
+    if (typeof e.data !== 'string') return headAudio.onSong(e.data);
     let m;
     try {
       m = JSON.parse(e.data);
@@ -92,6 +96,9 @@ function ping(fast) {
 }
 
 function onMessage(m) {
+  // 4.58: a key on your piano just moved; a piano note to sound here
+  if (m.type === 'key') return void (stage && stage.pianoKey(m));
+  if (m.type === 'voice') return void headAudio.onVoice(m).catch(() => {});
   if (m.type === 'pong') {
     const t0 = pings.get(m.id);
     pings.delete(m.id);
@@ -124,6 +131,7 @@ function onMessage(m) {
       save();
     }
     setLink('ok', pcName);
+    headAudio.relink();
     showHome();
     return;
   }
@@ -161,6 +169,7 @@ function onMessage(m) {
     }
     drawButtons();
     drawVrNote();
+    drawSound();
   }
 }
 
@@ -371,6 +380,24 @@ $('bar').onclick = (e) => {
   send({ type: 'seek', t: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * len });
 };
 
+// 4.58: where the music plays. Tapping here also lets this page make sound at all (browsers want a tap first)
+function drawSound() {
+  const there = !!(state && state.sound === 'headset');
+  $('soundPc').classList.toggle('on', !there);
+  $('soundHere').classList.toggle('on', there);
+  $('soundPc').setAttribute('aria-pressed', String(!there));
+  $('soundHere').setAttribute('aria-pressed', String(there));
+  $('soundNote').textContent = !there ? 'You hear the song on the computer.' : headAudio.ready ? 'You hear the song here. Your guitar stays on the computer.' : 'Tap “This headset” once more, or enter VR, to let it make sound here.';
+}
+function setSound(to) {
+  if (to === 'headset') headAudio.unlock().catch((err) => ($('soundNote').textContent = `No sound here: ${err.message}`));
+  if (state) state.sound = to;
+  send({ type: 'sound', to });
+  drawSound();
+}
+$('soundPc').onclick = () => setSound('pc');
+$('soundHere').onclick = () => setSound('headset');
+
 // ------------------------------------------------------------ the highway --
 let stage = null;
 async function getStage() {
@@ -386,6 +413,8 @@ async function getStage() {
     marks,
     pcNow: () => clock.pcNow(),
     send,
+    setSound,
+    pcOffset: () => clock.offset || 0,
     onExit: () => closeStage(),
   });
   return stage;
@@ -398,6 +427,7 @@ function closeStage() {
   if (stage) stage.stop();
 }
 async function enter(mode) {
+  headAudio.unlock().catch(() => {}); // (this tap is what lets the headset play the song, if it's asked to)
   try {
     const s = await getStage();
     openStage();
@@ -437,7 +467,7 @@ function drawVrNote() {
   let t = '';
   if (!id) t = 'Pick a song, then step into the highway.';
   else if (!chart || chart.song !== id) t = 'Open the highway on the PC (it opens by itself when you pick here) to get the notes.';
-  else if (chart.piano) t = `Piano: ${chart.piano.notes.length} notes ready. In the headset, Place › Piano lines the keys up with your piano.`;
+  else if (chart.piano) t = `Piano: ${chart.piano.notes.length} notes ready. In the headset, play a few keys and the picture settles onto your piano.`;
   else if (chart.aside) t = 'The PC is playing karaoke: the guitar notes are off.';
   else t = `${chart.targets.length} notes ready${chart.part ? ` · ${chart.part}` : ''}`;
   $('vrNote').textContent = t;
@@ -445,6 +475,6 @@ function drawVrNote() {
 drawVrNote();
 
 // for tests: what the page thinks
-window.__companion = { get parts() { return parts; }, get chart() { return chart; }, marks, get stage() { return stage; }, clock, get state() { return state; }, get songs() { return songs; }, songPos: () => songPos(state, clock.pcNow()), get paired() { return paired; } };
+window.__companion = { headAudio, get parts() { return parts; }, get chart() { return chart; }, marks, get stage() { return stage; }, clock, get state() { return state; }, get songs() { return songs; }, songPos: () => songPos(state, clock.pcNow()), get paired() { return paired; } };
 
 connect();

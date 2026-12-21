@@ -9,6 +9,8 @@ import * as stage from './stage.js';
 import * as actions from './actions.js';
 import { practice } from './practice.js';
 import { clampSpeed } from './speed.js';
+import { keyboard } from './midi.js';
+import { headSound } from './headsound.js';
 
 let clients = 0;
 let timer = 0;
@@ -53,6 +55,13 @@ function partNow() {
   return (practice.tab && practice.tab.id) || null;
 }
 
+/** 4.58: how the piano is going, and whether the song waits for a note. */
+const pianoScore = () => {
+  const k = HW() && HW().keys;
+  if (!k || !k.active) return undefined;
+  return { ...(k.score() || { acc: 0, streak: 0, judged: 0 }), waiting: k.waiting() };
+};
+
 function snapshot() {
   const song = stage.current();
   const engine = stage.engine;
@@ -66,6 +75,8 @@ function snapshot() {
     part: stage.partLabel ? stage.partLabel() || null : null,
     notice: notice(),
     partId: song ? partNow() : null,
+    sound: headSound.want ? 'headset' : 'pc',
+    pscore: pianoScore(),
     at: now(),
   };
 }
@@ -74,6 +85,7 @@ function snapshot() {
 const HW = () => window.__shHighway || null;
 let chartKey = null;
 let chartTargets = null;
+let chartPiano = null;
 const FLAG = { mute: 1, hopo: 2, bend: 4, slide: 8, harmonic: 16, vibrato: 32, palmMute: 64, tremolo: 128, accent: 256, tap: 512 };
 function flags(n) {
   let f = 0;
@@ -128,10 +140,10 @@ function sendChart() {
   const lowTop = hw.lowTop ? hw.lowTop() : true;
   const aside = hw.aside ? hw.aside() : false;
   const piano = aside && hw.piano ? hw.piano() : null;
-  const pk = piano ? `${piano.level}|${piano.notes.length}|${piano.lo}|${piano.hi}` : '';
-  const key = `${song.id}|${tab.type}|${tab.name}|${targets.length}|${venue}|${lowTop}|${aside}|${pk}`;
-  if (key === chartKey && targets === chartTargets) return;
+  const key = `${song.id}|${tab.type}|${tab.name}|${targets.length}|${venue}|${lowTop}|${aside}`;
+  if (key === chartKey && targets === chartTargets && piano === chartPiano) return;
   chartKey = key;
+  chartPiano = piano; // (the same one comes back until something about it changed)
   chartTargets = targets;
   try {
     api.companion.chart(aside ? { song: song.id, aside: true, piano: piano || undefined } : chartOf(song, tab, targets, { venue, lowTop }));
@@ -185,7 +197,7 @@ function tick() {
   const p = sent;
   // while paused, only when something changed (a seek, a new song) or once a second
   const moved = p && p.playing && s.playing ? Math.abs(s.pos - (p.pos + ((s.at - p.at) / 1000) * p.speed)) > 0.002 : true;
-  const changed = !p || s.playing || p.playing !== s.playing || (p.song && p.song.id) !== (s.song && s.song.id) || Math.abs(p.pos - s.pos) > 0.01 || p.phase !== s.phase || p.part !== s.part || p.partId !== s.partId || !!s.parts || p.notice !== s.notice || p.speed !== s.speed || s.at - p.at > 1000;
+  const changed = !p || s.playing || p.playing !== s.playing || (p.song && p.song.id) !== (s.song && s.song.id) || Math.abs(p.pos - s.pos) > 0.01 || p.phase !== s.phase || p.part !== s.part || p.partId !== s.partId || !!s.parts || p.notice !== s.notice || p.speed !== s.speed || p.sound !== s.sound || (p.pscore || {}).streak !== (s.pscore || {}).streak || (p.pscore || {}).waiting !== (s.pscore || {}).waiting || s.at - p.at > 1000;
   if (changed || moved || (jn && ((jn.ev && jn.ev.length) || jn.reset || jn.off || !p || !p.judge || p.judge.streak !== jn.streak))) {
     sent = s;
     try {
@@ -195,7 +207,17 @@ function tick() {
   timer = setTimeout(tick, 33);
 }
 
-function setClients(n) {
+// 4.58: every key you press on the piano goes to the headset the moment it moves: it lights the key there, and
+// with your fingertips it tells the headset where the piano is (companion/pianofind.js)
+keyboard.addEventListener('note', (e) => {
+  if (clients <= 0) return;
+  try {
+    api.companion.live({ type: 'key', on: !!e.on, m: e.midi, v: e.vel, at: performance.timeOrigin + e.at });
+  } catch (_) {}
+});
+
+function setClients(n, ears = 0) {
+  headSound.setReady(n > 0 ? ears : 0);
   const before = clients;
   clients = Number(n) || 0;
   if (clients > before) partsSent = null; // a headset that just joined gets the parts list
@@ -276,6 +298,9 @@ async function command(c) {
   if (c.type === 'seek') return stage.seekTo(c.t);
   if (c.type === 'speed' && engine && engine.setSpeed) return engine.setSpeed(clampSpeed(Number(c.to) || 1));
   if (c.type === 'part') return switchPart(c.id);
+  if (c.type === 'sound') return headSound.set(c.to);
+  if (c.type === 'sound-late') return headSound.late();
+  if (c.type === 'piano-set' && HW() && HW().keys) return HW().keys.control(c.k, c.v);
 }
 
 /** The headset picked a part: the PC switches to it, as if its part button was clicked. */
@@ -293,7 +318,7 @@ async function switchPart(id) {
 }
 
 try {
-  api.on('companion:status', (st) => setClients(st && st.on ? st.clients : 0));
+  api.on('companion:status', (st) => setClients(st && st.on ? st.clients : 0, st && st.sound));
   api.on('companion:cmd', (c) => {
     sent = null; // answer straight away
     command(c).catch((e) => console.warn('Quest companion:', e));
@@ -301,6 +326,6 @@ try {
   // it may have been switched on before this page loaded
   if (api.companion && api.companion.status)
     Promise.resolve(api.companion.status())
-      .then((st) => st && setClients(st.on ? st.clients : 0))
+      .then((st) => st && setClients(st.on ? st.clients : 0, st.sound))
       .catch(() => {});
 } catch (_) {}

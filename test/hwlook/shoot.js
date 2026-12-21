@@ -919,6 +919,44 @@ async function flickerRun(page, out, scene, t, hits) {
       const info = await page.evaluate(() => { const K = document.querySelector('.highway').__hw.keys.state; return { key: K.arr.key.name, chords: K.arr.chords.filter((c) => c.len >= 4).slice(0, 12).map((c) => c.name), notes: K.notes.length, sources: K.arr.sources, neck: document.querySelector('.highway').classList.contains('hw-keys-on') }; });
       console.log('PIANO', JSON.stringify(info));
       if (!info.notes || !info.neck) fail('no part: ' + JSON.stringify(info));
+      // 4.58: Wait for me: the song stops at each chord until its keys are down; and what the headset gets of it
+      const wait = await page.evaluate(async () => {
+        const keys = window.__shHighway.keys;
+        const K = keys.state;
+        const e = window.__stage.engine;
+        const was = window.__stage.toggle;
+        window.__stage.toggle = () => (e.playing ? e.pause() : e.play());
+        const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+        const until = async (f) => { for (let i = 0; i < 200 && !f(); i++) await nap(25); return !!f(); };
+        const p = keys.part();
+        const out = { same: keys.part() === p, notes: p.notes.length, bars: p.bars.length, chords: p.chords.slice(0, 3), words: p.words.length, opts: p.opts };
+        keys.control('wait', true);
+        out.told = keys.part() !== p && keys.part().opts.wait;
+        const first = K.notes.find((n) => n.t > 1);
+        e.position = Math.max(0, first.t - 0.8);
+        e.play();
+        const steps = [];
+        for (let k = 0; k < 4; k++) {
+          if (!(await until(() => keys.waiting()))) break;
+          const ids = K.stuck.ids.slice();
+          await nap(120);
+          const still = !e.playing;
+          window.__press(ids.some((i) => K.notes[i].midi === 61) ? 63 : 61, true); // a wrong key changes nothing
+          const held = keys.waiting() && !e.playing;
+          for (const i of ids) window.__press(K.notes[i].midi, true);
+          await nap(30);
+          steps.push({ n: ids.length, still, held, on: e.playing && !keys.waiting(), hit: ids.every((i) => K.judge.result[i] === 'hit') });
+          for (const i of ids) window.__press(K.notes[i].midi, false);
+        }
+        out.steps = steps;
+        keys.control('wait', false);
+        e.pause();
+        window.__stage.toggle = was;
+        return out;
+      });
+      console.log('PIANO WAIT', JSON.stringify(wait));
+      if (wait.steps.length < 4 || wait.steps.some((x) => !x.still || !x.held || !x.on || !x.hit)) fail('Wait for me: ' + JSON.stringify(wait.steps));
+      if (!wait.same || !wait.told || !wait.bars || !wait.chords.length) fail('the part for the headset: ' + JSON.stringify(wait));
       await page.evaluate(() => {
         const H = document.querySelector('.highway').__hw;
         const K = H.keys.state;

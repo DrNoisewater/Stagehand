@@ -47,17 +47,21 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
-### 4.58.0 — Pianist, a real grand, real funny sounds (2026-12-21; not tried)
+### 4.58.0 — Pianist, a real grand, real funny sounds, the VR piano redone (2026-12-21; not tried)
 
-**Asked:** any PSARC into a realistic piano part like PianoVision’s: right bass notes, the chords, some vocals mixed in; no random sharps/flats when the singer slides; never five-finger chords; piano sounds like a real piano; funny sounds much more realistic.
+**Asked:** any PSARC into a realistic piano part like PianoVision’s: right bass notes, the chords, some vocals mixed in; no random sharps/flats when the singer slides; never five-finger chords; piano sounds like a real piano; funny sounds much more realistic. Then: a major overhaul of the piano in VR (PianoVision’s new tracking: finds your piano, hardly drifts), and the music through the computer’s or the headset’s speakers, picked in the app or in VR.
 **Why the old parts sounded hollow:** in 1,700 human piano covers a full chord rings on 69% of beats; ours had 0% while someone sang.
 **Changed:**
 - `piano-harmony.js` reads the song’s chords per half beat (thirds of power chords worked out from the rest of the song, the singer and the key; keys may change). `piano-voice.js` turns the sung line into keys (steady part of each word counts, slides and drops don’t; bends to key and chord). `piano-pianist.js` writes the part (`LEVELS[..].keys`: 2/3/3/4 keys a hand at most, an octave of reach, held keys included), with loudness per note and its own pedal. First in the switch, default once for everyone (`pianistFirst`); older parts still there.
 - `pianogrand.js` + `sounds/grand/`: Salamander Grand (Yamaha C5), 30 notes × 4 strengths, 9 MB, past the squeezing (`clean` bus in `pianosound.js`). Honky-tonk uses it detuned.
 - `pianofunny.js` + `sounds/funny/`: real cats, dogs, a mallard, farts, drops, a sproing (Freesound, credits in the folder), tuned to the key. Kazoo and laser are still made on the fly, better.
-**Checked:** `piano-pianist`, `keys`, `piano-melody`, `piano-solo` tests; 53 known songs against their real chords and tunes (chords right on 87% of the band’s sound, wrong thirds 1%, bass right 97–99%, tune kept 94–99% from Medium up, false sharps/flats 1.1% with a made-up wobbly singer). Sounds render without errors in Chromium. Not run on Windows, nor on the user’s own songs.
+- **VR piano, where it is:** `companion/pianofind.js` matches every key press (USB, sent live by the PC) with the ten fingertips: ~5 notes find the piano, every note after corrects it. `roomanchor.js` hangs it on a WebXR persistent anchor (survives recentring and restarts); `pianoroom.js` joins the two and keeps the user’s own 2 mm / 0.25° adjustments. A web page can’t read the headset’s cameras, so finding it by sight (PianoVision’s way) isn’t possible here.
+- **VR piano, how it looks:** `pianovr.js` redone: a leaning note board, note names, keys that glow before their note, white-hot/red on your presses, a sign with chord, words and score, a window onto your real piano (`roomwindow.js`). A Piano page in the headset’s menu (level, hands, part, wait, names, board, music from). The old VR piano never drew at all (`sectionAt` threw on a chart without sections).
+- **Wait for me** (piano menu and headset): the song stops at each chord until its keys are down; such a run isn’t scored.
+- **Music from computer or headset:** `headsound.js` + `companion/headaudio.js`, `headring.js`: the song is sent 0.16 s ahead (up to 0.4 on bad Wi-Fi) and that delay is in the player’s own clock, so notes and scoring follow what’s heard. Piano notes made by Stagehand are made in the headset. The guitar stays on the PC. Falls back to the PC when the headset can’t be heard.
+**Checked:** `piano-pianist`, `keys`, `piano-melody`, `piano-solo` tests; 53 known songs against their real chords and tunes (chords right on 87% of the band’s sound, wrong thirds 1%, bass right 97–99%, tune kept 94–99% from Medium up, false sharps/flats 1.1% with a made-up wobbly singer). Sounds render without errors in Chromium. Not run on Windows, nor on the user’s own songs. VR: `companion-pianofind` and `companion-sound` tests; pictures and a tone through the real page in Chromium with a pretend headset; song sent vs notes on screen within 3 ms; Wait for me in `PIANO=tune shoot.js`. Never run in a real Quest.
 **Not done / open:** no kazoo recording found; Taylor Swift not among the test songs.
-**Ask the user:** a few PSARCs to test on (one Taylor Swift); does Pianist sound like a pianist; is the grand loud enough next to the song?
+**Ask the user:** a few PSARCs to test on (one Taylor Swift); does Pianist sound like a pianist; is the grand loud enough next to the song? In the headset: does it find the piano after a few notes, does it stay put, does your playing feel late with the music in the headset?
 
 ### 4.57.2 — Smoother and tidier all round (2026-12-20; not tried)
 

@@ -13,6 +13,20 @@ export const TABS = [
   { id: 'place', label: 'Placement' },
   { id: 'view', label: 'View' },
 ];
+/** 4.58: with the piano on, a page of its own. */
+const PIANO_TABS = [TABS[0], TABS[1], { id: 'piano', label: 'Piano' }, { id: 'place', label: 'Place' }, TABS[3]];
+export const LEVELS = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['expert', 'Expert']];
+const PARTS = [['pianist', 'Pianist'], ['melody', 'Melody'], ['stagehand', 'Stagehand'], ['solo', 'Solo']];
+/** How finding your piano is going, in words: [title, what to do]. */
+export const FINDING = {
+  look: ['Play a few notes', 'low and high, and the picture settles onto your piano'],
+  plug: ['Plug your piano into the computer', 'by USB: the keys you press show the headset where it is'],
+  hands: ['Let the headset see your hands', 'put the controllers down and hold your hands over the keys'],
+  lost: ['Looking for your piano again', 'keep playing, low and high'],
+  found: ['Found your piano', 'it’s kept in place as you play'],
+  back: ['Your piano is where you left it', 'every note you play keeps it in place'],
+  ok: ['Following your piano', 'every note you play keeps it in place'],
+};
 export const SORTS = [
   { id: 'artist', label: 'Artist' },
   { id: 'title', label: 'Title' },
@@ -73,16 +87,40 @@ const pctOf = (s) => `${Math.round((s || 1) * 100)}%`;
 
 /**
  * What's on the panel now. ctx: { list (sorted songs), songId, title, artist, playing, pos, len,
- * parts, partId, speed, prefs, canPassthrough, handsSeen, aside, phase }.
+ * parts, partId, speed, prefs, canPassthrough, handsSeen, aside, phase, sound, piano, opts (the piano's choices), room
+ * (pianoroom.js status()), trim }.
  * → buttons [{ id, x, y, w, h, kind, label, sub, on, off }]; kind: tab, btn, primary, row, label, bar, value.
  * `off` buttons are drawn dimmed and do nothing.
  */
 export function layout(m, c) {
   const out = [];
   const b = (id, x, y, w, h, kind, label, more = {}) => out.push({ id, x, y, w, h, kind, label, ...more });
-  TABS.forEach((t, i) => b(`tab:${t.id}`, 16 + i * 228, 16, 216, 84, 'tab', t.label, { on: m.tab === t.id }));
+  const tabs = c.piano ? PIANO_TABS : TABS;
+  const tw = Math.floor((916 - tabs.length * 12) / tabs.length);
+  tabs.forEach((t, i) => b(`tab:${t.id}`, 16 + i * (tw + 12), 16, tw, 84, 'tab', t.label, { on: m.tab === t.id }));
   b('close', 932, 16, 76, 84, 'btn', '✕', { sub: '' });
   const p = c.prefs || {};
+  /** A line of choices: its name on the left, the buttons beside it. */
+  const pick = (id, y, h, label, sub, list, more = {}) => {
+    b(`${id}Label`, 16, y, 236, h, 'label', label, { sub });
+    const w = (740 - (list.length - 1) * 12) / list.length;
+    list.forEach(([v, text, on]) => b(`${id}:${v}`, 268 + list.findIndex((x) => x[0] === v) * (w + 12), y, w, h, 'btn', text, { on, ...more }));
+  };
+  const sounds = [['pc', 'Computer', c.sound !== 'headset'], ['headset', 'This headset', c.sound === 'headset']];
+  if (m.tab === 'piano' && c.piano) {
+    const o = c.opts || {};
+    const lit = (list, v) => list.map(([id, text]) => [id, text, id === v]);
+    pick('lvl', 112, 92, 'How much', 'to play', lit(LEVELS, o.level));
+    pick('hnd', 216, 92, 'Hands', '', lit([['both', 'Both'], ['L', 'Left'], ['R', 'Right']], o.hands));
+    pick('arr', 320, 92, 'Piano part', 'more on the PC', lit(PARTS, o.arranger));
+    // two lines share a row: does the song wait for you, and the note names
+    b('waitLabel', 16, 424, 236, 92, 'label', 'Learning', {});
+    b(`wait:${o.wait ? 'off' : 'on'}`, 268, 424, 364, 92, 'btn', 'Wait for me', { on: !!o.wait, sub: 'stops until you play it' });
+    b(`names:${o.names ? 'off' : 'on'}`, 644, 424, 364, 92, 'btn', 'Note names', { on: !!o.names, sub: 'on the notes' });
+    pick('board', 528, 92, 'The notes', 'how they come down', [['up', 'Upright', p.board === 'up'], ['lean', 'Leaning', p.board === 'lean' || !p.board], ['flat', 'Low', p.board === 'flat']]);
+    pick('sound', 632, 116, 'Music from', '', sounds);
+    return out;
+  }
   if (m.tab === 'songs') {
     const list = c.list || [];
     SORTS.forEach((s, i) => b(`sort:${s.id}`, 16 + i * 180, 116, 170, 64, 'btn', s.label, { on: m.sort === s.id }));
@@ -138,19 +176,27 @@ export function layout(m, c) {
     const cm = (v) => `${Math.round(Math.abs(v) * 100)} cm`;
     if (m.placeWhat === 'piano') {
       const pp = p.piano || { x: 0, y: -0.5, z: -0.45 };
+      const st = c.room ? c.room.state : 'look';
+      const on = ['ok', 'found', 'back', 'lost'].includes(st); // it's on your piano: these are fine adjustments
+      const t = c.trim || { x: 0, y: 0, z: 0, yaw: 0 };
+      const mm = (v, minus, plus) => (Math.abs(v) < 0.0005 ? 'as found' : `${Math.round(Math.abs(v) * 1000)} mm ${v < 0 ? minus : plus}`);
+      const deg = (t.yaw * 180) / Math.PI;
+      const say = FINDING[st] || FINDING.look;
+      b('found', 16, 192, 992, 84, 'label', c.piano ? say[0] : 'Play a song on piano first', { sub: c.piano ? say[1] : 'its page has Play on piano' });
       [
-        ['p:y', 'Height', `${cm(pp.y)} below your eyes`, 'Lower', 'Higher'],
-        ['p:z', 'Distance', `${cm(pp.z)} in front`, 'Nearer', 'Farther'],
-        ['p:x', 'Left or right', pp.x < 0 ? `${cm(pp.x)} to the left` : `${cm(pp.x)} to the right`, 'Left', 'Right'],
+        ['p:x', 'Left or right', on ? mm(t.x, 'left', 'right') : pp.x < 0 ? `${cm(pp.x)} to the left` : `${cm(pp.x)} to the right`, 'Left', 'Right'],
+        ['p:z', 'Nearer or farther', on ? mm(t.z, 'farther', 'nearer') : `${cm(pp.z)} in front`, 'Nearer', 'Farther'],
+        ['p:y', 'Height', on ? mm(t.y, 'lower', 'higher') : `${cm(pp.y)} below your eyes`, 'Lower', 'Higher'],
+        ['p:yaw', 'Turn', on ? (Math.abs(deg) < 0.1 ? 'as found' : `${Math.abs(deg).toFixed(1)}° ${deg > 0 ? 'left' : 'right'}`) : 'once it’s found', 'Right', 'Left'],
       ].forEach(([key, label, val, minus, plus], i) => {
-        const y = 196 + i * 104;
-        b(`${key}Label`, 16, y, 300, 92, 'label', label, { sub: val });
-        b(`${key}-`, 330, y, 330, 92, 'btn', minus);
-        b(`${key}+`, 672, y, 336, 92, 'btn', plus);
+        const y = 288 + i * 82;
+        b(`${key}Label`, 16, y, 340, 74, 'label', label, { sub: val });
+        b(`${key}-`, 368, y, 314, 74, 'btn', minus, { off: key === 'p:yaw' && !on });
+        b(`${key}+`, 694, y, 314, 74, 'btn', plus, { off: key === 'p:yaw' && !on });
       });
       const sub = !c.piano ? 'play piano on the PC first' : !c.handsSeen ? 'needs your hands in view' : c.pmatchMiss ? 'missed: both index fingers on the end keys, try again' : 'index fingers on your lowest and highest keys';
-      b('pmatch', 16, 512, 992, 92, 'primary', 'Line it up with my piano', { sub, off: !c.piano || !c.handsSeen });
-      b('resetPiano', 668, 616, 340, 132, 'btn', 'Start over', { sub: 'in front of you' });
+      b('pmatch', 16, 620, 640, 128, 'primary', 'Line it up by hand', { sub, off: !c.piano || !c.handsSeen });
+      b('resetPiano', 668, 620, 340, 128, 'btn', 'Find it again', { sub: 'forget where it is' });
       return out;
     }
     const rows =
@@ -185,6 +231,7 @@ export function layout(m, c) {
     opts('pass', 116, 'Your room', c.canPassthrough ? 'passthrough' : 'this browser can’t show it', [['off', 'Hidden', !c.passthrough], ['on', 'Shown', !!c.passthrough]], !c.canPassthrough);
     opts('guitar', 236, 'Guitar outline', 'shown when your room is hidden', [['off', 'Off', !p.guitar.on], ['on', 'On', !!p.guitar.on]]);
     opts('hands', 356, 'Your hands', 'while a song plays', [['bright', 'Bright', p.hands === 'bright'], ['dim', 'Dim', p.hands === 'dim'], ['faint', 'Faint', p.hands === 'faint']]);
+    opts('sound', 476, 'Music from', 'your guitar stays on the computer', sounds);
     b('exit', 16, 600, 992, 140, 'primary', c.leaving ? 'Press again to leave' : 'Leave VR', { sub: c.leaving ? 'or wait and nothing happens' : 'back to the page', warn: true });
   }
   return out;
