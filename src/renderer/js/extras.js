@@ -9,6 +9,7 @@
 import { api } from './api.js';
 import { state, emit } from './store.js';
 import { confirmDialog } from './ui.js';
+import { MORE_PARTS } from './pianoparts.js';
 
 export const EXTRAS = [
   {
@@ -67,8 +68,11 @@ export const EXTRAS = [
   {
     // 4.51, a test: Pop2Piano writes a two-hand piano cover of the song, to compare with Stagehand's own piano part
     id: 'pop2piano',
+    hidden: !MORE_PARTS, // only listed while it's still installed, so it can be deleted
     title: 'Pop2Piano (test)',
-    what: 'Writes a piano cover of a whole song, to compare with Stagehand’s own piano part (Piano part in the piano’s menu). Needs the stem engine.',
+    what: MORE_PARTS
+      ? 'Writes a piano cover of a whole song, to compare with Stagehand’s own piano part (Piano part in the piano’s menu). Needs the stem engine.'
+      : 'Not used at the moment: every song uses the Pianist part. Delete it to free the space.',
     size: 'about 300 MB',
     sizeKey: 'pianocover',
     async status() {

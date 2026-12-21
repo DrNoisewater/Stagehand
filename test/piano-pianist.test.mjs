@@ -97,6 +97,13 @@ test('any part of the song may be missing', () => {
     assert.ok(Object.values(a.levels).flat().every((n) => Number.isFinite(n.t) && n.d > 0 && Number.isInteger(n.midi)));
     assert.ok(a.levels.hard.length > 10);
   }
+  // it's the only part there is to pick, so one guitar or a bass alone must still make both hands
+  const none = { ...s, rhythm: null, bass: null, tune: null, lyrics: [] };
+  const lead = { type: 'lead', tuning: [0, 0, 0, 0, 0, 0], beats, notes: s.tune.map((n) => ({ t: n.t, sus: n.d, ...at(n.midi, OPEN) })), chordEvents: [] };
+  for (const x of [{ ...none, lead }, { ...none, rhythm: s.rhythm }, { ...none, bass: s.bass }]) {
+    const { levels } = pianistArrangement(x);
+    for (const [name, notes] of Object.entries(levels)) for (const hand of ['L', 'R']) assert.ok(notes.filter((n) => n.hand === hand).length > 10, `${name} ${hand}`);
+  }
 });
 
 test('the recorded sounds: silent until loaded; a big dog low, a small one high', () => {

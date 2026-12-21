@@ -474,6 +474,7 @@ const PANES = {
     el.append(h('h3', { text: 'Add-ons', style: { margin: '18px 0 6px', fontSize: '13px', color: 'var(--ink-2)' } }));
     for (const x of EXTRAS) {
       const st = await x.status().catch(() => ({ installed: false }));
+      if (x.hidden && !st.installed) continue;
       const ctl = [h('span', { class: `status-pill ${st.installed ? 'ok' : 'warn'}`, text: st.installed ? 'Installed' : 'Not installed' })];
       if (st.installed) {
         ctl.push(h('span', { text: fmtBytes(info[x.sizeKey] || 0), style: { color: 'var(--ink-2)', fontVariantNumeric: 'tabular-nums' } }));

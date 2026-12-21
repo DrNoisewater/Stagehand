@@ -110,15 +110,17 @@ export function layout(m, c) {
   if (m.tab === 'piano' && c.piano) {
     const o = c.opts || {};
     const lit = (list, v) => list.map(([id, text]) => [id, text, id === v]);
-    pick('lvl', 112, 92, 'How much', 'to play', lit(LEVELS, o.level));
-    pick('hnd', 216, 92, 'Hands', '', lit([['both', 'Both'], ['L', 'Left'], ['R', 'Right']], o.hands));
-    pick('arr', 320, 92, 'Piano part', 'more on the PC', lit(PARTS, o.arranger));
+    // (the other piano parts are hidden for now, so there's more room for each line: pianoparts.js on the PC)
+    const [H, y] = o.more ? [92, [112, 216, 424, 528, 632]] : [112, [112, 240, 368, 496, 624]];
+    pick('lvl', y[0], H, 'How much', 'to play', lit(LEVELS, o.level));
+    pick('hnd', y[1], H, 'Hands', '', lit([['both', 'Both'], ['L', 'Left'], ['R', 'Right']], o.hands));
+    if (o.more) pick('arr', 320, H, 'Piano part', 'more on the PC', lit(PARTS, o.arranger));
     // two lines share a row: does the song wait for you, and the note names
-    b('waitLabel', 16, 424, 236, 92, 'label', 'Learning', {});
-    b(`wait:${o.wait ? 'off' : 'on'}`, 268, 424, 364, 92, 'btn', 'Wait for me', { on: !!o.wait, sub: 'stops until you play it' });
-    b(`names:${o.names ? 'off' : 'on'}`, 644, 424, 364, 92, 'btn', 'Note names', { on: !!o.names, sub: 'on the notes' });
-    pick('board', 528, 92, 'The notes', 'how they come down', [['up', 'Upright', p.board === 'up'], ['lean', 'Leaning', p.board === 'lean' || !p.board], ['flat', 'Low', p.board === 'flat']]);
-    pick('sound', 632, 116, 'Music from', '', sounds);
+    b('waitLabel', 16, y[2], 236, H, 'label', 'Learning', {});
+    b(`wait:${o.wait ? 'off' : 'on'}`, 268, y[2], 364, H, 'btn', 'Wait for me', { on: !!o.wait, sub: 'stops until you play it' });
+    b(`names:${o.names ? 'off' : 'on'}`, 644, y[2], 364, H, 'btn', 'Note names', { on: !!o.names, sub: 'on the notes' });
+    pick('board', y[3], H, 'The notes', 'how they come down', [['up', 'Upright', p.board === 'up'], ['lean', 'Leaning', p.board === 'lean' || !p.board], ['flat', 'Low', p.board === 'flat']]);
+    pick('sound', y[4], 116, 'Music from', '', sounds);
     return out;
   }
   if (m.tab === 'songs') {

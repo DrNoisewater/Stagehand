@@ -19,6 +19,7 @@ import { bassFromStem } from './piano-bass.js';
 import { soloArrangement } from './piano-solo.js';
 import { melodyArrangement, vocalOnly } from './piano-melody.js';
 import { pianistArrangement } from './piano-pianist.js';
+import { PIANO_PARTS, MORE_PARTS, partOr } from './pianoparts.js';
 import { singerTune } from './piano-tune.js';
 import { arrange, coverArrangement, mixArrangement, KeysJudge, KEYS_LEVELS, noteName, partEvents, findKey } from './piano-arrange.js';
 import { createSheet } from './piano-sheet.js';
@@ -49,15 +50,6 @@ const GLOWS = [
 const BACKDROPS = [
   ['dark', 'Dark, like the piano videos'],
   ['stage', 'The stage behind'],
-];
-/** The piano parts there are to pick from. */
-const ARRANGERS = [
-  ['pianist', 'Pianist'],
-  ['melody', 'Melody'],
-  ['stagehand', 'Stagehand'],
-  ['solo', 'Solo'],
-  ['mix', 'Mix'],
-  ['pop2piano', 'Pop2Piano'],
 ];
 /** How many keys are drawn: a real piano's sizes (lowest and highest key), or just what the song uses. */
 export const KEYS_SIZES = [
@@ -97,6 +89,7 @@ function prefs() {
       prefRaw = localStorage.getItem(KEY);
     } catch (_) {}
   }
+  prefCache.arranger = partOr(prefCache.arranger); // (one that's hidden now plays Pianist)
   return prefCache;
 }
 function setPref(k, v) {
@@ -375,7 +368,8 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
 
   /** 4.52: the switch on screen: the part showing is lit; it pulses while being written. */
   function paintWhich() {
-    which.replaceChildren(...ARRANGERS.map(([id, label]) => {
+    which.hidden = PIANO_PARTS.length < 2; // (nothing to pick)
+    which.replaceChildren(...PIANO_PARTS.map(([id, label]) => {
       const on = (prefs().arranger || 'pianist') === id;
       const b = h('button', { type: 'button', text: label, 'data-id': id, 'aria-pressed': String(on) });
       b.classList.toggle('on', on);
@@ -384,7 +378,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
       return b;
     }));
     const id = prefs().arranger || 'pianist';
-    const name = Object.fromEntries(ARRANGERS)[id] || 'Pianist';
+    const name = Object.fromEntries(PIANO_PARTS)[id] || 'Pianist';
     const lvl = easyBass(prefs()) ? 'Easy bass' : (KEYS_LEVELS[prefs().level] || {}).name || '';
     now.dataset.id = id;
     now.classList.toggle('busy', S.loading);
@@ -780,9 +774,8 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
       { heading: true, label: 'How much to play' },
       ...Object.entries(KEYS_LEVELS).map(([id, l]) => ({ label: l.name, hint: P('level', id), title: l.hint, keep: true, onClick: repick('level', id) })),
       '-',
-      // 4.51, to compare: Stagehand's own piano part or a Pop2Piano cover
       { label: 'In Watch, hear the piano part', hint: P('hear', true), keep: true, title: 'With Watch on (top bar), the piano plays its part out loud', onClick: () => (setPref('hear', !prefs().hear), autoStop()) },
-      { label: 'Piano part', submenu: [['pianist', 'Pianist (the tune over full chords and the song’s bass)'], ['melody', 'Melody (the singer’s tune, the bass, riffs between)'], ['stagehand', 'Stagehand'], ['solo', 'Solo'], ['mix', 'Mix (Stagehand’s tune, Pop2Piano’s hands)'], ['pop2piano', 'Pop2Piano (test)']].map(([id, label]) => ({ label, hint: P('arranger', id), keep: true, onClick: () => setArranger(id) })) },
+      ...(PIANO_PARTS.length > 1 ? [{ label: 'Piano part', submenu: PIANO_PARTS.map(([id, , label]) => ({ label, hint: P('arranger', id), keep: true, onClick: () => setArranger(id) })) }] : []),
       { label: 'Hands', submenu: HANDS.map(([id, label]) => ({ label, hint: P('hands', id), keep: true, onClick: repick('hands', id) })) },
       { label: 'Show', submenu: KEYS_LOOKS.map(([id, label]) => ({ label, hint: P('look', id), keep: true, onClick: look('look', id) })) },
       {
@@ -833,7 +826,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
   /** 4.58: one of the piano's choices changed from the headset's menu (or here). */
   function control(k, v) {
     const p = prefs();
-    if (k === 'arranger') return ARRANGERS.some((x) => x[0] === v) && setArranger(v);
+    if (k === 'arranger') return PIANO_PARTS.some((x) => x[0] === v) && setArranger(v);
     if (k === 'level' ? !KEYS_LEVELS[v] : k === 'hands' ? !HANDS.some((x) => x[0] === v) : k === 'size' ? !KEYS_SIZES.some((x) => x[0] === v) : false) return;
     if (k === 'wait' || k === 'names') v = v === true || v === 'true';
     if (String(p[k]) === String(v)) return;
@@ -1228,7 +1221,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
       if (sentPart && sentPart.key === key && sentPart.of === S.notes) return sentPart.out;
       const r = (x) => Math.round(x * 1000) / 1000;
       const at = (k) => r(S.arr.grid.timeOf(k));
-      const opts = { level: p.level, hands: p.hands, arranger: p.arranger, wait: !!p.wait, names: p.names !== false, size: String(p.size) };
+      const opts = { level: p.level, hands: p.hands, arranger: p.arranger, more: MORE_PARTS, wait: !!p.wait, names: p.names !== false, size: String(p.size) };
       const out = { key, lo, hi, level: p.level, opts, writing: !S.arr, notes: [], keyboard: !!keyboard.input };
       if (S.arr) {
         out.notes = S.notes.map((n) => [r(n.t), r(n.d), n.midi, n.hand === 'L' ? 0 : 1, n.vel || 80]);
