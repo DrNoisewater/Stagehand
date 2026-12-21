@@ -349,6 +349,16 @@ html[data-look='opera'] .gear-face-help { color:var(--rr-bone-3); font-family:va
 .gear-face .gear-hotspot.turns:is(:hover,:focus-visible) .photo-cap { box-shadow:inset 0 0 0 .5px #0005,0 0 0 1.5px #e3d8bfcc; }
 .gear-face .gear-hotspot.turns:active .photo-cap { box-shadow:inset 0 0 0 .5px #0005,0 0 0 1.5px #d23a2ccc,0 0 8px 1px #d23a2c66; transition:none; }
 .gear-face .gear-hotspot.turns:focus-visible { outline:none; }
+/* 4.59: pedals: the photo's knob stays still and only its pointer turns (tools/gear/knob_sprites.py) */
+.gear-face :is(.photo-fill,.photo-ptr) { position:absolute; display:block; background-repeat:no-repeat; pointer-events:none; }
+.gear-face .photo-ptr { transform:rotate(calc(var(--rot, 0deg) - var(--a0, 0deg))); transition:transform .06s linear; will-change:transform; }
+.gear-face .gear-hotspot.turns:active .photo-ptr { transition:none; }
+.gear-face .gear-hotspot.turns:has(.photo-ptr):is(:hover,:focus-visible) .ring { box-shadow:0 0 0 1.5px #e3d8bfcc; }
+.gear-face .gear-hotspot.turns:has(.photo-ptr):active .ring { box-shadow:0 0 0 1.5px #d23a2ccc,0 0 8px 1px #d23a2c66; }
+/* a knob that can't be turned, or does nothing just now, never lets the photo's own pointer show through */
+.gear-face .gear-hotspot.turns:is(:disabled,.dim) { opacity:1; filter:none; }
+.gear-face .gear-hotspot.turns.dim .photo-ptr { opacity:.35; }
+.gear-face .gear-hotspot.turns.dim .photo-cap { filter:brightness(.7); }
 .gear-face .gear-hotspot.turns:is(:hover,:focus-visible,:active) :is(.kn-name,.kn-val) { display:block; }
 /* the value on a scrap of masking tape */
 .gear-face .gear-hotspot.turns .kn-name { bottom:calc(100% + 27px) !important; font-family:'Typewriter Stagehand',monospace; font-size:11px !important; background:#d9cba5 !important; color:#231d17 !important; border:0 !important; border-radius:0 !important; }

@@ -499,7 +499,23 @@ export function gearFaceplate(key, controls, { enlarged = false, bypass = null }
       onChange:v=>original.setValue(v,{emit:true,final:true})});
     overlay.classList.add('gear-hotspot');
     overlay.style.left=pos[0]+'%'; overlay.style.top=pos[1]+'%';
-    if (item.turn && pos.length >= 4 && pos[4] !== 'still') {
+    const top = item.tops ? item.tops.names.indexOf(name.toLowerCase()) : -1;
+    if (top >= 0) {
+      // 4.59: the knob in the photo stays put, light and all, and only its pointer turns. A patch
+      // paints the photo's own pointer away; the pointer itself is cut out (tools/gear/knob_sprites.py)
+      const r = pos[2], n = item.tops.names.length, big = item.tops.r / r;
+      const layer = (cls, row) => h(`span.${cls}`, { 'aria-hidden': 'true', style: {
+        inset: `${(50 - 50 * big).toFixed(3)}%`,
+        backgroundImage: `url("art/gear/knobs/${item.file.replace(/^full\/|\.\w+$/g, '')}.webp")`,
+        backgroundSize: `${n * 100}% 200%`,
+        backgroundPosition: `${n > 1 ? ((top / (n - 1)) * 100).toFixed(3) : 0}% ${row * 100}%`,
+        '--a0': `${pos[3]}deg`,
+      } });
+      overlay.classList.add('turns');
+      overlay.style.setProperty('--knob-size', `${2 * r}%`);
+      const ring = overlay.children && overlay.children[0];
+      if (ring && ring.append) ring.append(layer('photo-fill', 0), layer('photo-ptr', 1));
+    } else if (item.turn && pos.length >= 4 && pos[4] !== 'still') {
       // Rock Opera: the knob face is cut from the photo itself and turned, so the real knob moves.
       const [x, y, r, a0] = pos;
       const d = 2 * r;                       // face size, % of the photo's width

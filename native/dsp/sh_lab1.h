@@ -87,9 +87,8 @@ static wk_c *annwn_build(const sh_gear *g, sh_arena *a, double sr, int bass, con
 typedef struct {
   wk_c c;
   wk_rec rec;
-  float *seg;
-  int C, L, hop, pos[4], age[4], on;
-  uint32_t rng;
+  wk_hold hold;
+  int on;
   wk_bands bands;
   float life[4], t, dt, bloom;
 } apop_t;
@@ -98,22 +97,12 @@ static float apop_run(wk_c *c, float x, float in0, float *dry) {
   apop_t *s = (apop_t *)c;
   rec_push(&s->rec, x);
   if (lab_tap(c, 0)) {
-    rec_copy(&s->rec, s->seg, s->C);
+    hold_catch(&s->hold, &s->rec, 0);
     s->on = 1, s->t = 0;
-    for (int k = 0; k < 4; k++) s->age[k] = -k * s->hop, s->pos[k] = (int)((0.5f + 0.5f * lab_rnd(&s->rng)) * (s->C - s->L - 1));
   }
   if (!s->on) return 0;
-  float v = 0;
-  for (int k = 0; k < 4; k++) {
-    int a = s->age[k]++;
-    if (a < 0) continue;
-    if (a >= s->L) a = s->age[k] = 0, s->pos[k] = (int)((0.5f + 0.5f * lab_rnd(&s->rng)) * (s->C - s->L - 1));
-    float t = (float)a / s->L;
-    v += s->seg[s->pos[k] + a] * (0.5f - 0.5f * sh_sin01(t + 0.25f));
-  }
-  v *= 0.5f;
   float b[4];
-  bands_run(&s->bands, v, b);
+  bands_run(&s->bands, hold_run(&s->hold), b);
   s->t += s->dt;
   float y = 0, alive = 0;
   for (int k = 0; k < 4; k++) {
@@ -139,13 +128,10 @@ static wk_c *apop_build(const sh_gear *g, sh_arena *a, double sr, int bass, cons
   if (s->bloom)
     for (int k = 0; k < 4; k++) s->life[k] *= 2.3f; /* a bloom's time is the whole rise */
   s->dt = (float)(1.0 / sr);
-  s->C = (int)(0.6 * sr), s->L = (int)((bass ? 0.2 : 0.14) * sr), s->hop = s->L / 4;
-  s->rng = 0x6a09e667u;
   static const float X[3] = {250, 1000, 4000};
   float xs[3] = {X[0] * s->c.fs, X[1] * s->c.fs, X[2]};
   bands_init(&s->bands, sr, 4, xs);
-  s->seg = (float *)ar_alloc(a, sizeof(float) * s->C);
-  if (!s->seg || !rec_init(&s->rec, a, (int)(0.7 * sr))) return 0;
+  if (!hold_init(&s->hold, a, sr, 0) || !rec_init(&s->rec, a, (int)(0.7 * sr))) return 0;
   s->c.run = apop_run;
   return &s->c;
 }

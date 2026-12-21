@@ -546,6 +546,13 @@ if (want('Blender')) {
   ok(rms(jam, ...seg(1.85, 2.0)) < 1e-4, 'Blender: let go of Jam and it goes back to the live playing (silence here)');
   ok(maxStep(jam, ...seg(1.5, 1.8)) < 0.08, 'Blender: letting go of Jam is smooth');
 }
+// 4.59: how far a held note's level swings while it is held (dB, in 80 ms looks); short random pieces used to flutter 15
+const flutter = (y, hz, t0, t1, sr) => {
+  const v = [];
+  for (let t = t0; t + 0.08 <= t1; t += 0.03) v.push(db(tone(y, Math.round(t * sr), Math.round((t + 0.08) * sr), sr, hz)));
+  v.sort((p, q) => p - q);
+  return v[Math.floor(v.length * 0.95)] - v[Math.floor(v.length * 0.05)];
+};
 if (want('Fossil')) {
   const chord = new Float32Array(sr * 1.2);
   for (const f of [110, 164.8, 220, 277]) pluck(chord, 0, f, 0.08, 1.2, sr);
@@ -554,6 +561,7 @@ if (want('Fossil')) {
   const a = rms(y, ...seg(2, 3)), b = rms(y, ...seg(7, 8));
   ok(a > 0.005, 'Fossil: Capture holds the chord after the playing stops');
   ok(Math.abs(db(b) - db(a)) < 2, `Fossil: the drone stays steady, no growth (${(db(b) - db(a)).toFixed(1)} dB over 5 s)`);
+  ok(flutter(y, 220, 2, 7.8, sr) < 3, `Fossil: the drone is smooth, no flutter (${flutter(y, 220, 2, 7.8, sr).toFixed(1)} dB)`);
   ok(rms(y, ...seg(8.6, 9)) < 1e-4, 'Fossil Hold: let go and it fades away');
   let clicks = 0;
   for (let t = 2; t < 7.9; t += 0.01) if (maxStep(y, ...seg(t, t + 0.01)) > 0.06) clicks++;
@@ -949,6 +957,14 @@ if (want('Sustaint')) {
   const mir = render('Pedal_Sustaint', { Grace: 0, Bloom: 0, Halo: 0, 'Faith/Miracle': 1 }, cat(saw(220, 0.8, sr, 0.1), quiet(3, sr)));
   const fai = render('Pedal_Sustaint', { Grace: 0, Bloom: 0, Halo: 0, 'Faith/Miracle': 0 }, cat(saw(220, 0.8, sr, 0.1), quiet(3, sr)));
   ok(rms(mir, ...seg(2.5, 3.5)) > 0.005 && rms(fai, ...seg(2.5, 3.5)) < 1e-4, 'Reliquary: on Miracle the last note rings on; on Faith it stops');
+  // 4.59: the held note is your note, as loud as it was, smooth, and it never sinks (40 s here)
+  const note = (dur) => { const y = new Float32Array(Math.round(dur * sr)); pluck2(y, 220, 0.12); return y; };
+  const pluck2 = (y, hz, a) => { for (let i = 0; i < y.length; i++) for (let k = 1; k <= 8; k++) y[i] += ((a / k) * Math.exp((-i / sr) * (0.8 + 0.35 * k)) * Math.sin((2 * Math.PI * k * hz * i) / sr + k)); };
+  for (const [how, knobs, bits, dur] of [['Eternal', {}, 1, 1.5], ['Miracle', { 'Faith/Miracle': 1 }, 0, 1.5], ['Miracle, a note left to die by itself', { 'Faith/Miracle': 1 }, 0, 12]]) {
+    const y = render('Pedal_Sustaint', { Bloom: 0, Halo: 0, ...knobs }, cat(note(dur), quiet(40, sr)), at((t) => word('Pedal_Sustaint', t > 1 && bits ? B(0) : 0)));
+    const was = db(rms(y, ...seg(0.8, 1))), soon = db(rms(y, ...seg(dur + 1, dur + 2))), late = db(rms(y, ...seg(dur + 38, dur + 39))), fl = flutter(y, 220, dur + 2, dur + 8, sr);
+    ok(Math.abs(soon - was) < 4 && Math.abs(late - soon) < 0.5 && fl < 1.5, `Reliquary: ${how} holds the note (${(soon - was).toFixed(1)} dB against the note itself, ${(late - soon).toFixed(1)} dB after 37 s more, flutter ${fl.toFixed(1)} dB)`);
+  }
   const bl = render('Pedal_Sustaint', { Grace: 60, Bloom: 100, Halo: 0, Vigil: 0.5 }, saw(110, 3, sr, 0.1));
   ok(centroid(bl, ...seg(2.3, 2.9), sr) > 1.2 * centroid(bl, ...seg(0.1, 0.4), sr), 'Reliquary: a long note blooms into bright feedback after the vigil');
 }

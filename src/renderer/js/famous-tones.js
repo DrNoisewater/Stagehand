@@ -156,7 +156,7 @@ export const FAMOUS = [
     amp: ['Amp_MarshallPlexi', { 'Loudness 1': 70, 'Loudness 2': 40, Bass: 55, Mid: 60, Treble: 58, Presence: 40 }],
     cab: 'Cab_Marshall1960a_57_Cone',
     cabFile: '4x12_slant',
-    pre: [['Pedal_FuzzWasHe', { Gain: 70, Tone: 48 }], ['Pedal_MultiVibe', { Speed: 28, Mix: 70, Waveform: 3 }]],
+    pre: [['Pedal_FuzzWasHe', { Gain: 70, Tone: 48 }], ['Pedal_MarshallSupervibe', { Speed: 48, Depth: 75, Wave: 90, Filter: 45 }]],
     post: [],
     rack: [['Rack_StudioChamber', { Decay: 40, Diffusion: 75, Mix: 16, Tone: 50 }]],
   },

@@ -4,6 +4,19 @@ Everything that used to be in HANDOFF.md below its two newest releases, newest f
 **Search this file for what you need (e.g. "4.19" or a file name); never read it whole: it is very long.**
 The older reference parts near the bottom (Layout, Testing, Packaging from 1.x–3.x) are out of date; CLAUDE.md and the code win.
 
+# 4.57.2 — Smoother and tidier all round (2026-12-20; not tried)
+
+**Asked:** comb through the whole project: clean up, run smoother, polish what can be.
+**Changed:** four read-only reviewers (background, screens, highway, rig), then fixes checked one by one:
+- Background (`main.js`, `files.js`, `library.js`, `stems.js`, `finder.js`, `audiofind.js`): saves of one file go in order (`writeJsonAtomic`/`writeTextAtomic` queue); quitting lets every save finish (`allSettled`); the `stagehand://` handler looks at files without blocking; the library checks song files 32 at a time; a folder watch that stopped (drive gone) is logged and started again on the next scan; the stems index is read without blocking at start; Song finder's Updated CDLC check never overlaps itself.
+- Screens: search, Discover search, and song updates (`'library'`) redraw once a frame (`perFrame` in `ui.js`); best scores are asked for alongside the songs at start; Progress ignores an older answer; a failed drop onto a setlist says so.
+- Play: Watch on real guitar reshapes its strings in place (`shapeTube`, checked against three.js's tube: same shape) instead of a new tube per ringing string per picture; the classic highway's controls-hide check 4×/s; mixer meters only write when they move; only the last 4 venue photos are kept (`highway3d.js`).
+- Sound: keys and pedals still down are let up when the keyboard goes (`midi.js` `_letGo`); the in-app raw tap's silent gain is disconnected.
+- Removed: ~370 unused style selectors (Chromium check: every remaining rule identical) and 4 unused animations, 5 unused functions/constants. `piano-solo` and `sing-feedback` tests added to `npm test` (they pass).
+**Checked:** syntax of every script; audiofind, core, finder, stems-queue, piano-melody, sing, piano-solo, sing-feedback tests pass. Not run on Windows.
+**Not done / open (judged not worth the risk):** opening the window before every store loads; the neck view's shadow map each picture (quality); Mouthpiece's tap sends each piece at once (that's for low delay); loading rarely used pages later.
+**Ask the user:** does start-up, searching a big library and Watch on real guitar with chords feel smoother?
+
 # 4.57.1 — Watch on real guitar rebuilt (2026-12-16; not tried)
 
 **Asked:** the 3D guitar looked like “half-tried AI slop”: raise its quality a lot; then “a couple orders of magnitude” more, cameras must move smoothly. **No 3D fingers/hands** (the user: tried before, looked bad after hours of work; don't suggest them again).
