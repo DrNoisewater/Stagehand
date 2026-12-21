@@ -187,7 +187,7 @@ export function createPianoView(THREE) {
   let signSig = '';
 
   // your real piano, seen through the venue
-  const view = roomWindow(THREE, new THREE.CapsuleGeometry(0.25, 1, 12, 32).rotateZ(Math.PI / 2));
+  const view = roomWindow(THREE, new THREE.CapsuleGeometry(0.36, 1, 12, 32).rotateZ(Math.PI / 2), { depthTest: false }); // (the venue’s floor mustn’t cover it)
   root.add(view);
 
   const m4 = new THREE.Matrix4();
@@ -234,7 +234,6 @@ export function createPianoView(THREE) {
     body.position.set(0, -0.012, -WHITE_L / 2 - 0.028);
     glass.scale.set(lay.width, TOP, 1);
     glass.position.set(0, TOP / 2, -0.004);
-    view.scale.set((lay.width + 0.16) / 1.5, 1, 1);
     // the lanes: darker under black keys, a line at every octave (C) and a faint one between E and F
     const { g, c, t } = lanes;
     const px = c.width / lay.width;
@@ -276,7 +275,8 @@ export function createPianoView(THREE) {
 
   /**
    * p: the part from the PC (keys.js part()); now: the song's time; o: { dt, real (your own piano is there to see),
-   * ghost (not found yet), lean (degrees), names }.
+   * found (it's known where), ghost (a drawn one, not on yours yet), quiet (nothing to show yet: leave your piano
+   * clear), lean (degrees), names }.
    */
   function update(p, now, o) {
     if (!p || !Array.isArray(p.notes)) return;
@@ -288,7 +288,11 @@ export function createPianoView(THREE) {
       rain = !!c.rainbow;
       drawNames(/♭|^F |^D minor|^G minor|^C minor|^F minor/.test(p.name || ''));
     }
-    keysG.visible = !o.real;
+    keysG.visible = !o.real; // (never a drawn piano where you can see your own)
+    board.visible = !o.quiet;
+    // the window onto your piano: a wide one until it's known where it stands
+    // (flat enough that your head stays outside it when you lean in, or the whole place would go)
+    view.scale.set(((lay.width + 0.3) / 1.72) * (o.found ? 1 : 1.25), o.found ? 0.8 : 1, o.found ? 1 : 1.7);
     keyMat.opacity = body.material.opacity = o.ghost ? 0.55 : 1;
     boardMat.uniforms.dim.value = o.clear ? 0.72 : 1;
     board.rotation.x = -o.lean * DEG;
@@ -342,6 +346,7 @@ export function createPianoView(THREE) {
       if (mine) lit = mine.ok ? hot : mine.free ? [0.62, 0.86, 1] : red;
       else if (n) lit = colourOf(midi, n.h);
       if (o.real) {
+        if (!o.found) continue;
         if (!lit) pads.add(e.x, z, up, e.w * 0.95, deep * 0.98, e.black ? [0.62, 0.75, 1] : [0.8, 0.88, 1], 0, e.black ? 0.2 : 0.13);
       } else {
         dip(e, mine || (n && n.k === 2) ? 1 : 0);

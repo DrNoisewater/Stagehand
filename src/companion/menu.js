@@ -230,7 +230,8 @@ export function layout(m, c) {
     };
     opts('pass', 116, 'Your room', c.canPassthrough ? 'passthrough' : 'this browser can’t show it', [['off', 'Hidden', !c.passthrough], ['on', 'Shown', !!c.passthrough]], !c.canPassthrough);
     opts('guitar', 236, 'Guitar outline', 'shown when your room is hidden', [['off', 'Off', !p.guitar.on], ['on', 'On', !!p.guitar.on]]);
-    opts('hands', 356, 'Your hands', 'while a song plays', [['bright', 'Bright', p.hands === 'bright'], ['dim', 'Dim', p.hands === 'dim'], ['faint', 'Faint', p.hands === 'faint']]);
+    if (c.piano && c.canPassthrough) b('handsReal', 16, 356, 992, 104, 'label', 'Your hands and piano', { sub: 'your own real ones, whether the rest of your room is shown or hidden' });
+    else opts('hands', 356, 'Your hands', 'while a song plays', [['bright', 'Bright', p.hands === 'bright'], ['dim', 'Dim', p.hands === 'dim'], ['faint', 'Faint', p.hands === 'faint']]);
     opts('sound', 476, 'Music from', 'your guitar stays on the computer', sounds);
     b('exit', 16, 600, 992, 140, 'primary', c.leaving ? 'Press again to leave' : 'Leave VR', { sub: c.leaving ? 'or wait and nothing happens' : 'back to the page', warn: true });
   }

@@ -1215,10 +1215,12 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     piano.place(at);
     const is = pianoIs();
     const found = !!got;
-    pianoReal = found && (passthrough || sessionMode === 'immersive-ar');
-    piano.view.visible = found && !passthrough && sessionMode === 'immersive-ar';
+    // 4.58 (the user: my real piano, not a fake one, nor fake hands): whenever the headset can show your room, it's
+    // your own piano and hands you see, from the first moment; one is drawn only where it can't
+    pianoReal = passthrough || sessionMode === 'immersive-ar';
+    piano.view.visible = pianoReal && !passthrough;
     const o = p.opts || {};
-    piano.update(p, now, { dt, real: pianoReal, ghost: inVr && !found, clear: passthrough, lean: LEANS[prefs.board] || LEANS.lean, names: o.names !== false });
+    piano.update(p, now, { dt, real: pianoReal, found, ghost: inVr && !found, quiet: pianoReal && !found && !(st && st.playing), clear: passthrough, lean: LEANS[prefs.board] || LEANS.lean, names: o.names !== false });
     // the sign
     const say = {};
     const find = FINDING[is.state];
@@ -1448,8 +1450,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     if (menuOpen) drawMenu();
     pill.visible = !menuOpen && !playing;
     const bright = menuOpen || !playing || matchUntil;
-    // (at the piano, with your real hands there to see, no drawn ones over them)
-    handsView.update(handData, pianoReal && !menuOpen ? 0 : bright ? 0.9 : HAND_LEVEL[prefs.hands] || 0.38, dt);
+    // (at the piano it's your real hands you see, in front of everything)
+    handsView.update(handData, bright ? 0.9 : HAND_LEVEL[prefs.hands] || 0.38, dt, pianoReal);
     renderer.render(scene, camera);
     stats.frames++;
     stats.total++;
