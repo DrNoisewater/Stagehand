@@ -95,12 +95,14 @@ Just above Getting started on the menu. **Everyone** shows who has Stagehand ope
 
 ### 🥽 Meta Quest
 
-Play along in a Meta Quest headset: the highway in front of you and the venue all around you. Your guitar, the sound and the scoring stay on your PC, exactly as without the headset.
+Play along in a Meta Quest headset: the highway in front of you and the venue all around you. Your guitar and the scoring stay on your PC; the music plays from the PC or the headset, your pick (Settings › Quest headset, or the headset’s menu).
 
 1. On the PC: **Settings › Quest headset**, switch it on. It shows an address and a 4-digit code.
 2. In the headset: open the **Browser** and type that address. The first time it says the connection isn't private: tap **Advanced**, then **Proceed** (Stagehand made its own certificate for your home network).
 3. Type the code. Bookmark the page: next time it connects by itself.
 4. Pick a song in the headset (or on the PC; both follow), then **Enter VR** or **Passthrough** (your room, with the highway floating in front of you).
+
+**Piano in the headset:** plug your piano into the PC by USB, put the controllers down and play a few notes, low and high. The falling notes settle onto your real keys and stay there as you play.
 
 The Quest must be on the same home network as the PC. Nothing is installed on the headset, and the switch is off until you turn it on.
 
@@ -184,6 +186,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 
 ## What's new
 
+- **4.58.0:** New piano part, now the one every song uses: the singer’s tune over full chords, with the song’s real bass, playable by two hands on any song. The grand piano is now a recorded concert grand, and the funny sounds are real cats, dogs and more. The piano in the Quest is redone: play a few notes and it settles onto your real piano, and stays there. You see your own piano and hands, with the stage all around. The music can play from the headset or the computer. New Wait for me: the song stops until you’ve played the note.
 - **4.57.2:** Smoother all round: quicker typing in search, the guitar view no longer stutters on chords, songs and settings always save in the right order, and a piano note never sticks if the keyboard is unplugged.
 - **4.57.1:** Watch on real guitar rebuilt to look filmed: real wood, frets, pearl inlays and a sunburst body in soft studio light with a camera-lens focus; glossy note discs in each string’s colour; a camera that glides ahead of hand shifts; the tab in its own strip.
 - **4.57.0:** Watch on real guitar: press the little arrow next to Watch and see the song played on a real-looking guitar or bass neck, from your own view, with finger numbers on every note.
@@ -271,7 +274,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 
 ## Credits
 
-[vgmstream](https://github.com/vgmstream/vgmstream) (ISC) · [Demucs](https://github.com/facebookresearch/demucs) (MIT, Meta AI) · [uv](https://github.com/astral-sh/uv) (MIT/Apache-2.0) · [Electron](https://www.electronjs.org) (MIT) · Archivo typeface (SIL OFL, Omnibus-Type) · NAM engine ported from [NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore) (MIT, Steven Atkinson) · guitar cabinet IRs from zoyd's "650 Assorted Cabinet Impulses" (public domain, via [0xFX](https://github.com/averagenative/0xFX)) · bass cabinet IRs downloaded from [Shift Line](https://shift-line.com/irpackbass) (free pack, personal use) · Fluid venue from Pavel Dobryakov's [WebGL Fluid Simulation](https://github.com/PavelDoGreat/WebGL-Fluid-Simulation) (MIT)
+[vgmstream](https://github.com/vgmstream/vgmstream) (ISC) · [Demucs](https://github.com/facebookresearch/demucs) (MIT, Meta AI) · [uv](https://github.com/astral-sh/uv) (MIT/Apache-2.0) · [Electron](https://www.electronjs.org) (MIT) · Archivo typeface (SIL OFL, Omnibus-Type) · NAM engine ported from [NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore) (MIT, Steven Atkinson) · guitar cabinet IRs from zoyd's "650 Assorted Cabinet Impulses" (public domain, via [0xFX](https://github.com/averagenative/0xFX)) · bass cabinet IRs downloaded from [Shift Line](https://shift-line.com/irpackbass) (free pack, personal use) · Fluid venue from Pavel Dobryakov's [WebGL Fluid Simulation](https://github.com/PavelDoGreat/WebGL-Fluid-Simulation) (MIT) · grand piano: the [Salamander Grand Piano](https://github.com/sfzinstruments/SalamanderGrandPiano) by Alexander Holm (CC BY 3.0, trimmed and packed) · funny piano sounds: recordings from [Freesound](https://freesound.org), among them dobroide’s duck and Kyster’s sproing (CC BY 3.0); the full list is in the app’s `sounds/funny/CREDITS.txt`
 
 Artist and album data from [MusicBrainz](https://musicbrainz.org) (CC0), covers from the Cover Art Archive. Rocksmith save format as documented by rsrtools (MIT) and [Rocksmith2014.NET](https://github.com/iminashi/Rocksmith2014.NET) (MIT), whose test archives are used in `test/fixtures`. Real amp captures are made by their creators and shared on [TONE3000](https://www.tone3000.com).
 

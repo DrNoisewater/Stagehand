@@ -1084,6 +1084,8 @@ function registerIpc() {
   handle('companion:allowFirewall', () => companion.allowFirewall()); // 4.18: asks Windows (one prompt) to let the headset in
   ipcMain.on('companion:state', (_e, st) => companion && companion.pushState(st));
   ipcMain.on('companion:chart', (_e, ch) => companion && companion.pushChart(ch));
+  ipcMain.on('companion:audio', (_e, a) => companion && companion.pushAudio(a));
+  ipcMain.on('companion:live', (_e, m) => companion && companion.pushLive(m));
 
   handle('settings:get', () => settings.get());
   handle('settings:set', (patch) => {

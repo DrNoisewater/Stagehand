@@ -31,7 +31,7 @@ const DEFAULT_PORT = 7787;
 const MAX_CONNS = 8;
 const WRONG_LIMIT = 5; // wrong codes before the code changes
 const PAIR_WAIT = 120e3; // a page that hasn't paired is let go after this
-const TYPES = { '.jpg': 'image/jpeg', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.ttf': 'font/ttf', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.avif': 'image/avif' };
+const TYPES = { '.jpg': 'image/jpeg', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.ttf': 'font/ttf', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.avif': 'image/avif', '.ogg': 'audio/ogg' };
 
 /** Milliseconds on a clock both Electron processes share (wall time at start + a steady clock since). */
 const nowMs = () => performance.timeOrigin + performance.now();
@@ -156,6 +156,7 @@ class Companion extends EventEmitter {
       code: this.server ? this.code : null,
       error: this.error,
       clients: online.size,
+      sound: [...this.conns].filter((x) => x.device && x.sound).length, // 4.58: headsets that can be heard
       devices: c.devices.map((d) => ({ id: d.id, name: d.name, added: d.added, seen: d.seen, online: online.has(d.id) })),
     };
   }
@@ -321,7 +322,10 @@ class Companion extends EventEmitter {
       part: st.part ? String(st.part) : null,
       notice: st.notice ? String(st.notice) : null,
       partId: st.partId ? String(st.partId).slice(0, 80) : null,
+      sound: st.sound === 'headset' ? 'headset' : 'pc', // 4.58: where the song plays
     };
+    const ps = st.pscore; // 4.58: how the piano is going
+    if (ps && typeof ps === 'object') s.pscore = { acc: Number(ps.acc) || 0, streak: Number(ps.streak) || 0, judged: Number(ps.judged) || 0, waiting: !!ps.waiting };
     // 4.19: the song's parts (sent when they change; kept for a headset joining late)
     if (st.parts) {
       const pl = partList(st.parts);
@@ -341,6 +345,25 @@ class Companion extends EventEmitter {
     this.last = { ...s, judge: undefined, parts: undefined };
     const text = JSON.stringify(s);
     for (const c of this.conns) if (c.device) c.send(text);
+  }
+
+  /** 4.58: a piece of the song, for the headsets that play it: 'S', rate, its first sample's number, when it's due. */
+  pushAudio(a) {
+    if (!a || !a.d || !a.d.buffer || a.d.length > 32768 || !Number.isFinite(a.at)) return;
+    const buf = Buffer.alloc(24 + a.d.length * 2);
+    buf.writeUInt32LE(0x53, 0);
+    buf.writeUInt32LE(Number(a.rate) || 48000, 4);
+    buf.writeDoubleLE(Number(a.i) || 0, 8);
+    buf.writeDoubleLE(a.at, 16);
+    Buffer.from(a.d.buffer, a.d.byteOffset, a.d.length * 2).copy(buf, 24);
+    for (const c of this.conns) if (c.device && c.sound) c.sendBytes(buf);
+  }
+
+  /** 4.58: a piano key that just moved ('key'), or a note to sound in the headset ('voice'). */
+  pushLive(m) {
+    if (!m || (m.type !== 'key' && m.type !== 'voice')) return;
+    const text = JSON.stringify(m);
+    for (const c of this.conns) if (c.device && (m.type === 'key' || c.sound)) c.send(text);
   }
 
   /** 4.48: the highway's Enter VR: every connected headset shows its big Enter VR (one tap there starts it). */
@@ -493,7 +516,14 @@ exit 0`;
     let base = this.staticDir;
     let rel = parts.length ? parts : ['index.html'];
     if (rel.length === 1 && rel[0] === 'index.html') this._reached(req.socket && req.socket.remoteAddress, 'page');
-    if (parts[0] === 'fonts' && this.fontsDir) {
+    if (parts[0] === 'sound' && this.rendererDir) {
+      // 4.58: the piano's sounds, so the headset can make them itself (only these files)
+      base = path.join(this.rendererDir, 'js');
+      rel = parts.length === 2 && /^piano(voices|grand|funny)\.js$/.test(parts[1]) ? [parts[1]] : ['..'];
+    } else if (parts[0] === 'sounds' && this.rendererDir) {
+      base = path.join(this.rendererDir, 'sounds');
+      rel = parts.slice(1);
+    } else if (parts[0] === 'fonts' && this.fontsDir) {
       base = this.fontsDir;
       rel = parts.slice(1);
     } else if ((parts[0] === 'three' || parts[0] === 'venues') && this.rendererDir) {
@@ -610,6 +640,14 @@ exit 0`;
     if (m.type === 'mode' && m.mode === 'piano' && typeof m.id === 'string' && this.library.get(m.id)) return this.emit('cmd', { type: 'mode', mode: 'piano', id: m.id });
     if (m.type === 'part' && typeof m.id === 'string' && this.parts && this.parts.list.some((p) => p.id === m.id)) return this.emit('cmd', { type: 'part', id: m.id });
     if (m.type === 'speed' && Number.isFinite(Number(m.to))) return this.emit('cmd', { type: 'speed', to: Math.max(0.25, Math.min(1.5, Number(m.to))) });
+    // 4.58: the headset can be heard (or not), its music choice, and the piano's choices
+    if (m.type === 'sound-ready') {
+      c.sound = !!m.on;
+      return this._changed();
+    }
+    if (m.type === 'sound') return this.emit('cmd', { type: 'sound', to: m.to === 'headset' ? 'headset' : 'pc' });
+    if (m.type === 'sound-late') return this.emit('cmd', { type: 'sound-late' });
+    if (m.type === 'piano-set' && /^(level|hands|arranger|wait|names|size)$/.test(m.k) && /^[\w-]{1,16}$/.test(String(m.v))) return this.emit('cmd', { type: 'piano-set', k: m.k, v: m.v });
     if (m.type === 'library') return c.send(JSON.stringify(this._libraryMsg()));
   }
 }

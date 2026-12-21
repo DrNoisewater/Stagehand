@@ -6,7 +6,8 @@
  * the headset gets its Enter VR.
  */
 import { api } from './api.js';
-import { h, modal, toast } from './ui.js';
+import { h, icon, modal, showMenu, toast } from './ui.js';
+import { headSound } from './headsound.js';
 
 const GOGGLES =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5c0-1.4 1.1-2.5 2.5-2.5h13c1.4 0 2.5 1.1 2.5 2.5v6c0 1.4-1.1 2.5-2.5 2.5h-3.2l-1.9-2.4a1.8 1.8 0 0 0-2.8 0L8.7 17H5.5A2.5 2.5 0 0 1 3 14.5z"/><circle cx="8" cy="11" r="1.6"/><circle cx="16" cy="11" r="1.6"/></svg>';
@@ -76,10 +77,21 @@ async function go(btn) {
 export function vrChip() {
   const btn = h('button.hw-chip.hw-vr', { type: 'button', title: 'Play this in your Quest headset', html: `${GOGGLES}<span>Enter VR</span>` });
   btn.onclick = () => go(btn);
+  // 4.58: the arrow beside it: does the song play out of the computer or the headset
+  const more = h('button.hw-chip.hw-more', { type: 'button', title: 'Where the music plays', 'aria-label': 'Where the music plays', 'aria-haspopup': 'menu', html: icon('chevron') });
+  more.onclick = () => {
+    const r = more.parentElement.getBoundingClientRect();
+    const pick = (to, label, sub, ic) => ({ label, sub, icon: ic, hint: () => (headSound.want === (to === 'headset') ? '✓' : ''), keep: true, onClick: () => headSound.set(to) });
+    showMenu(r.left, r.bottom + 6, [
+      { heading: true, label: 'Play the music through' },
+      pick('pc', 'This computer', 'Your speakers or headphones here', 'volume'),
+      pick('headset', 'The headset', headSound.want && !headSound.on ? 'As soon as you’ve tapped Enter VR there' : 'Its own speakers; your guitar stays here', 'eye'),
+    ]);
+  };
   const mark = (st) => btn.classList.toggle('live', online(st));
   try {
     api.on('companion:status', mark);
     Promise.resolve(api.companion.status()).then(mark).catch(() => {});
   } catch (_) {} // (no companion here: the button still asks when pressed)
-  return btn;
+  return h('div.hw-split', null, btn, more);
 }

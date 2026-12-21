@@ -18,6 +18,8 @@ import { hasPitch } from './sing.js';
 import { bassFromStem } from './piano-bass.js';
 import { soloArrangement } from './piano-solo.js';
 import { melodyArrangement, vocalOnly } from './piano-melody.js';
+import { pianistArrangement } from './piano-pianist.js';
+import { PIANO_PARTS, MORE_PARTS, partOr } from './pianoparts.js';
 import { singerTune } from './piano-tune.js';
 import { arrange, coverArrangement, mixArrangement, KeysJudge, KEYS_LEVELS, noteName, partEvents, findKey } from './piano-arrange.js';
 import { createSheet } from './piano-sheet.js';
@@ -57,7 +59,7 @@ export const KEYS_SIZES = [
   ['49', '49 keys', 36, 84],
   ['fit', 'Only the keys this song uses', 0, 0],
 ];
-const DEFAULTS = { on: {}, level: 'medium', hands: 'both', look: 'both', colours: 'neon', glow: 'mid', backdrop: 'dark', size: '88', names: true, arranger: 'melody', hear: true };
+const DEFAULTS = { on: {}, level: 'medium', hands: 'both', look: 'both', colours: 'neon', glow: 'mid', backdrop: 'dark', size: '88', names: true, arranger: 'pianist', hear: true, wait: false };
 const HANDS = [
   ['both', 'Both hands'],
   ['R', 'Right hand only'],
@@ -79,14 +81,15 @@ function prefs() {
     prefCache = { ...DEFAULTS };
   }
   if (!KEYS_COLOURS[prefCache.colours]) prefCache.colours = DEFAULTS.colours;
-  // 4.56: everyone starts on the new Melody part once (any part can still be picked after)
-  if (!prefCache.melodyFirst) {
-    prefCache = { ...prefCache, arranger: 'melody', melodyFirst: true };
+  // 4.58: everyone starts on the new Pianist part once (any part can still be picked after)
+  if (!prefCache.pianistFirst) {
+    prefCache = { ...prefCache, arranger: 'pianist', pianistFirst: true };
     try {
       localStorage.setItem(KEY, JSON.stringify(prefCache));
       prefRaw = localStorage.getItem(KEY);
     } catch (_) {}
   }
+  prefCache.arranger = partOr(prefCache.arranger); // (one that's hidden now plays Pianist)
   return prefCache;
 }
 function setPref(k, v) {
@@ -193,8 +196,12 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     waitJob: null, // the background job (Activity) the part is waiting on
     hold: false, // the song waits for the part
     held: false, // ...and this paused it, so this starts it again
+    stuck: null, // 4.58 Wait for me: the notes the song is waiting for (their numbers)
+    asked: -Infinity, // Wait for me has looked after every note up to here
+    eased: false, // Wait for me stopped the song in this run: it isn't scored
   };
   const live = () => S.on && S.open;
+  let sentPart = null; // the part as the headset last got it
 
   function paintChip() {
     chip.hidden = !S.song;
@@ -255,6 +262,9 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     S.notes = p.hands === 'both' ? all : all.filter((n) => n.hand === p.hands);
     S.judge = new KeysJudge(S.notes);
     S.judge.rewind(stage.engine.position);
+    S.stuck = null;
+    S.asked = stage.engine.position;
+    S.eased = false;
     // the keyboard drawn: the notes' range, whole octaves, at least three of them
     let lo = Infinity;
     let hi = -Infinity;
@@ -358,16 +368,17 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
 
   /** 4.52: the switch on screen: the part showing is lit; it pulses while being written. */
   function paintWhich() {
-    which.replaceChildren(...[['melody', 'Melody'], ['stagehand', 'Stagehand'], ['solo', 'Solo'], ['mix', 'Mix'], ['pop2piano', 'Pop2Piano']].map(([id, label]) => {
-      const on = (prefs().arranger || 'melody') === id;
+    which.hidden = PIANO_PARTS.length < 2; // (nothing to pick)
+    which.replaceChildren(...PIANO_PARTS.map(([id, label]) => {
+      const on = (prefs().arranger || 'pianist') === id;
       const b = h('button', { type: 'button', text: label, 'data-id': id, 'aria-pressed': String(on) });
       b.classList.toggle('on', on);
       b.classList.toggle('busy', on && S.loading);
       b.onclick = () => setArranger(id);
       return b;
     }));
-    const id = prefs().arranger || 'melody';
-    const name = { melody: 'Melody', stagehand: 'Stagehand', solo: 'Solo', mix: 'Mix', pop2piano: 'Pop2Piano' }[id] || 'Melody';
+    const id = prefs().arranger || 'pianist';
+    const name = Object.fromEntries(PIANO_PARTS)[id] || 'Pianist';
     const lvl = easyBass(prefs()) ? 'Easy bass' : (KEYS_LEVELS[prefs().level] || {}).name || '';
     now.dataset.id = id;
     now.classList.toggle('busy', S.loading);
@@ -376,7 +387,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
   }
 
   function setArranger(id) {
-    if ((prefs().arranger || 'melody') === id) return;
+    if ((prefs().arranger || 'pianist') === id) return;
     log(false);
     setPref('arranger', id);
     S.arr = null;
@@ -384,10 +395,12 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
   }
 
   /**
-   * 4.56: the Melody part. The singer's tune is read off the vocals stem (or the song itself until it's
+   * The Pianist (4.58) and Melody (4.56) parts. The singer's tune is read off the vocals stem (or the song itself until it's
    * split) by the singer reader add-on; the bass comes from the chart, or the bass stem where it has none.
    */
   async function prepareMelody(src, song, token) {
+    const pianist = prefs().arranger === 'pianist';
+    const part = pianist ? 'Pianist' : 'Melody';
     const words = (src.lyrics || []).filter((w) => Number.isFinite(w.t));
     const weights = Array(12).fill(0);
     for (const t of [src.lead, src.rhythm, src.bass]) for (const e of partEvents(t)) for (const m of e.midis) weights[m % 12]++;
@@ -398,13 +411,17 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
       track = await singerTrack(song).catch(() => null);
       if (token !== S.token) return;
     }
-    let tune = track ? singerTune(track, { words, key }) : [];
     // with no words charted, only a split vocals track tells the singer from the guitar
-    if (!words.length) tune = track?.from === 'vocals' ? vocalOnly(tune, src.lead) : [];
+    if (pianist && !words.length && track?.from !== 'vocals') track = null;
+    let tune = track && !pianist ? singerTune(track, { words, key }) : [];
+    if (!words.length && !pianist) tune = track?.from === 'vocals' ? vocalOnly(tune, src.lead) : [];
     paintBadge('Checking for an isolated bass track…');
     src.bassEvents = await bassFromStem(api, song, stage.engine).catch(() => []);
     if (token !== S.token) return;
-    S.arr = melodyArrangement({ ...src, tune });
+    if (pianist) {
+      S.arr = pianistArrangement({ ...src, track, sift: words.length ? null : (list) => vocalOnly(list, src.lead) });
+      tune = S.arr.sources.voice ? [1] : []; // (only whether there is one matters below)
+    } else S.arr = melodyArrangement({ ...src, tune });
     const split = track?.from === 'vocals';
     S.arr.checkStems = !split || !src.bassEvents.length;
     S.loading = false;
@@ -413,14 +430,14 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     const canSplit = stage.requestStems && !split && !(stage.stems && stage.stems().includes('vocals'));
     const splitBtn = canSplit ? { label: 'Split the song', onClick: () => (stage.requestStems(), paintBadge('Splitting… the piano part will update when ready')) } : null;
     if (!track && (words.length || !src.lead)) {
-      paintBadge('Melody · The singer’s tune needs the singer reader add-on.', { label: 'Get it', onClick: async () => {
+      paintBadge(`${part} · The singer’s tune needs the singer reader add-on.`, { label: 'Get it', onClick: async () => {
         const { needExtra } = await import('./extras.js');
         if (await needExtra('singer', 'to read the singer’s tune for the piano')) prepare();
       } });
-    } else if (!tune.length && words.length) paintBadge('Melody · No clear singing found, so the verses use chords.', splitBtn);
-    else if (!tune.length && !src.lead) paintBadge('Melody · No words charted: split the song so the singer can be told from the guitar.', splitBtn);
-    else if (!tune.length) paintBadge('Melody · No words charted, so the lead guitar is the tune.');
-    else paintBadge(split ? 'Melody · The singer’s tune, the bass, and the riffs in between.' : 'Melody · Tune read from the whole song. Split it for a cleaner tune.', splitBtn);
+    } else if (!tune.length && words.length) paintBadge(`${part} · No clear singing found, so the verses use chords.`, splitBtn);
+    else if (!tune.length && !src.lead) paintBadge(`${part} · No words charted: split the song so the singer can be told from the guitar.`, splitBtn);
+    else if (!tune.length) paintBadge(`${part} · No words charted, so the lead guitar is the tune.`);
+    else paintBadge(split ? (pianist ? 'Pianist · The singer’s tune over the song’s own chords and bass.' : 'Melody · The singer’s tune, the bass, and the riffs in between.') : `${part} · Tune read from the whole song. Split it for a cleaner tune.`, splitBtn);
   }
 
   async function prepare() {
@@ -444,7 +461,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     try {
       const src = await parts(song);
       if (token !== S.token) return;
-      if (prefs().arranger === 'melody') return void (await prepareMelody(src, song, token));
+      if (['pianist', 'melody'].includes(prefs().arranger)) return void (await prepareMelody(src, song, token));
       // Solo also checks pitched songs for runs and incorrect chart phrases.
       // A long run of a single placeholder pitch is common in lyric-only CDLC.
       const pitches = (src.lyrics || []).filter(w => hasPitch(w.p));
@@ -597,7 +614,9 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     if (!j || !S.song || watching()) return null; // Watch is never scored
     j.tick(full ? Infinity : S.lastT);
     const sum = j.summary();
-    if (sum.notes >= 8 && S.secs >= 5 && j.hits > 0) {
+    const eased = S.eased;
+    S.eased = false;
+    if (!eased && sum.notes >= 8 && S.secs >= 5 && j.hits > 0) {
       S.lastResult = { ...sum, level: prefs().level, hands: prefs().hands, prev: S.best, songId: S.song.id };
       api.stats.log({ songId: S.song.id, part: 'keys', seconds: S.secs, accuracy: sum.acc, notes: sum.notes, hit: sum.hit, speed: S.slowest, at: S.at, bestStreak: sum.bestStreak, ...(full ? { full: true } : {}) }).catch(() => {});
       if (S.slowest >= 0.999 && sum.notes >= 20) S.best = Math.max(S.best || 0, sum.acc);
@@ -625,6 +644,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
       if (S.judge) S.judge.release(S.vis, n.midi);
     }
     auto.down = [];
+    if (auto.pedal) pianoSound.setPedal((auto.pedal = false));
   }
   function autoPlay(vis, playing) {
     const on = watching() && playing && S.notes && S.notes.length && S.judge;
@@ -642,6 +662,9 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
       S.judge.release(n.end, n.midi);
       auto.down.splice(i, 1);
     }
+    // 4.58: the part's own pedal, so Watch rings like a pianist playing it
+    const foot = hear && (S.pedals || []).some((p) => vis >= p.t && vis < p.t + p.d);
+    if (foot !== !!auto.pedal) pianoSound.setPedal((auto.pedal = foot));
     const notes = S.notes;
     let lo = 0;
     let hi = notes.length;
@@ -656,11 +679,55 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
       const c = tint(prefs().colours, n.midi, n.hand);
       S.flare.set(n.midi, { at: performance.now(), c });
       if (k >= 0) burst(n.midi, c);
-      if (hear) pianoSound.noteOn(n.midi, n.hand === 'L' ? 78 : n.role === 'chord' ? 65 : 92, true);
+      if (hear) pianoSound.noteOn(n.midi, n.vel || (n.hand === 'L' ? 78 : n.role === 'chord' ? 65 : 92), true);
       auto.down = auto.down.filter((x) => x.midi !== n.midi);
       auto.down.push({ midi: n.midi, end: n.t + Math.max(0.08, n.d - 0.02) });
     }
     auto.at = vis;
+  }
+
+  // ------------------------------------------------------- Wait for me --
+  // 4.58: the song stops at each note until its keys are down, then goes on by itself
+  function waitFor(vis, playing) {
+    const on = prefs().wait && !watching() && keyboard.input && S.judge && !S.loading;
+    if (!on) return void (S.stuck = null);
+    if (vis < S.asked - 0.3 || vis - S.asked > 1) (S.stuck = null), (S.asked = vis - 0.001); // the song jumped
+    if (!playing) return;
+    if (S.stuck) {
+      // Play was pressed instead: that chord is skipped
+      if (performance.now() - S.stuck.at < 400) return;
+      S.asked = S.stuck.t;
+      S.stuck = null;
+    }
+    const due = [];
+    let t0 = null;
+    for (let i = S.judge.next; i < S.notes.length && S.notes[i].t <= vis + 0.03; i++) {
+      const n = S.notes[i];
+      if (n.t <= S.asked) continue;
+      if (t0 === null) t0 = n.t;
+      due.push(i);
+    }
+    if (!due.length) return;
+    // the rest of the same chord comes along
+    const last = S.notes[due[due.length - 1]].t;
+    for (let i = due[due.length - 1] + 1; i < S.notes.length && S.notes[i].t < last + 0.03; i++) due.push(i);
+    if (due.every((i) => S.judge.result[i] === 'hit')) return void (S.asked = last);
+    S.stuck = { ids: due, t: last, at: performance.now() };
+    S.eased = true;
+    stage.engine.pause();
+  }
+  /** A key went down while the song waits: its note counts, and once the chord is complete the song goes on. */
+  function unstick(midi) {
+    const k = S.stuck;
+    if (!k) return -1;
+    const i = k.ids.find((x) => S.notes[x].midi === midi && S.judge.result[x] !== 'hit');
+    if (i !== undefined && S.judge.press(S.notes[i].t, midi) !== i) return -1;
+    if (k.ids.every((x) => S.judge.result[x] === 'hit')) {
+      S.asked = k.t;
+      S.stuck = null;
+      if (!stage.engine.playing) stage.toggle();
+    }
+    return i === undefined ? -1 : i;
   }
 
   // ------------------------------------------------------- your keys --
@@ -672,7 +739,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     const since = S.playing && S.clockAt ? Math.max(-250, Math.min(250, e.at - S.clockAt)) : 0;
     const t = S.vis + (since / 1000) * S.speed;
     if (e.on) {
-      const i = S.judge.press(t, e.midi);
+      const i = S.stuck ? unstick(e.midi) : S.judge.press(t, e.midi);
       if (i >= 0) {
         const c = tint(prefs().colours, e.midi, S.notes[i].hand);
         S.flare.set(e.midi, { at: performance.now(), c });
@@ -707,9 +774,8 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
       { heading: true, label: 'How much to play' },
       ...Object.entries(KEYS_LEVELS).map(([id, l]) => ({ label: l.name, hint: P('level', id), title: l.hint, keep: true, onClick: repick('level', id) })),
       '-',
-      // 4.51, to compare: Stagehand's own piano part or a Pop2Piano cover
       { label: 'In Watch, hear the piano part', hint: P('hear', true), keep: true, title: 'With Watch on (top bar), the piano plays its part out loud', onClick: () => (setPref('hear', !prefs().hear), autoStop()) },
-      { label: 'Piano part', submenu: [['melody', 'Melody (the singer’s tune, the bass, riffs between)'], ['stagehand', 'Stagehand'], ['solo', 'Solo'], ['mix', 'Mix (Stagehand’s tune, Pop2Piano’s hands)'], ['pop2piano', 'Pop2Piano (test)']].map(([id, label]) => ({ label, hint: P('arranger', id), keep: true, onClick: () => setArranger(id) })) },
+      ...(PIANO_PARTS.length > 1 ? [{ label: 'Piano part', submenu: PIANO_PARTS.map(([id, , label]) => ({ label, hint: P('arranger', id), keep: true, onClick: () => setArranger(id) })) }] : []),
       { label: 'Hands', submenu: HANDS.map(([id, label]) => ({ label, hint: P('hands', id), keep: true, onClick: repick('hands', id) })) },
       { label: 'Show', submenu: KEYS_LOOKS.map(([id, label]) => ({ label, hint: P('look', id), keep: true, onClick: look('look', id) })) },
       {
@@ -735,6 +801,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
           ...SOUND_GROUPS.map(([g, glabel]) => ({ label: glabel, submenu: SOUNDS.filter((x) => x[2] === g).map(([id, label]) => ({ label: FUNNY.has(id) ? `${label} 🤪` : label, hint: check(() => pianoSound.on && pianoSound.voice === id), keep: true, onClick: () => (pianoSound.setVoice(id), pianoSound.on || pianoSound.setOn(true)) })) })),
         ],
       },
+      { label: 'Wait for me', hint: check(() => !!prefs().wait), keep: true, title: 'The song stops at each note until you’ve played it, then goes on. Good for learning; it isn’t scored', onClick: () => control('wait', !prefs().wait) },
       { label: 'Piano size', submenu: KEYS_SIZES.map(([id, label]) => ({ label, hint: P('size', id), keep: true, onClick: () => (setPref('size', id), S.arr && rerange()) })) },
       vocals ? { label: 'Take the singer out of the song', hint: check(() => vocals.muted), keep: true, onClick: () => stage.setStem('vocals', { muted: !vocals.muted }) } : null,
       {
@@ -754,6 +821,23 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     if (lo === Infinity) (lo = 48), (hi = 84);
     S.range = keyRange(lo, hi, prefs().size);
     S.sparks = [];
+  }
+
+  /** 4.58: one of the piano's choices changed from the headset's menu (or here). */
+  function control(k, v) {
+    const p = prefs();
+    if (k === 'arranger') return PIANO_PARTS.some((x) => x[0] === v) && setArranger(v);
+    if (k === 'level' ? !KEYS_LEVELS[v] : k === 'hands' ? !HANDS.some((x) => x[0] === v) : k === 'size' ? !KEYS_SIZES.some((x) => x[0] === v) : false) return;
+    if (k === 'wait' || k === 'names') v = v === true || v === 'true';
+    if (String(p[k]) === String(v)) return;
+    if (k === 'level' || k === 'hands') {
+      log(false);
+      setPref(k, v);
+      return pick();
+    }
+    setPref(k, v);
+    if (k === 'size' && S.arr) rerange();
+    if (k === 'wait') S.stuck = null;
   }
 
   // ----------------------------------------------------------- drawing --
@@ -1124,12 +1208,42 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     get active() {
       return live();
     },
-    /** 4.43: the part being played, for the headset: { lo, hi, level, notes: [[t, d, midi, hand]] } (hand 0 left, 1 right). */
+    /**
+     * 4.43: the part being played, for the headset: { lo, hi, notes: [[t, d, midi, hand, vel]] } (hand 0 left, 1 right).
+     * 4.58: with its chords, words, bars, pedal, colours and the choices the headset's menu shows; while the part is
+     * being written, only the choices and `writing`.
+     */
     part() {
-      if (!live() || !S.arr || !S.range) return null;
+      if (!live()) return null;
+      const p = prefs();
+      const [lo, hi] = S.range;
+      const key = [S.song && S.song.id, S.token, S.loading, lo, hi, p.level, p.hands, p.arranger, p.wait, p.names, p.size, p.colours, S.notes.length].join('|');
+      if (sentPart && sentPart.key === key && sentPart.of === S.notes) return sentPart.out;
       const r = (x) => Math.round(x * 1000) / 1000;
-      return { lo: S.range[0], hi: S.range[1], level: prefs().level, notes: S.notes.map((n) => [r(n.t), r(n.d), n.midi, n.hand === 'L' ? 0 : 1]) };
+      const at = (k) => r(S.arr.grid.timeOf(k));
+      const opts = { level: p.level, hands: p.hands, arranger: p.arranger, more: MORE_PARTS, wait: !!p.wait, names: p.names !== false, size: String(p.size) };
+      const out = { key, lo, hi, level: p.level, opts, writing: !S.arr, notes: [], keyboard: !!keyboard.input };
+      if (S.arr) {
+        out.notes = S.notes.map((n) => [r(n.t), r(n.d), n.midi, n.hand === 'L' ? 0 : 1, n.vel || 80]);
+        out.name = S.arr.key && S.arr.key.name;
+        out.bars = (S.arr.grid.bars || []).map((b) => at(b.k0));
+        out.chords = (S.arr.chords || []).map((c) => [at(c.k), c.name]);
+        out.words = (S.arr.words || []).map((w) => [at(w.k), w.text]);
+        out.pedals = (S.pedals || []).map((x) => [r(x.t), r(x.d)]);
+        const c = KEYS_COLOURS[p.colours];
+        out.colours = { L: c.L, R: c.R, rainbow: !!c.rainbow };
+      }
+      sentPart = { key, of: S.notes, out };
+      return out;
     },
+    /** 4.58: how it's going, for the headset: { acc, streak, judged }, or null. */
+    score() {
+      const j = S.judge;
+      return live() && j && j.judged && !watching() ? { acc: j.accuracy, streak: j.streak, judged: j.judged } : null;
+    },
+    /** 4.58: true while Wait for me holds the song. */
+    waiting: () => !!(live() && S.stuck),
+    control,
     setSong(song) {
       if (S.song && song && S.song.id === song.id) return;
       release(false); // a new song plays (or not) by itself
@@ -1167,6 +1281,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
         playing = false;
       }
       autoPlay(vis, playing);
+      waitFor(vis, playing);
       const now = performance.now();
       const dtReal = Math.min(0.1, (now - (S.clockAt || now)) / 1000);
       S.clockAt = now;
@@ -1175,7 +1290,10 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
       S.speed = speed;
       const j = S.judge;
       if (j) {
-        if (vis < S.lastT - 0.05 || vis - S.lastT > 0.5) j.rewind(vis);
+        if (vis < S.lastT - 0.05 || vis - S.lastT > 0.5) {
+          j.rewind(vis);
+          if (!j.judged) S.eased = false; // from the top again: a fresh run
+        }
         j.setPace(speed);
         if (playing) {
           j.tick(vis);

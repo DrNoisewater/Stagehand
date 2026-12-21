@@ -2,9 +2,12 @@
  * 4.19: your hands drawn in the headset (so they never vanish in full VR): a ball at each joint and a
  * bone between, soft and see-through. Dim while a song plays, bright when it's paused or the menu is
  * open. Two instanced meshes for both hands: nothing new is made per frame.
+ * 4.58: at the piano, when your room can be shown, nothing is drawn: the same shapes, a little bigger, are cut out of
+ * everything else (the notes, the light on the keys, the menu), so it's your own real hands you see, in front.
  */
 import * as THREE from '/three/three.module.min.js';
 import { BONES } from './handpose.js';
+import { windowMaterial } from './roomwindow.js';
 
 const N = 25;
 
@@ -18,6 +21,7 @@ export function createHandsView(scene) {
     m.renderOrder = 30; // drawn last (over the menu too), so your hand never disappears behind anything
     scene.add(m);
   }
+  const cut = windowMaterial(THREE, { edge: [0.02, 0.4], side: THREE.FrontSide, depthTest: false });
   const m4 = new THREE.Matrix4();
   const a = new THREE.Vector3();
   const b = new THREE.Vector3();
@@ -31,9 +35,10 @@ export function createHandsView(scene) {
 
   /**
    * hands: [{ on, pts: 75 numbers or null, radii: 25 numbers or null }] (left, right); want: how bright (0–1).
-   * dt: seconds since the last frame (the brightness eases).
+   * dt: seconds since the last frame (the brightness eases). real: show your real hands instead of drawing them.
    */
-  function update(hands, want, dt) {
+  function update(hands, want, dt, real = false) {
+    balls.material = bones.material = real ? cut : mat;
     opacity += (want - opacity) * Math.min(1, dt * 6);
     mat.opacity = opacity;
     let bi = 0;
@@ -43,7 +48,7 @@ export function createHandsView(scene) {
       const P = h.pts;
       for (let j = 0; j < N; j++) {
         const r = (h.radii && h.radii[j]) || (j === 0 ? 0.012 : j % 5 === 4 ? 0.0075 : 0.009);
-        balls.setMatrixAt(bi++, m4.compose(a.set(P[j * 3], P[j * 3 + 1], P[j * 3 + 2]), one, sc.setScalar(r * 0.95)));
+        balls.setMatrixAt(bi++, m4.compose(a.set(P[j * 3], P[j * 3 + 1], P[j * 3 + 2]), one, sc.setScalar(real ? r * 1.3 + 0.003 : r * 0.95)));
       }
       for (const [i, k] of BONES) {
         a.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
@@ -52,7 +57,9 @@ export function createHandsView(scene) {
         const len = dir.length();
         if (len < 1e-4) continue;
         q.setFromUnitVectors(UP, dir.multiplyScalar(1 / len));
-        const r = ((h.radii && h.radii[k]) || 0.008) * 0.55;
+        const w = (h.radii && h.radii[k]) || 0.008;
+        // (cut out: as thick as a finger, and the palm filled in between its bones)
+        const r = !real ? w * 0.55 : i === 0 || k % 5 === 1 ? Math.max(0.015, w * 1.3) : w * 1.3 + 0.002;
         bones.setMatrixAt(ki++, m4.compose(mid.addVectors(a, b).multiplyScalar(0.5), q, sc.set(r, len, r)));
       }
     }

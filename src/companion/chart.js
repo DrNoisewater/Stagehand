@@ -64,7 +64,7 @@ export function beatsBetween(chart, from, to) {
 /** The section playing at `t` (its name, or ''). */
 export function sectionAt(chart, t) {
   if (!chart) return '';
-  for (const s of chart.sections) if (t >= s.start && t < s.end) return s.name;
+  for (const s of chart.sections || []) if (t >= s.start && t < s.end) return s.name;
   return '';
 }
 

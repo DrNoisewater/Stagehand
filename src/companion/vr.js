@@ -10,9 +10,12 @@
 import * as THREE from '/three/three.module.min.js';
 import { nearTargets, anchorAt, beatsBetween, level, sectionAt, FLAG } from './chart.js';
 import { KEY, loadPlace, nudge, nudgeGuitar, nudgePiano, resetHighway, resetGuitar, resetPiano, highwayPoint } from './place.js';
-import { createPianoView } from './pianovr.js';
+import { createPianoView, LEANS } from './pianovr.js';
+import { PianoRoom, compose } from './pianoroom.js';
+import { RoomAnchor } from './roomanchor.js';
+import { roomWindow } from './roomwindow.js';
 import { fromTips } from './pianolay.js';
-import { menuModel, layout as menuLayout, hit as menuHit, sortSongs, jumpTo, clampTop, ROWS, W as MW, H as MH } from './menu.js';
+import { menuModel, layout as menuLayout, FINDING, hit as menuHit, sortSongs, jumpTo, clampTop, ROWS, W as MW, H as MH } from './menu.js';
 import { JOINTS as JOINT_NAMES, INDEX_TIP, MIDDLE_TIP, palmToward, pinching } from './handpose.js';
 import { createHandsView, controllerShape } from './hands.js';
 import { createGuitarOutline } from './guitar.js';
@@ -26,6 +29,7 @@ const FRETS = 24;
 const MAX = 640; // notes drawn at once (plenty: a busy part shows ~150)
 const DEG = Math.PI / 180;
 const RECENT = 'stagehand.vr.recent';
+const PIANO_AT = 'stagehand.vrpiano'; // 4.58: where your piano is, from the spot the headset holds on to
 const MENU_W = 0.64; // the menu panel, metres (1024 × 768 pixels on it)
 const MENU_H = 0.48;
 
@@ -197,7 +201,7 @@ function paintMenu({ g, c, t }, buttons, hoverId) {
   t.needsUpdate = true;
 }
 
-export function createStage({ canvas, getState, getChart, getSongs = () => [], getParts = () => null, arOk = () => false, marks, pcNow, send, onExit }) {
+export function createStage({ canvas, getState, getChart, getSongs = () => [], getParts = () => null, arOk = () => false, marks, pcNow, pcOffset = () => 0, setSound = () => {}, send, onExit }) {
   const prefs = loadPrefs();
   const savePrefs = () => {
     try {
@@ -548,27 +552,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   // oval around where your guitar sits lets your room through: look down and see your own guitar and
   // hands, the venue and highway everywhere else. (The headset tells apps where your hands are, but
   // not what its cameras see, so the window goes where the guitar was placed, not where it's seen.)
-  const realGuitar = new THREE.Mesh(
-    new THREE.SphereGeometry(1, 32, 16),
-    new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      depthTest: true,
-      side: THREE.DoubleSide,
-      fog: false,
-      blending: THREE.CustomBlending,
-      blendEquation: THREE.AddEquation,
-      blendSrc: THREE.ZeroFactor,
-      blendDst: THREE.OneMinusSrcAlphaFactor,
-      blendSrcAlpha: THREE.ZeroFactor,
-      blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
-      vertexShader: 'varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
-      // clear in the middle, fading out towards the oval's edge
-      fragmentShader: 'varying vec3 vN; varying vec3 vV; void main() { float a = smoothstep(0.08, 0.55, abs(dot(normalize(vN), normalize(vV)))); gl_FragColor = vec4(0.0, 0.0, 0.0, a); }',
-    })
-  );
-  realGuitar.renderOrder = -10; // after the venue, before the highway, hands and outline
-  realGuitar.visible = false;
+  const realGuitar = roomWindow(THREE, new THREE.SphereGeometry(1, 32, 16));
   base.add(realGuitar);
   function placeRealGuitar() {
     // the neck runs along x (the body towards +x): from past the headstock to the end of the body
@@ -580,7 +564,24 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   // 4.43: the piano, when the PC plays piano (falling notes onto a keyboard, on your own piano if lined up)
   const piano = createPianoView(THREE);
   piano.root.visible = false;
-  base.add(piano.root);
+  scene.add(piano.root); // (in the room itself: it stays on your piano when the highway is put somewhere else)
+  // 4.58: where your piano is, found and kept by the notes you play and a spot in the room the headset holds on to
+  const pianoRoom = new PianoRoom({
+    saved: (() => {
+      try {
+        return JSON.parse(localStorage.getItem(PIANO_AT) || 'null');
+      } catch (_) {
+        return null;
+      }
+    })(),
+    save: (o) => {
+      try {
+        localStorage.setItem(PIANO_AT, JSON.stringify(o));
+      } catch (_) {}
+    },
+  });
+  const spot = new RoomAnchor({ onMade: (uuid) => pianoRoom.anchored(uuid), onLost: () => pianoRoom.anchorLost() });
+  const pianoIs = () => pianoRoom.status(!(getChart() && getChart().piano && getChart().piano.keyboard === false));
   const nowNotes = Array.from({ length: 12 }, () => [0, 0, 0]);
 
   // ------------------------------------------------------------ the menu --
@@ -678,6 +679,10 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       phase: st && st.phase,
       aside: !!(ch && ch.aside),
       piano: !!(ch && ch.piano),
+      opts: ch && ch.piano ? ch.piano.opts : null,
+      room: ch && ch.piano ? pianoIs() : null,
+      trim: pianoRoom.trim,
+      sound: st && st.sound,
       pmatchMiss,
       prefs,
       canPassthrough: canPass(),
@@ -690,7 +695,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const c = menuCtx();
     const left = matchUntil ? Math.ceil((matchUntil - performance.now()) / 1000) : 0;
     const pleft = pmatchUntil ? Math.ceil((pmatchUntil - performance.now()) / 1000) : 0;
-    const sig = `${mm.tab}|${mm.sort}|${mm.top}|${mm.letters}|${mm.placeWhat}|${hoverId}|${c.songId}|${c.title}|${c.playing}|${Math.floor(c.pos)}|${c.len}|${c.partId}|${c.parts.map((p) => p.id).join(',')}|${c.speed}|${c.phase}|${c.aside}|${JSON.stringify(prefs)}|${c.canPassthrough}|${passthrough}|${c.handsSeen}|${c.list.length}|${left}|${pleft}|${c.piano}|${pmatchMiss}|${c.leaving}`;
+    const sig = `${mm.tab}|${mm.sort}|${mm.top}|${mm.letters}|${mm.placeWhat}|${hoverId}|${c.songId}|${c.title}|${c.playing}|${Math.floor(c.pos)}|${c.len}|${c.partId}|${c.parts.map((p) => p.id).join(',')}|${c.speed}|${c.phase}|${c.aside}|${JSON.stringify(prefs)}|${c.canPassthrough}|${passthrough}|${c.handsSeen}|${c.list.length}|${left}|${pleft}|${c.piano}|${pmatchMiss}|${c.leaving}|${c.sound}|${JSON.stringify([c.opts, c.trim, c.room && c.room.state])}`;
     if (sig === menuSig) return;
     menuSig = sig;
     buttons = menuLayout(mm, c);
@@ -799,9 +804,21 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       base.rotation.set(0, 0, 0);
     } else if (/^p:\w+[-+]$/.test(id)) {
       const key = id.slice(2, -1);
-      nudgePiano(prefs, key, (id.endsWith('+') ? 1 : -1) * (key === 'z' ? -1 : 1)); // Nearer is towards you
+      const dir = id.endsWith('+') ? 1 : -1;
+      // on your own piano: a couple of millimetres at a time. Nearer is towards you
+      if (pianoRoom.found) pianoRoom.nudge(key, key === 'z' ? -dir : dir);
+      else nudgePiano(prefs, key, key === 'z' ? -dir : dir);
     } else if (k === 'resetGuitar') resetGuitar(prefs);
-    else if (k === 'resetPiano') resetPiano(prefs);
+    else if (k === 'resetPiano') resetPiano(prefs), pianoRoom.forget();
+    else if (k === 'board') prefs.board = v;
+    else if (k === 'sound') setSound(v);
+    else if (PIANO_SET[k]) {
+      const ch = getChart();
+      const o = ch && ch.piano && ch.piano.opts;
+      const val = v === 'on' ? true : v === 'off' ? false : v;
+      if (o) o[PIANO_SET[k]] = val; // (lit straight away; the PC answers with the new part)
+      send({ type: 'piano-set', k: PIANO_SET[k], v: val });
+    }
     else if (k === 'pmatch') (pmatchUntil = performance.now() + 3000), (pmatchMiss = false);
     else if (k === 'match') matchUntil = performance.now() + 3000;
     else if (k === 'pass') setPassthrough(v === 'on');
@@ -818,6 +835,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   }
 
   // the old menu's names (4.16), kept so nothing that pressed them breaks
+  const PIANO_SET = { lvl: 'level', hnd: 'hands', arr: 'arranger', wait: 'wait', names: 'names' };
   const OLD_IDS = { near: 'h:dist-', far: 'h:dist+', up: 'h:height+', down: 'h:height-', back: 'back10', fwd: 'fwd10' };
 
   function recenter() {
@@ -841,7 +859,6 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     pill.lookAt(base.localToWorld(headP.set(0, 0, 0)));
     guitar.place(prefs.guitar);
     placeRealGuitar();
-    piano.place(prefs.piano);
   }
 
   // -------------------------------------------------- pointing and pressing --
@@ -1045,13 +1062,11 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       const R = handData.find((d) => d.on && d.side === 'right');
       let got = null;
       if (L && R && ch && ch.piano) {
-        const tipOf = (d) => base.worldToLocal(new THREE.Vector3(d.pts[INDEX_TIP * 3], d.pts[INDEX_TIP * 3 + 1], d.pts[INDEX_TIP * 3 + 2]));
+        const tipOf = (d) => new THREE.Vector3(d.pts[INDEX_TIP * 3], d.pts[INDEX_TIP * 3 + 1], d.pts[INDEX_TIP * 3 + 2]);
         got = fromTips(tipOf(L), tipOf(R), ch.piano.lo, ch.piano.hi);
       }
       if (got) {
-        prefs.piano = got;
-        savePrefs();
-        place();
+        pianoRoom.lineUp(got);
       }
       pmatchMiss = !got;
       menuSig = '';
@@ -1149,7 +1164,95 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   const stats = { frames: 0, total: 0, drawn: 0, last: 0, fps: 0 };
   const HAND_LEVEL = { bright: 0.8, dim: 0.38, faint: 0.16 };
 
-  function frame() {
+  // 4.58: the piano, once a frame: where it is, what's on it, the sign over it
+  let pianoReal = false; // your own piano (and hands) are there to see
+  const pianoAt = { x: 0, y: 0, z: 0, yaw: 0, scale: 1 };
+  let wordLine = null; // the line of words being sung: { from, to, list }
+  /** The words round now, a line at a time: [said, this one, coming]. */
+  function wordsNow(p, now) {
+    const w = p.words;
+    if (!w || !w.length) return null;
+    if (wordLine && wordLine.of !== w) wordLine = null;
+    if (!wordLine || now < wordLine.from || now >= wordLine.to) {
+      wordLine = null;
+      // a new line after a breath, or when it has grown long
+      for (let i = 0; i < w.length; ) {
+        let j = i + 1;
+        let len = w[i][1].length;
+        while (j < w.length && w[j][0] - w[j - 1][0] < 1.4 && len < 34) len += w[j++][1].length + 1;
+        const from = w[i][0] - 2;
+        const to = j < w.length ? Math.min(w[j][0] - 0.25, w[j - 1][0] + 3) : w[j - 1][0] + 3;
+        if (now < from) break;
+        if (now < to) {
+          wordLine = { of: w, from, to, list: w.slice(i, j) };
+          break;
+        }
+        i = j;
+      }
+      if (!wordLine) return null;
+    }
+    let k = -1;
+    wordLine.list.forEach((x, i) => x[0] <= now && (k = i));
+    const text = (a) => a.map((x) => (/-$/.test(x[1]) ? x[1].slice(0, -1) : `${x[1]} `)).join('');
+    const l = wordLine.list;
+    return [text(l.slice(0, Math.max(0, k))), k >= 0 ? text([l[k]]) : '', text(l.slice(k + 1))];
+  }
+  function drawPiano(p, st, now, dt, wall, xr) {
+    if (!p) {
+      pianoRoom.queue.length = 0;
+      pianoReal = false;
+      return;
+    }
+    const inVr = renderer.xr.isPresenting;
+    const ref = inVr ? renderer.xr.getReferenceSpace() : null;
+    pianoRoom.range(p.lo, p.hi);
+    // the hands are given as they'll be when this picture is seen
+    const t = ((xr && xr.predictedDisplayTime) || wall + (inVr ? 15 : 0)) / 1000;
+    const got = pianoRoom.frame(t, dt, handData, eye, spot.read(xr, ref));
+    if (inVr && pianoRoom.wantsAnchor) spot.make(xr, ref, pianoRoom.keeper.pose);
+    const at = got || compose({ x: base.position.x, y: base.position.y, z: base.position.z, yaw: base.rotation.y }, prefs.piano);
+    Object.assign(pianoAt, at);
+    piano.place(at);
+    const is = pianoIs();
+    const found = !!got;
+    // 4.58 (the user: my real piano, not a fake one, nor fake hands): whenever the headset can show your room, it's
+    // your own piano and hands you see, from the first moment; one is drawn only where it can't
+    pianoReal = passthrough || sessionMode === 'immersive-ar';
+    piano.view.visible = pianoReal && !passthrough;
+    const o = p.opts || {};
+    piano.update(p, now, { dt, real: pianoReal, found, ghost: inVr && !found, quiet: pianoReal && !found && !(st && st.playing), clear: passthrough, lean: LEANS[prefs.board] || LEANS.lean, names: o.names !== false });
+    // the sign
+    const say = {};
+    const find = FINDING[is.state];
+    if (p.writing) say.look = { title: 'Writing the piano part', sub: 'the song starts by itself when it’s ready', share: 0 };
+    else if (inVr && find && ['look', 'plug', 'hands'].includes(is.state) && !(st && st.playing)) say.look = { title: find[0], sub: find[1], share: Math.round(is.share * 7) / 7 };
+    else {
+      const cs = p.chords || [];
+      let i = -1;
+      while (i + 1 < cs.length && cs[i + 1][0] <= now + 0.05) i++;
+      if (i >= 0) say.chord = cs[i][1];
+      let j = i + 1;
+      while (j < cs.length && i >= 0 && cs[j][1] === cs[i][1]) j++;
+      if (cs[j] && cs[j][0] - now < 6) say.next = cs[j][1];
+      const w = wordsNow(p, now);
+      if (w) say.words = w;
+      const ps = st && st.pscore;
+      if (ps && ps.judged) (say.score = `${Math.round(ps.acc * 100)}%`), (say.streak = ps.streak);
+      if (ps && ps.waiting) say.note = 'Waiting for you: play the lit keys';
+      else if (inVr && ['found', 'back', 'lost', 'look', 'plug'].includes(is.state)) say.note = is.state === 'found' || is.state === 'back' ? `✓ ${find[0]}` : `${find[0]}, ${find[1]}`;
+    }
+    piano.say(say);
+    // the Menu button, off the piano's left end
+    if (!menuOpen) {
+      const m = compose(at, { x: -(piano.half + 0.13) * (at.scale || 1), y: 0.1, z: -0.05, yaw: 0 });
+      pill.position.copy(base.worldToLocal(tv.set(m.x, m.y, m.z)));
+      pill.lookAt(headP);
+      pillMoved = true;
+    }
+  }
+  let pillMoved = false;
+
+  function frame(_, xr) {
     const wall = performance.now();
     const dt = Math.min(0.1, (wall - lastT) / 1000);
     lastT = wall;
@@ -1160,7 +1263,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const pianoOn = !!(ch && ch.piano && st && st.song && st.song.id === ch.song);
     hw.visible = !pianoOn;
     piano.root.visible = pianoOn;
-    if (pianoOn) piano.update(ch.piano, now);
+    hudMesh.visible = !pianoOn; // (the piano has its own sign)
+    if (!pianoOn && pillMoved) (pillMoved = false), place();
     setVenue((ch && ch.venue) || 'warehouse');
     venue.visible = !passthrough;
     // follow the hand along the neck, smoothly
@@ -1333,7 +1437,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       guitar.update(n, a, nowNotes, k);
     }
     // the score, the menu, your hands (redrawn only when they change)
-    drawHud(Math.max(0, now));
+    if (!pianoOn) drawHud(Math.max(0, now));
     const playing = !!(st && st.playing);
     if (playing && !wasPlaying && menuOpen) closeMenu(); // the song started: out of the way
     wasPlaying = playing;
@@ -1342,10 +1446,12 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       openSoon = null;
     }
     pointing(wall, playing);
+    drawPiano(pianoOn ? ch.piano : null, st, now, dt, wall, xr);
     if (menuOpen) drawMenu();
     pill.visible = !menuOpen && !playing;
     const bright = menuOpen || !playing || matchUntil;
-    handsView.update(handData, bright ? 0.9 : HAND_LEVEL[prefs.hands] || 0.38, dt);
+    // (at the piano it's your real hands you see, in front of everything)
+    handsView.update(handData, bright ? 0.9 : HAND_LEVEL[prefs.hands] || 0.38, dt, pianoReal);
     renderer.render(scene, camera);
     stats.frames++;
     stats.total++;
@@ -1430,6 +1536,10 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     fakeHands(h) {
       fake = h;
     },
+    /** For tests: the flat preview as if this session could show your room. */
+    pretendRoom() {
+      sessionMode = 'immersive-ar';
+    },
     look: previewLook,
     /** For tests: put the highway somewhere (not remembered). */
     placeAt(o) {
@@ -1444,6 +1554,18 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     get guitar() {
       return guitar;
     },
+    /** 4.58: a key on your piano moved (from the PC): { on, m, v, at (the PC's clock) }. */
+    pianoKey(m) {
+      const ch = getChart();
+      if (!ch || !ch.piano) return;
+      const st = getState();
+      pianoRoom.key(m.on, m.m, (m.at - pcOffset() - performance.timeOrigin) / 1000);
+      piano.press(m.on, m.m, songNow() - (prefs.offset || 0) / 1000, !(st && (st.playing || (st.pscore && st.pscore.waiting))));
+    },
+    /** For tests: the piano's place and how finding it is going. */
+    get piano() {
+      return { at: { ...pianoAt }, room: pianoRoom, real: pianoReal, status: pianoIs() };
+    },
     get passthrough() {
       return passthrough;
     },
@@ -1456,7 +1578,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       // a passthrough-capable session when the browser has one, so your room can be switched on and off
       // from the menu without leaving; the venue covers it while it's off
       const want = mode === 'ar' || (mode === 'vr' && arOk()) ? 'immersive-ar' : 'immersive-vr';
-      const opts = { optionalFeatures: ['local-floor', 'hand-tracking'] };
+      const opts = { optionalFeatures: ['local-floor', 'hand-tracking', 'anchors'] };
       let s = null;
       try {
         s = await navigator.xr.requestSession(want, opts);
@@ -1474,6 +1596,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
         session = null;
         sessionMode = null;
         passthrough = false;
+        spot.clear();
+        pianoRoom.begin();
         closeMenu();
         base.position.set(0, 0, 0);
         base.rotation.set(0, 0, 0);
@@ -1482,6 +1606,21 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
         if (onExit) onExit();
       });
       await renderer.xr.setSession(session);
+      // 4.58: last time's spot in the room, if the headset still knows it; and a recentre moves everything drawn
+      // in the room, so your piano is moved back by the same
+      pianoRoom.begin();
+      spot.start(session, pianoRoom.uuid).catch(() => {});
+      const ref = renderer.xr.getReferenceSpace();
+      if (ref && ref.addEventListener)
+        ref.addEventListener('reset', (e) => {
+          if (!e.transform) return;
+          const m = new THREE.Matrix4().fromArray(e.transform.inverse.matrix);
+          const by = Math.atan2(-m.elements[2], m.elements[0]);
+          pianoRoom.recentred((p) => {
+            const v = new THREE.Vector3(p.x, p.y, p.z).applyMatrix4(m);
+            return { ...p, x: v.x, y: v.y, z: v.z, yaw: p.yaw + by };
+          });
+        });
       // the menu, ready, unless the song is already playing (opened on the first frames, once the headset knows where you look)
       const st = getState();
       if (!(st && st.playing)) openSoon = { tab: st && st.song ? 'play' : 'songs', frames: 3 };

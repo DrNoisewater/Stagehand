@@ -53,6 +53,7 @@ node test/voice-native.js native/build/stagehand-audio-fake
 # the same with an unsteady pretend voice (vibrato, drift, cracks, breaths): SING_WOBBLE=1 SING=1 …
 # Piano with a pretend USB keyboard and pianist: a made-up song with a singer (tune), or a real chart (real, file sugar.json)
 PIANO=tune PIANO_END=46 PLAYWRIGHT=playwright node test/hwlook/shoot.js <outDir> T:0.5
+# (4.58: PIANO=… also checks Wait for me and what the headset gets of the part)
 PIANO=real PLAYWRIGHT=playwright node test/hwlook/shoot.js <outDir> R:0.5:::sugar.json
 # the highway's top bar fits (nothing off the edges, the title readable), Piano off and on, at a window width
 TOPBAR=1 VW=1366 VH=768 PLAYWRIGHT=playwright node test/hwlook/shoot.js <outDir> T:3

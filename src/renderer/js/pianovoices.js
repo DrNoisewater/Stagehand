@@ -196,6 +196,74 @@ function fartBuffer(ctx, f0, vel) {
 }
 
 /**
+ * 4.58: a blaster, as the films made theirs: a knock on a long steel cable, falling from a hiss to the note as
+ * its lower parts arrive later and later, and coming round again, slower and duller, as it bounces off the end.
+ */
+function blasterBuffer(ctx, f0) {
+  const sr = ctx.sampleRate;
+  const n = Math.round(sr * 0.7);
+  const d = new Float32Array(n);
+  [1, 0.5, 0.26, 0.13].forEach((amp, r) => {
+    const c = f0 * 0.05 * Math.pow(1 + r * 0.75, 2); // each bounce has further to run
+    const t0 = Math.sqrt(c / 11000);
+    const from = Math.round(r * 0.055 * sr);
+    let ph = 0;
+    let y = 0;
+    for (let i = 0; from + i < n; i++) {
+      const s = i / sr;
+      const fr = f0 + c / Math.pow(s + t0, 2);
+      ph += (2 * Math.PI * Math.min(fr, sr * 0.45)) / sr;
+      const env = Math.min(1, s / 0.0015) * Math.exp(-s / (0.085 + r * 0.03));
+      // a cable isn't clean: a grain of noise rides on the sweep, most of it at the start
+      y += (Math.random() * 2 - 1 - y) * 0.6;
+      d[from + i] += amp * env * Math.tanh(2.2 * Math.sin(ph) + 0.5 * Math.sin(2.01 * ph + 1) + y * 0.9 * Math.exp(-s / 0.03));
+    }
+  });
+  normalise(d, 0.9);
+  const b = ctx.createBuffer(1, n, sr);
+  b.getChannelData(0).set(d);
+  return b;
+}
+
+/**
+ * Where every piano sound goes on its way out (here, and in the Quest headset): the made-up sounds through a
+ * squeeze and a lift, the recorded ones past it (`clean`), both through a small room and a limiter, into node.
+ */
+export function soundChain(ctx, node, vol) {
+  // a little room around the sound, then a limiter so big chords don't clip
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -10;
+  comp.ratio.value = 6;
+  comp.attack.value = 0.003;
+  comp.release.value = 0.2;
+  const out = ctx.createGain();
+  out.gain.value = vol;
+  const dry = ctx.createGain();
+  const wet = ctx.createGain();
+  wet.gain.value = 0.18;
+  const verb = ctx.createConvolver();
+  verb.buffer = roomImpulse(ctx, 1.6);
+  dry.connect(comp);
+  wet.connect(verb).connect(comp);
+  // 4.44: louder (it was far quieter than the song): lifted about 10 dB, with a limiter
+  // after it so big chords and loud sounds can't crack
+  const lift = ctx.createGain();
+  lift.gain.value = 3.2;
+  const limit = ctx.createDynamicsCompressor();
+  limit.threshold.value = -3;
+  limit.knee.value = 0;
+  limit.ratio.value = 20;
+  limit.attack.value = 0.001;
+  limit.release.value = 0.12;
+  comp.connect(lift).connect(limit).connect(out).connect(node);
+  // 4.58: the recorded piano skips the squeezing the made-up sounds need, so soft stays soft and loud stays loud
+  const clean = ctx.createGain();
+  clean.gain.value = 1.3;
+  clean.connect(limit);
+  return { ctx, out, dry, wet, clean, noise: noiseBuffer(ctx) };
+}
+
+/**
  * One note in one sound: sources → (filters) → its own gain → the room and the dry mix.
  * S: { ctx, dry, wet, noise }. Returns { release(t), stop(t, fade) }.
  */
@@ -583,20 +651,32 @@ export function makeVoice(S, kind, midi, vel) {
     rel = 0.05;
     oneShot = 0.4;
   } else if (kind === 'kazoo') {
-    // a hummed note through a buzzing paper skin
+    // 4.58: someone humming (a voice that scoops up to the note and wavers a little) into a paper skin that
+    // rattles on every push of air: the hum is still in there, with a rasp on top of it
     const o = osc('sawtooth', f);
-    vibrato(o, 5.5, 20, 0.2);
-    const shaper = ctx.createWaveShaper();
-    const c = new Float32Array(1024);
-    for (let i = 0; i < c.length; i++) c[i] = Math.tanh(((i / 1023) * 2 - 1) * 6);
-    shaper.curve = c;
-    const buzz = gain(1);
-    noise().connect(gain(0.6)).connect(buzz.gain);
-    o.connect(buzz).connect(shaper);
-    shaper.connect(filt('bandpass', 700, 2)).connect(g);
-    shaper.connect(filt('bandpass', 1700, 3)).connect(gain(0.5)).connect(g);
-    hold(peak * 1.8, 0.03);
-    rel = 0.06;
+    o.detune.setValueAtTime(-90, t);
+    o.detune.setTargetAtTime(0, t, 0.035);
+    vibrato(o, 5.2, 16, 0.25);
+    const voice = gain(0);
+    for (const [fr, q, a] of [[480, 3, 1], [1000, 4, 0.55], [2500, 6, 0.22]]) o.connect(filt('bandpass', fr, q)).connect(gain(a)).connect(voice);
+    o.connect(filt('lowpass', Math.max(500, f * 1.5), 0.7)).connect(gain(0.5)).connect(voice);
+    voice.gain.value = 1;
+    const skin = ctx.createWaveShaper(); // it only slaps on the push, hardly on the pull
+    const c = new Float32Array(2048);
+    for (let i = 0; i < c.length; i++) {
+      const x = (i / 1023.5 - 1) * 5;
+      c[i] = x > 0.35 ? Math.tanh((x - 0.35) * 3) : x * 0.12;
+    }
+    skin.curve = c;
+    skin.oversample = '4x';
+    voice.connect(skin);
+    const rasp = gain(1); // breath makes each slap a little different
+    noise().connect(filt('lowpass', 900, 0.5)).connect(gain(1.4)).connect(rasp.gain);
+    skin.connect(rasp);
+    for (const [fr, q, a] of [[850, 1.6, 0.8], [2100, 2.2, 0.85], [3600, 2.5, 0.6], [6200, 1.5, 0.22]]) rasp.connect(filt('bandpass', fr, q)).connect(gain(a)).connect(g);
+    voice.connect(gain(0.35)).connect(g);
+    hold(peak * 0.62, 0.03);
+    rel = 0.05;
   } else if (kind === 'boing') {
     // a spring: the note wobbles fast and settles
     const o = osc('sine', f);
@@ -621,12 +701,12 @@ export function makeVoice(S, kind, midi, vel) {
     rel = 0.05;
     oneShot = 0.3;
   } else if (kind === 'laser') {
-    const o = osc('square', f * 6);
-    o.frequency.exponentialRampToValueAtTime(f, t + 0.18);
-    o.connect(filt('lowpass', 5000, 1)).connect(g);
-    g.gain.setValueAtTime(peak * 0.45, t);
-    g.gain.setTargetAtTime(0, t + 0.15, 0.08);
+    // 4.58: how film blasters are made: a hammer on a long steel cable. The high part of the knock runs down
+    // the cable faster than the low, so it arrives as a falling "pyew", then again as it bounces back
+    play(blasterBuffer(ctx, into(f, 180, 720))).connect(filt('lowpass', 2500 + vel * 12000, 0.7)).connect(g);
+    g.gain.setValueAtTime(peak * 0.6, t);
     rel = 0.05;
+    oneShot = 0.75;
   }
 
   let done = false;

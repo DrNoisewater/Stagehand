@@ -1,7 +1,8 @@
 /**
  * 4.43: your piano, played through Stagehand. The keys come in by USB (midi.js); here they become
  * sound: a grand piano, an electric piano, an organ, strings, a trumpet, a synth, 8-bit, and the
- * silly ones (fart, cat, laser). Every sound is made on the fly: nothing to download.
+ * silly ones (fart, cat, laser). The pianos are recordings of a real grand (4.58, pianogrand.js), the
+ * animals and friends are real recordings too (pianofunny.js); every other sound is made on the fly.
  * Turn your piano's own speakers down (or its volume to 0) so you hear only this.
  *
  * Two ways out (4.49): while a song plays, through the app's sound bus for extra sounds (engine.extraOut()),
@@ -14,7 +15,9 @@
  */
 import { keyboard } from './midi.js';
 import { engine } from './stage.js';
-import { SOUNDS, makeVoice, noiseBuffer, roomImpulse } from './pianovoices.js';
+import { SOUNDS, makeVoice, soundChain } from './pianovoices.js';
+import { GRAND, loadGrand, grandVoice } from './pianogrand.js';
+import { RECORDED, loadFunny, funnyVoice } from './pianofunny.js';
 
 const KEY = 'stagehand.pianoSound';
 export { SOUNDS, FUNNY, SOUND_GROUPS } from './pianovoices.js';
@@ -31,6 +34,8 @@ function load() {
 /** 4.44 how hard you have to play for a loud note: a curve on how hard each key was struck. */
 export const TOUCH = { light: ['Light', 'Soft playing still sounds full', 0.6], normal: ['Normal', 'As the piano sends it', 1], heavy: ['Heavy', 'Dig in for loud notes', 1.6] };
 
+const FAR = { currentTime: 0 }; // (a note in the headset keeps the headset's time)
+
 export const pianoSound = new (class extends EventTarget {
   constructor() {
     super();
@@ -40,6 +45,8 @@ export const pianoSound = new (class extends EventTarget {
     this.voices = new Map(); // midi → voice
     this.held = new Set(); // keys let go while a pedal holds them
     this.pedal = false;
+    this.remote = null; // set while the music plays in the Quest's speakers (headsound.js)
+    this._farId = 0;
     this.soft = false; // the soft pedal: quieter and gentler
     this.keysDown = new Set(); // the keys held down right now
     this.sost = new Set(); // the middle pedal: the keys that were down when it was pressed, held until it comes up
@@ -110,6 +117,7 @@ export const pianoSound = new (class extends EventTarget {
     if (!SOUNDS.some(([x]) => x === id)) return;
     this.allOff();
     this.p.voice = id;
+    if (this.ctx) this._load(this.ctx);
     this._save();
   }
   setVolume(v) {
@@ -134,6 +142,11 @@ export const pianoSound = new (class extends EventTarget {
     const other = this.paths[kind === 'song' ? 'live' : 'song'];
     return other && (other === this.paths.live || engine.ctx === other.ctx) ? other : null;
   }
+  /** The chosen sound's recordings, if it has any. */
+  _load(ctx) {
+    if (GRAND.has(this.p.voice)) loadGrand(ctx);
+    else if (RECORDED.has(this.p.voice)) loadFunny(ctx, this.p.voice);
+  }
   _ctx() {
     const P = this._path();
     return P ? P.ctx : null;
@@ -150,42 +163,18 @@ export const pianoSound = new (class extends EventTarget {
       node = ctx.destination;
     }
     if (this.paths[kind] && this.paths[kind].ctx === ctx) return;
-    // a little room around the sound, then a limiter so big chords don't clip
-    const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -10;
-    comp.ratio.value = 6;
-    comp.attack.value = 0.003;
-    comp.release.value = 0.2;
-    const out = ctx.createGain();
-    out.gain.value = this.p.vol;
-    const dry = ctx.createGain();
-    const wet = ctx.createGain();
-    wet.gain.value = 0.18;
-    const verb = ctx.createConvolver();
-    verb.buffer = roomImpulse(ctx, 1.6);
-    dry.connect(comp);
-    wet.connect(verb).connect(comp);
-    // 4.44: louder (it was far quieter than the song): lifted about 10 dB, with a limiter
-    // after it so big chords and loud sounds can't crack
-    const lift = ctx.createGain();
-    lift.gain.value = 3.2;
-    const limit = ctx.createDynamicsCompressor();
-    limit.threshold.value = -3;
-    limit.knee.value = 0;
-    limit.ratio.value = 20;
-    limit.attack.value = 0.001;
-    limit.release.value = 0.12;
-    comp.connect(lift).connect(limit).connect(out).connect(node);
-    this.paths[kind] = { ctx, out, dry, wet, noise: noiseBuffer(ctx) };
+    this.paths[kind] = soundChain(ctx, node, this.p.vol);
+    this._load(ctx);
   }
 
   /** force: sound it even while the piano makes its own sound (keys clicked on screen, playing back a recording). */
   noteOn(midi, vel = 100, force = false) {
     if (!this.p.on && !this._demo && !force) return;
-    const P = this._path();
-    if (!P) return; // the sound path is still being made (a moment, the first time)
-    const ctx = P.ctx;
-    this.ctx = ctx;
+    const far = this.remote;
+    const P = far ? null : this._path();
+    if (!P && !far) return; // the sound path is still being made (a moment, the first time)
+    const ctx = far ? FAR : P.ctx;
+    if (!far) this.ctx = ctx;
     const old = this.voices.get(midi);
     if (old) old.stop(old.ctx.currentTime, 0.03);
     this.held.delete(midi);
@@ -197,9 +186,28 @@ export const pianoSound = new (class extends EventTarget {
       v.stop(v.ctx.currentTime, 0.05);
       this.voices.delete(m);
     }
-    const v = makeVoice(P, this.p.voice, midi, Math.max(1, vel) / 127);
+    const hit = Math.max(1, vel) / 127;
+    let v = null;
+    if (far) v = this._farVoice(far, midi, hit);
+    else this._load(ctx);
+    if (far) void 0;
+    else if (GRAND.has(this.p.voice)) v = grandVoice(P, this.p.voice, midi, hit);
+    else if (RECORDED.has(this.p.voice)) v = funnyVoice(P, this.p.voice, midi, hit);
+    if (!v) v = makeVoice(P, this.p.voice, midi, hit);
     v.ctx = ctx;
     this.voices.set(midi, v);
+  }
+  /** 4.58: the music is in the headset's speakers: the note is made there, from the same recordings (headaudio.js). */
+  _farVoice(send, midi, hit) {
+    const id = ++this._farId;
+    send({ k: 'on', id, m: midi, v: hit, voice: this.p.voice, vol: this.p.vol });
+    return { release: () => send({ k: 'off', id }), stop: (_t, fade) => send({ k: 'stop', id, fade }) };
+  }
+  /** Where the notes go: a way to send them to the headset, or null for this computer's speakers. */
+  setRemote(send) {
+    if (!!send === !!this.remote) return;
+    this.allOff();
+    this.remote = send || null;
   }
   noteOff(midi) {
     this.keysDown.delete(midi);

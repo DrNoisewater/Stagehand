@@ -55,20 +55,20 @@ export function singingSpans(tune, lyrics, gap = 1.6) {
 const inSpans = (spans, t) => spans.some(([a, b]) => t >= a && t < b);
 
 /** One octave shift for a whole source, so its middle sits near `center` (intervals stay exactly as played). */
-function shiftFor(midis, center) {
+export function shiftFor(midis, center) {
   const m = median(midis);
   return Number.isFinite(m) ? Math.round((center - m) / 12) * 12 : 0;
 }
 
 /** A note outside the hand's range moves by octaves into it. */
-function fold(m, lo, hi) {
+export function fold(m, lo, hi) {
   while (m < lo) m += 12;
   while (m > hi) m -= 12;
   return m;
 }
 
 /** The lead guitar as right-hand notes: the tune of each event, plus what else the guitar holds with it. */
-function riffNotes(events, shift) {
+export function riffNotes(events, shift) {
   const out = [];
   for (const e of events) {
     const ms = e.midis.map((m) => m + shift);
@@ -83,7 +83,7 @@ function riffNotes(events, shift) {
 }
 
 /** A line on the grid, one note per step (the higher wins on the right, the lower on the left). */
-function onSteps(list, grid, high) {
+export function onSteps(list, grid, high) {
   const out = [];
   for (const n of [...list].sort(byTime)) {
     const k = grid.q(n.t);
@@ -105,7 +105,7 @@ function onSteps(list, grid, high) {
  * Fewer notes for an easier level: keep notes at least `spacing` steps apart, choosing the set that keeps
  * the most of the tune (sung words first, then notes on the beat, then long ones).
  */
-function thin(line, spacing) {
+export function thin(line, spacing) {
   if (spacing <= 1) return line.map((n) => ({ ...n }));
   const score = new Float64Array(line.length + 1);
   const take = new Int32Array(line.length);
