@@ -228,28 +228,6 @@ static float hil_run(wk_hil *h, float x, float hz, double sr) {
 }
 
 /* ------------------------------------------------------------ recording -- */
-typedef struct {
-  float *buf;
-  int len, w;
-} wk_rec;
-static int rec_init(wk_rec *r, sh_arena *a, int len) {
-  r->len = len < 64 ? 64 : len;
-  r->buf = (float *)ar_alloc(a, sizeof(float) * r->len);
-  return r->buf != 0;
-}
-static inline void rec_push(wk_rec *r, float x) {
-  r->buf[r->w] = x;
-  r->w = r->w + 1 == r->len ? 0 : r->w + 1;
-}
-/* copy the last n samples into dst (oldest first) */
-static void rec_copy(const wk_rec *r, float *dst, int n) {
-  if (n > r->len) n = r->len;
-  int start = r->w - n;
-  if (start < 0) start += r->len;
-  int first = r->len - start < n ? r->len - start : n;
-  sh_memcpy(dst, r->buf + start, sizeof(float) * first);
-  if (first < n) sh_memcpy(dst + first, r->buf, sizeof(float) * (n - first));
-}
 static inline float rec_tap(const wk_rec *r, float back) {
   float p = (float)r->w - back;
   while (p < 0) p += (float)r->len;

@@ -1163,26 +1163,203 @@ static wk_c *blend_build(const sh_gear *g, sh_arena *a, double sr, int bass, con
   return &s->c;
 }
 
+/* the last moments of your playing, going round */
+typedef struct {
+  float *buf;
+  int len, w;
+} wk_rec;
+static int rec_init(wk_rec *r, sh_arena *a, int len) {
+  r->len = len < 64 ? 64 : len;
+  r->buf = (float *)ar_alloc(a, sizeof(float) * r->len);
+  return r->buf != 0;
+}
+static inline void rec_push(wk_rec *r, float x) {
+  r->buf[r->w] = x;
+  r->w = r->w + 1 == r->len ? 0 : r->w + 1;
+}
+/* copy the last n samples into dst (oldest first) */
+static void rec_copy(const wk_rec *r, float *dst, int n) {
+  if (n > r->len) n = r->len;
+  int start = r->w - n;
+  if (start < 0) start += r->len;
+  int first = r->len - start < n ? r->len - start : n;
+  sh_memcpy(dst, r->buf + start, sizeof(float) * first);
+  if (first < n) sh_memcpy(dst + first, r->buf, sizeof(float) * (n - first));
+}
+
+/* ------------------------------------------------------------ the hold -- */
+/* 4.59: a held sound that rings on smoothly for as long as you like (Reliquary, Fossil, Veles,
+   Apoptosis). It looks at two moments of your playing a step apart: how loud each part of the
+   sound is, and how far each part's wave turns in that step. From then on every part keeps turning
+   at its own speed, at the same level, so a note or a chord just carries on, in step with the
+   strings it came from. (Before, short pieces from random places were laid over each other, which
+   never ended either but fluttered 15 dB up and down the whole time.)
+   One big sum at a time, never two in the same 64 samples. */
+#define WK_HOLD_WAIT 320 /* samples from the catch to the first sound */
+typedef struct {
+  int n, h, stage, cnt, back, turns, r, made;
+  float *win, *tc, *ts, *wr, *wi;      /* the window, the turning table and room to work (can be shared) */
+  float *mg, *cr, *ci, *rr, *ri, *out; /* each part: how loud, where in its wave, how far it turns a step */
+  float amp, lvl;                      /* lvl: how loud what it caught is */
+  double sr;
+  const wk_rec *rec;
+} wk_hold;
+
+static int hold_init(wk_hold *h, sh_arena *a, double sr, const wk_hold *share) {
+  h->sr = sr, h->n = 8192;
+  while (sr / h->n > 7) h->n *= 2;
+  h->h = h->n / 4;
+  int half = h->n / 2;
+  if (share) h->win = share->win, h->tc = share->tc, h->ts = share->ts, h->wr = share->wr, h->wi = share->wi;
+  else {
+    h->win = (float *)ar_alloc(a, sizeof(float) * h->n);
+    h->tc = (float *)ar_alloc(a, sizeof(float) * half), h->ts = (float *)ar_alloc(a, sizeof(float) * half);
+    h->wr = (float *)ar_alloc(a, sizeof(float) * h->n), h->wi = (float *)ar_alloc(a, sizeof(float) * h->n);
+    if (!h->win || !h->tc || !h->ts || !h->wr || !h->wi) return 0;
+    for (int i = 0; i < h->n; i++) h->win[i] = 0.5f - 0.5f * (float)sh_cos(SH_TAU * i / h->n);
+    for (int i = 0; i < half; i++) h->tc[i] = (float)sh_cos(SH_TAU * i / h->n), h->ts[i] = (float)-sh_sin(SH_TAU * i / h->n);
+  }
+  float **part[5] = {&h->mg, &h->cr, &h->ci, &h->rr, &h->ri};
+  for (int i = 0; i < 5; i++)
+    if (!(*part[i] = (float *)ar_alloc(a, sizeof(float) * half))) return 0;
+  return (h->out = (float *)ar_alloc(a, sizeof(float) * 2 * h->n)) != 0;
+}
+
+static void hold_fft(const wk_hold *h, float *re, float *im) {
+  int n = h->n;
+  for (int i = 1, j = 0; i < n; i++) {
+    int bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) {
+      float t = re[i];
+      re[i] = re[j], re[j] = t;
+      t = im[i], im[i] = im[j], im[j] = t;
+    }
+  }
+  for (int len = 2, st = n / 2; len <= n; len <<= 1, st >>= 1)
+    for (int i = 0; i < n; i += len)
+      for (int k = 0; k < len / 2; k++) {
+        int a = i + k, b = a + len / 2;
+        float c = h->tc[k * st], s = h->ts[k * st];
+        float xr = re[b] * c - im[b] * s, xi = re[b] * s + im[b] * c;
+        re[b] = re[a] - xr, im[b] = im[a] - xi;
+        re[a] += xr, im[a] += xi;
+      }
+}
+
+/* catch what is in the recording now. early: leave out about the last tenth of a second and a half
+   (the note was just muted); 0: right up to now */
+static void hold_catch(wk_hold *h, const wk_rec *rec, int early) {
+  h->rec = rec, h->stage = 1, h->cnt = 0;
+  h->turns = early ? 5 : 2;
+  h->back = (h->turns - 1) * h->h - WK_HOLD_WAIT;
+}
+
+/* two moments of the recording, a step apart: the parts of the sound */
+static void hold_look(wk_hold *h) {
+  int n = h->n, half = n / 2, len = h->rec->len;
+  int p = h->rec->w - h->cnt - h->back - n; /* the later moment starts here */
+  while (p - h->h < 0) p += len;
+  double e = 0;
+  for (int i = 0; i < n; i++) {
+    float b = h->rec->buf[(p + i) % len] * h->win[i];
+    h->wr[i] = h->rec->buf[(p - h->h + i) % len] * h->win[i], h->wi[i] = b;
+    e += (double)b * b;
+  }
+  h->lvl = 1.414f * (float)sh_sqrt(e / (0.375 * n));
+  hold_fft(h, h->wr, h->wi);
+  float top = 0;
+  int lo = (int)(25.0 * n / h->sr);
+  for (int k = 0; k < half; k++) h->mg[k] = 0;
+  for (int k = lo < 1 ? 1 : lo; k < half; k++) {
+    float zr = h->wr[k], zi = h->wi[k], yr = h->wr[n - k], yi = h->wi[n - k];
+    float ar = zr + yr, ai = zi - yi, br = zi + yi, bi = yr - zr; /* twice each moment's part */
+    float m = sh_sqrtf(br * br + bi * bi), tr = br * ar + bi * ai, ti = bi * ar - br * ai, t = sh_sqrtf(tr * tr + ti * ti);
+    if (m < 1e-9f || t < 1e-18f) continue;
+    tr /= t, ti /= t;
+    float cr = br / m, ci = bi / m;
+    for (int q = 0; q < h->turns; q++) {
+      float u = cr * tr - ci * ti;
+      ci = cr * ti + ci * tr, cr = u;
+    }
+    h->mg[k] = 0.5f * m, h->cr[k] = cr, h->ci[k] = ci, h->rr[k] = tr, h->ri[k] = ti;
+    if (m > top) top = m;
+  }
+  for (int k = 0; k < half; k++)
+    if (h->mg[k] < 0.0005f * top) h->mg[k] = 0; /* no hiss in the hold */
+}
+
+static inline void hold_turn(wk_hold *h, int k) { /* on by a step, and never drifting louder or softer */
+  float r = h->cr[k] * h->rr[k] - h->ci[k] * h->ri[k], i = h->cr[k] * h->ri[k] + h->ci[k] * h->rr[k];
+  float g = 1.5f - 0.5f * (r * r + i * i);
+  h->cr[k] = r * g, h->ci[k] = i * g;
+}
+
+/* the next two pieces of the held sound, laid over the ones before */
+static void hold_make(wk_hold *h) {
+  int n = h->n, half = n / 2, mask = 2 * n - 1;
+  float *re = h->wr, *im = h->wi;
+  re[0] = im[0] = re[half] = im[half] = 0;
+  for (int k = 1; k < half; k++) {
+    float m = h->mg[k];
+    if (m <= 0) {
+      re[k] = im[k] = re[n - k] = im[n - k] = 0;
+      continue;
+    }
+    float ar = m * h->cr[k], ai = m * h->ci[k];
+    hold_turn(h, k);
+    float br = m * h->cr[k], bi = m * h->ci[k];
+    hold_turn(h, k);
+    re[k] = ar - bi, im[k] = ai + br, re[n - k] = ar + bi, im[n - k] = br - ai;
+  }
+  hold_fft(h, im, re); /* the two swapped: backwards */
+  float g = 1.f / (1.5f * n);
+  int at = h->made * h->h;
+  for (int i = 0; i < n; i++) h->out[(at + i) & mask] += re[i] * h->win[i] * g;
+  for (int i = 0; i < n; i++) h->out[(at + h->h + i) & mask] += im[i] * h->win[i] * g;
+  h->made += 2;
+  if (h->made >= 8 && h->r >= 2 * n) h->made -= 8, h->r -= 2 * n;
+}
+
+static float hold_run(wk_hold *h) {
+  if (!h->stage) return 0;
+  if (h->stage < 4) {
+    h->cnt++;
+    if (h->cnt == 64) hold_look(h);
+    else if (h->cnt == 192) sh_memset(h->out, 0, sizeof(float) * 2 * h->n), h->made = 0, h->r = 3 * h->h, hold_make(h);
+    else if (h->cnt == 256) hold_make(h);
+    else if (h->cnt == WK_HOLD_WAIT) h->stage = 4;
+  }
+  float want = h->stage == 4 ? 1.f : 0.f;
+  h->amp += h->amp < want ? 1.f / 192 : h->amp > want ? -1.f / 192 : 0.f;
+  h->amp = sh_clampf(h->amp, 0, 1);
+  if (h->stage < 4 && (h->cnt >= 192 || h->amp <= 0)) return 0;
+  int i = h->r++ & (2 * h->n - 1);
+  float y = h->out[i] * h->amp;
+  h->out[i] = 0;
+  if (h->stage == 4 && !(h->r & 63) && h->made * h->h - h->r <= h->h / 2) hold_make(h);
+  return y;
+}
+/* how much of your playing it needs to have heard for a clean catch (samples) */
+static inline int hold_need(const wk_hold *h) { return h->n + 2 * h->h; }
+
 /* --------------------------------------------------------------- FOSSIL -- */
 /* Freezes what you're playing into a drone. Press Capture and the last half second becomes a
-   steady sound that fades in over Fade; it is played by many short overlapping pieces taken
-   from random places in it, so it never loops or buzzes. Hold: the drone lasts while you hold
+   steady sound that fades in over Fade (the hold above). Hold: the drone lasts while you hold
    Capture. Latch: one press captures, the next lets go, the next captures again. Level: how
    loud the drone is under your own playing, which carries on as normal. Nothing is saved: a
    new tone (or turning a knob) starts empty. */
-#define FOS_V 4
 typedef struct {
-  float *seg;
+  wk_hold h;
   float g, gt;
   int on;
-  int age[FOS_V], pos[FOS_V];
 } fos_layer;
 
 typedef struct {
   wk_c c;
-  float *buf;
-  int len, w, C, L, hop, cnt2, latch, prev, cur, latched;
-  uint32_t rng;
+  wk_rec rec;
+  int latch, prev, cur, latched;
   float lvl, step;
   fos_layer ly[2];
 } fossil_t;
@@ -1193,20 +1370,14 @@ static void fos_capture(fossil_t *s) {
   s->cur = i;
   fos_layer *l = &s->ly[s->cur];
   l->g = 0;
-  int start = s->w - s->C;
-  if (start < 0) start += s->len;
-  int first = s->len - start < s->C ? s->len - start : s->C;
-  sh_memcpy(l->seg, s->buf + start, sizeof(float) * first);
-  if (first < s->C) sh_memcpy(l->seg + first, s->buf, sizeof(float) * (s->C - first));
+  hold_catch(&l->h, &s->rec, 0);
   l->on = 1, l->gt = 1;
-  for (int k = 0; k < FOS_V; k++) l->age[k] = -k * s->hop, l->pos[k] = (int)((0.5f + 0.5f * sh_randf(&s->rng)) * (s->C - s->L - 1));
   s->ly[s->cur ^ 1].gt = 0; /* an older drone fades out under the new one */
 }
 
 static float fossil_run(wk_c *c, float x, float in0, float *dry) {
   fossil_t *s = (fossil_t *)c;
-  s->buf[s->w] = x;
-  s->w = s->w + 1 == s->len ? 0 : s->w + 1;
+  rec_push(&s->rec, x);
   int h = wk_held(c);
   if (h && !s->prev) {
     if (!s->latch || !s->latched) fos_capture(s), s->latched = 1;
@@ -1224,18 +1395,7 @@ static float fossil_run(wk_c *c, float x, float in0, float *dry) {
       l->on = 0;
       continue;
     }
-    float v = 0;
-    for (int k = 0; k < FOS_V; k++) {
-      int a = l->age[k]++;
-      if (a < 0) continue;
-      if (a >= s->L) { /* a new piece from a random place */
-        a = l->age[k] = 0;
-        l->pos[k] = (int)((0.5f + 0.5f * sh_randf(&s->rng)) * (s->C - s->L - 1));
-      }
-      float t = (float)a / s->L;
-      v += l->seg[l->pos[k] + a] * (0.5f - 0.5f * sh_sin01(t + 0.25f));
-    }
-    y += v * 0.5f * l->g; /* four Hann pieces a quarter apart add up to two */
+    y += hold_run(&l->h) * l->g;
   }
   return y * s->lvl;
 }
@@ -1250,15 +1410,7 @@ static wk_c *fossil_build(const sh_gear *g, sh_arena *a, double sr, int bass, co
   s->lvl = db <= -59.5f ? 0.f : (float)sh_db2lin(sh_clamp(db, -60, 0));
   s->step = (float)(1.0 / (sh_clamp(wk_raw(g, "fade", 350), 30, 2000) * 0.001 * sr));
   s->latch = wk_sw(g, "hold/latch", 0, 2);
-  s->len = (int)(1.0 * sr);
-  s->C = (int)(0.6 * sr);
-  s->L = (int)((bass ? 0.2 : 0.14) * sr);
-  s->hop = s->L / FOS_V;
-  s->rng = 0x7f4a7c15u;
-  s->buf = (float *)ar_alloc(a, sizeof(float) * s->len);
-  s->ly[0].seg = (float *)ar_alloc(a, sizeof(float) * s->C);
-  s->ly[1].seg = (float *)ar_alloc(a, sizeof(float) * s->C);
-  if (!s->buf || !s->ly[0].seg || !s->ly[1].seg) return 0;
+  if (!rec_init(&s->rec, a, (int)(0.7 * sr)) || !hold_init(&s->ly[0].h, a, sr, 0) || !hold_init(&s->ly[1].h, a, sr, &s->ly[0].h)) return 0;
   s->cur = 1;
   s->c.run = fossil_run;
   return &s->c;

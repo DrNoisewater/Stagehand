@@ -47,6 +47,17 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
+### 4.59.0 — Every pedal knob turns true, every pedal sounds like what it is (2026-12-21; not tried)
+
+**Asked:** go through all the pedals: knobs that aren’t lined up or look odd when turned; then check every pedal really does what it’s meant to; then “does the infinite sustain pedal actually hold my note forever?”
+**Changed:**
+- **Knobs** (373 on pedals, racks and the Junction): the photo’s knob stays still, its painted pointer is covered (`.photo-fill`) and only the pointer turns (`.photo-ptr`, `gearFaceplate` in `rigui.js`, `rockopera.css`). Pictures in `art/gear/knobs/`, made by `tools/gear/knob_sprites.py` from `pointers.json`. **To fix one knob:** `knob_sprites.py find`, correct `pointers.json`, `build`, then `build_photos.py`. Selectors stop on their printed positions; Bass Phase and the rack’s 5-band EQ had controls on the wrong knobs. Amps still turn the old way.
+- **Held notes** (`wk_hold` in `sh_wacky.h`; Reliquary, Fossil, Veles, Apoptosis): held forever before too, but fluttered 15 dB. Now each part of the note keeps turning at its own speed: flutter under 1 dB, same level for ever. Reliquary: Eternal lit early waits for the next note; Miracle also catches a note that dies by itself.
+- **Sounds that were wrong** (`sh_fx.c`, `sh_drive.c`): Amp, Multi, Auto and Stereo Analog Vibe bend the pitch (`vib_build`; they were tremolos); No-Fi Echo ends in silence; Bass Filter Delay/Echo, Bass Enbiggenator and Bass Flanger filters thin the lows, as they say; MB Comp evens the highs too; Acoustic Emulator’s Mid-range up is more mids; Oil Can and Mod Delay don’t go further out of tune at long Times; square tremolos don’t tick; Bass Distortion has no hole around the A string. The famous tone “Fuzz and vibe” uses the Supervibe.
+**Checked:** knobs: photo sheets by eye, and 369 in the real page in Chromium (within 1°). Sound: every regular pedal and rack measured on its own against its description; the Lab pedals’ own checks; `effects-behaviour`, `pedals-wasm`, `gear-controls`; held notes run for 5 minutes. New checks added for the vibes and the holds. Not run on Windows, not heard.
+**Not done / open:** amp knobs the same way. Turning any rig knob rebuilds the tone, so a held note is let go. A few controls have no matching printed label (Bass Auto Filter Attack on DRY, Bass Sub Octave Mix/Tone on OCT 1/2, Custom Drive Voicing on OUTPUT, Spring Reverb Depth on TONE).
+**Ask the user:** do the knobs look right turning; does Reliquary’s held note sound natural; are the Vibes strong enough; are any loved tones with those pedals changed for the worse?
+
 ### 4.58.0 — Pianist, a real grand, real funny sounds, the VR piano redone (2026-12-21; not tried)
 
 **Asked:** any PSARC into a realistic piano part like PianoVision’s: right bass notes, the chords, some vocals mixed in; no random sharps/flats when the singer slides; never five-finger chords; piano sounds like a real piano; funny sounds much more realistic. Then: a major overhaul of the piano in VR (PianoVision’s new tracking: finds your piano, hardly drifts), and the music through the computer’s or the headset’s speakers, picked in the app or in VR.
@@ -64,16 +75,3 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 **Checked:** `piano-pianist`, `keys`, `piano-melody`, `piano-solo` tests; 53 known songs against their real chords and tunes (chords right on 87% of the band’s sound, wrong thirds 1%, bass right 97–99%, tune kept 94–99% from Medium up, false sharps/flats 1.1% with a made-up wobbly singer). Sounds render without errors in Chromium. Not run on Windows, nor on the user’s own songs. VR: `companion-pianofind` and `companion-sound` tests; pictures and a tone through the real page in Chromium with a pretend headset; song sent vs notes on screen within 3 ms; Wait for me in `PIANO=tune shoot.js`. Never run in a real Quest.
 **Not done / open:** no kazoo recording found; Taylor Swift not among the test songs.
 **Ask the user:** a few PSARCs to test on (one Taylor Swift); does Pianist sound like a pianist; is the grand loud enough next to the song? In the headset: does it find the piano after a few notes, does it stay put, does your playing feel late with the music in the headset?
-
-### 4.57.2 — Smoother and tidier all round (2026-12-20; not tried)
-
-**Asked:** comb through the whole project: clean up, run smoother, polish what can be.
-**Changed:** four read-only reviewers (background, screens, highway, rig), then fixes checked one by one:
-- Background (`main.js`, `files.js`, `library.js`, `stems.js`, `finder.js`, `audiofind.js`): saves of one file go in order (`writeJsonAtomic`/`writeTextAtomic` queue); quitting lets every save finish (`allSettled`); the `stagehand://` handler looks at files without blocking; the library checks song files 32 at a time; a folder watch that stopped (drive gone) is logged and started again on the next scan; the stems index is read without blocking at start; Song finder's Updated CDLC check never overlaps itself.
-- Screens: search, Discover search, and song updates (`'library'`) redraw once a frame (`perFrame` in `ui.js`); best scores are asked for alongside the songs at start; Progress ignores an older answer; a failed drop onto a setlist says so.
-- Play: Watch on real guitar reshapes its strings in place (`shapeTube`, checked against three.js's tube: same shape) instead of a new tube per ringing string per picture; the classic highway's controls-hide check 4×/s; mixer meters only write when they move; only the last 4 venue photos are kept (`highway3d.js`).
-- Sound: keys and pedals still down are let up when the keyboard goes (`midi.js` `_letGo`); the in-app raw tap's silent gain is disconnected.
-- Removed: ~370 unused style selectors (Chromium check: every remaining rule identical) and 4 unused animations, 5 unused functions/constants. `piano-solo` and `sing-feedback` tests added to `npm test` (they pass).
-**Checked:** syntax of every script; audiofind, core, finder, stems-queue, piano-melody, sing, piano-solo, sing-feedback tests pass. Not run on Windows.
-**Not done / open (judged not worth the risk):** opening the window before every store loads; the neck view's shadow map each picture (quality); Mouthpiece's tap sends each piece at once (that's for low delay); loading rarely used pages later.
-**Ask the user:** does start-up, searching a big library and Watch on real guitar with chords feel smoother?

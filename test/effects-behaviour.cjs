@@ -82,6 +82,27 @@ const knobHi = (key, re) => Object.fromEntries((G[key].k || []).filter(([nm]) =>
 const names = (cat) => Object.keys(G).filter((k) => (G[k].t === 'pedal' || G[k].t === 'rack') && G[k].c === cat);
 // how much the tone moves over time: the level of each of a 110 Hz note's first 12 harmonics in
 // 50 ms slices over two seconds; the biggest swing of any of them (dB), ignoring ones too quiet to matter
+// how far the pitch of an 880 Hz note swings over the last two seconds, in cents
+const bend = (y) => {
+  const w = 480, v = [];
+  let last = null;
+  for (let a = SR; a + w <= y.length; a += 240) {
+    let re = 0, im = 0;
+    for (let i = 0; i < w; i++) {
+      const h = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / w), p = (2 * Math.PI * 880 * (a + i)) / SR;
+      re += h * y[a + i] * Math.cos(p), im -= h * y[a + i] * Math.sin(p);
+    }
+    const ph = Math.atan2(im, re);
+    if (last !== null) {
+      let d = ph - last;
+      d -= 2 * Math.PI * Math.round(d / (2 * Math.PI));
+      v.push(1200 * Math.log2(1 + (d * SR) / (2 * Math.PI * 240 * 880)));
+    }
+    last = ph;
+  }
+  v.sort((p, q) => p - q);
+  return v[Math.floor(v.length * 0.97)] - v[Math.floor(v.length * 0.03)];
+};
 const movement = (y) => {
   const w = Math.round(0.05 * SR);
   let most = 0;
@@ -162,7 +183,17 @@ for (const key of [...names('Modulation'), ...names('Tremolo')]) {
     ok(all > own * 1.3, `${key} (ring mod): adds tones that aren't in the note (${(10 * Math.log10(all / (own + 1e-18))).toFixed(1)} dB more than the note's own)`);
     continue;
   }
-  if (/TremOle|AutoVibe/.test(key)) {
+  if (/(Amp|Multi|Auto|Analog)Vibe/.test(key)) {
+    // 4.59: a vibrato bends the pitch, not the volume (these four were built as tremolos)
+    const s = bend(render(key, { Mix: 100 }, sine(880, 0.1), 3)), none = bend(render(key, { Mix: 1 }, sine(880, 0.1), 3));
+    ok(s > 25 && s < 200 && none < 5, `${key} (vibrato): bends the pitch (${s.toFixed(0)} cents from low to high; ${none.toFixed(0)} with Mix down)`);
+    if (/AutoVibe/.test(key)) {
+      const softly = bend(render(key, { Mix: 100 }, sine(880, 0.004), 3));
+      ok(softly < s / 3, `${key}: bends more when you dig in (${softly.toFixed(0)} cents when you play softly)`);
+    }
+    continue;
+  }
+  if (/TremOle/.test(key)) {
     const softly = movement(render(key, k, saw(110, 0.004), 3));
     ok(movement(y) > 1 && movement(y) > softly + 1, `${key} (tremolo you play): wobbles when you dig in (${movement(y).toFixed(1)} dB swing) and calms down when you play softly (${softly.toFixed(1)} dB)`);
     continue;

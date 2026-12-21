@@ -468,7 +468,8 @@ int drive_build(sh_block *b, const sh_gear *g, sh_arena *a, double sr) {
     op_lp_set(&d->tlp, sr, 600 * sh_pow(15, f));
     d->tmix = 0;
     bq_set(&d->post[d->npost++], BQ_HSHELF, sr, 1600, 0.6, (tone - 0.5) * 16);
-    d->wet = 0.8f, d->dry = 0.75f;
+    /* 4.59: turned over, so it adds to the clean lows; before, the two fought and left a hole around the A string */
+    d->wet = -0.8f, d->dry = 0.75f;
     op_lp_set(&d->dry_lp, sr, 160);
     d->level = 0.889f;
   } else {

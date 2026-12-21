@@ -186,6 +186,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 
 ## What's new
 
+- **4.59.0:** Every pedal knob now turns true to its photo. Every pedal was checked to sound like what it is: the four Vibes bend the pitch, the bass filters keep your lows, and Reliquary and Fossil hold a note smoothly for as long as you like.
 - **4.58.0:** New piano part, now the one every song uses: the singer’s tune over full chords, with the song’s real bass, playable by two hands on any song. The grand piano is now a recorded concert grand, and the funny sounds are real cats, dogs and more. The piano in the Quest is redone: play a few notes and it settles onto your real piano, and stays there. You see your own piano and hands, with the stage all around. The music can play from the headset or the computer. New Wait for me: the song stops until you’ve played the note.
 - **4.57.2:** Smoother all round: quicker typing in search, the guitar view no longer stutters on chords, songs and settings always save in the right order, and a piano note never sticks if the keyboard is unplugged.
 - **4.57.1:** Watch on real guitar rebuilt to look filmed: real wood, frets, pearl inlays and a sunburst body in soft studio light with a camera-lens focus; glossy note discs in each string’s colour; a camera that glides ahead of hand shifts; the tab in its own strip.

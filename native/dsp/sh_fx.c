@@ -10,8 +10,8 @@ static float RAW(const sh_gear *g, const char *n, float def) { return kn_raw(g, 
 /* ============================================================ dynamics == */
 typedef struct {
   float thr, ratio, makeup, knee;
-  env_t env;
-  /* 4.5.x: MB Comp: two bands split at the Transition Band; only the low band is compressed */
+  env_t env, env2;
+  /* 4.5.x: MB Comp: two bands split at the Transition Band, each evened out on its own */
   int mb;
   bq_t xlo, xlo2;
   int gate;
@@ -27,16 +27,21 @@ static void dyn_proc(sh_block *b, float *L, float *R, int n) {
   if (d->mb && !R) {
     for (int i = 0; i < n; i++) {
       float x = L[i];
-      float lo = bq_run(&d->xlo2, bq_run(&d->xlo, x)); /* 4th-order low band */
-      float hi = x - lo;
-      float db = sh_lin2db_fast(env_run(&d->env, lo));
-      float over = db - d->thr, red = 0;
-      if (over > d->knee) red = over * (1.f - 1.f / d->ratio);
-      else if (over > -d->knee) {
-        float t = over + d->knee;
-        red = (1.f - 1.f / d->ratio) * t * t / (4.f * d->knee);
+      float band[2];
+      band[0] = bq_run(&d->xlo2, bq_run(&d->xlo, x)); /* 4th-order low band */
+      band[1] = x - band[0];
+      float y = 0;
+      for (int k = 0; k < 2; k++) { /* 4.59: the highs are evened out too, on their own (they were left alone) */
+        float db = sh_lin2db_fast(env_run(k ? &d->env2 : &d->env, band[k]));
+        float over = db - (d->thr - 8.f * k), red = 0; /* a bass's highs are softer: they start sooner */
+        if (over > d->knee) red = over * (1.f - 1.f / d->ratio);
+        else if (over > -d->knee) {
+          float t = over + d->knee;
+          red = (1.f - 1.f / d->ratio) * t * t / (4.f * d->knee);
+        }
+        y += band[k] * sh_db2lin_fast(-red);
       }
-      L[i] = lo * sh_db2lin_fast(-red) * d->makeup + hi;
+      L[i] = y * d->makeup;
     }
     return;
   }
@@ -144,6 +149,7 @@ static int dyn_build(sh_block *b, const sh_gear *g, sh_arena *a, double sr) {
       float xo = RAW(g, "transition band", 600);
       if (xo < 60) xo = 60;
       d->mb = 1;
+      d->env2 = d->env;
       bq_set(&d->xlo, BQ_LP, sr, xo, 0.707, 0);
       bq_set(&d->xlo2, BQ_LP, sr, xo, 0.707, 0);
       d->makeup = (float)sh_db2lin(-d->thr * (1 - 1 / d->ratio) * 0.45);
@@ -226,7 +232,7 @@ static int eq_build(sh_block *b, const sh_gear *g, sh_arena *a, double sr) {
   } else if (sh_has(k, "AcousticEmulator")) {
     eq_add(e, BQ_HP, sr, 90, 0.7, 0);
     eq_add(e, BQ_PEAK, sr, 210, 1.0, (P(g, "body", 0.68f) - 0.3) * 14);
-    eq_add(e, BQ_PEAK, sr, RAW(g, "mid frequency", 775), 0.9, -(P(g, "mid-range", 0.22f)) * 14 - 2);
+    eq_add(e, BQ_PEAK, sr, RAW(g, "mid frequency", 775), 0.9, (P(g, "mid-range", 0.22f) - 0.58) * 14); /* 4.59: up is more mids (it was the wrong way round) */
     eq_add(e, BQ_HSHELF, sr, 3000, 0.6, (P(g, "tone", 0.82f) - 0.3) * 12);
     eq_add(e, BQ_PEAK, sr, 9000, 0.8, 4);
   } else {
@@ -374,8 +380,14 @@ static int mod_build(sh_block *b, const sh_gear *g, sh_arena *a, double sr, int 
     op_lp_set(&m->hp[0], sr, 30 * sh_pow(25, (kx.v - kx.lo) / (kx.hi - kx.lo)));
     m->hp[1] = m->hp[0];
   }
+  int lowkeep = (sh_has(k, "Bass_Pedal") && kn_exact(g, "filter", &kx));
+  if (lowkeep) { /* 4.59: Bass Enbiggenator, Bass Flanger: Filter leaves the lowest notes clean (it dimmed the highs) */
+    m->use_hp = 1;
+    op_lp_set(&m->hp[0], sr, 30 * sh_pow(25, (kx.v - kx.lo) / (kx.hi - kx.lo)));
+    m->hp[1] = m->hp[0];
+  }
   if (sh_has(k, "Supervibe") && kn_exact(g, "wave", &kx)) m->wave = (kx.v - kx.lo) / (kx.hi - kx.lo);
-  float tone = sh_has(k, "StudioFlanger") ? P(g, "tone", 0.6f) : P(g, "hifilter", P(g, "filter", 0.7f));
+  float tone = sh_has(k, "StudioFlanger") ? P(g, "tone", 0.6f) : P(g, "hifilter", lowkeep ? 0.7f : P(g, "filter", 0.7f));
   op_lp_set(&m->lp[0], sr, 2000 * sh_pow(8, tone));
   m->lp[1] = m->lp[0];
   int len = (int)(sr * 0.06);
@@ -452,7 +464,7 @@ typedef struct {
   int shape;
   env_t env;
   int envmode;
-  float sens;
+  float sens, k, g[2]; /* k: how fast the volume can move (the square waves used to tick at every edge) */
 } trem_t;
 static void trem_proc(sh_block *b, float *L, float *R, int n) {
   trem_t *t = (trem_t *)b->st;
@@ -461,7 +473,7 @@ static void trem_proc(sh_block *b, float *L, float *R, int n) {
     float lfo;
     float amt = 1.f;
     if (t->envmode) {
-      /* 4.11: Trem-Ole and AutoVibe are tremolos you play with your hands: the harder you dig in,
+      /* 4.11: Trem-Ole is a tremolo you play with your hands: the harder you dig in,
          the deeper and faster the wobble; play softly and it calms down (Sensitivity: how easily it
          comes on; Attack/Release: how quickly it follows you). Before, the level only ducked with
          the note and never wobbled at all. */
@@ -483,10 +495,12 @@ static void trem_proc(sh_block *b, float *L, float *R, int n) {
       }
     }
     float g = 1.f - t->mix * amt * (1.f - lfo);
-    L[i] *= g;
+    t->g[0] += t->k * (g - t->g[0]);
+    L[i] *= t->g[0];
     if (R) {
       float g2 = t->envmode ? g : 1.f - t->mix * lfo; /* stereo: opposite phase */
-      R[i] *= (g + g2) * 0.5f + (g2 - g) * 0.5f;
+      t->g[1] += t->k * (g2 - t->g[1]);
+      R[i] *= t->g[1];
     }
   }
 }
@@ -497,13 +511,70 @@ static int trem_build(sh_block *b, const sh_gear *g, sh_arena *a, double sr) {
   t->rate = (float)(0.5 * sh_pow(24, P(g, "speed", 0.5f)) / sr);
   t->mix = P(g, "mix", 0.5f);
   t->shape = (int)RAW(g, "waveform", 0);
-  if (sh_has(k, "TremOle") || sh_has(k, "AutoVibe")) {
+  t->k = t->shape >= 2 ? (float)(1 - sh_exp(-1000.0 / (sr * 1.5))) : 1.f;
+  t->g[0] = t->g[1] = 1;
+  if (sh_has(k, "TremOle")) {
     t->envmode = 1;
-    t->rate = (float)((sh_has(k, "AutoVibe") ? 5.2 : 4.2) / sr); /* its own speed, pushed by how hard you play */
+    t->rate = (float)(4.2 / sr); /* its own speed, pushed by how hard you play */
     t->sens = P(g, "sensitivity", 0.7f);
     env_set(&t->env, sr, RAW(g, "attack speed", 10) * 0.5 + 1, RAW(g, "release speed", 200));
   }
   b->st = t, b->process = trem_proc, b->name = "tremolo";
+  return 1;
+}
+
+/* ============================================================= vibrato == */
+/* 4.59: the four Vibes (Amp, Multi, Auto, Stereo Analog) bend your pitch up and down. They used to be
+   built as tremolos, so they only pulsed the volume. The pitch follows the wave shape: the note is
+   read back a little late, and how late moves by the sum of the wave (a square wave: up, down, up).
+   Mix: how far it bends, up to about 50 cents each way (less when it is very slow). */
+typedef struct {
+  dl_t d[2];
+  float ph, rate, swing, base, sens, amt, ak;
+  int shape, envmode;
+  env_t env;
+} vib_t;
+static inline float vib_wave(int shape, float p) { /* the wave's running sum, so that a sine is -1..1 */
+  if (p >= 1) p -= 1;
+  float du = shape == 3 ? 0.3f : shape == 4 ? 0.7f : 0.5f, q = p - 0.5f;
+  switch (shape) {
+    case 1: return 6.2832f * (p < 0.5f ? 2 * p * p - p : q - 2 * q * q);
+    case 2: case 3: case 4: return 6.2832f * ((p < du ? 2 * (1 - du) * p : 2 * du * (1 - p)) - du * (1 - du));
+    default: return -sh_sin01(p + 0.25f);
+  }
+}
+static void vib_proc(sh_block *b, float *L, float *R, int n) {
+  vib_t *v = (vib_t *)b->st;
+  for (int i = 0; i < n; i++) {
+    float a = 1.f, sp = 1.f;
+    if (v->envmode) { /* Auto Vibe: the harder you dig in, the deeper and faster it bends */
+      float e = env_run(&v->env, R ? 0.5f * (L[i] + R[i]) : L[i]);
+      v->amt += v->ak * (sh_clampf(e * v->sens * 10.f, 0, 1) - v->amt); /* eased in, so the pitch never lurches */
+      a = v->amt, sp = 0.6f + 0.9f * a;
+    }
+    v->ph += v->rate * sp;
+    if (v->ph >= 1) v->ph -= 1;
+    dl_push(&v->d[0], L[i]);
+    L[i] = dl_tapf(&v->d[0], v->base - v->swing * a * vib_wave(v->shape, v->ph));
+    if (R) dl_push(&v->d[1], R[i]), R[i] = dl_tapf(&v->d[1], v->base - v->swing * a * vib_wave(v->shape, v->ph + 0.25f));
+  }
+}
+static int vib_build(sh_block *b, const sh_gear *g, sh_arena *a, double sr) {
+  vib_t *v = (vib_t *)ar_alloc(a, sizeof(vib_t));
+  if (!v) return 0;
+  double hz = 0.5 * sh_pow(24, P(g, "speed", 0.5f));
+  v->shape = (int)RAW(g, "waveform", 0);
+  if (sh_has(g->key, "AutoVibe")) {
+    v->envmode = 1, hz = 5.2;
+    v->sens = P(g, "sensitivity", 0.7f), v->ak = (float)(1 - sh_exp(-1.0 / (sr * 0.1)));
+    env_set(&v->env, sr, RAW(g, "attack speed", 10) * 0.5 + 1, RAW(g, "release speed", 200));
+  }
+  double swing = 0.029 * P(g, "mix", 0.5f) / (SH_TAU * hz); /* seconds each way for that much bend */
+  if (swing > 0.004) swing = 0.004;
+  v->rate = (float)(hz / sr), v->swing = (float)(swing * sr), v->base = v->swing * 1.6f + 3;
+  int len = (int)(sr * 0.016);
+  if (!dl_init(&v->d[0], a, len) || !dl_init(&v->d[1], a, len)) return 0;
+  b->st = v, b->process = vib_proc, b->name = "vibrato";
   return 1;
 }
 
@@ -603,7 +674,7 @@ static void delay_proc(sh_block *b, float *L, float *R, int n) {
       w = op_hp(&d->hp[c], w);
       if (d->sat) w = sh_tanhf(w * 1.2f) * 0.85f;
       if (d->lofi) {
-        if ((d->hc++ % 3) == 0) d->hold[c] = sh_floorf(w * 64.f) / 64.f;
+        if ((d->hc++ % 3) == 0) d->hold[c] = sh_floorf(w * 64.f + 0.5f) / 64.f; /* 4.59: rounded, so it ends in silence (it used to hang on a step) */
         w = d->hold[c];
       }
       out[c] = w;
@@ -640,12 +711,17 @@ static int delay_build(sh_block *b, const sh_gear *g, sh_arena *a, double sr, in
   }
   if (sh_has(k, "ModDelay")) d->mdepth = 0.01f * P(g, "mod depth", 0.45f), d->mrate = (float)((0.1 + RAW(g, "mod rate", 2.5f) * 0.5) / sr);
   if (sh_has(k, "NoFi")) d->lofi = 1, lp = 3500;
-  if (sh_has(k, "Filter")) lp = (float)(600 * sh_pow(8, 1 - P(g, "low filter", 0.2f))), hp = 120;
+  if (sh_has(k, "Filter")) lp = 3200, hp = (float)(40 * sh_pow(20, P(g, "low filter", 0.2f))); /* 4.59: thins the lows of the repeats (it dimmed their highs) */
   if (kn_find(g, "hi filter", 0)) lp = (float)(1500 * sh_pow(8, P(g, "hi filter", 0.68f)));
   if (sh_has(k, "StudioDelay")) lp = (float)(2000 * sh_pow(6, 1 - P(g, "filter", 0.3f))), d->pingpong = 0;
   {
     sh_knob lf;
     if (kn_exact(g, "lo filter", &lf)) hp = lf.v < 0.5f ? 30 : lf.v < 1.5f ? 140 : 420;
+  }
+  {
+    /* 4.59: a longer Time doesn't bend the repeats further out of tune (at 1 s the oil can swung nearly two notes) */
+    float far = (d->t[0] > d->t[1] ? d->t[0] : d->t[1]) / (float)sr, ref = sh_has(k, "OilCan") ? 0.15f : 0.36f;
+    if (far > ref) d->mdepth *= ref / far;
   }
   op_lp_set(&d->lp[0], sr, lp), d->lp[1] = d->lp[0];
   op_lp_set(&d->hp[0], sr, hp), d->hp[1] = d->hp[0];
@@ -707,7 +783,8 @@ int fx_build(sh_block *b, const sh_gear *g, sh_arena *a, double sr, int stereo) 
   if (sh_has(k, "EQ") || sh_has(k, "LoFi") || sh_has(k, "AcousticEmulator")) return eq_build(b, g, a, sr);
   if (sh_has(k, "Rotatoe") || sh_has(k, "RotaVibe")) return rot_build(b, g, a, sr);
   if (sh_has(k, "RingMod")) return ring_build(b, g, a, sr);
-  if (sh_has(k, "Trem") || sh_has(k, "AmpVibe") || sh_has(k, "AutoVibe") || sh_has(k, "MultiVibe") || sh_has(k, "AnalogVibe")) return trem_build(b, g, a, sr);
+  if (sh_has(k, "AmpVibe") || sh_has(k, "AutoVibe") || sh_has(k, "MultiVibe") || sh_has(k, "AnalogVibe")) return vib_build(b, g, a, sr);
+  if (sh_has(k, "Trem")) return trem_build(b, g, a, sr);
   if (sh_has(k, "Phase") || sh_has(k, "OmniMod")) return phase_build(b, g, a, sr);
   if (sh_has(k, "Chorus") || sh_has(k, "Flange") || sh_has(k, "Enbig") || sh_has(k, "Clones") || sh_has(k, "Supervibe")) return mod_build(b, g, a, sr, stereo);
   if (sh_has(k, "Drive") || sh_has(k, "Distortion") || sh_has(k, "Fuzz") || sh_has(k, "Buzz") || sh_has(k, "Guvnor") || sh_has(k, "ShredZone"))

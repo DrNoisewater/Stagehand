@@ -250,9 +250,9 @@ typedef struct {
   wk_c c;
   wk_ps p0, p2, p3;
   wk_rec rec;
-  float *seg;
+  wk_hold hold;
   float lvl[4], wr, ph, dn[4], dt[4], cent, g;
-  int motion, C, L, hop, age[4], pos[4], prev;
+  int motion, prev;
   uint32_t rng;
 } veles_t;
 
@@ -278,22 +278,10 @@ static float veles_run(wk_c *c, float x, float in0, float *dry) {
   rec_push(&s->rec, v);
   /* the underworld drone */
   int on = lab_on(c, 0);
-  if (on && !s->prev) {
-    rec_copy(&s->rec, s->seg, s->C);
-    for (int k = 0; k < 4; k++) s->age[k] = -k * s->hop, s->pos[k] = (int)((0.5f + 0.5f * lab_rnd(&s->rng)) * (s->C - s->L - 1));
-  }
+  if (on && !s->prev) hold_catch(&s->hold, &s->rec, 0);
   s->prev = on;
   s->g += 0.00005f * ((on ? 1.f : 0.f) - s->g);
-  if (s->g > 1e-4f) {
-    float dr = 0;
-    for (int k = 0; k < 4; k++) {
-      int a = s->age[k]++;
-      if (a < 0) continue;
-      if (a >= s->L) a = s->age[k] = 0, s->pos[k] = (int)((0.5f + 0.5f * lab_rnd(&s->rng)) * (s->C - s->L - 1));
-      dr += s->seg[s->pos[k] + a] * (0.5f - 0.5f * sh_sin01((float)a / s->L + 0.25f));
-    }
-    v += dr * 0.5f * s->g;
-  }
+  if (s->g > 1e-4f) v += hold_run(&s->hold) * s->g;
   return v;
 }
 
@@ -306,11 +294,9 @@ static wk_c *veles_build(const sh_gear *g, sh_arena *a, double sr, int bass, con
   for (int k = 0; k < 4; k++) s->lvl[k] = (float)sh_clamp(wk_raw(g, N[k], D[k]) / 100.0, 0, 1);
   s->wr = (float)(sh_clamp(wk_raw(g, "wander", 0.4f), 0.05, 4) / sr);
   s->motion = wk_sw(g, "motion", 1, 3);
-  s->C = (int)(0.6 * sr), s->L = (int)(0.16 * sr), s->hop = s->L / 4;
   s->rng = 0x9b05688cu;
   s->prev = lab_on(&s->c, 0);
-  s->seg = (float *)ar_alloc(a, sizeof(float) * s->C);
-  if (!s->seg || !rec_init(&s->rec, a, (int)(0.7 * sr))) return 0;
+  if (!hold_init(&s->hold, a, sr, 0) || !rec_init(&s->rec, a, (int)(0.7 * sr))) return 0;
   if (!wk_ps_init(&s->p0, a, sr, 1) || !wk_ps_init(&s->p2, a, sr, 1.52) || !wk_ps_init(&s->p3, a, sr, 2.02)) return 0;
   s->c.run = veles_run;
   return &s->c;

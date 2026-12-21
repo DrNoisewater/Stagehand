@@ -642,25 +642,19 @@ typedef struct {
   wk_rec rec;
   wk_ps p8, p5, ph;
   wk_fdn halo;
-  float *seg;
-  int C, L, age[4], pos[4], froze, ring, vig, miracle;
-  float grace, bloom, halo_amt, gk, gn, fz, fk, bl, bk, ms, msa, last, lv;
-  uint32_t rng;
+  wk_hold hold;
+  int held, over, ring, vig, miracle;
+  float grace, bloom, halo_amt, gk, gn, fz, fk, bl, bk, ms, msv, msa, pk, fill;
 } sustaint_t;
-
-static void sus_freeze(sustaint_t *s) {
-  rec_copy(&s->rec, s->seg, s->C);
-  for (int k = 0; k < 4; k++) s->age[k] = -k * (s->L / 4), s->pos[k] = (int)((0.5f + 0.5f * lab_rnd(&s->rng)) * (s->C - s->L - 1));
-}
 
 static float sustaint_run(wk_c *c, float x, float in0, float *dry) {
   sustaint_t *s = (sustaint_t *)c;
   float e = env_run(&s->env, x);
   float lv = wk_level(&s->ms, s->msa, x);
   int hit = wk_onset_run(&s->on, x);
-  rec_push(&s->rec, x);
-  if (hit) s->ring = 0;
+  if (hit) s->ring = 0, s->pk = 0;
   s->ring++;
+  if (lv > s->pk) s->pk = lv;
   /* grace: held up as it dies (more gain as it gets quieter, up to +30 dB, never on silence) */
   float target = 0.12f;
   float g = e > 1e-4f ? target / e : 1.f;
@@ -676,23 +670,27 @@ static float sustaint_run(wk_c *c, float x, float in0, float *dry) {
     float o = wk_ps_run(&s->p8, v, 2.0), f = wk_ps_run(&s->p5, v, 1.5);
     v = v + s->bl * (0.7f * lab_sat(o, 2.f) + 0.35f * f);
   }
-  /* the frozen note: Eternal, or (Miracle) the last note after you stop */
+  rec_push(&s->rec, v);
+  float vv = wk_level(&s->msv, s->msa, v);
+  /* the held note, as loud as you hear it now: Eternal catches the note that's ringing (lit with
+     nothing ringing, it waits for the next one); Miracle catches your last note as it is muted or
+     has nearly died, and lets go when you play another */
   int eternal = lab_on(c, 0);
-  int stopped = lv < 0.002f && s->last > 0.004f;
-  s->last += 0.0005f * (lv - s->last);
-  int want_fz = eternal || (s->miracle && (s->froze ? !hit : stopped));
-  if (want_fz && !s->froze) sus_freeze(s);
-  s->froze = want_fz;
-  s->fz += s->fk * ((want_fz ? 1.f : 0.f) - s->fz);
+  if (s->held) {
+    if (hit) s->over = 1;
+    if (!eternal && (!s->miracle || hit)) s->held = 0, s->pk = 0;
+  } else if (eternal && lv > 0.003f && s->ring >= hold_need(&s->hold)) {
+    hold_catch(&s->hold, &s->rec, 0), s->held = 1, s->over = 0;
+  } else if (s->miracle && s->pk > 0.004f && lv < (s->pk > 0.0075f ? 0.2f * s->pk : 0.0015f) && s->ring > 0.12 * c->sr) {
+    hold_catch(&s->hold, &s->rec, 1), s->held = 1, s->over = 0;
+  }
+  s->fz += s->fk * ((s->held ? 1.f : 0.f) - s->fz);
   float fr = 0;
   if (s->fz > 1e-4f) {
-    for (int k = 0; k < 4; k++) {
-      int a = s->age[k]++;
-      if (a < 0) continue;
-      if (a >= s->L) a = s->age[k] = 0, s->pos[k] = (int)((0.5f + 0.5f * lab_rnd(&s->rng)) * (s->C - s->L - 1));
-      fr += s->seg[s->pos[k] + a] * (0.5f - 0.5f * sh_sin01((float)a / s->L + 0.25f));
-    }
-    fr *= 0.45f * s->fz;
+    /* it takes over from your string as that dies, so the note stays level; while you play over it, it sits just under you */
+    float now = s->hold.lvl < 1e-6f ? 0.f : sh_clampf(vv / s->hold.lvl, 0, 1), fill = s->over ? 1.f - 0.25f * now : 1.f - now;
+    s->fill += s->fk * (fill - s->fill);
+    fr = hold_run(&s->hold) * s->fz * s->fill;
   }
   float y = v + fr;
   if (s->halo_amt > 0) y += s->halo_amt * fdn_run(&s->halo, wk_ps_run(&s->ph, y, 2.0) * 0.5f + y * 0.3f);
@@ -711,15 +709,10 @@ static wk_c *sustaint_build(const sh_gear *g, sh_arena *a, double sr, int bass, 
   env_set(&s->env, sr, 3, 150);
   wk_onset_init(&s->on, sr, bass, 0.003f);
   s->gk = wk_k(sr, 0.05), s->gn = 1, s->fk = wk_k(sr, 0.08), s->bk = wk_k(sr, 0.8), s->msa = wk_k(sr, 0.03);
-  s->C = (int)(0.6 * sr), s->L = (int)(0.18 * sr);
-  s->rng = 0x9b05688cu;
-  s->froze = lab_on(&s->c, 0);
-  s->seg = (float *)ar_alloc(a, sizeof(float) * s->C);
-  if (!s->seg || !rec_init(&s->rec, a, (int)(0.7 * sr))) return 0;
+  if (!hold_init(&s->hold, a, sr, 0) || !rec_init(&s->rec, a, (int)(0.7 * sr))) return 0;
   if (!wk_ps_init(&s->p8, a, sr, 2) || !wk_ps_init(&s->p5, a, sr, 1.5) || !wk_ps_init(&s->ph, a, sr, 2)) return 0;
   if (!fdn_init(&s->halo, a, sr, 2.f, 10)) return 0;
   fdn_set(&s->halo, 1.6f, 5.f, 8000, 5, 1);
-  if (s->froze) sus_freeze(s);
   s->c.run = sustaint_run;
   return &s->c;
 }
