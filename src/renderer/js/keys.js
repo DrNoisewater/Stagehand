@@ -9,6 +9,7 @@
  * scored note by note. Off until the Piano chip is pressed: nothing is read or
  * opened before that, and the guitar is left alone.
  */
+import { createSketch } from './pianosketch.js';
 import { api } from './api.js';
 import { on } from './store.js';
 import { h, icon, showMenu } from './ui.js';
@@ -156,11 +157,14 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
   // the song waits, and starts by itself the moment the part is ready
   const waitTitle = h('div.pk-wait-title');
   const waitStep = h('div.pk-wait-step');
+  // 4.60: the part taking shape, above the bar (pianosketch.js)
+  const waitCv = h('canvas.pk-wait-sketch', { width: 744, height: 200, 'aria-hidden': 'true' });
+  const sketch = createSketch(waitCv);
   const waitFill = h('div.pk-wait-fill');
   const waitBar = h('div.pk-wait-bar', null, waitFill);
   const waitNote = h('div.pk-wait-note', { text: 'The song starts by itself when it’s ready' });
   const waitGo = h('button', { type: 'button', text: 'Play now' });
-  const wait = h('div.pk-wait', { hidden: true }, h('div.pk-wait-icon'), waitTitle, waitStep, waitBar, h('div.pk-wait-foot', null, waitNote, waitGo));
+  const wait = h('div.pk-wait', { hidden: true }, waitTitle, waitCv, waitStep, waitBar, h('div.pk-wait-foot', null, waitNote, waitGo));
   let appVersion = '';
   if (api.app && api.app.info) api.app.info().then((i) => ((appVersion = (i && i.version) || ''), paintWhich())).catch(() => {});
   sheetBox.append(tape, keyName, score);
@@ -344,13 +348,15 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     if (!wait.hidden) {
       const j = S.waitJob;
       const pct = j && Number.isFinite(j.progress) ? Math.max(0, Math.min(1, j.progress)) : null;
-      waitTitle.textContent = j ? j.label : 'Writing the piano part';
-      waitStep.textContent = j ? `${j.phase || ''}${pct !== null ? ` · ${Math.round(pct * 100)}%` : ''}` : (S.waitText && !S.waitText.startsWith('Writing the piano part') ? S.waitText : 'Getting started…');
+      waitTitle.textContent = 'Creating your piano part';
+      const what = j ? (['singer', 'pianocover'].includes(j.kind) ? j.phase || '' : [j.label, j.phase].filter(Boolean).join(': ')) : '';
+      waitStep.textContent = j ? `${what}${pct !== null ? ` · ${Math.round(pct * 100)}%` : ''}` : S.waitText || 'Getting started…';
       waitBar.classList.toggle('busy', pct === null);
       waitFill.style.width = pct === null ? '' : `${Math.round(pct * 1000) / 10}%`;
       waitGo.hidden = !S.hold;
       waitNote.textContent = S.hold ? 'The song starts by itself when it’s ready' : 'Playing while it’s written';
     }
+    sketch.run(!wait.hidden);
     if (!S.loading) release();
   }
   function release(play = true) {
@@ -404,26 +410,31 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     const words = (src.lyrics || []).filter((w) => Number.isFinite(w.t));
     const weights = Array(12).fill(0);
     for (const t of [src.lead, src.rhythm, src.bass]) for (const e of partEvents(t)) for (const m of e.midis) weights[m % 12]++;
+    sketch.band([partEvents(src.rhythm || src.lead), partEvents(src.bass)], src.length);
     const key = weights.some(Boolean) ? findKey(weights) : null;
     let track = null;
     if (singerTrack) {
-      paintBadge('Listening to the singer… (about a minute, the first time)');
-      track = await singerTrack(song).catch(() => null);
+      paintBadge('Picking out the tune for your right hand… (about a minute, the first time)');
+      track = await singerTrack(song, { onPiece: (x) => token === S.token && sketch.sung(x) }).catch(() => null);
       if (token !== S.token) return;
     }
     // with no words charted, only a split vocals track tells the singer from the guitar
     if (pianist && !words.length && track?.from !== 'vocals') track = null;
     let tune = track && !pianist ? singerTune(track, { words, key }) : [];
     if (!words.length && !pianist) tune = track?.from === 'vocals' ? vocalOnly(tune, src.lead) : [];
-    paintBadge('Checking for an isolated bass track…');
+    paintBadge('Finding the bass line for your left hand…');
     src.bassEvents = await bassFromStem(api, song, stage.engine).catch(() => []);
     if (token !== S.token) return;
+    paintBadge('Writing both hands…');
     if (pianist) {
       S.arr = pianistArrangement({ ...src, track, sift: words.length ? null : (list) => vocalOnly(list, src.lead) });
       tune = S.arr.sources.voice ? [1] : []; // (only whether there is one matters below)
     } else S.arr = melodyArrangement({ ...src, tune });
     const split = track?.from === 'vocals';
     S.arr.checkStems = !split || !src.bassEvents.length;
+    // the finished part draws itself in on the card (only if the card was up long enough to be seen)
+    await sketch.finish(levelNotes(prefs()));
+    if (token !== S.token) return;
     S.loading = false;
     paintWhich();
     pick();
@@ -457,7 +468,8 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     paintScore();
     sheetCv.width = sheetCv.width;
     paintWhich();
-    paintBadge('Writing the piano part…');
+    sketch.reset();
+    paintBadge('Reading the band’s parts…');
     try {
       const src = await parts(song);
       if (token !== S.token) return;

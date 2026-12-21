@@ -244,7 +244,7 @@ export function createHighway(stage) {
     stage,
     parts: pianoParts,
     notesFromStem: (song, lyrics, opts) => notesFromStem(song, lyrics.map((w) => ({ t: w.t, d: w.d || 0.3 })), stage.engine, opts),
-    singerTrack: (song) => singerTrack(song, stage.engine),
+    singerTrack: (song, opts) => singerTrack(song, stage.engine, opts),
     onAsk: () => playAs('piano'),
     watching: () => !!prefs.watch, // 4.51: Watch plays the piano part for you
     onShow: (on) => {

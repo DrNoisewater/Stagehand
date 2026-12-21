@@ -211,8 +211,11 @@ export function tuneToKeys(found, harmony, grid) {
     let i = 0;
     return (k) => {
       while (i > 0 && chords[i].k > k) i--;
-      while (i < chords.length && chords[i].k + chords[i].len <= k) i++;
-      return chords[i] && chords[i].k <= k ? chords[i] : null;
+      // (never past the last chord: a singer who carries on after it asked for one that isn't there,
+      // and the whole part failed, 4.60)
+      while (i < chords.length - 1 && chords[i].k + chords[i].len <= k) i++;
+      const c = chords[i];
+      return c && c.k <= k && c.k + c.len > k ? c : null;
     };
   })();
   let layer = [];
