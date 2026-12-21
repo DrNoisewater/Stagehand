@@ -1,0 +1,42 @@
+The funny piano sounds are real recordings from Freesound (freesound.org), by way of the FSD50K collection.
+Each was cut to one sound, cleaned of low rumble, levelled and packed as Ogg Vorbis.
+CC0: no rights reserved. CC BY 3.0: https://creativecommons.org/licenses/by/3.0/
+
+cat-1.ogg: "Cat Wants Food" by Oneirophile, CC0, https://freesound.org/s/120160/
+cat-2.ogg: "Mjau2.wav" by Andreas.Mustola, CC0, https://freesound.org/s/338274/
+cat-3.ogg: "Cat meowing x5" by peridactyloptrix, CC0, https://freesound.org/s/214759/
+cat-4.ogg: "Cat Meowing.mp3" by thearxx08, CC0, https://freesound.org/s/333916/
+cat-5.ogg: "cat meow II" by tuberatanka, CC0, https://freesound.org/s/110010/
+cat-6.ogg: "262312__steffcaffrey__cat-meow1.mp3" by spacether, CC0, https://freesound.org/s/385892/
+cat-7.ogg: "gata1.mp3" by essgglobal2016, CC0, https://freesound.org/s/333779/
+cat-8.ogg: "Cat Crying" by Tony01726, CC0, https://freesound.org/s/370160/
+dog-1.ogg: "Ladrido.wav" by DJames619, CC0, https://freesound.org/s/389254/
+dog-2.ogg: "barking dog 2" by roman_cgr, CC0, https://freesound.org/s/415023/
+dog-3.ogg: "DogBarks01.wav" by nickyg11p, CC0, https://freesound.org/s/390805/
+dog-4.ogg: "ANIM Dog Barking1_csm01.wav" by martinimeniscus, CC0, https://freesound.org/s/164311/
+dog-5.ogg: "MABEL 1.aif" by Bobby Beck, CC0, https://freesound.org/s/32318/
+dog-6.ogg: "whimpering and barking.mp3" by moffet, CC0, https://freesound.org/s/72579/
+dog-7.ogg: "Animal - Dog, Retriever (Teen)" by colinpoh, CC0, https://freesound.org/s/146343/
+dog-8.ogg: "Jazz Barks.mp3" by aruncbose1, CC0, https://freesound.org/s/398724/
+duck-1.ogg: "20130403_duck.04.wav" by dobroide, CC BY 3.0, https://freesound.org/s/185134/
+duck-2.ogg: "20130403_duck.04.wav" by dobroide, CC BY 3.0, https://freesound.org/s/185134/
+duck-3.ogg: "20130403_duck.04.wav" by dobroide, CC BY 3.0, https://freesound.org/s/185134/
+duck-4.ogg: "20130403_duck.04.wav" by dobroide, CC BY 3.0, https://freesound.org/s/185134/
+duck-5.ogg: "20130403_duck.04.wav" by dobroide, CC BY 3.0, https://freesound.org/s/185134/
+fart-1.ogg: "Fart Sound 1.wav" by 1UpArcade, CC0, https://freesound.org/s/316978/
+fart-2.ogg: "Fart 5.wav" by Adam_N, CC0, https://freesound.org/s/324523/
+fart-3.ogg: "Minor 3rd.mp3" by the_bakerloo_files, CC0, https://freesound.org/s/120470/
+fart-4.ogg: "little parp.wav" by Walter_Odington, CC0, https://freesound.org/s/26793/
+fart-5.ogg: "FART.aif" by Manicciola, CC0, https://freesound.org/s/121783/
+fart-6.ogg: "Fart18.mp3" by Reino93, CC0, https://freesound.org/s/324637/
+fart-7.ogg: "fart,bum,trumpet,poop.wav" by sorce, CC0, https://freesound.org/s/431621/
+fart-8.ogg: "FART.wav" by leosalom, CC0, https://freesound.org/s/234284/
+fart-9.ogg: "Fart 10.wav" by Adam_N, CC0, https://freesound.org/s/324517/
+boing-1.ogg: "Diui.wav" by Kyster, CC BY 3.0, https://freesound.org/s/75515/
+bubble-1.ogg: "Water drop" by Elfman-Rox, CC0, https://freesound.org/s/156907/
+bubble-2.ogg: "Water_drop_8.wav" by Adam_N, CC0, https://freesound.org/s/166322/
+bubble-3.ogg: "Water_drop_7.wav" by Adam_N, CC0, https://freesound.org/s/166319/
+bubble-4.ogg: "Water_drop_4.wav" by Adam_N, CC0, https://freesound.org/s/166318/
+bubble-5.ogg: "Water_drop_9.wav" by Adam_N, CC0, https://freesound.org/s/166325/
+bubble-6.ogg: "water drop.wav" by blukotek, CC0, https://freesound.org/s/249324/
+bubble-7.ogg: "ACWaterDropping.wav" by theatertech455, CC0, https://freesound.org/s/343168/

@@ -1,0 +1,5 @@
+Salamander Grand Piano V3, a Yamaha C5 recorded by Alexander Holm.
+Licence: Creative Commons Attribution 3.0 (https://creativecommons.org/licenses/by/3.0/)
+Source: https://archive.org/details/SalamanderGrandPianoV3 and https://github.com/sfzinstruments/SalamanderGrandPiano
+Changed for Stagehand: four of the sixteen strengths, trimmed to 3 to 9 seconds with a fade, levelled and packed as Ogg Vorbis.
+Named <key>-<strength>.ogg (key 60 is middle C).

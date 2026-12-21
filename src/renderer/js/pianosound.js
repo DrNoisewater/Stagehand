@@ -1,7 +1,8 @@
 /**
  * 4.43: your piano, played through Stagehand. The keys come in by USB (midi.js); here they become
  * sound: a grand piano, an electric piano, an organ, strings, a trumpet, a synth, 8-bit, and the
- * silly ones (fart, cat, laser). Every sound is made on the fly: nothing to download.
+ * silly ones (fart, cat, laser). The pianos are recordings of a real grand (4.58, pianogrand.js), the
+ * animals and friends are real recordings too (pianofunny.js); every other sound is made on the fly.
  * Turn your piano's own speakers down (or its volume to 0) so you hear only this.
  *
  * Two ways out (4.49): while a song plays, through the app's sound bus for extra sounds (engine.extraOut()),
@@ -15,6 +16,8 @@
 import { keyboard } from './midi.js';
 import { engine } from './stage.js';
 import { SOUNDS, makeVoice, noiseBuffer, roomImpulse } from './pianovoices.js';
+import { GRAND, loadGrand, grandVoice } from './pianogrand.js';
+import { RECORDED, loadFunny, funnyVoice } from './pianofunny.js';
 
 const KEY = 'stagehand.pianoSound';
 export { SOUNDS, FUNNY, SOUND_GROUPS } from './pianovoices.js';
@@ -110,6 +113,7 @@ export const pianoSound = new (class extends EventTarget {
     if (!SOUNDS.some(([x]) => x === id)) return;
     this.allOff();
     this.p.voice = id;
+    if (this.ctx) this._load(this.ctx);
     this._save();
   }
   setVolume(v) {
@@ -133,6 +137,11 @@ export const pianoSound = new (class extends EventTarget {
     // (the other path, if it's there, plays meanwhile)
     const other = this.paths[kind === 'song' ? 'live' : 'song'];
     return other && (other === this.paths.live || engine.ctx === other.ctx) ? other : null;
+  }
+  /** The chosen sound's recordings, if it has any. */
+  _load(ctx) {
+    if (GRAND.has(this.p.voice)) loadGrand(ctx);
+    else if (RECORDED.has(this.p.voice)) loadFunny(ctx, this.p.voice);
   }
   _ctx() {
     const P = this._path();
@@ -176,7 +185,12 @@ export const pianoSound = new (class extends EventTarget {
     limit.attack.value = 0.001;
     limit.release.value = 0.12;
     comp.connect(lift).connect(limit).connect(out).connect(node);
-    this.paths[kind] = { ctx, out, dry, wet, noise: noiseBuffer(ctx) };
+    // 4.58: the recorded piano skips the squeezing the made-up sounds need, so soft stays soft and loud stays loud
+    const clean = ctx.createGain();
+    clean.gain.value = 1.3;
+    clean.connect(limit);
+    this.paths[kind] = { ctx, out, dry, wet, clean, noise: noiseBuffer(ctx) };
+    this._load(ctx);
   }
 
   /** force: sound it even while the piano makes its own sound (keys clicked on screen, playing back a recording). */
@@ -197,7 +211,12 @@ export const pianoSound = new (class extends EventTarget {
       v.stop(v.ctx.currentTime, 0.05);
       this.voices.delete(m);
     }
-    const v = makeVoice(P, this.p.voice, midi, Math.max(1, vel) / 127);
+    const hit = Math.max(1, vel) / 127;
+    let v = null;
+    this._load(ctx);
+    if (GRAND.has(this.p.voice)) v = grandVoice(P, this.p.voice, midi, hit);
+    else if (RECORDED.has(this.p.voice)) v = funnyVoice(P, this.p.voice, midi, hit);
+    if (!v) v = makeVoice(P, this.p.voice, midi, hit);
     v.ctx = ctx;
     this.voices.set(midi, v);
   }

@@ -4,6 +4,14 @@ Everything that used to be in HANDOFF.md below its two newest releases, newest f
 **Search this file for what you need (e.g. "4.19" or a file name); never read it whole: it is very long.**
 The older reference parts near the bottom (Layout, Testing, Packaging from 1.x–3.x) are out of date; CLAUDE.md and the code win.
 
+# 4.57.1 — Watch on real guitar rebuilt (2026-12-16; not tried)
+
+**Asked:** the 3D guitar looked like “half-tried AI slop”: raise its quality a lot; then “a couple orders of magnitude” more, cameras must move smoothly. **No 3D fingers/hands** (the user: tried before, looked bad after hours of work; don't suggest them again).
+**Changed:** `neckview.js` scene rewritten (song reading, clock and controls kept): rosewood, flame-maple sunburst and pearl painted per pixel with noise; rounded neck back, thin binding, side dots, dot inlays, crowned frets, bone nut, wood headstock and tuners, nickel humbuckers, bridge and tailpiece; studio reflections, soft shadows, shade baked where frets meet the wood. Notes are glossy 3D discs in the string colours (dark number when lit) that cast shadows. Lens depth of focus (`BokehPass`, vendored from three r170 with `BokehShader`) + film grain; glows, rings and labels are on layer 1, drawn after the blur (`overlay` pass) so they stay crisp; shadow map drawn once a picture. Camera: a spring (`damp`, eases in and out) aiming at where the hand is now and 0.4/0.9 s ahead, zooms in a little up the neck, slow tiny drift; key light moves in shadow-pixel steps (no shimmer). Pixel ratio capped at 1.5; blur and grain switch off by themselves if pictures are slow. Tab strip its own band, chord name/next technique as crisp labels. `app.css`, `encore.js`, README.
+**Checked:** pictures in headless Chromium (riff with bend/slide/h-p, G chord at the nut, bass). Not run on a real song or PC; camera motion not seen moving.
+**Not done / open:** opening paints the textures (a short pause).
+**Ask the user:** does it look real now, is the camera smooth, is it smooth on their PC.
+
 # 4.57.0 — Watch on real guitar (2026-12-16; not tried)
 
 **Asked:** the 3D neck mockup moved into the app. Under Watch, a small menu: *Play song on highway* (default, same as a plain click) and *Watch on real guitar*.

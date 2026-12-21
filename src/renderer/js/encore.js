@@ -788,6 +788,8 @@ export function hide({ force = false } = {}) {
  * the last release or two, so a fresh install isn't toured through history).
  */
 export const FEATURES = [
+  { id: '4.58-pianist', acts: ['present'], text: 'The piano finally plays like a pianist: full chords under the singer’s tune, the song’s own bass at the bottom, and never more keys than you have fingers. It’s called <em>Pianist</em>, and it’s now the first one on any song.' },
+  { id: '4.58-realpiano', at: '.nav-section[data-page="piano"]', acts: ['cackle'], text: 'The <em>Grand piano</em> is a real one now: every note recorded from a concert grand, soft to loud. And the cats, dogs and… other noises are real recordings too.' },
   { id: '4.57-realguitar', acts: ['present'], text: 'New next to <em>Watch</em> on the highway: press its little arrow and pick <em>Watch on real guitar</em>. The song plays on a lifelike guitar or bass neck seen from above, with finger numbers in each string’s colour landing on every note, bends, slides and chords.' },
   { id: '4.56-pianomelody', acts: ['present'], text: 'A new piano part, <em>Melody</em>, now the first one: your right hand plays exactly what the singer sings, your left hand the bass, and the guitar’s riffs and solos only fill the gaps between lines. Split the song for the cleanest tune.' },
   { id: '4.54-totality', acts: ['present'], text: 'New highway style: <em>Totality</em>. A solar eclipse overhead, brass rails and cut-gem notes. Pick it in the highway’s <em>Style</em> menu, right after Deep Ocean.' },
@@ -802,19 +804,7 @@ export const FEATURES = [
   { id: '4.50-fractal', acts: ['present'], text: 'New background: <em>Spiral fractals</em>. Fly down a twisting shaft through an endless 3D fractal that changes shape with the song. Pick it in <em>Jam</em> or as your venue.' },
   { id: '4.43-pianosound', acts: ['cackle'], text: 'Your piano can sound like a grand, an organ, a trumpet… or a fart. Pick it in the Piano chip’s <em>Sound</em> menu, and turn the piano’s own volume down.' },
   { id: '4.48-entervr', acts: ['present'], text: 'On the highway, next to Watch: <em>Enter VR</em>. Headset connected? It shows a big Enter VR there, one tap and you’re in. Not yet? It shows the address and code, big, and carries on the moment the headset joins.' },
-  { id: '4.47-filewarn', acts: ['present'], text: 'In the song finder, a Mac or console song file now gets a <em>red box</em>: get the one ending in <em>_p</em>, the PC file. The right one gets a green tick, and on Google Drive, Dropbox, MediaFire and Pixeldrain I press <em>Download</em> for you.' },
-  { id: '4.46-space', acts: ['present'], text: 'New background: <em>Deep space</em>. Drift slowly through the stars… then play fast and watch it rip into a wormhole. Pick it in <em>Jam</em> or as your venue.' },
-  { id: '4.46-pedals', acts: ['present'], text: 'All three piano pedals work now: <em>Soft</em>, <em>Middle</em> and the sustain pedal (half-pedalling too). Piano parts show when to pedal: a gold bar on the left as the notes fall, and <em>Ped.</em> in the sheet music.' },
-  { id: '4.46-pianovoice', acts: ['sing'], text: 'Piano parts follow the singer now: the tune in your right hand, the guitar’s licks between the lines, lighter chords, and a simpler bass in your left hand.' },
   { id: '4.43-questpiano', acts: ['present'], text: 'Playing piano with the headset on? The notes fall onto the keys. In the headset menu, <em>Place › Piano › Line it up with my piano</em>.' },
-  { id: '4.45-discover', at: '.search', acts: ['present'], text: 'Discover’s search is smarter: type any artist or song in the box at the top, and capitals, apostrophes and “and” or “n’” don’t matter. Artists come first, your own songs show straight away, and you can put the songs in any order.', open: 'discover' },
-  { id: '4.44-piano', at: '.nav-section[data-page="piano"]', acts: ['present'], text: 'The <em>Piano</em> has its own tab: your keys light up as you play, the chord you hold is named, and you can pick the sound, record yourself, save it as a MIDI file, and start any song on piano.', open: 'piano' },
-  { id: '4.44-movefret', acts: ['present'], text: 'Fixing a riff is quicker: <em>Move to fret</em> above the tab sends every note (or just the ones you picked) up the neck in one go. Drag a note up or down and it shows the string and fret it lands on. Drag a box round notes to move several at once.' },
-  { id: '4.43-frets', acts: ['think'], text: 'I chart your riffs like a player now: your hand stays in one spot and only moves when the notes ask, hammer-ons stay on their string, and chords land in shapes you know.' },
-  { id: '4.42-editlook', acts: ['present'], text: 'Recording and fixing riffs got a makeover: a floating bar while you record, steps that light up while I chart it, and an edit screen with a <em>To check</em> list. It wears whatever look you picked.' },
-  { id: '4.38-riffs', at: '.nav-section[data-page="play"]', acts: ['conduct'], text: 'New in <em>Jam</em>: press <em>R</em> and play. I chart your riff and it gets its own highway, with your groove behind it. They’re in <em>My riffs</em>.', open: 'play' },
-  { id: '4.38-edit', acts: ['sing'], text: 'Got a note wrong? <em>Edit chart</em> on your riff or part: hear your take or the chart, fix it, and watch it on the highway as you go.' },
-  { id: '4.40-neck', acts: ['think'], text: 'Played it up the neck but I wrote it down low? In <em>Edit chart</em>, press <em>Neck</em> and tell me where your hand was. Same notes, right frets.' },
 ];
 const FSEEN = 'stagehand.encoreFeatures';
 function seenSet() {

@@ -35,7 +35,7 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 **Next:** 4.44.0 released (Piano tab, 33 sounds, Move to fret, Enter VR at the top); waiting on the user's tries: piano loudness next to the song, how the new sounds (fart, cat) sound, the Piano tab on screen. Open: a downloaded real-instrument sound set (e.g. FluidR3) as an add-on, an audio-to-piano model (Pop2Piano), a guitar-tab model.
 
-**Agreed plan (2026-12-05), in this order:** (1) **Sounds:** a 128-instrument recorded set (GeneralUser GS, check licence) as an add-on for every voice in the picker, plus better dedicated sets where they exist (Salamander grand for Grand piano, real Rhodes/Wurlitzer, maybe VSCO 2 CE orchestra, all CC0/CC-BY: verify, credit makers); electric piano/synths stay electric because they're recorded from the real ones; fun sounds stay synthesized. Needs a soundfont reader and player in plain JS (no npm). (2) **MIDI import:** drop a MIDI file, name auto-filled and editable, saved in a **My songs** section of the songs list (apart from PSARCs; MIDI has no recording, so it isn't forced into PSARC), played with those sounds; piano tracks as falling notes, guitar/bass on the highway later. (3) **Piano screen complete rework** (the user: "it is trash, not easy to navigate in any way"): preview page first. One screen: find a song, pick part (Stagehand/Mix/Pop2Piano), level, hands, sound, play: everything one click away, no menus. Starting a song from the songs list must stay. Then carry that layout to the rest of the app for cohesion.
+**Agreed plan (2026-12-05), in this order:** (1) **Sounds:** a 128-instrument recorded set (GeneralUser GS, check licence) as an add-on for every voice in the picker, plus better dedicated sets where they exist (Salamander grand for Grand piano (done in 4.58), real Rhodes/Wurlitzer, maybe VSCO 2 CE orchestra, all CC0/CC-BY: verify, credit makers); electric piano/synths stay electric because they're recorded from the real ones; fun sounds are real recordings since 4.58 (the user asked for realistic). Needs a soundfont reader and player in plain JS (no npm). (2) **MIDI import:** drop a MIDI file, name auto-filled and editable, saved in a **My songs** section of the songs list (apart from PSARCs; MIDI has no recording, so it isn't forced into PSARC), played with those sounds; piano tracks as falling notes, guitar/bass on the highway later. (3) **Piano screen complete rework** (the user: "it is trash, not easy to navigate in any way"): preview page first. One screen: find a song, pick part (Stagehand/Mix/Pop2Piano), level, hands, sound, play: everything one click away, no menus. Starting a song from the songs list must stay. Then carry that layout to the rest of the app for cohesion.
 
 **Pop2Piano:** built as a test switch in the work after 4.50 (below). Idea still open: the singer's exact line (`singerLine`) on top of Pop2Piano's accompaniment.
 
@@ -46,6 +46,18 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 **Open from 4.37.0 (the user hasn't tried any of it yet):** how the bends look, the Coach, Encore, the App tour, Lessons (real scoring with a guitar, and how strictly bends are judged), and the lessons' backing sound.
 
 ## Latest releases
+
+### 4.58.0 — Pianist, a real grand, real funny sounds (2026-12-21; not tried)
+
+**Asked:** any PSARC into a realistic piano part like PianoVision’s: right bass notes, the chords, some vocals mixed in; no random sharps/flats when the singer slides; never five-finger chords; piano sounds like a real piano; funny sounds much more realistic.
+**Why the old parts sounded hollow:** in 1,700 human piano covers a full chord rings on 69% of beats; ours had 0% while someone sang.
+**Changed:**
+- `piano-harmony.js` reads the song’s chords per half beat (thirds of power chords worked out from the rest of the song, the singer and the key; keys may change). `piano-voice.js` turns the sung line into keys (steady part of each word counts, slides and drops don’t; bends to key and chord). `piano-pianist.js` writes the part (`LEVELS[..].keys`: 2/3/3/4 keys a hand at most, an octave of reach, held keys included), with loudness per note and its own pedal. First in the switch, default once for everyone (`pianistFirst`); older parts still there.
+- `pianogrand.js` + `sounds/grand/`: Salamander Grand (Yamaha C5), 30 notes × 4 strengths, 9 MB, past the squeezing (`clean` bus in `pianosound.js`). Honky-tonk uses it detuned.
+- `pianofunny.js` + `sounds/funny/`: real cats, dogs, a mallard, farts, drops, a sproing (Freesound, credits in the folder), tuned to the key. Kazoo and laser are still made on the fly, better.
+**Checked:** `piano-pianist`, `keys`, `piano-melody`, `piano-solo` tests; 53 known songs against their real chords and tunes (chords right on 87% of the band’s sound, wrong thirds 1%, bass right 97–99%, tune kept 94–99% from Medium up, false sharps/flats 1.1% with a made-up wobbly singer). Sounds render without errors in Chromium. Not run on Windows, nor on the user’s own songs.
+**Not done / open:** no kazoo recording found; Taylor Swift not among the test songs.
+**Ask the user:** a few PSARCs to test on (one Taylor Swift); does Pianist sound like a pianist; is the grand loud enough next to the song?
 
 ### 4.57.2 — Smoother and tidier all round (2026-12-20; not tried)
 
@@ -59,11 +71,3 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 **Checked:** syntax of every script; audiofind, core, finder, stems-queue, piano-melody, sing, piano-solo, sing-feedback tests pass. Not run on Windows.
 **Not done / open (judged not worth the risk):** opening the window before every store loads; the neck view's shadow map each picture (quality); Mouthpiece's tap sends each piece at once (that's for low delay); loading rarely used pages later.
 **Ask the user:** does start-up, searching a big library and Watch on real guitar with chords feel smoother?
-
-### 4.57.1 — Watch on real guitar rebuilt (2026-12-16; not tried)
-
-**Asked:** the 3D guitar looked like “half-tried AI slop”: raise its quality a lot; then “a couple orders of magnitude” more, cameras must move smoothly. **No 3D fingers/hands** (the user: tried before, looked bad after hours of work; don't suggest them again).
-**Changed:** `neckview.js` scene rewritten (song reading, clock and controls kept): rosewood, flame-maple sunburst and pearl painted per pixel with noise; rounded neck back, thin binding, side dots, dot inlays, crowned frets, bone nut, wood headstock and tuners, nickel humbuckers, bridge and tailpiece; studio reflections, soft shadows, shade baked where frets meet the wood. Notes are glossy 3D discs in the string colours (dark number when lit) that cast shadows. Lens depth of focus (`BokehPass`, vendored from three r170 with `BokehShader`) + film grain; glows, rings and labels are on layer 1, drawn after the blur (`overlay` pass) so they stay crisp; shadow map drawn once a picture. Camera: a spring (`damp`, eases in and out) aiming at where the hand is now and 0.4/0.9 s ahead, zooms in a little up the neck, slow tiny drift; key light moves in shadow-pixel steps (no shimmer). Pixel ratio capped at 1.5; blur and grain switch off by themselves if pictures are slow. Tab strip its own band, chord name/next technique as crisp labels. `app.css`, `encore.js`, README.
-**Checked:** pictures in headless Chromium (riff with bend/slide/h-p, G chord at the nut, bass). Not run on a real song or PC; camera motion not seen moving.
-**Not done / open:** opening paints the textures (a short pause).
-**Ask the user:** does it look real now, is the camera smooth, is it smooth on their PC.

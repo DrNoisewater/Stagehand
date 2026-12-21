@@ -20,7 +20,7 @@
 export const TPB = 4;
 
 export const KEYS_LEVELS = {
-  easy: { name: 'Easy', hint: 'The tune, right hand only' },
+  easy: { name: 'Easy', hint: 'The tune, with a bass note under each chord in Pianist' },
   medium: { name: 'Medium', hint: 'The tune, and the chord roots in your left hand' },
   hard: { name: 'Hard', hint: 'The singer’s tune and the guitar’s licks and solos, the bass line in your left hand' },
   expert: { name: 'Expert', hint: 'The tune and guitar with chords under every strum, the bass line in octaves' },
