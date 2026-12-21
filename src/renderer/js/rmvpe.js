@@ -177,7 +177,7 @@ export async function trackWithModel(x, run, onProgress) {
       midi[t] = f.midi;
       clear[t] = Number.isFinite(f.midi) ? Math.min(1, (f.conf / SURE_AT) * 0.6) : 0;
     }
-    if (onProgress) onProgress(Math.min(1, (a + PIECE) / T));
+    if (onProgress) onProgress(Math.min(1, (a + PIECE) / T), { from: a / T, midi: midi.slice(a, Math.min(T, a + PIECE)).filter((_, i) => i % 5 === 0), to: Math.min(1, (a + PIECE) / T) });
   }
   return { t0: 0, hop: HOP / SR, midi, clear };
 }

@@ -269,7 +269,11 @@ function techFromMask(mask, extra = {}) {
   if (mask & M.SLAP) t.slap = true;
   if (mask & M.PLUCK) t.pop = true;
   if (mask & M.ACCENT) t.accent = true;
-  if (mask & M.VIBRATO || extra.vibrato) t.vibrato = true;
+  if (mask & M.VIBRATO || extra.vibrato) {
+    t.vibrato = true;
+    // how strong: charts give 40, 80 or 120 (gentle, normal, wide)
+    if (extra.vibrato > 0) t.vib = extra.vibrato <= 50 ? 1 : extra.vibrato <= 100 ? 2 : 3;
+  }
   if (mask & M.PARENT) t.linkNext = true;
   if (mask & M.CHILD) t.linked = true;
   if (extra.slideTo >= 0) t.slideTo = extra.slideTo;

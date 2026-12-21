@@ -2211,9 +2211,9 @@ body:has(> .highway:not([hidden])) :is(.hw-opts, .hw-card, .speed-pop, .rep-bar,
 /* 4.56.1: the wait card in the middle while the piano part is written */
 .pk-wait { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3; width: min(420px, 86%); box-sizing: border-box; padding: 20px 24px 16px; display: grid; justify-items: center; gap: 8px; text-align: center; color: #e6e9f4; background: #0b0f17ee; border: 1px solid #33d6f055; border-radius: 16px; box-shadow: 0 8px 30px #000c, 0 0 24px #33d6f022; pointer-events: auto; }
 .pk-wait[hidden] { display: none; }
-.pk-wait-icon { width: 44px; height: 44px; border-radius: 50%; border: 4px solid #33d6f033; border-top-color: #33d6f0; animation: pk-wait-spin 0.9s linear infinite; }
-@keyframes pk-wait-spin { to { transform: rotate(360deg); } }
 .pk-wait-title { font: 800 17px var(--font); color: #fff; }
+/* 4.60: the part taking shape above the bar */
+.pk-wait-sketch { display: block; width: 100%; height: auto; aspect-ratio: 744 / 200; border-radius: 10px; background: #05080f; box-shadow: inset 0 0 0 1px #33d6f022; }
 .pk-wait-step { font: 600 13px var(--font); color: #33d6f0; min-height: 1.2em; }
 .pk-wait-bar { position: relative; width: 100%; height: 8px; border-radius: 999px; background: #ffffff1a; overflow: hidden; }
 .pk-wait-fill { height: 100%; width: 0; border-radius: inherit; background: #33d6f0; box-shadow: 0 0 10px #33d6f0; transition: width 0.3s ease; }

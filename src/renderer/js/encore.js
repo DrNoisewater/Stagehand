@@ -788,21 +788,15 @@ export function hide({ force = false } = {}) {
  * the last release or two, so a fresh install isn't toured through history).
  */
 export const FEATURES = [
+  { id: '4.60-coach', at: '.nav-section[data-page="coach"]', acts: ['conduct'], text: 'The <em>Coach</em> is all new. It tells you what to do next and why, with a path of 55 lessons and a dial for every skill. And it <em>listens</em> now: bends, vibrato, palm mutes. No more passing a bend lesson without bending.' },
+  { id: '4.60-fresh', at: '.nav-section[data-page="coach"]', acts: ['present'], text: 'Never run out of practice: in <em>Coach › Skills</em>, press <em>Fresh drill</em> for one made on the spot, or <em>From my songs</em> to learn the best bends or slides out of your own songs, slowly.' },
+  { id: '4.60-vibrato', acts: ['sing'], text: 'Vibrato on the highway is now a string of <em>beads</em>: push the string once for every bead. Fat beads mean wide. They turn gold while yours is going.' },
   { id: '4.58-pianist', acts: ['present'], text: 'The piano finally plays like a pianist: full chords under the singer’s tune, the song’s own bass at the bottom, and never more keys than you have fingers. Every song uses it now, so there’s nothing to pick.' },
   { id: '4.58-realpiano', at: '.nav-section[data-page="piano"]', acts: ['cackle'], text: 'The <em>Grand piano</em> is a real one now: every note recorded from a concert grand, soft to loud. And the cats, dogs and… other noises are real recordings too.' },
   { id: '4.58-vrpiano', acts: ['present'], text: 'The piano in your Quest is all new. Play a few notes, low and high, and the falling notes settle onto your <em>real piano</em>, and every note you play keeps them there. You see your own piano and your own hands, with the stage all around. Keys glow before it’s their turn, and there’s a <em>Piano</em> page in the headset’s menu.' },
   { id: '4.58-headsound', acts: ['present'], text: 'In the headset, pick where the music plays: press the little arrow by <em>Enter VR</em>, or <em>Music from</em> in the headset’s menu. Your computer’s speakers, or the headset’s own.' },
   { id: '4.58-wait', acts: ['present'], text: 'Learning a song on piano? Turn on <em>Wait for me</em> in the piano’s menu. The song stops at each note until you’ve played it, then carries on.' },
   { id: '4.57-realguitar', acts: ['present'], text: 'New next to <em>Watch</em> on the highway: press its little arrow and pick <em>Watch on real guitar</em>. The song plays on a lifelike guitar or bass neck seen from above, with finger numbers in each string’s colour landing on every note, bends, slides and chords.' },
-  { id: '4.54-totality', acts: ['present'], text: 'New highway style: <em>Totality</em>. A solar eclipse overhead, brass rails and cut-gem notes. Pick it in the highway’s <em>Style</em> menu, right after Deep Ocean.' },
-  { id: '4.54-singscore', acts: ['sing'], text: 'Singing is scored more fairly now. Easy takes your note in any octave, the line under the words fills up and turns gold at 70%, and good lines build a streak.' },
-  { id: '4.51-pianowatch', acts: ['present'], text: 'On the piano, press <em>Watch</em> in the top bar and the piano plays its part for you, out loud, every key lighting up. Turn the sound off in the piano’s menu: <em>In Watch, hear the piano part</em>.' },
-  { id: '4.50-singer', acts: ['sing'], text: 'New add-on: the <em>Singer reader</em>, a listener trained on real singers. It reads the singer’s notes from a split song far more truly, for Sing along and the piano parts. Get it in <em>Settings › Storage</em>, or from the piano when it offers.' },
-  { id: '4.50-pianobass', acts: ['present'], text: 'Piano parts on <em>Hard</em> and <em>Expert</em>: your left hand now plays the real bass line, and the right hand stays on the singer’s tune and the guitar solos instead of chord after chord.' },
-  { id: '4.50-fractal', acts: ['present'], text: 'New background: <em>Spiral fractals</em>. Fly down a twisting shaft through an endless 3D fractal that changes shape with the song. Pick it in <em>Jam</em> or as your venue.' },
-  { id: '4.43-pianosound', acts: ['cackle'], text: 'Your piano can sound like a grand, an organ, a trumpet… or a fart. Pick it in the Piano chip’s <em>Sound</em> menu, and turn the piano’s own volume down.' },
-  { id: '4.48-entervr', acts: ['present'], text: 'On the highway, next to Watch: <em>Enter VR</em>. Headset connected? It shows a big Enter VR there, one tap and you’re in. Not yet? It shows the address and code, big, and carries on the moment the headset joins.' },
-  { id: '4.43-questpiano', acts: ['present'], text: 'Playing piano with the headset on? The notes fall onto the keys. In the headset menu, <em>Place › Piano › Line it up with my piano</em>.' },
 ];
 const FSEEN = 'stagehand.encoreFeatures';
 function seenSet() {

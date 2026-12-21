@@ -112,3 +112,18 @@ test('the recorded sounds: silent until loaded; a big dog low, a small one high'
   assert.notEqual(pickFunny('dog', 57).i, pickFunny('dog', 81).i);
   assert.notEqual(pickFunny('cat', 72, 0).i, pickFunny('cat', 72, 1).i);
 });
+
+test('a singer who carries on after the last chord doesn’t stop the part being written (4.60)', () => {
+  const s = song();
+  const tune = [...s.tune];
+  // the band stops two bars early, the singer doesn't, and sings over themselves (the reader asks back and forth)
+  const stop = (BARS - 2) * 4 * BEAT;
+  for (const tab of [s.rhythm, s.bass]) {
+    tab.notes = tab.notes.filter((n) => n.t < stop);
+    tab.chordEvents = tab.chordEvents.filter((c) => c.t < stop);
+  }
+  for (let q = 0; q < 10; q++) tune.push({ t: s.length + q * BEAT, d: 0.4, midi: 64 + (q % 3) });
+  const track = sung(tune, s.length + 8);
+  const a = pianistArrangement({ ...s, tune: null, track, length: s.length + 8 });
+  assert.ok(a.levels.expert.length > 20);
+});

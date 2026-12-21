@@ -11,9 +11,16 @@
  *   LESSONS · lessonsFor(kind) · lessonChart(lesson, level, kind, tuning, cents)
  *   lessonAudio(tab, { guide, sr }) · progress() · saveResult(id, level, acc) · stars(acc)
  *   lessonFor(technique, kind) · LEVELS
+ *
+ * 4.60: the full set (lessonbook.js) in units, from first notes to sweeps; each lesson's goals say what
+ * the Coach's ear (technique.js) marks besides the notes. A lesson can also be made on the spot: a fresh
+ * drill, or a lick cut out of one of your own songs (lessonmaker.js).
  */
 import { tuningName } from './tuning.js';
 import { kick, hat, snare, sticks, room, random, toWav } from './training-song.js';
+import { linkChains, tremoloRate } from './performance-math.js';
+import { findSpots, wantAt } from './technique.js';
+import { MORE, UNITS, n, ch, eighths } from './lessonbook.js';
 
 export const LEVELS = [
   { n: 1, name: 'Slow', speed: 0.7 },
@@ -23,24 +30,27 @@ export const LEVELS = [
 export const PASS = 0.8; // to open the next level
 const START = 1.0; // the count-in starts here
 const OPEN = { guitar: [40, 45, 50, 55, 59, 64], bass: [28, 33, 38, 43] };
-const ROOT = { A: 45, B: 47, C: 48, D: 50, E: 40, F: 41, G: 43 }; // a low octave, guitar range
+const ROOT = { A: 45, 'A#': 46, B: 47, C: 48, 'C#': 49, D: 50, 'D#': 51, E: 40, F: 41, 'F#': 42, G: 43, 'G#': 44 }; // a low octave, guitar range
 
 // chord shapes, low string first (−1: not played)
 const SHAPES = {
   E5: [0, 2, 2, -1, -1, -1], G5: [3, 5, 5, -1, -1, -1], A5: [5, 7, 7, -1, -1, -1], C5: [-1, 3, 5, 5, -1, -1],
   G: [3, 2, 0, 0, 0, 3], C: [-1, 3, 2, 0, 1, 0], D: [-1, -1, 0, 2, 3, 2], Em: [0, 2, 2, 0, 0, 0], Am: [-1, 0, 2, 2, 1, 0],
+  // 4.60
+  E: [0, 2, 2, 1, 0, 0], A: [-1, 0, 2, 2, 2, 0], Dm: [-1, -1, 0, 2, 3, 1], F: [1, 3, 3, 2, 1, 1], Bm: [-1, 2, 4, 4, 3, 2], Fm: [1, 3, 3, 1, 1, 1],
+  'A barre': [5, 7, 7, 6, 5, 5], 'Am barre': [5, 7, 7, 5, 5, 5], 'G barre': [3, 5, 5, 4, 3, 3], 'D barre': [-1, 5, 7, 7, 7, 5], 'C barre': [-1, 3, 5, 5, 5, 3], 'Bb barre': [6, 8, 8, 7, 6, 6],
+  D5: [-1, 5, 7, 7, -1, -1], F5: [1, 3, 3, -1, -1, -1], B5: [-1, 2, 4, 4, -1, -1], Bb5: [6, 8, 8, -1, -1, -1],
+  'E9': [-1, 7, 6, 7, 7, -1], 'Am7': [5, -1, 5, 5, 5, -1], 'D9': [-1, 5, 4, 5, 5, -1],
+  'A top': [-1, -1, -1, 6, 5, 5], 'D top': [-1, -1, -1, 7, 7, 5], 'E top': [-1, -1, -1, 9, 9, 7],
 };
 
-const n = (b, s, f, len, tech = {}) => ({ b, s, f, len, ...tech });
-const ch = (b, name, len, tech = {}) => ({ b, chord: name, len, ...tech });
-const eighths = (from, count, s, f, tech = {}) => Array.from({ length: count }, (_, i) => n(from + i * 0.5, s, f, 0.5, tech));
 
 /**
  * Each lesson: the technique it trains (the score card's kinds: single, chord, bend, slide, legato,
  * sustain), who it's for, what Encore says, how to do it (three steps), the cue on the highway,
  * its full-speed tempo, the root of each bar for the band, and the part (beats from the first bar).
  */
-export const LESSONS = [
+const FIRST = [
   // ------------------------------------------------------------- guitar --
   {
     id: 'picking', technique: 'single', for: 'guitar', title: 'Alternate picking', icon: 'guitar', bpm: 100, roots: ['A', 'A'],
@@ -198,13 +208,30 @@ export const LESSONS = [
   },
 ];
 
+// 4.60: where each of the first lessons sits, and what the ear listens for in it
+const PLACE = {
+  picking: ['start', ['timing']], power: ['rhythm', []], chords: ['rhythm', []], legato: ['smooth', ['legato']], slides: ['smooth', ['sustain']], bends: ['sing', ['bend']],
+  vibrato: ['sing', ['vibrato']], palm: ['heavy', ['mute']], tremolo: ['heavy', ['tremolo']], sustain: ['start', ['sustain']],
+  'bass-roots': ['b-start', ['timing']], 'bass-octaves': ['b-groove', []], 'bass-walk': ['b-lines', []], 'bass-slides': ['b-colour', ['sustain']], 'bass-legato': ['b-colour', ['legato']], 'bass-slap': ['b-slap', []], 'bass-palm': ['b-colour', ['mute']], 'bass-sustain': ['b-start', ['sustain']],
+};
+for (const l of FIRST) [l.unit, l.goals] = PLACE[l.id];
+export { UNITS };
+/** Every lesson, in the order the path goes. */
+export const LESSONS = UNITS.flatMap((u) => [...FIRST, ...MORE].filter((l) => l.unit === u.id).sort((a, b) => (u.order || []).indexOf(a.id) - (u.order || []).indexOf(b.id)));
+export const lessonById = (id) => LESSONS.find((l) => l.id === id) || null;
+/** The skill a lesson trains, as the Coach names them (technique.js SKILLS). */
+export const skillOf = (l) => l.skill || ((l.goals || []).find((g) => g !== 'timing' && !(g === 'sustain' && l.technique === 'slide')) ?? l.technique);
+/** The lessons for one skill, easiest first. */
+export const lessonsForSkill = (skill, kind) => lessonsFor(kind).filter((l) => skillOf(l) === skill || (skill === 'timing' && (l.goals || []).includes('timing')));
+
 /** The lessons for guitar or bass. */
 export function lessonsFor(kind) {
   return LESSONS.filter((l) => l.for === kind);
 }
 /** The lesson that trains a technique (the score card's kind), for guitar or bass. */
 export function lessonFor(technique, kind) {
-  return lessonsFor(kind).find((l) => l.technique === technique) || null;
+  // the main one for it (the first set), else any
+  return FIRST.find((l) => l.for === kind && l.technique === technique) || lessonsFor(kind).find((l) => l.technique === technique) || null;
 }
 
 const r3 = (x) => Math.round(x * 1000) / 1000;
@@ -214,9 +241,10 @@ const r3 = (x) => Math.round(x * 1000) / 1000;
  * Played twice through, then its last note. Frets follow your tuning so it stays in key with the band.
  */
 export function lessonChart(lesson, level = 1, kind = 'guitar', tuning = [], cents = 0) {
+  if (lesson.slice) return sliceChart(lesson, level); // a lick out of one of your songs
   const bass = kind === 'bass';
   const strings = bass ? 4 : 6;
-  const lv = LEVELS[Math.max(0, Math.min(2, level - 1))];
+  const lv = lesson.fresh ? { speed: 1 } : LEVELS[Math.max(0, Math.min(2, level - 1))];
   const bpm = lesson.bpm * lv.speed;
   const beat = 60 / bpm;
   const tun = Array.from({ length: 6 }, (_, i) => (i < strings ? Math.round(Number(tuning[i]) || 0) : 0));
@@ -224,11 +252,13 @@ export function lessonChart(lesson, level = 1, kind = 'guitar', tuning = [], cen
     const g = f + (tun[3] - tun[s]);
     return g >= 0 && g <= 24 ? g : f;
   };
-  const loops = 2;
-  const span = 16; // beats in one time through
+  // beats in one time through: whole bars, as long as the part is. 4.60: it was always four bars, so a
+  // two-bar lesson (alternate picking, hammer-ons) left you two empty bars in the middle
+  const span = Math.max(4, Math.ceil((Math.max(...lesson.part.map((e) => e.b + e.len)) - 0.01) / 4) * 4);
+  const loops = Math.max(2, Math.round(32 / span));
   const events = [];
   for (let k = 0; k < loops; k++) for (const e of lesson.part) events.push({ ...e, b: e.b + k * span });
-  if (lesson.end) events.push({ ...lesson.end, b: lesson.end.b + (loops - 1) * span });
+  if (lesson.end) events.push({ ...lesson.end, b: loops * span });
   const T = (b) => r3(START + (4 + b) * beat); // a bar of sticks first
   const notes = [];
   const chordEvents = [];
@@ -244,7 +274,7 @@ export function lessonChart(lesson, level = 1, kind = 'guitar', tuning = [], cen
   };
   const techOf = (e) => {
     const o = {};
-    for (const k of ['hammerOn', 'pullOff', 'palmMute', 'mute', 'vibrato', 'tremolo', 'slap', 'pop', 'accent']) if (e[k]) o[k] = true;
+    for (const k of ['hammerOn', 'pullOff', 'palmMute', 'mute', 'vibrato', 'tremolo', 'slap', 'pop', 'accent', 'tap', 'harmonic', 'pinchHarmonic']) if (e[k]) o[k] = true;
     return o;
   };
   for (const e of events) {
@@ -259,13 +289,30 @@ export function lessonChart(lesson, level = 1, kind = 'guitar', tuning = [], cen
     if (e.s >= strings) continue;
     const note = { t, s: e.s, f: fretFor(e.s, e.f), sus, ...techOf(e) };
     if (e.slideTo !== undefined) note.slideTo = fretFor(e.s, e.slideTo);
-    if (e.bend) {
+    if (e.curve) {
+      // 4.60: the bend drawn out: [[beats from the note, half steps], …] ([0, 2] first: bent before you pick)
+      note.bend = Math.max(...e.curve.map((p) => p[1]));
+      note.bends = e.curve.map(([at, step]) => ({ t: r3(Math.min(t + sus, t + at * beat)), step }));
+    } else if (e.bend) {
       note.bend = e.bend;
       const up = r3(t + Math.max(0.12, sus * 0.3));
       note.bends = [{ t: up, step: e.bend }];
       if (e.release) note.bends.push({ t: r3(t + sus * 0.6), step: e.bend }, { t: r3(t + sus * 0.85), step: 0 });
     }
+    if (e.vib) note.vib = e.vib;
     notes.push(note);
+    if (e.shake) {
+      // hold it still first, then shake it: the shaken part is held on from the note (picked once)
+      const at = r3(t + e.shake * beat);
+      const kept = (note.bends || []).filter((p) => p.t < at);
+      const rest = (note.bends || []).filter((p) => p.t >= at);
+      note.sus = r3(at - t);
+      note.linkNext = true;
+      if (note.bends) note.bends = kept.length ? kept : [{ t: at, step: note.bend }];
+      const held = { t: at, s: note.s, f: note.f, sus: r3(t + sus - at), vibrato: true, vib: e.vib || 2, linked: true };
+      if (rest.length) Object.assign(held, { bends: rest, bend: note.bend });
+      notes.push(held);
+    }
   }
   const lastT = Math.max(...events.map((e) => T(e.b) + e.len * beat));
   const length = Math.ceil((lastT + 1.5) * 10) / 10;
@@ -274,7 +321,7 @@ export function lessonChart(lesson, level = 1, kind = 'guitar', tuning = [], cen
   // where the hand sits: a four-fret window that moves with the hand, as in a real chart (not the whole neck);
   // a chord is one hand position (its lowest to highest fret), a slide counts where it lands
   const spots = [
-    ...notes.flatMap((x) => [[x.t, [x.f]], ...(x.slideTo !== undefined ? [[r3(x.t + Math.max(0.05, x.sus)), [x.slideTo]]] : [])]),
+    ...notes.filter((x) => !x.tap).flatMap((x) => [[x.t, [x.f]], ...(x.slideTo !== undefined ? [[r3(x.t + Math.max(0.05, x.sus)), [x.slideTo]]] : [])]),
     ...chordEvents.map((c) => [c.t, c.strings.map((x) => x.f)]),
   ].sort((a, b) => a[0] - b[0]);
   const anchors = [];
@@ -304,8 +351,7 @@ export function lessonChart(lesson, level = 1, kind = 'guitar', tuning = [], cen
     bpm: r3(bpm),
     sections: [
       { name: 'intro', n: 1, start: r3(START), end: T(0) },
-      { name: 'verse', n: 1, start: T(0), end: T(span) },
-      { name: 'verse', n: 2, start: T(span), end: length },
+      ...Array.from({ length: loops }, (_, k) => ({ name: 'verse', n: k + 1, start: T(k * span), end: k === loops - 1 ? length : T((k + 1) * span) })),
     ],
     chords,
     notes: notes.sort((a, b) => a.t - b.t),
@@ -316,7 +362,53 @@ export function lessonChart(lesson, level = 1, kind = 'guitar', tuning = [], cen
     lyrics: [],
     songTones: null,
     training: true,
-    lesson: { id: lesson.id, level, roots: lesson.roots, bpm },
+    lesson: { id: lesson.id, level, roots: lesson.roots, bpm, feel: lesson.feel || 'rock' },
+  };
+}
+
+/** How fast a lick from a song goes at each level (of the song's own speed). */
+export const SLICE_SPEED = { 1: 0.55, 2: 0.78, 3: 1 };
+/**
+ * A few bars of one of your songs as a lesson: sticks, then the bars three times over at the level's
+ * speed, on the song's own beats. lesson.slice = { tab, from, to }.
+ */
+function sliceChart(lesson, level) {
+  const { tab, from, to } = lesson.slice;
+  const sp = SLICE_SPEED[level] || 1;
+  const inside = tab.beats.filter((b) => b.t >= from - 0.01 && b.t < to - 0.01);
+  const beat = inside.length > 1 ? (to - from) / inside.length / sp : 0.5;
+  const t0 = START + 4 * beat;
+  const span = (to - from) / sp;
+  const loops = span < 5 ? 4 : 3;
+  const out = { notes: [], chordEvents: [], beats: [], anchors: [], handShapes: [] };
+  for (let i = 0; i < 4; i++) out.beats.push({ t: r3(START + i * beat), m: i ? -1 : 0 });
+  for (let k = 0; k < loops; k++) {
+    const T = (t) => r3(t0 + k * span + (t - from) / sp);
+    const cut = (t, sus) => r3(Math.max(0, Math.min(sus || 0, to - t - 0.02)) / sp);
+    // (a note held on from before the first bar has nothing to hold on to here: it's picked)
+    const seen = new Set();
+    const one = (x, t) => {
+      const y = { ...x };
+      if (x.bends) y.bends = x.bends.map((p) => ({ t: T(p.t < t - 0.05 ? t + p.t : p.t), step: p.step }));
+      if (x.linked && !seen.has(x.s)) delete y.linked;
+      seen.add(x.s);
+      return y;
+    };
+    for (const x of tab.notes) if (x.t >= from - 0.005 && x.t < to - 0.02) out.notes.push({ ...one(x, x.t), t: T(x.t), sus: cut(x.t, x.sus) });
+    for (const c of tab.chordEvents) if (c.t >= from - 0.005 && c.t < to - 0.02) out.chordEvents.push({ ...c, t: T(c.t), sus: cut(c.t, c.sus), strings: c.strings.map((x) => ({ ...one(x, c.t), ...(x.sus ? { sus: cut(c.t, x.sus) } : {}) })) });
+    inside.forEach((b, i) => out.beats.push({ t: T(b.t), m: b.m >= 0 ? k * 100 + i + 1 : -1 }));
+    for (const a of tab.anchors) if (a.end > from && a.t < to) out.anchors.push({ ...a, t: T(Math.max(a.t, from)), end: T(Math.min(a.end, to)) });
+    for (const s of tab.handShapes || []) if (s.start >= from - 0.01 && s.start < to) out.handShapes.push({ ...s, start: T(s.start), end: T(Math.min(s.end, to)) });
+  }
+  const done = t0 + loops * span;
+  const length = Math.ceil((done + 1.6) * 10) / 10;
+  if (out.anchors.length) out.anchors[0].t = 0;
+  else out.anchors.push({ t: 0, end: length, fret: 1, width: 4 });
+  for (let t = done; t < length - 0.01; t += beat) out.beats.push({ t: r3(t), m: -1 });
+  return {
+    ...tab, ...out, id: `lesson-${lesson.id}`, length, bpm: r3(60 / beat), events: [], lyrics: [], songTones: null, tones: [], training: true,
+    sections: [{ name: 'intro', n: 1, start: r3(START), end: r3(t0) }, ...Array.from({ length: loops }, (_, k) => ({ name: 'riff', n: k + 1, start: r3(t0 + k * span), end: k === loops - 1 ? length : r3(t0 + (k + 1) * span) }))],
+    lesson: { id: lesson.id, level, roots: null, bpm: 60 / beat, feel: 'rock' },
   };
 }
 
@@ -343,7 +435,11 @@ function voice(out, sr, t0, len, pitch, o = {}) {
       v += (Math.sin(ph[k]) / k) * Math.exp(-t * (1 / decay) * (1 + k * 0.45));
     }
     let env = Math.min(1, t / 0.004);
-    if (o.tremolo) env *= 0.55 + 0.45 * Math.abs(Math.cos(Math.PI * t * 7.5));
+    // tremolo: a fresh pick each stroke
+    if (o.tremolo) {
+      const u = (t * o.tremolo) % 1;
+      env *= 0.35 + 0.75 * Math.exp(-u * 2.2);
+    }
     if (t > len) env *= Math.max(0, 1 - (t - len) / (o.rel ?? 0.06));
     // the pick (none on a hammer-on or pull-off)
     const click = o.click ? o.click * Math.exp(-t / 0.0025) * Math.sin(i * 1.7) : 0;
@@ -351,43 +447,12 @@ function voice(out, sr, t0, len, pitch, o = {}) {
   }
 }
 
-/** The pitch curve of a charted note: bends, slides and vibrato. */
-function pitchCurve(note, midi) {
-  const pts = note.bends || [];
-  return (t) => {
-    let m = midi;
-    if (pts.length) {
-      let pt = 0;
-      let pv = 0;
-      let v = pts[pts.length - 1].step;
-      for (const p of pts) {
-        const at = p.t - note.t;
-        if (t <= at) {
-          v = at <= pt ? p.step : pv + ((p.step - pv) * (t - pt)) / (at - pt);
-          break;
-        }
-        pt = at;
-        pv = p.step;
-      }
-      m += v;
-    }
-    if (note.slideTo !== undefined && note.sus > 0) {
-      const a = note.sus * 0.45;
-      const b = note.sus * 0.85;
-      const k = Math.max(0, Math.min(1, (t - a) / (b - a)));
-      m += (note.slideTo - note.f) * k * k * (3 - 2 * k);
-    }
-    if (note.vibrato && t > 0.15) m += 0.3 * Math.sin(2 * Math.PI * 5.5 * (t - 0.15));
-    return m;
-  };
-}
-
 /**
  * The lesson's audio for the song player: a bar of sticks, a drum groove, the band's roots
  * (a bass under guitar lessons, soft chords over bass ones), and the guide playing your part.
- * guide: how loud the guide is (1 for Watch it, ~0.3 for Play it).
+ * guide: how loud the guide is (1 for Watch it, ~0.3 for Play it). solo: the guide alone.
  */
-export function lessonAudio(tab, { guide = 0.3, sr = 48000 } = {}) {
+export function lessonAudio(tab, { guide = 0.3, sr = 48000, solo = false } = {}) {
   const bassPart = tab.type === 'bass';
   const open = OPEN[bassPart ? 'bass' : 'guitar'];
   const cents = (tab.cents || 0) / 100;
@@ -400,20 +465,35 @@ export function lessonAudio(tab, { guide = 0.3, sr = 48000 } = {}) {
   const kit = new Float32Array(N);
   const band = new Float32Array(N);
   const part = new Float32Array(N);
-  // sticks, then a groove: kick on 1 and 3, snare on 2 and 4, eighth-note hats
+  // sticks, then a groove. rock: kick on 1 and 3, snare on 2 and 4, eighth-note hats; ballad: half time;
+  // shuffle: swung hats; funk: sixteenth hats and a pushed kick; metal: a kick on every eighth
   for (let i = 0; i < 4; i++) sticks(kit, sr, START + i * beat, 0.8, rand);
   const first = START + 4 * beat;
   const end = tab.length - 1.4;
-  for (let b = 0; first + b * beat < end; b++) {
-    const t = first + b * beat;
-    if (b % 2 === 0) kick(kit, sr, t, 0.9, rand);
+  const feel = tab.lesson.feel || 'rock';
+  const at = tab.beats.filter((b) => b.t >= first - 0.01 && b.t < end);
+  let inBar = -1;
+  at.forEach((b, i) => {
+    // (on the chart's own beats: a lick from a song follows that song)
+    inBar = b.m >= 0 ? 0 : inBar + 1;
+    const t = b.t;
+    const len = (at[i + 1] ? at[i + 1].t : t + beat) - t;
+    if (feel === 'ballad') {
+      if (inBar === 0) kick(kit, sr, t, 0.85, rand);
+      if (inBar === 2) snare(kit, sr, t, 0.4, rand);
+    } else if (inBar % 2 === 0) kick(kit, sr, t, 0.9, rand);
     else snare(kit, sr, t, 0.45, rand);
     hat(kit, sr, t, 0.22, rand);
-    hat(kit, sr, t + beat / 2, 0.14, rand);
-  }
+    if (feel === 'shuffle') hat(kit, sr, t + (len * 2) / 3, 0.16, rand);
+    else if (feel === 'funk') {
+      for (const [u, g] of [[0.25, 0.08], [0.5, 0.15], [0.75, 0.08]]) hat(kit, sr, t + len * u, g, rand);
+      if (inBar === 2) kick(kit, sr, t + len * 0.5, 0.6, rand);
+    } else hat(kit, sr, t + len / 2, 0.14, rand);
+    if (feel === 'metal') kick(kit, sr, t + len / 2, 0.55, rand);
+  });
   // the band: the root of each bar
-  const roots = (tab.lesson.roots || ['A']).map((r) => ROOT[r] ?? 45);
-  for (let bar = 0; first + bar * 4 * beat < end; bar++) {
+  const roots = (tab.lesson.roots || []).map((r) => ROOT[r] ?? 45);
+  for (let bar = 0; roots.length && first + bar * 4 * beat < end; bar++) {
     const t = first + bar * 4 * beat;
     const m = roots[bar % roots.length] + shift;
     if (bassPart) {
@@ -425,23 +505,38 @@ export function lessonAudio(tab, { guide = 0.3, sr = 48000 } = {}) {
     }
   }
   // the guide: your part, exactly as charted
-  const midiOf = (s, f) => open[s] + (Number(tab.tuning[s]) || 0) + f + cents;
+  const midiOf = (s, f) => open[s] + (Number(tab.tuning[s]) || 0) + (f === 0 && tab.capo ? tab.capo : f) + cents;
+  const BELL = { 12: 12, 7: 19, 5: 24 }; // what a natural harmonic sounds, above the open string
   const opts = (nt) => ({
     amp: bassPart ? 0.55 : 0.42,
     harm: bassPart ? 4 : 7,
     decay: nt.palmMute ? 0.09 : bassPart ? 1.2 : 1.6,
     click: nt.hammerOn || nt.pullOff ? 0 : nt.slap ? 0.12 : nt.pop ? 0.1 : 0.05,
-    tremolo: !!nt.tremolo,
+    tremolo: nt.tremolo ? tremoloRate(tab.beats, nt.t) : 0,
     rel: nt.palmMute ? 0.02 : 0.06,
   });
   const lenOf = (nt, next) => Math.max(0.12, nt.sus > 0 ? nt.sus : Math.min(beat * 0.9, (next ?? nt.t + beat) - nt.t - 0.02));
-  tab.notes.forEach((nt, i) => {
-    const next = tab.notes[i + 1] ? tab.notes[i + 1].t : null;
-    voice(part, sr, nt.t, lenOf(nt, next), pitchCurve(nt, midiOf(nt.s, nt.f)), opts(nt));
+  // each note as it should sound, bend for bend (a held-on part carries the note before on: no new pick)
+  const T = tab.notes.map((x, i) => ({ id: i, t: x.t, sus: x.sus || 0, linked: !!x.linked, notes: [{ ...x, midi: 0 }] }));
+  linkChains(T);
+  const spots = new Map(findSpots(T).map((x) => [x.id, x]));
+  T.forEach((tg, i) => {
+    const nt = tg.notes[0];
+    if (nt.linked && nt.parent) return;
+    if (nt.mute) return void voice(part, sr, nt.t, 0.04, () => midiOf(nt.s, nt.f), { ...opts(nt), decay: 0.02, click: 0.12, rel: 0.01, amp: 0.2 });
+    const next = T.slice(i + 1).find((x) => !x.linked);
+    const last = (nt.chain || [])[(nt.chain || []).length - 1];
+    const len = last ? last.t + (last.sus || 0) - nt.t : lenOf(nt, next ? next.t : null);
+    const spot = spots.get(i) || { nt, segs: [{ nt, t: nt.t, end: nt.t + (nt.sus || len) }] };
+    const m = midiOf(nt.s, nt.f) + (nt.harmonic && BELL[nt.f] ? BELL[nt.f] - nt.f : 0);
+    voice(part, sr, nt.t, len, (t) => m + wantAt(spot, nt.t + t, true), opts(nt));
   });
   for (const ce of tab.chordEvents) {
-    ce.strings.forEach((st, j) => voice(part, sr, ce.t + j * 0.012, Math.max(0.15, ce.sus || beat * 0.9), () => midiOf(st.s, st.f), { ...opts(st), amp: 0.22 }));
+    ce.strings.forEach((st, j) => (st.mute
+      ? voice(part, sr, ce.t + j * 0.006, 0.03, () => midiOf(st.s, st.f), { ...opts(st), decay: 0.02, click: 0.05, rel: 0.01, amp: 0.1 })
+      : voice(part, sr, ce.t + j * 0.012, Math.max(0.15, ce.sus || beat * 0.9), () => midiOf(st.s, st.f), { ...opts(st), amp: 0.22 })));
   }
+  if (solo) for (const x of [kit, band]) x.fill(0);
   // mix: drums centre, band a little left, the guide a little right, a small room on it all
   const send = new Float32Array(N);
   for (let i = 0; i < N; i++) {

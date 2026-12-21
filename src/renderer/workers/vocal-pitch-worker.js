@@ -35,7 +35,7 @@ self.onmessage = async (e) => {
     if (modelUrl) {
       try {
         const run = await singerModel(modelUrl);
-        const track = await trackWithModel(resample(read, sampleRate, frames), run, (p) => self.postMessage({ id, progress: p }));
+        const track = await trackWithModel(resample(read, sampleRate, frames), run, (p, piece) => self.postMessage({ id, progress: p, piece: wantTrack ? piece : undefined }));
         // 4.56: the whole line, for the Melody piano part to read its own notes from
         if (wantTrack) {
           self.postMessage({ id, notes: [], line: null, track, by: 'model' }, [track.midi.buffer, track.clear.buffer]);

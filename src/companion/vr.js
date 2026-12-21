@@ -1224,7 +1224,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     // the sign
     const say = {};
     const find = FINDING[is.state];
-    if (p.writing) say.look = { title: 'Writing the piano part', sub: 'the song starts by itself when it’s ready', share: 0 };
+    if (p.writing) say.look = { title: 'Creating your piano part', sub: 'the song starts by itself when it’s ready', share: 0 };
     else if (inVr && find && ['look', 'plug', 'hands'].includes(is.state) && !(st && st.playing)) say.look = { title: find[0], sub: find[1], share: Math.round(is.share * 7) / 7 };
     else {
       const cs = p.chords || [];
