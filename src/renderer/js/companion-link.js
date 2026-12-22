@@ -13,6 +13,7 @@ import { keyboard } from './midi.js';
 import { headSound } from './headsound.js';
 import { pianoSound } from './pianosound.js';
 import { pieces, playPiece } from './pieces.js';
+import { lyricsLate } from './lyricstage.js';
 
 let clients = 0;
 let timer = 0;
@@ -83,6 +84,7 @@ function snapshot() {
     pos: engine ? engine.position || 0 : 0,
     playing: !!(engine && engine.playing),
     speed: (engine && engine.speed) || 1,
+    lyricMs: lyricsLate() || undefined, // the Words timing slider
     phase: info.phase || null,
     part: stage.partLabel ? stage.partLabel() || null : null,
     notice: notice(),
@@ -149,8 +151,7 @@ let linesOut = [];
 function linesFor(lines) {
   if (linesOf === lines) return linesOut;
   linesOf = lines;
-  const r2 = (x) => Math.round((Number(x) || 0) * 100) / 100;
-  linesOut = (lines || []).filter((l) => l.words && l.words.length).map((l) => l.words.map((w) => [r2(w.t), r2(w.d), w.text, w.joined ? 1 : 0]));
+  linesOut = (lines || []).filter((l) => l.words && l.words.length).map((l) => l.words.map((w) => [r3(w.t), r3(w.d), w.text, w.joined ? 1 : 0]));
   return linesOut;
 }
 // 4.61: a note heard right goes to the headset at once: [its id, early -1, on time 0, late 1]

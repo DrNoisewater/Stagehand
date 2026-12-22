@@ -546,6 +546,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   lyricMesh.visible = false;
   base.add(lyricMesh);
   const lyricPane = createLyricPane(lyric);
+  const wordsLate = (st) => (((st && st.lyricMs) || 0) / 1000) * ((st && st.speed) || 1); // the PC's Words timing slider
   let hasWords = false; // this song has words: the score sits higher
   function drawHud(now) {
     const st = getState();
@@ -1532,7 +1533,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       let j = i + 1;
       while (j < cs.length && i >= 0 && cs[j][1] === cs[i][1]) j++;
       if (cs[j] && cs[j][0] - now < 6) say.next = cs[j][1];
-      const w = lines && lines.length ? null : wordsNow(p, now);
+      const w = lines && lines.length ? null : wordsNow(p, now - wordsLate(st));
       if (w) say.words = w;
       const ps = st && st.pscore;
       if (ps && ps.judged) (say.score = `${Math.round(ps.acc * 100)}%`), (say.streak = ps.streak);
@@ -1542,7 +1543,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       else if (inVr && ['found', 'back', 'settle', 'look', 'plug'].includes(is.state)) say.note = is.state === 'found' || is.state === 'back' ? `✓ ${find[0]}` : `${find[0]}: ${find[1]}`;
     }
     piano.say(say);
-    piano.words(say.look !== undefined ? null : lines, now);
+    piano.words(say.look !== undefined ? null : lines, now - wordsLate(st));
     // the floating buttons, off the piano's left end
     if (!menuOpen) {
       const m = compose(at, { x: -(piano.half + 0.24) * (at.scale || 1), y: 0.13, z: -0.05, yaw: 0 });
@@ -1567,7 +1568,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     hudMesh.visible = !onPiano; // (the piano has its own sign)
     const sung = show && !!(ch.lyrics && ch.lyrics.length);
     if (sung !== hasWords) (hasWords = sung), place();
-    lyricMesh.visible = sung && lyricPane.update(ch.lyrics, now);
+    lyricMesh.visible = sung && lyricPane.update(ch.lyrics, now - wordsLate(st));
     if (!onPiano && pillMoved) (pillMoved = false), place();
     setVenue((ch && ch.venue) || 'warehouse');
     venue.visible = !passthrough;

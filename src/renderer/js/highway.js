@@ -9,7 +9,7 @@ import { APPROACH_UNITS, approachDepth, chordSpan, isChordRepeat } from './highw
  */
 import { visualTime, sustainIndex, firstSustain, noteEnd, matchTiming, attackAgo } from './highway-timing.js';
 import { api } from './api.js';
-import { createLyricStage } from './lyricstage.js';
+import { createLyricStage, lyricLines, lyricsTimingRow } from './lyricstage.js';
 import { h, icon, esc, showMenu, toast, instrumentTag, stemsLeft } from './ui.js';
 import { rig, TONES } from './rig.js';
 import { songToneChoice, saveToneChoice } from './tab.js';
@@ -519,6 +519,7 @@ export function createHighway(stage) {
       group('Show',
         toggle('Lyrics', prefs.lyrics !== false, () => setPref('lyrics', prefs.lyrics === false)),
         toggle('Chord names', prefs.chordNames !== false, () => setPref('chordNames', prefs.chordNames === false))),
+      lyricsTimingRow(H.lyricLines),
       hitFeelRow(),
       group('Effects',
         toggle('Fire on a streak', prefs.fx, () => setPref('fx', !prefs.fx)),
@@ -1720,7 +1721,7 @@ export function createHighway(stage) {
       rig.setTempoFromBeats(H.tab.beats); // 4.20: Invader's Sync follows the song's beat
       H.scoringShift=tuneShift.st=rig.dropAmount();
       H.targets = buildTargets(H.tab);
-      H.lyricLines = buildLyrics(H.tab.lyrics || []);
+      H.lyricLines = lyricLines(H.tab.lyrics, { written: !!song.piece });
       sing.setSong(song, H.tab.lyrics || []);
       keys.setSong(song);
       showMsg(null);
@@ -1877,31 +1878,10 @@ export function createHighway(stage) {
     return t;
   }
 
-  /** Lyrics as lines of words ("+" ends a line, "-" joins syllables), for the karaoke line. */
-  function buildLyrics(ly) {
-    const lines = [];
-    let cur = null;
-    for (let i = 0; i < ly.length; i++) {
-      const w = ly[i];
-      const raw = String(w.w || '');
-      const end = raw.endsWith('+');
-      const clean = raw.replace(/\+$/, '');
-      const joined = clean.endsWith('-');
-      const text = joined ? clean.slice(0, -1) : clean;
-      if (!cur || (cur.words.length && (w.t - cur.t1 > 3 || (cur.words.length >= 12 && !cur.words[cur.words.length - 1].joined)))) {
-        cur = { t0: w.t, t1: w.t + (w.d || 0.3), words: [] };
-        lines.push(cur);
-      }
-      cur.words.push({ t: w.t, d: Math.max(0.15, w.d || 0.3), text, joined });
-      cur.t1 = w.t + Math.max(0.15, w.d || 0.3);
-      if (end) cur = null;
-    }
-    return lines;
-  }
   function updateLyrics(t) {
     const L = H.lyricLines || [];
     if (lyricStage.lines !== L) lyricStage.set(L);
-    lyricStage.update(t, prefs.lyrics !== false && !sing.active && !(keys.active && keys.state.loading)); // (Sing has its own words; the wait card needs the room)
+    lyricStage.update(t, prefs.lyrics !== false && !sing.active && !(keys.active && keys.state.loading), (H.preview ? H.preview.engine : stage.engine).speed); // (Sing has its own words; the wait card needs the room)
   }
 
   function instrument() {

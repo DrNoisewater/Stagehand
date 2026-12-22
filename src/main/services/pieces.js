@@ -174,9 +174,12 @@ class Pieces extends EventEmitter {
       for (let x = k; x < stop; x += (DIV * 4) / b) beats.push({ t: lead + seconds(p, x), m: x === k ? bar : -1 });
       k = stop;
     }
-    // words written under the tune: each lasts to the next one (or a second or so)
+    // words written under the tune: each lasts as long as its note is held, or a second or so, and at most to the next word
+    const held = new Map();
+    for (let i = 0; i < p.notes.length; i += 5) if (p.notes[i + 3] === 1) held.set(p.notes[i], Math.max(held.get(p.notes[i]) || 0, p.notes[i + 1]));
+    const long = (k) => seconds(p, k + (held.get(k) || 0)) - seconds(p, k);
     const at = p.words.map(([k]) => lead + seconds(p, k));
-    const lyrics = p.words.map(([, w], j) => ({ t: at[j], d: Math.max(0.15, Math.min(1.2, (at[j + 1] ?? Infinity) - at[j])), w }));
+    const lyrics = p.words.map(([k, w], j) => ({ t: at[j], d: Math.max(0.15, Math.min(Math.max(1.2, long(k)), (at[j + 1] ?? Infinity) - at[j])), w }));
     // a line ends where a singer breathes: after a comma or a stop, or before a word with a capital (once it's long enough)
     for (let j = 0, long = 0; j < lyrics.length; j++) {
       const w = lyrics[j].w;
