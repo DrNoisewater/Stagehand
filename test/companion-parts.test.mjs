@@ -131,3 +131,42 @@ test('the headset hears the parts, picks one, starts over and changes the speed'
   assert.equal(cmds.length, 0);
   await c.stop();
 });
+
+test('4.62: a headset that goes quiet or drops out in the song stops it; one at the desk, or that left VR, doesn’t', async () => {
+  const c = await make();
+  const cmds = [];
+  c.on('cmd', (m) => cmds.push(m.type));
+  const playing = () => c.pushState({ song: SUGAR, pos: 12, playing: true, speed: 1, partId: 'arr-lead', at: nowMs() });
+  // only the page open, not in VR: closing it is nobody's business
+  let q = await headset(c);
+  playing();
+  q.conn.close();
+  await wait(80);
+  assert.deepEqual(cmds, []);
+  // in VR, then gone
+  q = await headset(c);
+  q.send({ type: 'vr', on: true });
+  await wait(50);
+  playing();
+  q.conn.close();
+  await wait(80);
+  assert.deepEqual(cmds, ['pause']);
+  // Leave VR first: the song goes on
+  q = await headset(c);
+  q.send({ type: 'vr', on: true });
+  q.send({ type: 'vr', on: false });
+  await wait(50);
+  playing();
+  q.conn.close();
+  await wait(80);
+  assert.deepEqual(cmds, ['pause']);
+  // asleep: the link is open, but not a word for five seconds
+  q = await headset(c);
+  q.send({ type: 'vr', on: true });
+  await wait(50);
+  playing();
+  for (const x of c.conns) x.heard -= 6000;
+  await wait(1200);
+  assert.deepEqual(cmds, ['pause', 'pause']);
+  await c.stop();
+});
