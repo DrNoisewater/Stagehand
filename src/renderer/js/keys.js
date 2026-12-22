@@ -12,7 +12,7 @@
 import { createSketch } from './pianosketch.js';
 import { api } from './api.js';
 import { on } from './store.js';
-import { h, icon, showMenu } from './ui.js';
+import { h, icon, showMenu, stemsLeft } from './ui.js';
 import { keyboard } from './midi.js';
 import { pianoSound, SOUNDS, FUNNY, SOUND_GROUPS } from './pianosound.js';
 import { pianoDials } from './pianotone.js';
@@ -367,8 +367,19 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
 
   /** 4.56.1: the wait card, and the song held until the part is ready (then it plays, every time). */
   function paintWait() {
-    wait.hidden = !(S.loading && live());
-    if (!wait.hidden) {
+    wait.hidden = !((S.loading || S.split) && live());
+    if (!wait.hidden && S.split) {
+      // the stems come first: this card says how far along they are, so there's never a second card
+      const st = S.split;
+      const pct = st.state === 'running' && st.progress > 0 ? Math.min(1, st.progress) : null;
+      const left = pct === null ? '' : stemsLeft(st);
+      waitTitle.textContent = S.arr && !S.loading ? 'Your piano part is ready' : 'Creating your piano part';
+      waitStep.textContent = st.state === 'ready' ? 'Loading the stems…' : st.state === 'queued' ? 'Waiting to split the stems…' : pct === null ? 'Splitting the stems…' : `Splitting the stems · ${Math.round(pct * 100)}%${left ? ` · ${left}` : ''}`;
+      waitBar.classList.toggle('busy', pct === null);
+      waitFill.style.width = pct === null ? '' : `${Math.round(pct * 1000) / 10}%`;
+      waitGo.hidden = false;
+      waitNote.textContent = 'The song starts by itself when it’s ready';
+    } else if (!wait.hidden) {
       const j = S.waitJob;
       const pct = j && Number.isFinite(j.progress) ? Math.max(0, Math.min(1, j.progress)) : null;
       waitTitle.textContent = 'Creating your piano part';
@@ -388,7 +399,13 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     S.held = false;
     if (play && !stage.engine.playing) stage.toggle();
   }
-  waitGo.onclick = () => (release(), (stage.engine.playing || stage.toggle()), paintWait());
+  waitGo.onclick = () => {
+    const split = S.split;
+    S.split = null;
+    if (split) (S.hold = S.held = false), stage.playNow();
+    else release(), stage.engine.playing || stage.toggle();
+    paintWait();
+  };
   import('./activity.js').then(({ watchJobs }) => watchJobs((j) => {
     if (!S.loading || !S.song || !String(j.id).endsWith(S.song.id)) return;
     S.waitJob = ['running', 'queued', 'finalizing'].includes(j.state) ? j : null;
@@ -1457,6 +1474,16 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     score() {
       const j = S.judge;
       return live() && j && j.judged && !watching() ? { acc: j.accuracy, streak: j.streak, judged: j.judged } : null;
+    },
+    /** The song whose piano part this is. */
+    get songId() {
+      return S.song ? S.song.id : null;
+    },
+    /** The song is waiting for its stems ({ state, progress, … }), or null: shown on the piano's own card. */
+    split(st) {
+      if (!st && !S.split) return;
+      S.split = st || null;
+      paintWait();
     },
     /** 4.58: true while Wait for me holds the song. */
     waiting: () => !!(live() && S.stuck),

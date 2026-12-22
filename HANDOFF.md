@@ -47,6 +47,14 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
+### After 4.61.0 (2026-12-22; not released, not tried)
+
+**Asked:** give the piano wait screen the app's old analogue, tongue-in-cheek look (they love the picture itself); show mock-ups. And: picking Piano still pops up the stem splitter card first.
+**Changed:** the piano's card is now the only one while a piano song waits: it shows the stem splitting too (`split()` in `keys.js`, `onPiano()` in `highway.js` `renderStatus`). "Play now" on it starts the full mix.
+**Mock-ups:** the user's artifact "Piano wait screen mock-ups" (its `skins.js`, `kit.js`): the same live picture in three housings: Night shift (the Unmixer's bench; recommended), The amp, Haunted piano. Nothing built in the app yet: waiting for the user's pick. `sketch.js` there shows the few changes `pianosketch-draw.js` needs (colours handed in, picture only, an `on` call with what it hears).
+**Checked:** `test/keys.test.mjs` only; the card change not seen on screen.
+**Ask the user:** which housing; does the splitter card stay away now.
+
 ### 4.61.0 — Sheet music, a pianist on the beat, hits you can see, new lyrics, all of it in the headset (2026-12-22; not tried)
 
 **Asked:** the piano wait screen as “audio tech magic”; the pianist drifts, piles notes up, follows the singer’s bum-bum-bum; CustomsForge at once in searches; a robust way to get piano arrangements and a new piano home, with a preview (“nobody knows these by name”); more GPU; clearer hits on the highway, a ghost menu for the volumes; quick lows/highs; better lyrics; keep the rock satire; the same in VR; the VR piano’s trail much flatter, like PianoVision.

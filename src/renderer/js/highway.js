@@ -54,7 +54,7 @@ import { openNeckView, neckOpen } from './neckview.js';
 import { paintSpeedChip, openSpeedPopover, createRepeatBar } from './speedpop.js';
 import { openToneMenu } from './tonemenu.js';
 import { createSing, notesFromStem, singerTrack } from './singlane.js';
-import { createKeys } from './keys.js';
+import { createKeys, keysPrefs } from './keys.js';
 import { loadPianoParts } from './piano-solo.js';
 
 const STRING = ['#ff4b55', '#ffcf3a', '#3da5ff', '#ff9a3c', '#45d07c', '#b67dff'];
@@ -260,6 +260,7 @@ export function createHighway(stage) {
     onShow: (on) => {
       root.classList.toggle('hw-keys-on', on);
       asideChanged();
+      renderStatus();
     },
   });
   sing.kchip.after(keys.chip);
@@ -1743,12 +1744,27 @@ export function createHighway(stage) {
     statusBox.replaceChildren();
   }
 
+  /** Is this song on the piano, or about to open there? */
+  function onPiano(id) {
+    if (state.modeNext && state.modeNext.id === id) return state.modeNext.mode === 'piano';
+    return keys.songId === id ? keys.active : !!(keysPrefs().on || {})[id];
+  }
   /** The panel in the middle when the song can't play yet, and why. */
   function renderStatus() {
     const info = stage.loadInfo ? stage.loadInfo() : null;
     if (!H.open || !info || !info.song || H.training) {
       statusBox.hidden = true;
       dropWaitCard();
+      keys.split(null);
+      return;
+    }
+    // on the piano there's one card, the piano's own, from the first moment: it shows the stems too
+    const mine = info.waiting && onPiano(info.song.id);
+    keys.split(mine && keys.songId === info.song.id ? info.waiting : null);
+    if (mine || (info.phase === 'loading' && keys.songId === info.song.id && keys.active && keys.state.loading)) {
+      dropWaitCard();
+      statusBox.hidden = true;
+      statusBox.dataset.key = '';
       return;
     }
     const title = esc(info.song.title || 'this song');
