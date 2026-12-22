@@ -1,97 +1,154 @@
 /**
- * 4.61: the lyrics while you play (highway and piano). The line being sung stands big, each word filling with
- * light for as long as it's sung and lifting while it is; the next line waits under it and moves up when its turn
- * comes. After a break in the singing, three lights count you in.
+ * The lyrics while you play (highway and piano). One line stands up front; the word being sung turns gold at once and a
+ * bar runs under it for as long as it's sung. The next line waits small underneath and moves up when its turn comes.
+ * After a break in the singing, three lights count you in.
  *
- * lines: [{ t0, t1, words: [{ t, d, text, joined }] }] (joined: the next word is the rest of this one).
+ * Which line and how far is worked out from the clock alone (lyric-lines.js), so a jump, a pause, a loop or a change of
+ * speed is right on the very next picture. Your own nudge (words sooner or later) is kept here and used here.
  */
 import { h } from './ui.js';
+import { lyricLines, checkLyrics, lineAt, sungPart, textOf, wordsTime, clampLate, LEAD, BREAK, LATE_MAX, LATE_STEP } from './lyric-lines.js';
 
-const LEAD = 3; // seconds the line shows before its first word, after a break
-const BREAK = 3.5; // a gap this long gets the lights
+export { lyricLines, checkLyrics };
 
+// ------------------------------------------------------------ your nudge --
+const KEY = 'stagehand.lyricsLate';
+let late = 0;
+try {
+  late = clampLate(localStorage.getItem(KEY));
+} catch (_) {}
+/** How much later the words come than the song's own times, in ms (less than 0: sooner). For the headset too. */
+export const lyricsLate = () => late;
+export function setLyricsLate(ms) {
+  late = clampLate(ms);
+  try {
+    if (late) localStorage.setItem(KEY, String(late));
+    else localStorage.removeItem(KEY);
+  } catch (_) {}
+}
+const lateText = (ms) => (ms ? `${Math.abs(ms)} ms ${ms > 0 ? 'later' : 'sooner'}` : 'In time');
+
+/** The Words timing slider, ready for a menu. lines: the song's, to say when its own times are rough. */
+export function lyricsTimingRow(lines) {
+  const say = h('b.lys-late-say', { text: lateText(late) });
+  const r = h('input', { type: 'range', min: String(-LATE_MAX), max: String(LATE_MAX), step: String(LATE_STEP), value: String(late), 'aria-label': 'Words sooner or later', 'aria-valuetext': lateText(late) });
+  const zero = h('button', { type: 'button', text: 'Reset', hidden: !late });
+  const set = (ms) => {
+    setLyricsLate(ms);
+    r.value = String(late);
+    r.setAttribute('aria-valuetext', lateText(late));
+    say.textContent = lateText(late);
+    zero.hidden = !late;
+  };
+  r.oninput = () => set(r.value);
+  r.ondblclick = zero.onclick = () => set(0);
+  return h('div.hw-opt-group.hl-looks.lys-late', null, h('span.hw-opt-label', { text: 'Words timing' }), h('div.lys-late-row', null, h('span', { text: 'Sooner' }), r, h('span', { text: 'Later' })), h('div.lys-late-row', null, say, zero),
+    h('small', { text: lines && lines.rough ? `${lines.rough}, so some may still be off.` : 'If the words are always early or late on your speakers or TV, move them here.' }));
+}
+
+// ------------------------------------------------------------ the line itself --
 export function createLyricStage() {
   const el = h('div.hw-lyrics.lys', { hidden: true, 'aria-live': 'off' });
   let lines = [];
-  let shown = -2;
-  let from = 0; // where to look from (the song mostly runs forwards)
-  let words = []; // the line on show: { t, d, el, lit, p }
+  let shown = -1; // the line that's built
+  let last = NaN; // the song's moment in the picture before
+  let words = []; // the line on show, by syllable: { w, el, bar, p }
+  let wholes = []; // and by whole word: { el, from, to, on }
+  let row = null;
+  let next = null;
   let count = null;
   let lights = [];
+  let room = 0; // the window's width the line was fitted for
 
-  const textOf = (line) => line.words.map((w, i) => w.text + (w.joined || i === line.words.length - 1 ? '' : ' ')).join('');
-
-  function build(i) {
+  /** jump: it's just there; otherwise it moves up (flow) or, after a break, fades in. */
+  function build(i, jump) {
     const line = lines[i];
-    const row = h('div.lys-now');
+    row = h('div.lys-now');
     words = [];
-    // syllables of one word stay together, so a word never breaks across two rows
-    let whole = null;
+    wholes = [];
+    let whole = null; // (the bars of a word's syllables stay until the whole word is done)
     line.words.forEach((w, k) => {
-      if (!whole) row.append((whole = h('span.lys-word')));
-      const lit = h('i', { text: w.text, 'aria-hidden': 'true' });
-      const s = h('span.lys-syl', null, w.text, lit);
-      whole.append(s);
+      if (!whole) {
+        wholes.push((whole = { el: h('span.lys-word'), from: w.t, to: 0, on: false }));
+        row.append(whole.el);
+      }
+      const bar = h('i', { 'aria-hidden': 'true' });
+      const s = h('span.lys-syl', null, w.text, bar);
+      whole.el.append(s);
+      whole.to = w.t + w.d;
+      words.push({ w, el: s, bar, p: -1 });
       if (!w.joined || k === line.words.length - 1) {
         whole = null;
         row.append(' ');
       }
-      words.push({ t: w.t, d: w.d, el: s, lit, p: -1 });
     });
-    const gap = line.t0 - (lines[i - 1] ? lines[i - 1].t1 : -99);
+    const gap = line.t0 - (i ? lines[i - 1].t1 : -99);
     lights = gap >= BREAK ? [0, 1, 2].map(() => h('i')) : [];
     count = lights.length ? h('div.lys-count', { 'aria-hidden': 'true' }, ...lights) : null;
-    const next = lines[i + 1] && lines[i + 1].t0 - line.t1 < 8 ? h('div.lys-next', { text: textOf(lines[i + 1]) }) : null;
-    // straight on from the line before: it moves up into its place; after a break it fades in
-    el.classList.toggle('flow', i === shown + 1 && gap < BREAK);
-    el.classList.toggle('long', textOf(line).length > 44);
-    el.replaceChildren(...[count, row, next].filter(Boolean));
-    row.animate && el.classList.contains('flow') && !matchMedia('(prefers-reduced-motion: reduce)').matches && row.animate([{ transform: 'translateY(62%) scale(0.62)', opacity: 0.6 }, { transform: 'none', opacity: 1 }], { duration: 220, easing: 'cubic-bezier(.2,.8,.3,1)' });
+    const after = lines[i + 1];
+    next = after && after.t0 - line.t1 < 8 ? h('div.lys-next', { text: textOf(after.words) }) : null;
+    // said once, with the first line
+    const rough = i === 0 && lines.rough ? h('div.lys-rough', { text: lines.rough }) : null;
+    const flow = !jump && i === shown + 1 && gap < BREAK;
+    el.classList.toggle('fade', !jump && !flow);
+    el.replaceChildren(...[count, row, next, rough].filter(Boolean));
+    if (flow && row.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) row.animate([{ transform: 'translateY(38%)', opacity: 0.7 }, { transform: 'none', opacity: 1 }], { duration: 120, easing: 'ease-out' });
     shown = i;
+    room = 0;
   }
+
+  /** One line stays one line: a long one is set a little smaller. */
+  function fit() {
+    room = innerWidth;
+    for (const x of [row, next]) {
+      if (!x) continue;
+      x.style.removeProperty('--fit');
+      const k = x.clientWidth / Math.max(1, x.scrollWidth);
+      if (k < 1) x.style.setProperty('--fit', Math.max(0.5, k * 0.995).toFixed(3));
+    }
+  }
+
+  const hide = () => {
+    el.hidden = true;
+    shown = -1;
+  };
 
   return {
     el,
     set(list) {
       lines = list || [];
-      shown = -2;
-      from = 0;
-      el.hidden = true;
+      last = NaN;
+      hide();
       el.replaceChildren();
     },
     get lines() {
       return lines;
     },
-    /** Every frame: t the picture's clock; on: false while the lyrics step aside. */
-    update(t, on = true) {
-      if (!on || !lines.length) return void (el.hidden || (el.hidden = true));
-      if (from >= lines.length || lines[from].t0 > t) from = 0;
-      while (from + 1 < lines.length && lines[from + 1].t0 <= t) from++;
-      // the line stays until its last word is done; then the next one moves up, early enough to read
-      let i = from;
-      const gap = lines[i].t0 > t ? lines[i].t0 - t : 0;
-      if (gap > LEAD) i = -1;
-      else if (!gap && t > lines[i].t1 + 0.1 && lines[i + 1] && lines[i + 1].t0 - t < Math.max(2.5, LEAD)) i++;
-      const line = i >= 0 ? lines[i] : null;
-      if (!line || t > line.t1 + 1.2) return void (el.hidden || (el.hidden = true));
-      if (el.hidden) {
-        el.hidden = false;
-        if (i !== shown) shown = -2;
-      }
-      if (i !== shown) build(i);
+    /** Every picture. clock: the song's moment in it; on: false while the lyrics step aside; speed: the practice speed. */
+    update(clock, on = true, speed = 1) {
+      const t = wordsTime(clock, late, speed);
+      const jump = !(t > last - 0.05 && t - last < 0.4); // (a seek, a loop's start, or the first picture)
+      last = t;
+      const { i, wait } = on ? lineAt(lines, t) : { i: -1, wait: 0 };
+      if (i < 0) return void (el.hidden || hide());
+      // after a jump the line is made afresh, so nothing fades over from where the song was
+      if (i !== shown || jump) build(i, jump);
+      el.hidden = false;
       if (count) {
-        const left = line.t0 - t;
-        lights.forEach((x, k) => x.classList.toggle('on', left <= LEAD - k && left > 0));
-        count.classList.toggle('gone', left <= 0);
+        lights.forEach((x, k) => x.classList.toggle('on', wait > 0 && wait <= LEAD - k));
+        count.classList.toggle('gone', wait <= 0);
       }
-      for (let k = 0; k < words.length; k++) {
-        const w = words[k];
-        const p = t <= w.t ? 0 : t >= w.t + w.d ? 1 : (t - w.t) / w.d;
-        if (p === w.p) continue;
-        w.p = p;
-        w.lit.style.setProperty('--x', p.toFixed(3)); // how much of the word is lit (its edge is soft)
-        w.el.className = p <= 0 ? 'lys-syl' : p >= 1 ? 'lys-syl sung' : w.d > 0.7 ? 'lys-syl now held' : 'lys-syl now';
+      for (const x of words) {
+        const p = sungPart(x.w, t);
+        const is = p >= 1 ? 'lys-syl sung' : t >= x.w.t ? 'lys-syl now' : 'lys-syl';
+        if (x.is !== is) x.el.className = x.is = is;
+        if (p !== x.p) x.bar.style.transform = `scaleX(${(x.p = p).toFixed(3)})`;
       }
+      for (const x of wholes) {
+        const now = t >= x.from && t < x.to;
+        if (now !== x.on) x.el.classList.toggle('on', (x.on = now));
+      }
+      if (room !== innerWidth) fit(); // (last: measuring earlier would make the words fade in from how they were made)
     },
   };
 }
