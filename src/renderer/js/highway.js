@@ -56,7 +56,7 @@ import { paintSpeedChip, openSpeedPopover, createRepeatBar } from './speedpop.js
 import { openToneMenu } from './tonemenu.js';
 import { createSing, notesFromStem, singerTrack, readerCalm } from './singlane.js';
 import { createKeys } from './keys.js';
-import { want, picked, setPick, playingAs, pickOf, instrumentOf, canPlay, INSTRUMENTS } from './pick.js';
+import { want, picked, setPick, playingAs, pickOf, instrumentOf, canPlay, INSTRUMENTS, vocalsItem } from './pick.js';
 import { loadPianoParts } from './piano-solo.js';
 
 const STRING = ['#ff4b55', '#ffcf3a', '#3da5ff', '#ff9a3c', '#45d07c', '#b67dff'];
@@ -345,8 +345,8 @@ export function createHighway(stage) {
     voiceBox.hidden = only; // (it is the vocals)
     voiceBtn.disabled = !words;
     voiceBtn.setAttribute('aria-pressed', String(on));
-    setHtml(voiceBtn, 'voice', `${icon('mic')}<span>${words ? `Vocals ${on ? 'on' : 'off'}` : 'No words'}</span>`);
-    voiceBtn.title = !words ? 'This song has no words in it' : on ? 'You sing too. Click to only play' : 'Click to sing too, into a microphone, while you play';
+    setHtml(voiceBtn, 'voice', `${icon('mic')}<span>${!words ? 'No words' : on ? 'Vocals on' : 'Add vocals'}</span>`);
+    voiceBtn.title = !words ? 'This song has no words in it' : on ? 'Someone sings too. Click to only play' : 'Click to sing while you play, or let someone else take the microphone';
     mixer.paint();
     (only ? instBox : voiceBox).append(sing.chip); // its options sit with whichever button it belongs to
   }
@@ -368,7 +368,7 @@ export function createHighway(stage) {
       const ok = canPlay(s, k);
       return { label: ok ? name : `${name} (not in this file)`, icon: ic, hint: at === k ? '✓' : '', disabled: !ok, onClick: () => choose({ i: k }) };
     });
-    showMenu(r.left, r.bottom + 6, [{ heading: true, label: 'Play on' }, ...strings, ...gone, ...rest]);
+    showMenu(r.left, r.bottom + 6, [{ heading: true, label: 'Play on' }, ...strings, ...gone, ...rest, '-', vocalsItem({ i: sing.karaoke ? 'voice' : 'any', v: sing.active, words: !!(H.tab && H.tab.lyrics && H.tab.lyrics.length) }, () => choose({ v: !sing.active }))]);
   };
   let wasAside = false;
   /** Karaoke or Piano came on or went away. */

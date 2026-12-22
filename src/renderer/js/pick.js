@@ -88,6 +88,11 @@ export function pickFor(s, p = pick) {
   return { i, v: !!p.v && i !== 'voice' && !!m.words, ok, words: !!m.words, why: ok ? '' : m.noAudio ? 'Its audio wasn’t found.' : NONE[i] };
 }
 
+/** The line under the instruments that adds singing to them, or takes it away. p: { i, v, words } */
+export function vocalsItem(p, onClick) {
+  const only = p.i === 'voice';
+  return { label: only ? 'You’re singing' : !p.words ? 'No words to sing in this file' : 'Vocals too: you, or a friend', icon: 'mic', hint: p.v || only ? '✓' : '', disabled: only || !p.words, onClick };
+}
 /** How the play screen is asked for it (state.modeNext): { id, mode, part, vocals }. A song without the part opens on what it has. */
 export function modeOf(s, p = pick) {
   const r = pickFor(s, p);

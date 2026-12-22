@@ -2475,8 +2475,9 @@ button.sg-label:hover { color: var(--ink); }
 .pick .btn svg { width: 14px; height: 14px; flex: none; }
 .pick .btn svg:last-child:not(:first-child) { width: 10px; height: 10px; opacity: 0.7; }
 .pick .pick-inst { border-color: color-mix(in srgb, var(--tungsten) 55%, transparent); }
-.pick .pick-voice { color: var(--ink-3); }
-.pick .pick-voice[aria-pressed='true'] { color: var(--ink); border-color: var(--gel-vocals, #33c8e0); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gel-vocals, #33c8e0) 45%, transparent); }
+.pick .pick-voice { color: var(--ink-2); }
+.pick .pick-voice:not([aria-pressed='true']):not(:disabled) { border: 1px dashed color-mix(in srgb, var(--gel-vocals, #33c8e0) 60%, transparent); }
+.pick .pick-voice[aria-pressed='true'] { color: var(--ink); background: color-mix(in srgb, var(--gel-vocals, #33c8e0) 24%, transparent); border-color: var(--gel-vocals, #33c8e0); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gel-vocals, #33c8e0) 45%, transparent); }
 .pick .btn:disabled { opacity: 0.55; cursor: default; }
 @container (max-width: 760px) { .pick .pick-voice span { display: none; } }
 .insp-pick { margin: 12px 0 4px; display: grid; gap: 8px; }

@@ -788,9 +788,10 @@ export function hide({ force = false } = {}) {
  * the last release or two, so a fresh install isn't toured through history).
  */
 export const FEATURES = [
+  { id: '4.63-vocals', at: '.pick', acts: ['sing'], text: 'You play, <em>someone else sings</em>. Press <em>Add vocals</em> beside your instrument, hand over the microphone, and you each get your own score. Harmony at home not guaranteed.' },
   { id: '4.62-ghost', acts: ['conduct'], text: 'Your piano parts are written by a <em>ghost</em> now, and you can watch him work. Better: open the arrow beside <em>Watch</em> and pick <em>Watch the ghost play</em>. All bones, perfect timing.' },
   { id: '4.62-saved', acts: ['present'], text: 'A piano part is written <em>once</em>. After that it opens straight away, even after a restart. Don’t like it? <em>Regenerate</em>. He’s dead, he’s got time.' },
-  { id: '4.62-pick', at: '.pick', acts: ['present'], text: 'One button says what you play: <em>guitar, bass or piano</em>. Vocals have a switch of their own. Pick once and it sticks, everywhere.' },
+  { id: '4.62-pick', at: '.pick', acts: ['present'], text: 'One button says what you play: <em>guitar, bass or piano</em>. Pick once and it sticks, everywhere.' },
   { id: '4.62-mixer', acts: ['present'], text: 'While you play, press the speaker at the top for the <em>mixer</em>: the song and your piano, each with its own volume and its own speakers. And a Test button, so you stop guessing.' },
   { id: '4.62-vrpiano', acts: ['present'], text: 'In the <em>headset</em>, your piano finally stays put: press your lowest key, then your highest, and <em>lock it</em>. Lean, turn, headbang: the notes stay on the keys.' },
   { id: '4.62-words', acts: ['sing'], text: 'Lyrics early or late on some song? <em>Words timing</em>, in the play screen’s settings, nudges them until they land.' },

@@ -47,6 +47,14 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
+### Next (not released) — Add vocals beside any instrument; a clean-up of the whole app being chosen (2026-12-22; not tried)
+
+**Asked:** play and sing at the same time (someone sings while the user plays piano or guitar); and mockups to tidy an app with “too much going on”.
+**Found:** singing beside an instrument already worked, but its button was grey and read “Vocals off”, as if it muted the singer.
+**Changed:** the button reads **Add vocals** (dashed), then **Vocals on** (lit); “Vocals too: you, or a friend” is also a tick in the instrument list (`vocalsItem` in `pick.js`), in Songs, a song's details and on the play screen. The Play button says **Play + vocals**.
+**Checked:** switched on and off from the list in a song's details and on the play screen, in Chromium. No real microphone.
+**Mockups, waiting on the user's pick:** https://claude.ai/artifact/YAnPhoU7fUaswrVUiiiwG4. A Five doors (menu of 5 instead of 11), B The front door (a home page of four posters), C Songs first (no menu, a bar at the bottom); plus a play screen with one Options button, and what goes where. Suggested: A with the play screen. Build nothing of it before they choose.
+
 ### 4.62.0 — Saved piano parts, the Ghost Piano, one instrument button, a mixer, notes locked to the real piano (2026-12-22; not tried)
 
 **Asked:** the user's brief “Piano, VR and performance overhaul”: their own Ghost Piano on the wait card, no stutter or repeated work, saved parts, one instrument choice, audio controls while playing, notes locked to the real piano in VR, lyrics on time, a Quest sideload look. Then: watch the ghost's hands play the song.

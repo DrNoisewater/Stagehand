@@ -1,12 +1,12 @@
 /**
  * The one instrument selector, used in Songs, in a song's details and on the play screen: an instrument button that
- * opens a list, and Vocals on or off beside it. And the small buttons on every song row (one click plays it that way).
+ * opens a list, and Vocals beside it (you, or someone singing while you play). And the small buttons on every song row (one click plays it that way).
  * The choice itself is in pick.js.
  */
 import { state, setSelection, songModes, missingParts } from './store.js';
 import { h, icon, esc, toast, showMenu } from './ui.js';
 import * as actions from './actions.js';
-import { INSTRUMENTS, instrumentOf, picked, setPick, canPlay, pickFor } from './pick.js';
+import { INSTRUMENTS, instrumentOf, picked, setPick, canPlay, pickFor, vocalsItem } from './pick.js';
 
 const findBetter = (s) => import('./discover.js').then((d) => d.findBetter(s, missingParts(s)));
 
@@ -55,6 +55,8 @@ export function instrumentMenu(x, y, { s = null, at = picked().i, go = (i) => se
     const ok = !s || canPlay(s, k);
     return { label: ok ? label : `${label} (not in this file)`, icon: ic, hint: k === at ? '✓' : '', disabled: !ok, onClick: () => go(k) };
   });
+  // singing goes with any of them: a tick of its own under the list
+  items.push('-', vocalsItem(s ? pickFor(s, { ...picked(), i: at }) : { ...picked(), i: at, words: true }, () => setPick({ v: !picked().v })));
   if (s && missingParts(s).length) items.push('-', { label: 'Find a better version', icon: 'search', onClick: () => findBetter(s) });
   return showMenu(x, y, [{ heading: true, label: 'Play on' }, ...items]);
 }
@@ -67,7 +69,7 @@ const under = (el) => {
   const r = el.getBoundingClientRect();
   return [r.left, r.bottom + 4];
 };
-/** The selector: [Piano ▾] [Vocals off]. s: the song it's for (null: any song). It repaints itself while it's on the page. */
+/** The selector: [Piano ▾] [Add vocals]. s: the song it's for (null: any song). It repaints itself while it's on the page. */
 export function pickButtons(s = null) {
   const inst = h('button.btn.pick-inst', { type: 'button', 'aria-haspopup': 'menu', title: 'What you play. It stays on this until you pick another' });
   const voice = h('button.btn.pick-voice', { type: 'button' });
@@ -85,8 +87,8 @@ export function pickButtons(s = null) {
     const only = p.i === 'voice'; // (only the words: they're on already)
     voice.disabled = only || !p.words;
     voice.setAttribute('aria-pressed', String(!!p.v || only));
-    voice.innerHTML = `${icon('mic')}<span>${only ? 'Vocals on' : !p.words ? 'No words' : p.v ? 'Vocals on' : 'Vocals off'}</span>`;
-    voice.title = only ? 'You’re singing: that’s all there is to play' : !p.words ? 'This file has no words to sing' : p.v ? 'You sing too, into a microphone. Click to only play' : 'Click to sing too, into a microphone, while you play';
+    voice.innerHTML = `${icon('mic')}<span>${!only && !p.words ? 'No words' : p.v || only ? 'Vocals on' : 'Add vocals'}</span>`;
+    voice.title = only ? 'You’re singing: that’s all there is to play' : !p.words ? 'This file has no words to sing' : p.v ? 'Someone sings too, into a microphone. Click to only play' : 'Click to sing while you play, or let someone else take the microphone';
   };
   paint();
   const heard = () => (el.isConnected || !el.__shown ? paint() : window.removeEventListener('play-pick', heard));
@@ -107,7 +109,7 @@ async function missingGear(p) {
   }
   if (p.v || p.i === 'voice') {
     const { mic } = await import('./mic.js');
-    if (!mic.on && !(await mic.devices().catch(() => [])).length) return 'No microphone found. Plug one in to sing.';
+    if (!mic.on && !(await mic.devices().catch(() => [])).length) return 'No microphone found. Plug one in for the singer.';
   }
   return null;
 }
@@ -126,9 +128,9 @@ export function songPick(s, ...extra) {
   async function paint() {
     const token = ++asked;
     const p = pickFor(s);
-    play.innerHTML = `${icon(p.i === 'voice' ? 'mic' : 'play')}<span>${instrumentOf(p.i)[2]}</span>`;
+    play.innerHTML = `${icon(p.i === 'voice' ? 'mic' : 'play')}<span>${p.v ? 'Play + vocals' : instrumentOf(p.i)[2]}</span>`;
     play.disabled = !p.ok;
-    play.title = p.ok ? `${instrumentOf(p.i)[1]}${p.v ? ', and sing' : ''}` : p.why;
+    play.title = p.ok ? `${instrumentOf(p.i)[1]}${p.v ? ', with vocals' : ''}` : p.why;
     if (!p.ok) {
       line.hidden = true;
       note.hidden = false;
