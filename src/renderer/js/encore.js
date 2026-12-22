@@ -788,6 +788,12 @@ export function hide({ force = false } = {}) {
  * the last release or two, so a fresh install isn't toured through history).
  */
 export const FEATURES = [
+  { id: '4.62-ghost', acts: ['conduct'], text: 'Your piano parts are written by a <em>ghost</em> now, and you can watch him work. Better: open the arrow beside <em>Watch</em> and pick <em>Watch the ghost play</em>. All bones, perfect timing.' },
+  { id: '4.62-saved', acts: ['present'], text: 'A piano part is written <em>once</em>. After that it opens straight away, even after a restart. Don’t like it? <em>Regenerate</em>. He’s dead, he’s got time.' },
+  { id: '4.62-pick', at: '.pick', acts: ['present'], text: 'One button says what you play: <em>guitar, bass or piano</em>. Vocals have a switch of their own. Pick once and it sticks, everywhere.' },
+  { id: '4.62-mixer', acts: ['present'], text: 'While you play, press the speaker at the top for the <em>mixer</em>: the song and your piano, each with its own volume and its own speakers. And a Test button, so you stop guessing.' },
+  { id: '4.62-vrpiano', acts: ['present'], text: 'In the <em>headset</em>, your piano finally stays put: press your lowest key, then your highest, and <em>lock it</em>. Lean, turn, headbang: the notes stay on the keys.' },
+  { id: '4.62-words', acts: ['sing'], text: 'Lyrics early or late on some song? <em>Words timing</em>, in the play screen’s settings, nudges them until they land.' },
   { id: '4.61-sheets', at: '.nav-section[data-page="piano"]', acts: ['present'], open: 'piano', text: 'The <em>Piano</em> page is a music library now: 601 free pieces by the original rock stars, mostly too dead to sue. Don’t know them by name? You know the tune: press <em>Listen</em>. Got a MIDI or MusicXML file? <em>Drop it on the window</em>.' },
   { id: '4.61-pianist', acts: ['conduct'], text: 'The pianist sobered up. It follows the <em>band</em> now, not the singer (rookie mistake), and it stopped sitting on five keys at once. It shows off while it works, too: watch the screen.' },
   { id: '4.61-dials', acts: ['present'], text: 'Three little dials on the piano: how loud, the <em>lows</em> and the <em>highs</em>. Turn them mid-song, like a roadie with opinions.' },

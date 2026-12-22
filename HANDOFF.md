@@ -49,11 +49,18 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ### After 4.61.0 (2026-12-22; not released, not tried)
 
-**Asked:** give the piano wait screen the app's old analogue, tongue-in-cheek look (they love the picture itself); show mock-ups. And: picking Piano still pops up the stem splitter card first.
-**Changed:** the piano's card is now the only one while a piano song waits: it shows the stem splitting too (`split()` in `keys.js`, `onPiano()` in `highway.js` `renderStatus`). "Play now" on it starts the full mix.
-**Mock-ups:** the user's artifact "Piano wait screen mock-ups" (its `skins.js`, `kit.js`): the same live picture in three housings: Night shift (the Unmixer's bench; recommended), The amp, Haunted piano. Nothing built in the app yet: waiting for the user's pick. `sketch.js` there shows the few changes `pianosketch-draw.js` needs (colours handed in, picture only, an `on` call with what it hears).
-**Checked:** `test/keys.test.mjs` only; the card change not seen on screen.
-**Ask the user:** which housing; does the splitter card stay away now.
+**Asked:** the user's brief “Piano, VR and performance overhaul”: their own Ghost Piano on the wait card, no stutter or repeated work, saved parts, one instrument choice, audio controls while playing, notes locked to the real piano in VR, lyrics on time, a Quest sideload look. Then: watch the ghost's hands play the song.
+**Found:** finished parts were never saved; the old card held play up ~1.2 s; left songs went on being read; the singer's reader (~345 MB) was never put away; mouse handlers piled up per song. In VR the hits moved the piano. The words used a second clock (wrong away from 100%).
+**Changed:**
+- **Saved parts:** `piano-saved.js`, `services/savedparts.js`; Ready / Creating / Needs attention and Regenerate on the song's page. Raise `PART` when an arranger changes.
+- **Ghost Piano:** `vendor/ghostpiano/` (the user's; one number changed so octaves get both fingers), fed by `pianoghost.js`. **Watch the ghost play:** `ghostplayer.js`, from the Watch menu and the finished card.
+- **One selector:** `pick.js` (the choice), `playmodes.js` (its buttons): Songs, the song's page and the play screen. Vocals separate.
+- **Mixer** on the play screen: `mixer.js`, `outputs.js`. The piano has its own speakers and quick path; only when the guitar's sound engine has the speakers to itself does it go through that (late), and the mixer says so and offers sharing.
+- **Quest piano:** set up once by its two end keys, then locked; notes no longer move it. Only Move piano, the room anchor or an announced recentre does. Hits have their own shapes. Back/Home/Resume on every page; one Resume card after the headset comes off. Sideload: `docs/quest-sideload.md` (don't, for now).
+- **Words:** one clock everywhere, a Words timing slider, rough timing in a file said out loud. Notes and scoring at speeds other than 100% use the same corrected clock.
+**Checked:** in Chromium: `ghost-piano`, `ghost-watch`, `mixer`, `piano-cycle` audits, the older sing/piano ones; the node tests for these parts. Not heard, no real headset, piano, Bluetooth or Windows speakers.
+**Not done / open:** what the scene costs on the user's graphics card; the ghost isn't in the headset.
+**Ask the user:** the playtest list in the report: piano, then Quest 3; 75% speed with guitar (the clock change).
 
 ### 4.61.0 — Sheet music, a pianist on the beat, hits you can see, new lyrics, all of it in the headset (2026-12-22; not tried)
 

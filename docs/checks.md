@@ -69,6 +69,12 @@ HWGFX=high HWWAIT=120000 HWTHEME=frozen PLAYWRIGHT=playwright node test/hwlook/s
 SH_AUDIT=test/e2e/famous-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir>
 # Piano in the full page: the keyboard in Settings, Piano on a real library song, a key scored
 SH_AUDIT=test/e2e/piano-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir>
+# After 4.61: the Ghost Piano card and saved parts (PART=1 and PART=2, ~1 min each, run side by side); watching the ghost's hands (~40 s; PIC=1 for pictures);
+# the instrument selector (PART=1) and the mixer (PART=2); ten trips piano -> home -> guitar, with times and what's left running (CYCLES=, READ_MS=, NO_GHOST=1 without the scene)
+PART=1 SH_NO_PICS=1 SH_AUDIT=test/e2e/ghost-piano-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir>
+SH_NO_PICS=1 SH_AUDIT=test/e2e/ghost-watch-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir>
+PART=1 SH_NO_PICS=1 SH_AUDIT=test/e2e/mixer-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir>
+CYCLES=2 SH_NO_PICS=1 SH_AUDIT=test/e2e/piano-cycle-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir>
 # 4.37 Jam riffs in the full page: Record riff over the drums, the take card, Play my riff on its own highway, My riffs on Songs, rename, Learn it, the edit screen (a fret up, checked, saved) (~1.5 min); writes riff-*.png
 SH_AUDIT=test/e2e/riff-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir>
 # Sing along's settings in the full page (the microphone picker, the look) and the Karaoke page
