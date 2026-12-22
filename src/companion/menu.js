@@ -22,13 +22,13 @@ export const LEVELS = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'],
 const PARTS = [['pianist', 'Pianist'], ['melody', 'Melody'], ['stagehand', 'Stagehand'], ['solo', 'Solo']];
 /** How your piano's place is, in words: [title, what to do]. */
 export const FINDING = {
-  look: ['Set up your piano', 'press Set up in the menu, or play a few notes, low and high'],
+  look: ['Set up your piano', 'press Set up in the menu, or just play: low notes and high ones'],
   wait: ['Looking for your piano', 'the headset remembers where it stood'],
   plug: ['Plug your piano into the computer', 'by USB: then the headset knows which key you press'],
   hands: ['Let the headset see your hands', 'put the controllers down and hold your hands over the keys'],
-  settle: ['Found your piano', 'a few more notes and it locks'],
+  settle: ['Found your piano', 'play on, low and high, to pin it down'],
   mark: ['Marking your piano', 'your lowest key, then your highest'],
-  fit: ['Putting it right', 'press Lock piano when the outline sits on your keys'],
+  fit: ['Putting it right', 'pull the handles onto your end keys, then lock it'],
   found: ['Locked on your piano', 'it stays there until you press Move piano'],
   back: ['Your piano is where you left it', 'locked'],
   ok: ['Locked on your piano', 'nothing you play and nowhere you look moves it'],
@@ -45,7 +45,25 @@ export const MISS = {
   order: 'That key is lower than the first one. Press your highest key.',
 };
 /** The things that take over the panel, one at a time, and how tall each is. */
-export const CARDS = { mark: 560, fit: 872, back: 400, check: 520 };
+export const CARDS = { mark: 560, fit: 468, steps: 872, back: 400, check: 520 };
+/** 4.62.1: how wide the panel is in the room, metres: small enough to stand close to you, its buttons still a thumb wide. */
+export const PANEL_W = 0.5;
+export const PANEL_H = (PANEL_W * H) / W;
+/** From your eyes to the panel, along the floor: a bent arm, not a stretched one. */
+export const REACH = 0.4;
+/**
+ * Where the panel stands at your piano. me: your eyes, from the middle of its keys (x along them, y up, z towards you);
+ * tall: how much of it is used (pixels). Over the keys' front, as close as REACH; its foot high enough that you see
+ * your keys under it and play without touching it. → { x, y, z } (y: its middle).
+ */
+export function panelAt(me, tall) {
+  const high = (tall / H) * PANEL_H;
+  const z = Math.max(-0.12, Math.min(0.32, me.z - REACH));
+  // under its foot you look down on the keys: the line from your eyes to their far end
+  const seen = me.z > z + 0.05 ? (me.y * (z + 0.08)) / (me.z + 0.08) : 0;
+  const foot = Math.min(0.22, Math.max(0.15, seen + 0.02));
+  return { x: Math.max(-0.6, Math.min(0.6, me.x)), y: foot + high / 2, z };
+}
 export const SORTS = [
   { id: 'artist', label: 'Artist' },
   { id: 'title', label: 'Title' },
@@ -135,7 +153,7 @@ const pctOf = (s) => `${Math.round((s || 1) * 100)}%`;
  * What's on the panel now. ctx: { list (sorted songs), songId, title, artist, playing, pos, len,
  * parts, partId, speed, prefs, canPassthrough, handsSeen, aside, phase, sound, piano, opts (the piano's choices), room
  * (pianoroom.js status()), trim, locked, report (mm since it was locked), delay (ms from key to light) }.
- * m.card: 'mark', 'fit', 'back' or 'check': that alone is on the panel.
+ * m.card: 'mark', 'fit', 'steps', 'back' or 'check': that alone is on the panel.
  * → buttons [{ id, x, y, w, h, kind, label, sub, on, off }]; kind: tab, btn, primary, row, label, bar, value.
  * `off` buttons are drawn dimmed and do nothing.
  */
@@ -253,7 +271,7 @@ export function layout(m, c) {
       if (c.locked) {
         const r = c.report || {};
         const mm = (v) => (v == null ? 'play a few notes' : `${v < 1 ? 'under 1' : Math.round(v)} mm`);
-        b('movePiano', 16, 288, 992, 128, 'primary', 'Move piano', { sub: 'put it right by hand, or mark the two ends again' });
+        b('movePiano', 16, 288, 992, 128, 'primary', 'Move piano', { sub: 'pull it onto your keys by its handles' });
         b('mDrift', 16, 430, 490, 84, 'label', mm(r.drift), { sub: 'your fingers’ landing has shifted since it was locked' });
         b('mFixed', 518, 430, 490, 84, 'label', mm(r.fixed ?? 0), { sub: 'the headset corrected itself by, all together' });
         b('mDelay', 16, 524, 992, 84, 'label', c.delay ? `${Math.round(c.delay.all)} ms from your key to its light` : 'Play a few notes to measure the delay', { sub: c.delay ? `${Math.round(c.delay.way)} ms of it on the way to the headset` : 'from your key to its light' });
@@ -321,7 +339,7 @@ function card(m, c, b, out) {
     const r = c.room || {};
     const low = r.step !== 'high';
     say(20, r.busy ? 'Hold it…' : low ? 'Press your lowest key' : 'Now press your highest key', r.miss ? MISS[r.miss] || '' : 'with one finger, near its front edge, and keep it down a moment');
-    b('markHow', 24, 132, 976, 84, 'label', 'Or with a controller', { sub: `put its small ball on ${low ? 'the lowest' : 'the highest'} key and pull the trigger` });
+    b('byHand', 24, 132, 976, 88, 'btn', 'Line it up by hand', { sub: 'pull the keyboard you see onto yours' });
     b('markSizeLabel', 24, 232, 300, 92, 'label', 'My piano has', { sub: 'keys' });
     SIZES.forEach((n, i) => b(`markSize:${n}`, 336 + i * 168, 232, 156, 92, 'btn', String(n), { on: r.size === n }));
     b('markBoth', 24, 344, 976, 92, 'btn', c.counting ? `Hold still… ${c.counting}` : 'No USB cable? Both index fingers on the two end keys', { sub: 'press this, then hold them there for 3 seconds', off: !c.handsSeen && !c.counting });
@@ -333,6 +351,14 @@ function card(m, c, b, out) {
     return out;
   }
   if (m.card === 'fit') {
+    say(16, 'Pull the handles onto your keys', 'pinch a ball and move it: each end on its end key. The middle one moves it all');
+    b('lockPiano', 24, 128, 976, 116, 'primary', 'That’s it, lock it', { sub: 'or play six notes: when they land on their keys it locks by itself' });
+    b('steps:on', 24, 260, 480, 88, 'btn', 'Small steps', { sub: 'a couple of millimetres a press' });
+    b('markAgain', 520, 260, 480, 88, 'btn', 'Mark the two ends');
+    b('card:cancel', 24, 364, 976, 88, 'btn', 'Cancel');
+    return out;
+  }
+  if (m.card === 'steps') {
     const t = c.trim || { x: 0, y: 0, z: 0, yaw: 0, scale: 0 };
     const mm = (v, minus, plus) => (Math.abs(v) < 0.0005 ? 'as marked' : `${Math.round(Math.abs(v) * 1000)} mm ${v < 0 ? minus : plus}`);
     say(16, 'Does the outline sit on your keys?', 'look at the lowest, a middle and the highest key, or play them');
@@ -348,7 +374,7 @@ function card(m, c, b, out) {
       b(`${key}-`, 368, y, 310, 92, 'btn', minus);
       b(`${key}+`, 690, y, 310, 92, 'btn', plus);
     });
-    b('markAgain', 24, 656, 480, 88, 'btn', 'Mark the two ends');
+    b('steps:off', 24, 656, 480, 88, 'btn', '← Handles');
     b('card:cancel', 520, 656, 480, 88, 'btn', 'Cancel');
     b('lockPiano', 24, 756, 976, 100, 'primary', 'Lock piano', { sub: 'then nothing moves it but Move piano' });
     return out;
@@ -359,7 +385,8 @@ function card(m, c, b, out) {
     say(20, 'Is the outline on your keys?', [why, resumes ? at : ''].filter(Boolean).join('  '));
     b('checkYes', 24, 136, 976, 128, 'primary', resumes ? 'Yes, resume' : 'Yes, it is', { sub: resumes ? 'after a count of three' : '' });
     b('checkFix', 24, 280, 976, 104, 'btn', 'No, put it back on my keys', { sub: c.missed ? 'the last notes weren’t clear enough: play a few more, or mark the two ends' : 'from the last notes you played' });
-    b('markAgain', 24, 400, 976, 100, 'btn', 'Mark the two ends', { sub: 'a few seconds' });
+    b('byHand', 24, 400, 480, 100, 'btn', 'Line it up by hand', { sub: 'pull it onto your keys' });
+    b('markAgain', 520, 400, 480, 100, 'btn', 'Mark the two ends', { sub: 'a few seconds' });
     return out;
   }
   // 'back': one way to go on

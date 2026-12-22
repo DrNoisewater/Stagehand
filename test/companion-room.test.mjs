@@ -391,6 +391,81 @@ test('Move piano: put right by hand, cancelled, locked', () => {
   assert.equal(r.room.locked, true);
 });
 
+test('pulled onto your keys by its handles: each end where its key is, the middle moves it all; then the notes lock it', () => {
+  let worst = 0;
+  for (const keys of [FULL, [36, 96]]) {
+    const r = new Room({ seed: 21, anchors: false, keys });
+    r.frame();
+    r.room.range = keys;
+    // drawn 20 cm away from the real one and turned: nothing found yet
+    r.room.guess(compose(forKeys({ ...r.seen(r.piano), scale: 1 }, ...keys), { x: 0.15, y: 0.06, z: -0.12, yaw: 0.2 }));
+    assert.equal(r.room.status().state, 'fit');
+    const real = () => ({ ...r.seen(r.piano), scale: 1 });
+    const goal = (m) => toRoom(real(), keyX(m), 0.07, 0.075);
+    const pull = (who, which, to) => {
+      // a hand that takes hold a little beside the ball, and goes on until the ball is where it should be
+      let p = r.room.handles()[which].map((v, i) => v + [0.02, -0.01, 0.015][i]);
+      r.room.grab(who, which, p);
+      for (let i = 0; i < 400; i++) {
+        const h = r.room.handles()[which];
+        p = p.map((v, k) => v + Math.max(-0.006, Math.min(0.006, (to[k] - h[k]) * 0.5)));
+        r.room.drag(who, p, 1 / HZ);
+        r.frame();
+      }
+      r.room.drop(who);
+    };
+    const other = r.room.handles().high;
+    pull(0, 'low', goal(keys[0]));
+    const still = r.room.handles().high;
+    assert.ok(Math.hypot(still[0] - other[0], still[2] - other[2]) < 1e-3, 'the other end stays where it is');
+    pull(1, 'high', goal(keys[1]));
+    worst = Math.max(worst, r.error([keys[0], 60, keys[1]]));
+    // the middle one: everything goes along, nothing turns
+    const a = { ...r.room.pose };
+    pull(0, 'all', r.room.handles().all.map((v, i) => v + [0.03, 0, 0.02][i]));
+    assert.ok(Math.abs(r.room.pose.yaw - a.yaw) < 1e-9 && Math.abs(Math.hypot(r.room.pose.x - a.x, r.room.pose.z - a.z) - 0.036) < 0.002);
+    // beside the keys: playing doesn't lock it there
+    for (const m of [48, 60, 72, 52, 64, 76, 50, 62]) r.play(m);
+    assert.equal(r.room.locked, false);
+    pull(0, 'all', r.room.handles().all.map((v, i) => v - [0.03, 0, 0.02][i]));
+    for (const m of [48, 60, 72, 52, 64, 76]) r.play(m);
+    assert.equal(r.room.locked, true, 'on the keys: six notes lock it');
+  }
+  say('lined up by its handles, worst key', worst);
+  assert.ok(worst < 6);
+});
+
+test('cancelled by-hand line-ups leave nothing half done', () => {
+  const r = new Room({ seed: 22, anchors: false });
+  r.frame();
+  r.room.guess(r.seen(r.piano));
+  r.room.mark();
+  for (const m of FULL) r.play(m, { near: true, hold: 0.6 });
+  r.room.cancel();
+  assert.equal(r.room.status().state, 'look');
+  assert.equal(r.room.pose, null);
+});
+
+test('off your keys, and you say so: one press puts it back, and playing on pins it down', () => {
+  let worst = 0;
+  for (let seed = 30; seed < 36; seed++) {
+    const r = new Room({ seed }).setUp();
+    for (const m of [40, 64, 52, 76, 45, 69, 57, 81, 38, 72]) r.play(m);
+    r.piano = compose(r.piano, { x: 0.05, y: 0, z: 0.02, yaw: 0, scale: 1 });
+    for (let n = 0; !r.room.unsure && n < 30; n++) r.play([40, 64, 52, 76, 45, 69, 57, 81, 38, 72][n % 10]);
+    assert.equal(r.room.unsure, 'fingers');
+    assert.equal(r.room.putBack(), true);
+    r.rest(1);
+    assert.ok(r.error(undefined, true) < 14, `straight away: ${r.error(undefined, true)}`);
+    for (let n = 0; !r.room.locked && n < 80; n++) r.play([33, 64, 45, 86, 40, 69, 57, 91, 38, 72][n % 10]);
+    assert.ok(r.room.locked);
+    r.rest(1);
+    worst = Math.max(worst, r.error(undefined, true));
+  }
+  say('put back after the piano was pushed 5 cm, along the keys', worst);
+  assert.ok(worst < 12);
+});
+
 test('the real piano pushed along: your fingers say so within a few notes, and nothing moves until you agree', () => {
   const r = new Room({ seed: 12, anchors: false }).setUp();
   for (const m of [40, 64, 52, 76, 45, 69, 57, 81, 38, 72]) r.play(m);

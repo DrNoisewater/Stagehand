@@ -47,17 +47,20 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
-### 4.62.1 — No stutter back at the songs, a ghost that keeps time, no false yellow note (2026-12-22; not tried)
+### 4.62.1 — No stutter back at the songs, a ghost that keeps time, a piano you can line up in VR (2026-12-22; not tried)
 
-**Asked:** the song is choppy and the app lags on going back to the song list from the piano; the ghost's hands stand still, then rush (“almost makes me want to scrap it”); a yellow note on the far left key in almost every song.
+**Asked:** the song is choppy and the app lags on going back to the song list from the piano; the ghost's hands stand still, then rush (“almost makes me want to scrap it”); a yellow note on the far left key in almost every song. Then: VR is hard to use: not lined up with the piano, no quick way to line it up yourself, buttons too far to reach.
+**Found (VR):** found by playing, it locked for good after 3–8 notes: right under the hands, up to 4 cm out at the ends (simulated). By hand there were only 2 mm buttons. Cards stood 24 cm behind the keys, the Pause/Menu buttons 0.85 m to the left.
 **Found:** leaving mid-write starts the song, and the singer reader went on at full or half pace beside it (told to go easy only if it had already started), then ~0.2 s of writing froze the page. The hands followed the reader, up to 60× speed. The yellow bar was the sustain pedal's lane, drawn over the lowest key.
 **Changed:**
 - **Songs first:** `pace()` in `keys.js`, `readerPace()` in `singlane.js`, `pace` in `vocal-pitch-worker.js`: away from the piano with a song playing, the part waits (Activity says so); it goes on when the song stops or you come back.
 - **Ghost:** `pianoghost.js`: plays a draft written from the chart alone (`draftFor` in `keys.js`, ~0.2 s) at the song's own speed from the first second, during the split too; the singer's notes join it further on than you can see. Same hands as Watch.
 - **Pedal lane:** a thin white line named “Pedal”, only once a pedal has been pressed since opening. “Ped.” stays on the sheet.
-**Checked:** `test/play.test.mjs` (the hands' pace, the singer's notes going in). The stutter itself can't be reproduced here. `ghost-piano-audit` was updated, not run.
+- **VR, lining up:** `pianoroom.js`: three handles (`handles`, `grab`, `drag`) pinched or taken with the trigger; “Line it up by hand” on the set-up and check cards, before anything is found too. Six notes landing on their keys lock it (`_prove`). Found by playing, it now locks only once the notes pin down both ends (`pinned`), and hangs on its spot in the room from the start. Locked still means nothing you play moves it: it asks, and one press puts it back (`putBack`). Set-up comes up by itself when last time's spot isn't found.
+- **VR, reach:** `menu.js` `panelAt`, `REACH` 0.4 m: panels stand over the front of the keys, the keys in sight under them; smaller (50 cm); Pause/Menu float by your left hand's reach.
+**Checked:** `companion-room`, `companion-vr` and `companion-pianofind` tests (simulated hands and room; the headset page itself was not run, nor a real headset). `test/play.test.mjs` (the hands' pace, the singer's notes going in). The stutter itself can't be reproduced here. `ghost-piano-audit` was updated, not run.
 **Not done / open:** if it still stutters with a finished part (nothing being written), the cause is elsewhere: ask what Activity shows.
-**Ask the user:** is the song smooth back at the list; does the ghost look right now, or scrap it (the plain progress card is still there under it).
+**Ask the user:** in the headset: do the handles grab easily, can every button be reached without stretching, is it still on the keys the next day; is the song smooth back at the list; does the ghost look right now, or scrap it (the plain progress card is still there under it).
 
 ### 4.62.0 — Saved piano parts, the Ghost Piano, one instrument button, a mixer, notes locked to the real piano (2026-12-22; not tried)
 

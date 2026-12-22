@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadPlace, DEFAULTS, OLD, LIMITS, nudge, nudgeGuitar, resetHighway, resetGuitar, highwayPoint, lookDown, fretDist, neckLayout, stringAcross } from '../src/companion/place.js';
-import { menuModel, layout, hit, sortSongs, letterOf, jumpTo, clampTop, orderParts, partLabel, goTo, goBack, goHome, panelHeight, CARDS, W, H, ROWS, TABS } from '../src/companion/menu.js';
+import { PANEL_W, PANEL_H, REACH, panelAt, menuModel, layout, hit, sortSongs, letterOf, jumpTo, clampTop, orderParts, partLabel, goTo, goBack, goHome, panelHeight, CARDS, W, H, ROWS, TABS } from '../src/companion/menu.js';
 import { pretendHand, palmNormal, palmToward, pinching, joint, dist, JOINTS, BONES, INDEX_TIP, THUMB_TIP } from '../src/companion/handpose.js';
 
 test('the highway sits low: a glance down, not eye level', () => {
@@ -138,6 +138,24 @@ test('parts: every one listed, in order, named plainly', () => {
 
 const ctx = (more = {}) => ({ list: sortSongs(Array.from({ length: 23 }, (_, i) => ({ id: `s${i}`, title: `Song ${i}`, artist: `Band ${String.fromCharCode(65 + (i % 20))}`, parts: ['lead'] })), 'artist'), songId: 's1', title: 'Song 1', artist: 'Band B', playing: false, pos: 10, len: 200, parts: [{ id: 'p1', type: 'lead' }, { id: 'p2', type: 'bass' }], partId: 'p1', speed: 1, prefs: loadPlace(''), canPassthrough: true, handsSeen: true, ...more });
 
+test('at the piano every panel is a bent arm away, with your keys in sight under it', () => {
+  for (const tall of [H, ...Object.values(CARDS)])
+    for (const z of [0.4, 0.5, 0.6, 0.7])
+      for (const y of [0.38, 0.45, 0.55])
+        for (const x of [-0.4, 0, 0.4]) {
+          const at = panelAt({ x, y, z }, tall);
+          const half = ((tall / H) * PANEL_H) / 2;
+          // from your shoulders (a hand under your eyes) to its nearest and its farthest button
+          const far = Math.max(...[-1, 1].map((k) => Math.hypot(PANEL_W / 4, at.y + k * half - (y - 0.2), z - at.z)));
+          assert.ok(z - at.z <= REACH + 1e-9 && z - at.z > 0.3, `${z - at.z} m in front`);
+          assert.ok(far < 0.68, `its farthest button ${far} m from your shoulders`);
+          const foot = at.y - half;
+          assert.ok(foot >= 0.15, 'clear of playing hands');
+          // the line from your eyes under its foot reaches the keys' far end
+          assert.ok(foot >= Math.min(0.22, (y * (at.z + 0.08)) / (z + 0.08)) - 1e-9, 'the keys show under it');
+        }
+});
+
 test('every menu page: buttons big enough for a finger, on the panel, not on top of each other', () => {
   const pages = [];
   for (const t of TABS) pages.push([t.id, { ...menuModel(), tab: t.id }]);
@@ -147,11 +165,11 @@ test('every menu page: buttons big enough for a finger, on the panel, not on top
   const piano = { piano: true, opts: { level: 'hard', hands: 'both', arranger: 'pianist', wait: false, names: true }, room: { state: 'ok', share: 1 }, trim: { x: 0.002, y: 0, z: -0.004, yaw: 0.01 }, sound: 'headset' };
   pages.push(['every piano part', { ...menuModel(), tab: 'piano' }, { ...piano, opts: { ...piano.opts, more: true } }]);
   pages.push(['piano', { ...menuModel(), tab: 'piano' }, piano], ['piano place', { ...menuModel(), tab: 'place', placeWhat: 'piano' }, piano], ['piano locked', { ...menuModel(), tab: 'place', placeWhat: 'piano' }, { ...piano, locked: true, report: { drift: 1.2, fixed: 3.4, notes: 20 }, delay: { way: 9, all: 31 } }], ['piano not found', { ...menuModel(), tab: 'place', placeWhat: 'piano' }, { ...piano, room: { state: 'look', share: 0.3 } }], ['piano view', { ...menuModel(), tab: 'view' }, piano]);
-  // the panel is 64 cm wide: 1024 px is 0.625 mm a pixel; a fingertip needs about 2.5 cm
-  const MIN = 0.025 / (0.64 / W);
+  // the panel is 50 cm wide: 1024 px is 0.49 mm a pixel; a fingertip needs about 2.5 cm
+  const MIN = 0.025 / (PANEL_W / W);
   // 4.62: the cards that come up over everything else: setting the piano up, coming back to the song
   const mark = (o) => ({ ...piano, room: { state: 'mark', step: 'low', miss: null, busy: false, size: 88, share: 0, ...o } });
-  const cards = [['mark', mark()], ['mark', mark({ step: 'high', miss: 'order' })], ['fit', { ...piano, room: { state: 'fit', share: 1 } }], ['back', piano], ['back', { ...piano, linkLost: true }], ['check', { ...piano, room: { state: 'check', why: 'fingers', share: 0 } }]];
+  const cards = [['mark', mark()], ['mark', mark({ step: 'high', miss: 'order' })], ['fit', { ...piano, room: { state: 'fit', share: 1 } }], ['steps', { ...piano, room: { state: 'fit', share: 1 } }], ['back', piano], ['back', { ...piano, linkLost: true }], ['check', { ...piano, room: { state: 'check', why: 'fingers', share: 0 } }]];
   for (const [kind, more] of cards) pages.push([`card ${kind}`, { ...menuModel(), card: kind }, more]);
   for (const [name, m, more] of pages) {
     const btns = layout(m, ctx(more));
