@@ -107,6 +107,7 @@ export class AudioEngine extends EventTarget {
     this._specBuf = null;
     this.sinkId = '';
     this._ignoreBefore = 0;
+    this._go = 0; // which start, stop or jump the player's reports belong to
     this.speed = 1;
     // Native output: the final mix goes to the native sound engine instead of
     // a Windows device, and everything we hear is that much later.
@@ -330,8 +331,10 @@ export class AudioEngine extends EventTarget {
 
   _onMessage(m) {
     if (m.type === 'pos') {
+      if (m.go !== undefined && m.go !== this._go) return; // from before the last start, stop or jump
       if (m.playing) {
         if (m.time < this._ignoreBefore) return; // rendered before the last seek
+        if (this.reports.length && this.reports[0].synthetic) this.reports.shift(); // the player has said where it is
         this.reports.push(m);
         if (this.reports.length > 96) this.reports.shift();
       } else {
@@ -412,7 +415,7 @@ export class AudioEngine extends EventTarget {
     this._ignoreBefore = this.ctx.currentTime - 0.003;
     this.reports = [{ frame: this.pausedFrame, time: this.ctx.currentTime + this._latency(), playing: true, synthetic: true, speed: this.speed }];
     this.playing = true;
-    this.node.port.postMessage({ type: 'play' });
+    this.node.port.postMessage({ type: 'play', go: ++this._go });
     this.dispatchEvent(new Event('state'));
   }
 
@@ -422,7 +425,7 @@ export class AudioEngine extends EventTarget {
     this.playing = false;
     this.reports = [];
     this.node.port.postMessage({ type: 'pause' });
-    this.node.port.postMessage({ type: 'seek', frame: this.pausedFrame });
+    this.node.port.postMessage({ type: 'seek', frame: this.pausedFrame, go: ++this._go });
     this.dispatchEvent(new Event('state'));
   }
 
@@ -434,7 +437,7 @@ export class AudioEngine extends EventTarget {
     if (!this.node) return;
     const frame = Math.max(0, Math.min(this.frames, Math.round(seconds * this.sampleRate)));
     this.pausedFrame = frame;
-    this.node.port.postMessage({ type: 'seek', frame });
+    this.node.port.postMessage({ type: 'seek', frame, go: ++this._go });
     if (this.playing) {
       this._ignoreBefore = this.ctx.currentTime - 0.003;
       this.reports = [{ frame, time: this.ctx.currentTime + this._latency(), playing: true, synthetic: true, speed: this.speed }];
