@@ -79,29 +79,43 @@ export class Marks {
   constructor() {
     this.map = new Map();
     this.score = null;
-    this.flashes = []; // { id, at } new hits, for sparks
+    this.flashes = []; // { id, at, way } new hits, for the flash
+    this.lit = new Set(); // flashed already, their score still to come
+    this.misses = []; // ids just missed
+  }
+  /** 4.61: notes just heard right, before they're scored: [[id, early -1 / on time 0 / late 1], …]. */
+  heard(list, at = 0) {
+    for (const [id, way] of list || []) {
+      if (this.map.has(id) || this.lit.has(id)) continue;
+      this.lit.add(id);
+      this.flashes.push({ id, at, way });
+    }
   }
   apply(judge, at = 0) {
     if (!judge) return;
     if (judge.off) {
       this.map.clear();
+      this.lit.clear();
       this.score = null;
       return;
     }
-    if (judge.reset) this.map.clear();
+    if (judge.reset) this.map.clear(), this.lit.clear();
     for (const [id, r] of judge.ev || []) {
-      if (!this.map.has(id) && r && !judge.reset) this.flashes.push({ id, at });
+      if (!this.map.has(id) && r && !judge.reset && !this.lit.delete(id)) this.flashes.push({ id, at });
+      if (!this.map.has(id) && !r && !judge.reset) this.lit.delete(id), this.misses.push(id);
       this.map.set(id, r);
     }
     this.score = { hits: judge.hits, judged: judge.judged, streak: judge.streak, best: judge.best };
   }
   clear() {
     this.map.clear();
+    this.lit.clear();
     this.score = null;
     this.flashes = [];
+    this.misses = [];
   }
   /** 1 hit, 0 missed, undefined not judged yet. */
   get(id) {
-    return this.map.get(id);
+    return this.map.get(id) ?? (this.lit.has(id) ? 1 : undefined);
   }
 }

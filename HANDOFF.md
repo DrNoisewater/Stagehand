@@ -47,6 +47,19 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
+### 4.61.0 — Sheet music, a pianist on the beat, hits you can see, new lyrics, all of it in the headset (2026-12-22; not tried)
+
+**Asked:** the piano wait screen as “audio tech magic”; the pianist drifts, piles notes up, follows the singer’s bum-bum-bum; CustomsForge at once in searches; a robust way to get piano arrangements and a new piano home, with a preview (“nobody knows these by name”); more GPU; clearer hits on the highway, a ghost menu for the volumes; quick lows/highs; better lyrics; keep the rock satire; the same in VR; the VR piano’s trail much flatter, like PianoVision.
+**Changed:**
+- **Sheet music:** 601 free pieces (`src/main/data/pieces/`, built by `tools/build-pieces.js` from PDMX’s licence-clean MuseScore files, jokes in `tools/pieces-known.js`), your own MIDI/MusicXML (`core/piece.js`, `services/pieces.js`, watched in Downloads), played as `piece:<id>` songs (`piano-piece.js`). Home: `pianolibrary.js`; Listen: `piecelisten.js`. How hard: a formula fitted to 75 published grades (0.92).
+- **Pianist:** the band’s beat leads, not the singer (`piano-timing.js`, `piano-voice.js`); two notes never fight for a key. The piano sounds with what’s heard, not what’s sent (`goingOut()` in `audio-engine.js`).
+- **Highway:** `hitfx.js` (whole ring on time, top half early, bottom half late, grey miss, streak light), shown ~0.1 s after the note instead of 0.3; `ghostmenu.js` at the right edge; `lyricstage.js` for the words, piano too. Dials: `pianotone.js`.
+- **Headset:** the same words (`lyricpane.js`), hits, streak light, sheet music list and dials. The piano’s trail is a 20° slope (`LEANS` in `pianovr.js`; it was 58°), with Upright, Steep and Lowest to pick.
+- **GPU:** stems in batches sized to the card; the singer reader on the graphics card (onnxruntime’s WebGPU file, 21 MB).
+**Checked:** `piano-pianist`, `piano-solo`, `companion-*`, `singer_stems` tests; the piano home, Listen, a piece on the piano highway, hits, lyrics and the headset looked at in Chromium. Not heard, no real guitar or headset, not run on Windows.
+**Not done / open:** ghost menu not tried on the piano; words only in 14 pieces; the no-3D highway has the old hits; the Find online links (Mutopia, MuseScore, BitMidi) not opened from here.
+**Ask the user:** does the pianist keep time now; are hits clear but not distracting; is the trail’s slope right; how much of the graphics card is used.
+
 ### 4.60.0 — The Coach rebuilt, vibrato you can follow, the piano wait card (2026-12-21; not tried)
 
 **Asked:** improve the highway a little (are bends true to the song, hold then wobble, tremolo, rakes; a much better way to show vibrato live); level the Coach up “by an order of magnitude”, more lessons, do the current ones even work? Then: the Pianist’s wait card says the wrong thing, show it working, and a crash (“reading 'k'”).
@@ -60,14 +73,3 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 **Checked:** `lessons`, `coach`, `performance`, `piano-pianist` tests. The ear was tried on every technique lesson with the guide as the player: right scores 0.9–1, the same notes without the technique about 0. Nothing seen on screen, no real guitar.
 **Not done / open:** the ear’s limits (in `measure`) are set on made-up sound; a real guitar may need them looser. Idea: read the true bend and vibrato off the split guitar stem. `highway-classic.js` and Tab still draw vibrato the old way. `coach-audit.js` is updated for the tabs, not run.
 **Ask the user:** do the beads help; is the ear fair on real bends and vibrato; does the Coach page feel clear?
-
-### 4.59.0 — Every pedal knob turns true, every pedal sounds like what it is (2026-12-21; not tried)
-
-**Asked:** go through all the pedals: knobs that aren’t lined up or look odd when turned; then check every pedal really does what it’s meant to; then “does the infinite sustain pedal actually hold my note forever?”
-**Changed:**
-- **Knobs** (373 on pedals, racks and the Junction): the photo’s knob stays still, its painted pointer is covered (`.photo-fill`) and only the pointer turns (`.photo-ptr`, `gearFaceplate` in `rigui.js`, `rockopera.css`). Pictures in `art/gear/knobs/`, made by `tools/gear/knob_sprites.py` from `pointers.json`. **To fix one knob:** `knob_sprites.py find`, correct `pointers.json`, `build`, then `build_photos.py`. Selectors stop on their printed positions; Bass Phase and the rack’s 5-band EQ had controls on the wrong knobs. Amps still turn the old way.
-- **Held notes** (`wk_hold` in `sh_wacky.h`; Reliquary, Fossil, Veles, Apoptosis): held forever before too, but fluttered 15 dB. Now each part of the note keeps turning at its own speed: flutter under 1 dB, same level for ever. Reliquary: Eternal lit early waits for the next note; Miracle also catches a note that dies by itself.
-- **Sounds that were wrong** (`sh_fx.c`, `sh_drive.c`): Amp, Multi, Auto and Stereo Analog Vibe bend the pitch (`vib_build`; they were tremolos); No-Fi Echo ends in silence; Bass Filter Delay/Echo, Bass Enbiggenator and Bass Flanger filters thin the lows, as they say; MB Comp evens the highs too; Acoustic Emulator’s Mid-range up is more mids; Oil Can and Mod Delay don’t go further out of tune at long Times; square tremolos don’t tick; Bass Distortion has no hole around the A string. The famous tone “Fuzz and vibe” uses the Supervibe.
-**Checked:** knobs: photo sheets by eye, and 369 in the real page in Chromium (within 1°). Sound: every regular pedal and rack measured on its own against its description; the Lab pedals’ own checks; `effects-behaviour`, `pedals-wasm`, `gear-controls`; held notes run for 5 minutes. New checks added for the vibes and the holds. Not run on Windows, not heard.
-**Not done / open:** amp knobs the same way. Turning any rig knob rebuilds the tone, so a held note is let go. A few controls have no matching printed label (Bass Auto Filter Attack on DRY, Bass Sub Octave Mix/Tone on OCT 1/2, Custom Drive Voicing on OUTPUT, Spring Reverb Depth on TONE).
-**Ask the user:** do the knobs look right turning; does Reliquary’s held note sound natural; are the Vibes strong enough; are any loved tones with those pedals changed for the worse?

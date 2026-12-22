@@ -77,9 +77,9 @@ export function createClipRecorder({rig,engine,title=()=>'Jam Session',songId=()
         }else{
           monitor=await rig.monitorMix();dest=monitor.ctx.createMediaStreamDestination();monitor.node.connect(dest);
           await engine.ensure?.();
-          const songDest=engine.ctx.createMediaStreamDestination();engine.masterAnalyser.connect(songDest);
+          const songDest=engine.ctx.createMediaStreamDestination();engine.masterAnalyser.connect(songDest);engine.captured=true;
           extra=monitor.ctx.createMediaStreamSource(songDest.stream);extra.connect(dest);
-          const oldClose=monitor.close;monitor.close=()=>{engine.masterAnalyser.disconnect(songDest);monitor.node.disconnect(dest);oldClose();};
+          const oldClose=monitor.close;monitor.close=()=>{engine.captured=false;engine.masterAnalyser.disconnect(songDest);monitor.node.disconnect(dest);oldClose();};
           audioTracks=dest.stream.getAudioTracks();
         }
         const stream=new MediaStream([...video.getVideoTracks(),...audioTracks]);

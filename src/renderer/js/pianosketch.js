@@ -1,106 +1,176 @@
 /**
- * 4.60: the picture on the piano's wait card: the part taking shape while it's being written.
- * Everything on it is the real thing, never an animation for show:
- *   grey    the band's own notes, off the song's chart (what the chords and the bass come from)
- *   blue    the singer's line, piece by piece as it's read off the recording
- *   gold and green   the finished part, right hand and left, once it's written
- * Left to right is the whole song, low to high is the pitch.
+ * The picture on the piano's wait card: an audio-analysis instrument taking the song apart while the part is
+ * written, fed by the real song (its audio, the band's chart, the draft, the singer's line, the finished part).
+ * The drawing is in pianosketch-draw.js; it runs in a worker so it stays smooth while the page is busy,
+ * and on the page itself where a worker canvas isn't there.
  *
  *   const s = createSketch(canvas)
- *   s.reset() · s.band([events, …], seconds) · s.sung({ from, to, midi }) · await s.finish(notes) · s.run(on)
+ *   s.reset() · s.audio(url) · s.band([backing, bass, lead], seconds) · s.draft({ notes, chords, key, bars })
+ *   s.sung({ from, to, midi }) · s.stage('read'|'sing'|'bass'|'write') · await s.finish(part) · s.run(on)
  */
-const LOW = 30;
-const HIGH = 88;
+import { createRenderer } from './pianosketch-draw.js';
 
 export function createSketch(canvas) {
-  const ctx = canvas.getContext('2d');
-  const base = document.createElement('canvas'); // what's drawn for good; the moving light goes on top
-  base.width = canvas.width;
-  base.height = canvas.height;
-  const g = base.getContext('2d');
-  const W = canvas.width;
-  const H = canvas.height;
-  const y = (m) => H - 8 - ((Math.max(LOW, Math.min(HIGH, m)) - LOW) / (HIGH - LOW)) * (H - 16);
-  let len = 1;
-  let queue = []; // sung points still to draw: [x, y]
-  let head = 0; // how far the picture has got
-  let goal = 0;
-  let raf = 0;
-  let since = 0;
-  let fin = null;
+  let worker = null;
+  let local = null;
+  let ready = false;
+  let queue = []; // messages waiting for the worker to start
+  let running = false;
+  let since = 0; // when this song's picture came up
+  let done = null; // finish() waiting
+  let size = '';
+  const api = {};
 
-  function reset() {
-    g.clearRect(0, 0, W, H);
+  const heard = (m) => {
+    if (m.type === 'finished' && done) done();
+    else if (m.type === 'stat') api.stat = m;
+    else if (m.type === 'audio') api.heard = m; // whether the song's audio could be read
+    else if (m.type === 'error') console.warn('Piano picture:', m.message);
+  };
+  function send(msg, move) {
+    try {
+      if (local) local.message(msg);
+      else if (ready) worker.postMessage(msg, move || []);
+      else queue.push([msg, move]);
+    } catch (e) {
+      console.warn('Piano picture:', e);
+    }
+  }
+  function flush() {
+    const q = queue;
     queue = [];
-    head = goal = 0;
-    since = raf ? performance.now() : 0;
-    fin = null;
+    q.forEach(([m, move]) => send(m, move));
   }
-  function band(lists, seconds) {
-    len = Math.max(1, Number(seconds) || 0, ...lists.flat().map((e) => e.t || 0));
-    lists.forEach((list, i) => {
-      g.fillStyle = i ? 'rgba(120, 170, 130, 0.34)' : 'rgba(150, 160, 190, 0.22)';
-      for (const e of list) for (const m of e.midis || []) g.fillRect((e.t / len) * W, y(m) - 1, Math.max(2, ((e.sus || 0.15) / len) * W), 2);
-    });
-  }
-  function sung({ from, to, midi }) {
-    goal = Math.max(goal, to);
-    const n = midi.length;
-    for (let i = 0; i < n; i++) if (Number.isFinite(midi[i])) queue.push([(from + ((to - from) * i) / n) * W, y(midi[i])]);
-  }
-  /** The finished notes wipe in from the left (about 0.7 s); nothing when the card was hardly up. */
-  function finish(notes) {
-    if (!raf || !since || performance.now() - since < 1200 || !notes || !notes.length) return Promise.resolve();
-    return new Promise((done) => {
-      fin = { at: performance.now(), x: 0, notes: [...notes].sort((a, b) => a.t - b.t), i: 0, done };
-      setTimeout(done, 1200); // never keeps the song waiting (a hidden window draws nothing)
-    });
-  }
-  function frame(now) {
-    raf = requestAnimationFrame(frame);
-    // the line catches up smoothly between pieces
-    head += (goal - head) * 0.05;
-    const x = head * W;
-    g.fillStyle = '#4fdcff';
-    while (queue.length && queue[0][0] <= x + 1) {
-      const [px, py] = queue.shift();
-      g.fillRect(px, py - 1.5, 2.5, 3);
+  function onPage() {
+    if (worker) worker.terminate();
+    worker = null;
+    try {
+      local = createRenderer(canvas, heard);
+      flush();
+    } catch (e) {
+      console.warn('Piano picture:', e);
     }
-    if (fin) {
-      const k = Math.min(1, (now - fin.at) / 700);
-      fin.x = k * W;
-      while (fin.i < fin.notes.length && (fin.notes[fin.i].t / len) * W <= fin.x) {
-        const n = fin.notes[fin.i++];
-        g.fillStyle = n.hand === 'L' ? '#5fe08a' : '#ffc446';
-        g.fillRect((n.t / len) * W, y(n.midi) - 2, Math.max(2.5, ((n.d || 0.2) / len) * W), 4);
+  }
+  try {
+    if (typeof Worker === 'undefined' || !canvas.transferControlToOffscreen) throw new Error('no worker canvas');
+    worker = new Worker(new URL('../workers/piano-sketch-worker.js', import.meta.url), { type: 'module' });
+    // the canvas is only handed over once the worker is up, so a failed start can still draw here
+    worker.onmessage = (e) => {
+      if (e.data.type !== 'ready') return heard(e.data);
+      try {
+        const off = canvas.transferControlToOffscreen();
+        worker.postMessage({ type: 'canvas', canvas: off }, [off]);
+        ready = true;
+        flush();
+      } catch {
+        onPage();
       }
-      if (k >= 1) {
-        fin.done();
-        fin = null;
-      }
-    }
-    ctx.clearRect(0, 0, W, H);
-    ctx.drawImage(base, 0, 0);
-    const lx = fin ? fin.x : x;
-    if (lx > 1 && lx < W - 1) {
-      const col = fin ? '255, 196, 70' : '79, 220, 255';
-      const gr = ctx.createLinearGradient(lx - 60, 0, lx, 0);
-      gr.addColorStop(0, `rgba(${col}, 0)`);
-      gr.addColorStop(1, `rgba(${col}, 0.28)`);
-      ctx.fillStyle = gr;
-      ctx.fillRect(lx - 60, 0, 60, H);
-      ctx.fillStyle = `rgba(${col}, 0.9)`;
-      ctx.fillRect(lx - 1, 0, 2, H);
-    }
+    };
+    worker.onerror = () => !ready && onPage();
+  } catch {
+    onPage();
   }
-  function run(on) {
-    if (on && !raf) {
+
+  function measure() {
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
+    if (!w || !h || size === `${w}x${h}@${dpr}`) return;
+    size = `${w}x${h}@${dpr}`;
+    send({ type: 'size', w, h, dpr });
+  }
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(measure).observe(canvas);
+  const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+  if (still) {
+    send({ type: 'calm', calm: still.matches });
+    still.addEventListener?.('change', () => send({ type: 'calm', calm: still.matches }));
+  }
+
+  // ---------------------------------------------- packing (copies, small and quick to send)
+  const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
+  function events(list) {
+    const rows = [];
+    for (const e of list || []) {
+      const t = num(e.t, -1);
+      if (t < 0) continue;
+      for (const m of e.midis || []) if (Number.isFinite(m)) rows.push([t, Math.max(t + 0.08, num(e.end, t + 0.15)), m]);
+    }
+    rows.sort((a, b) => a[0] - b[0]);
+    const out = new Float32Array(rows.length * 3);
+    rows.forEach((r, i) => out.set(r, i * 3));
+    return out;
+  }
+  const FROM = (s) => (/voice|sing|vocal/i.test(s) ? 1 : /bass/i.test(s) ? 2 : /lead|riff/i.test(s) ? 3 : 0);
+  function part(p) {
+    const list = Array.isArray(p) ? p : (p && p.notes) || [];
+    const sorted = list.filter((n) => Number.isFinite(n.t) && Number.isFinite(n.midi)).sort((a, b) => a.t - b.t);
+    const notes = new Float32Array(sorted.length * 5);
+    sorted.forEach((n, i) => notes.set([n.t, num(n.d, 0.2), Math.round(n.midi), n.hand === 'L' ? 1 : 0, FROM(n.from || '')], i * 5));
+    const cs = ((p && p.chords) || []).filter((c) => Number.isFinite(c.t)).sort((a, b) => a.t - b.t);
+    const chords = new Float32Array(cs.length * 4);
+    cs.forEach((c, i) => chords.set([c.t, num(c.d, 1), ((num(c.root) % 12) + 12) % 12, (c.pcs || []).reduce((m, x) => m | (1 << (((x % 12) + 12) % 12)), 0)], i * 4));
+    const bars = Float32Array.from(((p && p.bars) || []).map((b) => (typeof b === 'number' ? b : b && b.t)).filter(Number.isFinite));
+    return { msg: { notes, chords, names: cs.map((c) => String(c.name || '')), bars, key: String((p && p.key && (p.key.name || p.key)) || '') }, move: [notes.buffer, chords.buffer, bars.buffer] };
+  }
+  const safe = (fn) => (...args) => {
+    try {
+      return fn(...args);
+    } catch (e) {
+      console.warn('Piano picture:', e);
+    }
+  };
+
+  api.reset = safe(() => {
+    since = running ? performance.now() : 0;
+    if (done) done();
+    send({ type: 'reset' });
+  });
+  api.song = () => {}; // the card's own title says it; the names aren't drawn
+  /** The song's own audio (a 16-bit WAV address). It's read in the worker, never on the page's thread. */
+  api.audio = safe((url) => url && send({ type: 'audio', url: new URL(url, globalThis.location?.href).href }));
+  api.stage = safe((id) => send({ type: 'stage', stage: String(id) }));
+  api.band = safe((lists, seconds) => {
+    const packed = [0, 1, 2].map((i) => events(lists && lists[i]));
+    send({ type: 'band', lists: packed, seconds: num(seconds) }, packed.map((a) => a.buffer));
+  });
+  api.draft = safe((p) => {
+    const { msg, move } = part(p);
+    send({ type: 'draft', ...msg }, move);
+  });
+  api.sung = safe((x) => {
+    if (!x || !x.midi || !x.midi.length) return;
+    const midi = Float32Array.from(x.midi, (v) => (v === null ? NaN : v));
+    send({ type: 'sung', from: num(x.from), to: num(x.to, 1), midi }, [midi.buffer]);
+  });
+  /** The finished part sweeps in; nothing when the card was hardly up. Never keeps the song waiting. */
+  api.finish = (p) => {
+    try {
+      if (!running || !since || performance.now() - since < 1200) return Promise.resolve();
+      if (done) done();
+      return new Promise((resolve) => {
+        const timer = setTimeout(() => done && done(), 1550);
+        done = () => {
+          clearTimeout(timer);
+          done = null;
+          resolve();
+        };
+        const { msg, move } = part(p);
+        send({ type: 'finish', ...msg }, move);
+      });
+    } catch (e) {
+      console.warn('Piano picture:', e);
+      if (done) done();
+      return Promise.resolve();
+    }
+  };
+  api.run = safe((on) => {
+    if (!!on === running) return;
+    running = !!on;
+    if (running) {
       if (!since) since = performance.now();
-      raf = requestAnimationFrame(frame);
-    } else if (!on && raf) {
-      cancelAnimationFrame(raf);
-      raf = 0;
+      measure();
     }
-  }
-  return { reset, band, sung, finish, run };
+    send({ type: 'run', on: running });
+  });
+  return api;
 }

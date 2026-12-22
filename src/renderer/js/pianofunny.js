@@ -52,12 +52,12 @@ export function pickFunny(kind, midi, n = 0) {
 }
 
 /** One note. S: { ctx, clean, wet }; vel 0 to 1. Null while the recordings haven't loaded. */
-export function funnyVoice(S, kind, midi, vel) {
+export function funnyVoice(S, kind, midi, vel, start = 0) {
   const K = KINDS[kind];
   const set = buffers[kind];
   if (!K || !set) return null;
   const ctx = S.ctx;
-  const t = ctx.currentTime;
+  const t = Math.max(ctx.currentTime, start);
   const { i, rate } = pickFunny(kind, midi, (turn[kind] = (turn[kind] || 0) + 1));
   const s = ctx.createBufferSource();
   s.buffer = set[i];

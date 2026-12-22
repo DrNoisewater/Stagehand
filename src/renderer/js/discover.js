@@ -16,6 +16,7 @@ import { artImg, harvest } from './artkeep.js';
 import { h, icon, esc, toast, showMenu, fmtDuration, fmtDate, fmtDateTime, modal, debounce, perFrame } from './ui.js';
 import * as actions from './actions.js';
 import { readingView, libraryHas, sameArtist } from './discover-reading.js';
+import { addSheets, isSheet } from './pieces.js';
 
 const root = document.getElementById('discover');
 const D = {
@@ -575,6 +576,12 @@ export async function findOnCF(item, { open: openSite = true } = {}) {
   });
 }
 
+/** 4.61: what you typed, looked up on CustomsForge right away (“Artist - Song” counts as both). */
+export function cfSearch(q) {
+  const two = /^(.+?)\s+[-–—]\s+(.+)$/.exec(q.trim());
+  return findOnCF({ artist: two ? two[1] : '', title: two ? two[2] : q.trim() });
+}
+
 /**
  * 4.23: Find a better version of a song you have (bass only, no words, no audio…): the finder opens
  * on its artist and title. Nothing is replaced: what you download is added beside the copy you
@@ -1023,6 +1030,8 @@ function renderSearch(page) {
     }
     return;
   }
+  // 4.61: straight to CustomsForge with what you typed, while (or instead of) looking through the artists here
+  page.append(h('div.dv-cfnow', null, btn(`Search CustomsForge for “${q.length > 40 ? `${q.slice(0, 40)}…` : q}”`, { cls: 'primary', iconName: 'globe', title: 'Opens the song finder with what you typed', onClick: () => cfSearch(q) }), h('span', { text: 'Know the song already? Go straight to its download.' })));
   const mine = libraryMatches(q);
   const loading = !D.error && (!D.results || D.results.query !== q);
   if (loading) page.append(searchReading(q));
@@ -2650,7 +2659,7 @@ async function gotUpdate(wid) {
 }
 
 // ------------------------------------------------------------ drag & drop --
-const overlay = h('div.drop-overlay', { hidden: true }, h('div.box', null, h('div.ic', { html: icon('download') }), h('b', { text: 'Drop to import into Rocksmith' }), h('span', { text: '.psarc song files or ZIPs of them' })));
+const overlay = h('div.drop-overlay', { hidden: true }, h('div.box', null, h('div.ic', { html: icon('download') }), h('b', { text: 'Drop to add to Stagehand' }), h('span', { text: '.psarc songs, ZIPs of them, or sheet music (MIDI, MusicXML)' })));
 document.body.append(overlay);
 let dragDepth = 0;
 const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files') && !e.dataTransfer.types.includes('application/x-stagehand-songs');
@@ -2676,10 +2685,13 @@ window.addEventListener('drop', (e) => {
   dragDepth = 0;
   overlay.hidden = true;
   const paths = [...e.dataTransfer.files].map((f) => window.stagehand.pathFor(f)).filter(Boolean);
+  // 4.61: sheet music (MIDI, MusicXML) goes to the piano; on the Piano page, so does a folder or a plain .xml
+  const sheets = paths.filter((p) => isSheet(p) || (state.page === 'piano' && (/\.xml$/i.test(p) || !/\.[a-z0-9]{1,5}$/i.test(p))));
+  if (sheets.length) return void addSheets(sheets);
   // song files, ZIPs, or folders of them (a folder name has no file ending)
   const songs = paths.filter((p) => /\.(psarc|zip)$/i.test(p) || !/\.[a-z0-9]{1,5}$/i.test(p));
   if (!songs.length) {
-    toast({ title: 'Nothing to import', message: 'Drop .psarc song files, ZIPs with songs inside, or a folder of them.', kind: 'info' });
+    toast({ title: 'Nothing to import', message: 'Drop .psarc song files, ZIPs with songs inside, a folder of them, or sheet music (MIDI, MusicXML).', kind: 'info' });
     return;
   }
   importFiles(songs);

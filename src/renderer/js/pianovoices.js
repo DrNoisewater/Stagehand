@@ -225,11 +225,12 @@ function blasterBuffer(ctx, f0) {
   return b;
 }
 
+const TONE_DB = 12; // the most the low or high notes are turned up or down
 /**
  * Where every piano sound goes on its way out (here, and in the Quest headset): the made-up sounds through a
  * squeeze and a lift, the recorded ones past it (`clean`), both through a small room and a limiter, into node.
  */
-export function soundChain(ctx, node, vol) {
+export function soundChain(ctx, node, vol, { lows = 0, highs = 0 } = {}) {
   // a little room around the sound, then a limiter so big chords don't clip
   const comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -10;
@@ -255,21 +256,34 @@ export function soundChain(ctx, node, vol) {
   limit.ratio.value = 20;
   limit.attack.value = 0.001;
   limit.release.value = 0.12;
-  comp.connect(lift).connect(limit).connect(out).connect(node);
+  // 4.61: more or less of the low and the high notes (each −1 to 1), before the limiter so a boost can't crack
+  const low = ctx.createBiquadFilter();
+  low.type = 'lowshelf';
+  low.frequency.value = 270;
+  const high = ctx.createBiquadFilter();
+  high.type = 'highshelf';
+  high.frequency.value = 1300;
+  low.gain.value = lows * TONE_DB;
+  high.gain.value = highs * TONE_DB;
+  const setTone = (l, u) => {
+    low.gain.setTargetAtTime(l * TONE_DB, ctx.currentTime, 0.02);
+    high.gain.setTargetAtTime(u * TONE_DB, ctx.currentTime, 0.02);
+  };
+  comp.connect(lift).connect(low).connect(high).connect(limit).connect(out).connect(node);
   // 4.58: the recorded piano skips the squeezing the made-up sounds need, so soft stays soft and loud stays loud
   const clean = ctx.createGain();
   clean.gain.value = 1.3;
-  clean.connect(limit);
-  return { ctx, out, dry, wet, clean, noise: noiseBuffer(ctx) };
+  clean.connect(low);
+  return { ctx, out, dry, wet, clean, setTone, noise: noiseBuffer(ctx) };
 }
 
 /**
  * One note in one sound: sources → (filters) → its own gain → the room and the dry mix.
  * S: { ctx, dry, wet, noise }. Returns { release(t), stop(t, fade) }.
  */
-export function makeVoice(S, kind, midi, vel) {
+export function makeVoice(S, kind, midi, vel, start = 0) {
   const ctx = S.ctx;
-  const t = ctx.currentTime;
+  const t = Math.max(ctx.currentTime, start); // (4.61: a note can be set ahead of time)
   const f = hz(midi);
   const g = ctx.createGain();
   g.gain.value = 0;
@@ -713,12 +727,15 @@ export function makeVoice(S, kind, midi, vel) {
   const end = (at, fade) => {
     if (done) return;
     done = true;
-    g.gain.cancelScheduledValues(at);
-    g.gain.setValueAtTime(g.gain.value, at);
+    if (at > ctx.currentTime + 0.01 && g.gain.cancelAndHoldAtTime) g.gain.cancelAndHoldAtTime(at); // let go later on: hold what it'll be then
+    else {
+      g.gain.cancelScheduledValues(at);
+      g.gain.setValueAtTime(g.gain.value, at);
+    }
     g.gain.setTargetAtTime(0, at, fade / 3);
     for (const s of srcs) s.stop(at + fade + 0.05);
-    setTimeout(() => g.disconnect(), (fade + 0.3) * 1000);
+    setTimeout(() => g.disconnect(), (Math.max(0, at - ctx.currentTime) + fade + 0.3) * 1000);
   };
-  if (oneShot) setTimeout(() => end(ctx.currentTime, 0.05), oneShot * 1000 + 50);
+  if (oneShot) setTimeout(() => end(ctx.currentTime, 0.05), (t - ctx.currentTime + oneShot) * 1000 + 50);
   return { release: (at) => (oneShot ? null : end(at, rel)), stop: (at, fade = 0.03) => end(at, fade) };
 }

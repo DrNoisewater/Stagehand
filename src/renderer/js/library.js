@@ -471,7 +471,11 @@ function renderEmpty() {
     if (q) {
       const online = h('button.btn.primary', { type: 'button', html: `${icon('search')}<span>Search MusicBrainz for “${esc(q.length > 30 ? q.slice(0, 30) + '…' : q)}”</span>` });
       online.onclick = () => import('./discover.js').then((d) => d.searchOnline(q));
-      box.append(h('div.actions', null, online, clear));
+      // 4.61: CustomsForge right away, with what you typed
+      const cf = h('button.btn.primary', { type: 'button', html: `${icon('globe')}<span>Find it on CustomsForge</span>`, title: 'Opens the song finder with what you typed' });
+      cf.onclick = () => import('./discover.js').then((d) => d.cfSearch(q));
+      online.classList.remove('primary');
+      box.append(h('div.actions', null, cf, online, clear));
       box.querySelector('p').textContent = `Nothing in ${viewTitle()} fits your search and part filters. Looking for a song you don’t have yet?`;
     } else box.append(h('div.actions', null, clear));
   } else if (!state.songs.size) {

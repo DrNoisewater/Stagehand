@@ -9,6 +9,7 @@ import { APPROACH_UNITS, approachDepth, chordSpan, isChordRepeat } from './highw
  */
 import { visualTime, sustainIndex, firstSustain, noteEnd, matchTiming, attackAgo } from './highway-timing.js';
 import { api } from './api.js';
+import { createLyricStage } from './lyricstage.js';
 import { h, icon, esc, showMenu, toast, instrumentTag, stemsLeft } from './ui.js';
 import { rig, TONES } from './rig.js';
 import { songToneChoice, saveToneChoice } from './tab.js';
@@ -41,6 +42,9 @@ import { breakdown, cheer } from './scorecard.js';
 import { cameo } from './cameo.js';
 import { stemCard, loadUnmixer, unmixerReady } from './stemcard.js';
 import { StruggleWatch, nearestPick } from './struggle.js';
+import { createHitFx, HIT_LEVELS, HIT_ROWS, hitFeel, wayOf, streakStep, hearHold } from './hitfx.js';
+import { createGhostMenu } from './ghostmenu.js';
+import { pianoSound } from './pianosound.js';
 import { state, on, splitFirst, setPage } from './store.js';
 import { createClassicHighway } from './highway-classic.js';
 import { trainingChart, trainingTimes, trainingAudio, TRAINING_SONG } from './training-song.js';
@@ -150,6 +154,8 @@ export function createHighway(stage) {
     bursts: [],
     hits: [],
     lands: [],
+    misses: [],
+    shownHit: new Set(), // 4.61: notes whose hit already shows, heard right but not scored yet
     paused: true,
   };
 
@@ -220,8 +226,9 @@ export function createHighway(stage) {
   // 4.26: a song that needs a capo says so before it starts: "Requires capo · Capo on 2nd fret"
   const capoBox = h('div.hw-capo', { hidden: true, role: 'status' });
   const fpsBox = h('div.hw-fps', { hidden: true });
-  // lyrics, two lines under the title, the words lighting up as they're sung (as in Rocksmith)
-  const lyricsBox = h('div.hw-lyrics', { hidden: true, 'aria-live': 'off' });
+  // the lyrics: under the title, or between the sheet music and the falling notes on the piano (lyricstage.js)
+  const lyricStage = createLyricStage();
+  const lyricsBox = lyricStage.el;
   // the repeat bar hangs under the section strip
   const repBar = createRepeatBar(rep, stage.engine, { cls: 'hw-rep-bar' });
   root.append(glCanvas, canvas, top, sections, repBar, bottom, msg, statusBox, capoBox, dock, fpsBox, lyricsBox);
@@ -316,7 +323,7 @@ export function createHighway(stage) {
         H.judge.next = lower(H.judge.targets, stage.engine.position - H.judge.early);
         H.judge.events = []; H.judge.frames = []; H.judge.onsets = [];
       }
-      if (H.tab && H.song && !H.training) checkTuning({ ...H.tab, type: instrument() === 'bass' ? 'bass' : H.tab.type }, H.song, { engine: stage.engine });
+      if (H.tab && H.song && !H.song.piece && !H.training) checkTuning({ ...H.tab, type: instrument() === 'bass' ? 'bass' : H.tab.type }, H.song, { engine: stage.engine });
     }
     wasAside = now;
   }
@@ -354,7 +361,9 @@ export function createHighway(stage) {
   // practice.js logs your sessions (Progress) from the highway's own score while it's open
   window.__shHighway = { open: () => H.open, judge: () => (scoreOn() && rig.on && !aside() ? H.judge : null), songId: () => H.song && H.song.id, part: () => (H.tab ? (H.tab.type === 'combo' ? 'lead' : H.tab.type) : null), tab: () => H.tab, targets: () => H.targets, leave: () => leave(),
     // 4.16: for the Quest companion's highway (the same venue, string order, and whether the neck stepped aside)
-    venue: () => H.decorVenue || VENUE_ALIAS[prefs.venue] || prefs.venue || 'warehouse', lowTop: () => prefs.lowTop !== false, aside: () => !!aside(), piano: () => (keys.active ? keys.part() : null), keys };
+    venue: () => H.decorVenue || VENUE_ALIAS[prefs.venue] || prefs.venue || 'warehouse', lowTop: () => prefs.lowTop !== false, aside: () => !!aside(), piano: () => (keys.active ? keys.part() : null), keys,
+    // 4.61: for the headset: the words' lines, and the notes just heard right (before they are scored)
+    lyrics: () => (prefs.lyrics !== false ? H.lyricLines || [] : []), heard: () => H.hits || [] };
   const extras = createPerformanceTools({root,top,stage,H,rig});
   top.append(mixBtn); // after Tools: the last thing in the top bar
   const practiceCheckpoint = () => window.__shPractice && window.__shPractice.checkpoint();
@@ -508,14 +517,27 @@ export function createHighway(stage) {
       group('Show',
         toggle('Lyrics', prefs.lyrics !== false, () => setPref('lyrics', prefs.lyrics === false)),
         toggle('Chord names', prefs.chordNames !== false, () => setPref('chordNames', prefs.chordNames === false))),
+      hitFeelRow(),
       group('Effects',
         toggle('Fire on a streak', prefs.fx, () => setPref('fx', !prefs.fx)),
-        toggle('Hit burst', prefs.hitBurst !== false, () => setPref('hitBurst', prefs.hitBurst === false)),
         toggle('String sway', prefs.stringSway !== false, () => setPref('stringSway', prefs.stringSway === false))),
       group('Scoring',
         toggle('Practice without a score', !prefs.detect, () => setPref('detect', !prefs.detect)),
         toggle('Offer help when notes aren’t counting', !prefs.struggleOff, () => setPref('struggleOff', !prefs.struggleOff)))
     );
+  }
+  /** 4.61: how much light a note you hit makes (hitfx.js). It took over from the Hit burst switch. */
+  function hitFeelRow() {
+    const seg = h('div.hl-seg', { role: 'group', 'aria-label': 'Hit feedback' });
+    for (const [v, text] of HIT_ROWS) {
+      const b = h('button', { type: 'button', text, 'aria-pressed': String(hitFeel(prefs) === v) });
+      b.onclick = () => {
+        setPref('hitFeel', v);
+        for (const x of seg.children) x.setAttribute('aria-pressed', String(x === b));
+      };
+      seg.append(b);
+    }
+    return h('div.hw-opt-group.hl-looks', null, h('span.hw-opt-label', { text: 'Hit feedback' }), seg);
   }
   function syncButton() {
     const off = prefs.offsetMs || 0;
@@ -1038,7 +1060,6 @@ export function createHighway(stage) {
     H.parts = s.parts || [];
     H.tab = s.tab;
     H.lyricLines = s.lyricLines || [];
-    lyricShown = -2;
     if (H.tab) {
       rig.setSongTuning(H.tab.tuning, instrument(), H.tab.cents || 0);
       H.scoringShift = tuneShift.st = rig.dropAmount();
@@ -1356,6 +1377,33 @@ export function createHighway(stage) {
     tunerSec.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   };
   mixBtn.onclick = () => setMixOpen(!mixOpen);
+  // 4.61: the ghost menu: the core of Sound & settings, light and see-through, when the mouse heads that way (ghostmenu.js)
+  const myStem = () => (H.tab && !keys.active && stage.stems().includes(instrument()) ? stage.engine.tracks[stage.trackIndex(instrument())] || null : null);
+  const ghost = createGhostMenu(root, {
+    songLevel: () => stage.songLevel(),
+    setSong: (v) => stage.setSongLevel(v),
+    // (on the piano, "yours" is the piano's own volume)
+    yours: () => (keys.active ? 'Your piano' : instrument() === 'bass' ? 'Your bass' : 'Your guitar'),
+    yourLevel: () => (keys.active ? pianoSound.volume : rig.knobs.volume ?? 0.7),
+    setYours: (v) => (keys.active ? pianoSound.setVolume(v) : stage.setYou(v)),
+    muted: () => !keys.active && (!rig.on || !!rig.muted),
+    setMuted: (m) => (rig.on ? rig.setMuted(m) : guitarBtn.click()),
+    canMute: () => !keys.active,
+    part: () => { const t = myStem(); return t ? { label: stage.label(instrument()).toLowerCase(), on: !t.muted } : null; },
+    flipPart: () => { const t = myStem(); if (t) stage.setStem(instrument(), { muted: !t.muted }); },
+    speed: () => stage.engine.speed || 1,
+    openSpeed: (b) => openSpeedPopover(b, { engine: stage.engine, repeat: rep }),
+    openMenu: () => setMixOpen(true),
+    levels: (out) => {
+      out[0] = Math.sqrt(stage.engine.masterLevel ? stage.engine.masterLevel() : 0) * 1.4;
+      out[1] = !keys.active && rig.on ? Math.sqrt((rig.levels() || {}).output || 0) * 1.5 : 0;
+    },
+    // never while the settings, a check or lesson, the neck view, a menu or a dialog is up (look: worth a proper look round)
+    allowed: (look) => H.open && !H.preview && !mixOpen && !H.training && !trainSnap && syncBox.hidden && !neck && !(keys.active && keys.state && keys.state.loading) && !root.classList.contains('hw-quiet')
+      && !(look && document.querySelector('.menu[role="menu"], .modal-backdrop, .popover:not([hidden]), .perf-panel:not([hidden]), .speed-pop, .hw-card:not([hidden])')),
+    below: () => (dropPop.hidden || !dropPop.isConnected ? 96 : dropPop.getBoundingClientRect().bottom - root.getBoundingClientRect().top + 12),
+  });
+  H.ghost = ghost; // tests
   setTimeout(() => setMixOpen(mixOpen));
   const mixMeters = new Map();
   function renderMix() {
@@ -1646,6 +1694,7 @@ export function createHighway(stage) {
     // 4.5: a venue that's locked now (a progression reset) falls back to the warehouse
     if (venueLock(H.decorVenue)) H.decorVenue = 'warehouse';
     H.song = song;
+    root.classList.toggle('hw-piece', !!song.piece); // 4.61: sheet music: only the piano shows (no guitar parts, no singing)
     H.tab = null;
     H.targets = [];
     H.judge = null;
@@ -1660,14 +1709,15 @@ export function createHighway(stage) {
       const tab = await api.tab.load(song.id, want);
       if (token !== H.loadToken) return;
       H.tab = tab;
-      prefs.part = H.tab.type === 'combo' ? 'lead' : H.tab.type;
-      save();
+      if (!song.piece) {
+        prefs.part = H.tab.type === 'combo' ? 'lead' : H.tab.type;
+        save();
+      }
       rig.setSongTuning(H.tab.tuning, instrument(), H.tab.cents || 0); // 4.3: this song's pitch, not the last one's
       rig.setTempoFromBeats(H.tab.beats); // 4.20: Invader's Sync follows the song's beat
       H.scoringShift=tuneShift.st=rig.dropAmount();
       H.targets = buildTargets(H.tab);
       H.lyricLines = buildLyrics(H.tab.lyrics || []);
-      lyricShown = -2;
       sing.setSong(song, H.tab.lyrics || []);
       keys.setSong(song);
       showMsg(null);
@@ -1830,47 +1880,10 @@ export function createHighway(stage) {
     }
     return lines;
   }
-  let lyricShown = -2;
-  let lyricWord = -2;
   function updateLyrics(t) {
     const L = H.lyricLines || [];
-    if (prefs.lyrics === false || !L.length || sing.active || keys.active) {
-      lyricsBox.hidden = true;
-      return;
-    }
-    // the line being sung stays until its last word is done; only then does
-    // the next one move up (it's already showing underneath)
-    let i = -1;
-    for (let k = 0; k < L.length; k++) {
-      if (L[k].t0 <= t) i = k;
-      else break;
-    }
-    if (i < 0) i = L[0].t0 - 1.5 <= t ? 0 : -1;
-    else if (t > L[i].t1 + 0.1 && L[i + 1] && L[i + 1].t0 - t < 2.5) i++;
-    const line = L[i];
-    const show = !!line && t < line.t1 + 1.5;
-    if (!show) {
-      if (!lyricsBox.hidden) lyricsBox.hidden = true;
-      return;
-    }
-    lyricsBox.hidden = false;
-    if (i !== lyricShown) {
-      lyricShown = i;
-      lyricWord = -2;
-      lyricsBox.innerHTML = '';
-      const row = h('div.hw-ly-now');
-      line.words.forEach((w, k) => row.append(h('span', { text: w.text + (w.joined || k === line.words.length - 1 ? '' : ' ') })));
-      const next = L[i + 1];
-      lyricsBox.append(row, h('div.hw-ly-next', { text: next ? next.words.map((w, k) => w.text + (w.joined || k === next.words.length - 1 ? '' : ' ')).join('') : '' }));
-    }
-    // sung words dim, the word being sung lights up, the rest wait in white
-    let wi = -1;
-    for (let k = 0; k < line.words.length; k++) if (line.words[k].t <= t) wi = k;
-    if (wi !== lyricWord) {
-      lyricWord = wi;
-      const spans = lyricsBox.firstChild.children;
-      for (let k = 0; k < spans.length; k++) spans[k].className = k < wi ? 'sung' : k === wi && t < line.words[k].t + line.words[k].d + 0.25 ? 'now' : k === wi ? 'sung' : '';
-    }
+    if (lyricStage.lines !== L) lyricStage.set(L);
+    lyricStage.update(t, prefs.lyrics !== false && !sing.active && !(keys.active && keys.state.loading)); // (Sing has its own words; the wait card needs the room)
   }
 
   function instrument() {
@@ -1909,10 +1922,16 @@ export function createHighway(stage) {
     // 4.60: hears how each note is played (bends, vibrato, how long it rings …): technique.js
     H.ear = H.targets.length ? new TechniqueEar(H.targets, { shift: instrumentShift.st }) : null;
     H.words = [];
-    H.bursts = [];
-    H.hits = [];
+    clearHits();
     H.lands = [];
     H.landNext = undefined;
+  }
+  /** Nothing hit yet: the lights, and the hits shown before they were scored. */
+  function clearHits() {
+    H.bursts = [];
+    H.hits = [];
+    H.misses = [];
+    H.shownHit.clear();
   }
 
   function listen(songT) {
@@ -1926,8 +1945,27 @@ export function createHighway(stage) {
     const f = analyzer.an.frame(buf);
     const onset = analyzer.on.update(t, f);
     H.judge.push(t, f, onset);
+    hearHolds(t, f);
     if (H.ear) hearHow(t, buf, f.rms);
     if (H.training && onset === 'attack') trainingPick(t, buf); // the timing check
+  }
+
+  /** 4.61: a held note's light follows what's heard: steady while it rings, dull once you let go (hitfx.js). */
+  const holdHow = { alone: true, bend: 0, shift: 0 };
+  let holdAt = 0;
+  function hearHolds(t, f) {
+    const now = performance.now();
+    const dt = Math.min(0.1, Math.max(0, (now - holdAt) / 1000));
+    holdAt = now;
+    for (const h of H.hits) {
+      const tg = H.targets[h.id];
+      if (!tg || h.ring === undefined || t >= h.until || t < tg.t) continue;
+      const next = H.targets[h.id + 1];
+      holdHow.alone = !next || next.t > t; // another note has come since: the pitch heard may be that one's
+      holdHow.bend = maxBend(tg.notes[0]);
+      holdHow.shift = instrumentShift.st;
+      hearHold(h, tg, f, t, dt, holdHow);
+    }
   }
 
   /** 4.60: how the note was played, and one word about it by your strings: every note a lesson is about, only bends and vibrato in a song. */
@@ -1944,7 +1982,22 @@ export function createHighway(stage) {
   /** Newly judged notes light up (or don't); with no scoring, notes still land with a soft flash. */
   function processEvents(t) {
     const scoring = H.judge && scoreOn() && rig.on;
-    if (scoring) for (const e of H.judge.events.splice(0)) onJudged(e);
+    if (scoring) {
+      // 4.61: a hit shows the moment it's heard right. The score waits until the note's time is up
+      // (0.3 s after it), which put the light on the note before the one you were playing.
+      const J = H.judge;
+      if (J.confirmed && J.confirmed.size) {
+        for (let i = J.next; i < J.targets.length && J.targets[i].t < H.clock + J.early; i++) {
+          const tg = J.targets[i];
+          const r = J.confirmed.get(tg.id);
+          if (r && !H.shownHit.has(tg.id) && !J.state.has(tg.id)) {
+            H.shownHit.add(tg.id);
+            showHit(tg, r.onset && tg.kind !== 'mute' ? (r.onset.t - tg.t) * 1000 : null);
+          }
+        }
+      }
+      for (const e of J.events.splice(0)) onJudged(e);
+    }
     const T = H.targets;
     if (H.landNext === undefined || H.landNext > T.length || (H.landNext > 0 && T[H.landNext - 1].t > t + 0.05)) H.landNext = lower(T, t);
     while (H.landNext < T.length && T[H.landNext].t <= t) {
@@ -1953,10 +2006,7 @@ export function createHighway(stage) {
       if ((H.preview ? H.preview.engine.playing : stage.engine.playing) && t - tg.t < 0.2) for (const n of tg.notes) if (!n.mute && !n.linked) feat.note(n.s, n.f, false);
       // Watch: each note lands as a hit (the same light as playing it), unscored
       if ((prefs.watch || H.preview) && (H.preview ? H.preview.engine.playing : stage.engine.playing) && t - tg.t < 0.2 && !tg.linked) {
-        const now = performance.now();
-        for (const n of tg.notes) if (!n.mute) feat.note(n.s, n.f, true);
-        H.hits.push({ id: tg.id, at: now, chord: isChord(tg), until: tg.t + (tg.sus || 0), offset: 0 });
-        for (const nt of tg.notes) H.bursts.push({ s: nt.s, f: nt.f, at: now, until: tg.t + (tg.sus || 0) });
+        showHit(tg, 0, true);
         continue;
       }
       if ((!scoring || tg.unsure) && (H.preview ? H.preview.engine.playing : stage.engine.playing) && t - tg.t < 0.2) {
@@ -2098,8 +2148,8 @@ export function createHighway(stage) {
         if (H.ear) H.ear.rewind(raw);
         if (H.watch) H.watch.reset();
         H.landNext = lower(H.targets, raw);
-        H.lands = []; H.hits = []; H.bursts = []; H.misses = [];
-        sparks.length = 0;
+        H.lands = [];
+        clearHits();
         H.cam.ready = false;
       }
       H.lastClock = H.clock;
@@ -2144,6 +2194,7 @@ export function createHighway(stage) {
       capoBox.hidden = !(capoBox.firstChild && H.tab && H.tab.capo > 0 && !H.training && !aside() && !eng.playing && H.clock < 1.5 && statusBox.hidden);
       updateHud(H.clock);
       updateMixLevels();
+      ghost.frame();
       sing.hold(!!H.training || keys.active); // the timing check's own song isn't for singing; piano has its own lane
       if (sing.active && !H.training && !keys.active) sing.frame(H.clock, vis, eng.playing, eng.speed || 1);
       if (keys.active && !H.training) keys.frame(H.clock, vis, eng.playing, eng.speed || 1);
@@ -2239,7 +2290,7 @@ export function createHighway(stage) {
     strGlow.fill(0);
     const now = performance.now();
     for (const b of H.bursts || []) {
-      const k = Math.max(Math.exp(-(now - b.at) / 180), t < b.until ? 0.35 : 0);
+      const k = Math.max(Math.exp(-(now - b.at) / 180), t < b.until ? 0.45 * (b.hit ? b.hit.ring : 1) : 0);
       if (k > strGlow[b.s]) strGlow[b.s] = k;
     }
     return strGlow;
@@ -2409,6 +2460,7 @@ export function createHighway(stage) {
     if (LK.sig.rails !== 'tube') styleFx.ambient(LK, P, a);
 
     buildNeck(t, a, f0, f1);
+    drawStreak(a);
     buildApproach(t, a);
     buildNotes(t, a);
     buildLands(t, a);
@@ -2555,8 +2607,8 @@ export function createHighway(stage) {
       fire.draw(ctx);
       H.fireOn = G.heat > 0.01;
     }
-    const streak = H.forceStreak ?? (H.judge && scoreOn() && rig.on ? H.judge.streak : 0);
-    if (streak >= 8) {
+    const streak = streakNow();
+    if (streak >= 8 && !mixOpen) { // (the settings panel covers this corner: the glance box takes over, below)
       const hot = G.heat;
       const fs = Math.round(Math.min(40, HH * 0.04) * (1 + 0.08 * G.pulse));
       const x = W - 40;
@@ -2577,7 +2629,7 @@ export function createHighway(stage) {
     return Math.exp(-k * (B[i].m >= 0 ? 5 : 7)) * (B[i].m >= 0 ? 1 : 0.65);
   }
   function drawBackdrop(t) {
-    const streak = H.forceStreak ?? (H.judge && scoreOn() && rig.on ? H.judge.streak : 0);
+    const streak = streakNow();
     const want = Math.max(0, Math.min(1, (streak - 8) / 32));
     H.heat = (H.heat || 0) + (want - (H.heat || 0)) * (want < (H.heat || 0) ? 0.08 : 0.03);
     G.heat = prefs.fx ? H.heat : 0;
@@ -2625,15 +2677,21 @@ export function createHighway(stage) {
     if (isInk(show) && H.open && (fluid.failed || !fluid.ready)) R3.setVenue(FALLBACK_VENUE, vpY, shift, G.pulse * 0.5, G.heat * 0.5);
   }
 
-  // 4.17: a streak you can see, in gentle steps at 10, 20 and 30 in a row: the fret wires, the rails'
-  // glow and the sparks warm a little more at each. G.tierW goes 0..1 and eases (no jumps, no pulsing).
+  const streakNow = () => H.forceStreak ?? (H.judge && scoreOn() && rig.on ? H.judge.streak : 0);
+  // 4.17: a streak you can see, in gentle steps (4.61: at 10, 25, 50 and 100 in a row): the fret wires, the
+  // rails' glow and the sparks warm a little more at each, and the light under the strings reaches further out
+  // (hitfx.js). G.tierW goes 0..1 and eases (no jumps, no pulsing); a broken streak lets go slowly.
   function streakLook(dt) {
-    const streak = prefs.fx ? H.forceStreak ?? (H.judge && scoreOn() && rig.on ? H.judge.streak : 0) : 0;
-    const want = streak >= 30 ? 1 : streak >= 20 ? 0.66 : streak >= 10 ? 0.33 : 0;
+    const want = prefs.fx ? streakStep(streakNow()) : 0;
     const cur = H.tierW || 0;
-    H.tierW = cur + (want - cur) * Math.min(1, (dt || 0.016) * (want < cur ? 4 : 1.5));
+    H.tierW = cur + (want - cur) * Math.min(1, (dt || 0.016) * (want < cur ? 1.6 : 1.8));
     if (Math.abs(H.tierW - want) < 0.002) H.tierW = want;
+    if (want > (H.tierWas || 0)) H.tierUp = performance.now();
+    H.tierWas = want;
     G.tierW = H.tierW;
+  }
+  function drawStreak(a) {
+    if (G.tierW > 0.01) hitFx.streak(R3, G.tierW, a, (performance.now() - (H.tierUp || -1e9)) / 1000, P.rail, P.railHot, calmMotion());
   }
 
   // Audio-driven backgrounds follow the audible song bus and processed instrument.
@@ -3108,7 +3166,13 @@ export function createHighway(stage) {
   const bendAt = heldBend;
   // charts often give a full bend as 1.97 or 2.03: name it by the nearest quarter step
   const maxBend = (nt) => (nt.bends && nt.bends.length ? Math.max(...nt.bends.map((p) => p.step)) : nt.bend || 0);
-  const judged = (tg) => (H.judge && scoreOn() && rig.on ? H.judge.state.get(tg.id) : null);
+  const HEARD = { result: 'hit' }; // 4.61: heard right, scored in a moment
+  const judged = (tg) => (H.judge && scoreOn() && rig.on ? H.judge.state.get(tg.id) || (H.shownHit.has(tg.id) ? HEARD : undefined) : null);
+  /** How well a held note still rings (1 unless you were heard letting go). */
+  function ringOf(id) {
+    for (const h of H.hits) if (h.id === id) return h.ring ?? 1;
+    return 1;
+  }
   const isChord = (tg) => tg.kind === 'chord' || (tg.kind === 'mute' && tg.notes.length > 1);
 
   function buildNotes(t, a) {
@@ -3138,7 +3202,7 @@ export function createHighway(stage) {
       const st = judged(tg);
       const missed = st && st.result === 'miss';
       const hit = st && st.result === 'hit';
-      if (z < 0 && hit && t - tg.t > PAST * 0.6) continue; // a hit note bursts on the neck instead
+      if (z < 0 && hit) continue; // a hit note bursts on the neck instead
       const an = anchorAt(tg.t);
       if (isChord(tg)) buildChord(tg, z, an, missed);
       else for (const nt of tg.notes) buildGem(nt, z, an, missed, tg.kind === 'mute');
@@ -3158,8 +3222,11 @@ export function createHighway(stage) {
     const { alpha, glow } = R3.L;
     const open = nt.f === 0;
     const missed = st && st.result === 'miss';
-    const holding = st && st.result === 'hit' && G.t >= tg.t;
-    const hex = missed ? '#5a6078' : STRING[nt.s];
+    const held = st && st.result === 'hit' && G.t >= tg.t;
+    // 4.61: let go too soon: the rest of the ribbon goes dull at once (not grey like a miss)
+    const rings = held ? ringOf(tg.linked ? tg.parent : tg.id) : 1;
+    const holding = held && rings > 0.5;
+    const hex = missed ? '#5a6078' : rings < 0.98 ? mixHex('#39405a', STRING[nt.s], 0.25 + 0.75 * rings, 8) : STRING[nt.s];
     const x0 = noteX(nt, an);
     const slideTo = nt.slideTo !== undefined ? nt.slideTo : nt.slideUnpitchTo;
     const x1 = slideTo !== undefined ? laneC(Math.max(1, slideTo)) : x0;
@@ -3613,39 +3680,55 @@ export function createHighway(stage) {
   // length, light posts stand at its fret, the note flares on the neck and
   // sparks fly. A held note keeps its string lit. Miss it and nothing lights:
   // the note passes the neck, grey.
-  const sparks = [];
+  // 4.61: hitfx.js draws it, the same way in every style; a style's own sparks and shock wave come on top.
+  const hitFx = createHitFx({ G, XF, anX0, anX1, noteX, laneC, laneW, strH, STRING, chordBox });
+  /** A note played right. ms: how far off it was, early (−) or late, in the song's own time (null: not known). */
+  function showHit(tg, ms, watched = false) {
+    const now = performance.now();
+    for (const n of tg.notes) if (!n.mute) feat.note(n.s, n.f, true);
+    // in real time, with your timing check's delay taken off: playing with what you hear is on time
+    const off = watched ? 0 : ms === null ? null : ms / (stage.engine.speed || 1) - (H.training && !H.training.lesson ? 0 : prefs.offsetMs || 0);
+    const hit = { id: tg.id, at: now, chord: isChord(tg), until: tg.t + (tg.sus || 0), offset: off, way: wayOf(off), ring: 1 };
+    H.hits.push(hit);
+    for (const nt of tg.notes) H.bursts.push({ s: nt.s, f: nt.f, at: now, until: hit.until, hit });
+  }
   function onJudged(e) {
     extras.judged(e);
     const tg = H.targets[e.id];
     if (!tg) return;
     watchNote(e, tg);
-    if (e.hit) for (const n of tg.notes) if (!n.mute) feat.note(n.s, n.f, true);
-    const now = performance.now();
-    const st = H.judge && H.judge.state.get(e.id);
     if (!e.hit) {
-      H.misses = (H.misses || []).filter((m) => now - m.at < 600);
-      H.misses.push({ id: e.id, at: now });
+      if (H.misses.length > 6) H.misses.shift();
+      H.misses.push({ id: e.id, at: performance.now() });
       return;
     }
-    const chord = isChord(tg);
-    H.hits.push({ id: e.id, at: now, chord, until: tg.t + (tg.sus || 0), offset: st ? st.offset : null });
-    for (const nt of tg.notes) H.bursts.push({ s: nt.s, f: nt.f, at: now, until: tg.t + (tg.sus || 0) });
+    // (shown already, the moment it was heard; otherwise now)
+    if (H.shownHit.delete(e.id)) return;
+    const st = H.judge && H.judge.state.get(e.id);
+    showHit(tg, st && tg.kind !== 'mute' ? st.offset : null);
     // 4.17: the sparks are worked out from the hit itself, in buildSparks
+  }
+  /** Drops what has burnt out (in place: nothing new is made each frame). */
+  function keepLit(list, now, t) {
+    let n = 0;
+    for (const x of list) if (now - x.at < 700 || t < x.until) list[n++] = x;
+    list.length = n;
   }
 
   function buildHits(t, a) {
-    const { glow, solid } = R3.L;
     const now = performance.now();
-    H.hits = H.hits.filter((h) => now - h.at < 700 || t < h.until);
-    H.bursts = H.bursts.filter((b) => now - b.at < 700 || t < b.until);
+    keepLit(H.hits, now, t);
+    keepLit(H.bursts, now, t);
+    const F = HIT_LEVELS[hitFeel(prefs)]; // 4.61: Hit feedback: Subtle, Clear, Big
+    const calm = calmMotion();
     // 4.31: the style's Effects: Full 1 (as always), Calm about half, Off none (only the note's own flare)
     const fxK = LK.fxK ?? 1;
     // 4.34: each new hit, once, to a style's own effects (sparks, a flare on its floor, shimmer)
     // 4.34.1: a style with its own hit effect owns the whole look of a hit: the usual white flash, the
-    // string's blaze and the ring are left out (they would cover its sparks); Hit burst and Effects still
+    // string's blaze and the ring are left out (they would cover its sparks); Hit feedback and Effects still
     // reach it (e.burst, F.fxK)
     const ownHit = HX.on && !!(HX.style && HX.style.onHit);
-    const burstOn = prefs.hitBurst !== false && !calmMotion();
+    const burstOn = F !== HIT_LEVELS.subtle && !calm;
     if (HX.on) for (const h of H.hits) {
       if (h.hx) continue;
       h.hx = true;
@@ -3653,31 +3736,13 @@ export function createHighway(stage) {
       if (!tg) continue;
       const an = anchorAt(tg.t);
       const ago = Math.min(0.5, Math.max(0, (now - h.at) / 1000));
-      for (const nt of tg.notes) if (!nt.linked) HX.hit(nt.f === 0 ? noteX(nt, an) : laneC(nt.f), strH(nt.s), 0, nt.s, nt.f, STRING[nt.s], deadOn(h), h.chord, h.until, ago, burstOn);
+      for (const nt of tg.notes) if (!nt.linked) HX.hit(nt.f === 0 ? noteX(nt, an) : laneC(nt.f), strH(nt.s), 0, nt.s, nt.f, STRING[nt.s], deadOn(h), h.chord, h.until, ago, burstOn && !h.way); // (a little early or late: half a ring instead of the style's whole one)
     }
-    // 1. the string blazes along its whole length, hottest at the note
-    const byString = new Map();
-    for (const b of H.bursts) {
-      const k = Math.max(Math.exp(-(now - b.at) / 150)*.38, t < b.until ? .12 : 0) * fxK;
-      if (k < 0.02) continue;
-      const cur = byString.get(b.s);
-      if (!cur || cur.k < k) byString.set(b.s, { k, b });
-    }
-    const xn = XF(-3);
-    const xe = XF(24) + 0.8;
-    for (const [s, { k, b }] of byString) {
-      if (ownHit) break; // the style's own strings glow (HX.tube) and its own flare shows
-      const y = strH(s);
-      glow.quad([xn, y - G.gy * 0.45, -0.06], [xe, y - G.gy * 0.45, -0.06], [xe, y, -0.06], [xn, y, -0.06], col(STRING[s], 0), col(STRING[s], 0), col(STRING[s], 0.45 * k), col(STRING[s], 0.45 * k));
-      glow.quad([xn, y, -0.06], [xe, y, -0.06], [xe, y + G.gy * 0.45, -0.06], [xn, y + G.gy * 0.45, -0.06], col(STRING[s], 0.45 * k), col(STRING[s], 0.45 * k), col(STRING[s], 0), col(STRING[s], 0));
-      glow.up(xn, xe, y - 0.02, y + 0.02, -0.065, col('#ffffff', 0.9 * k, 1.5));
-      const x = b.f === 0 ? noteX(b, a) : laneC(b.f);
-      const r = laneW(Math.max(1, b.f || a.fret)) * (0.9 + 0.5 * k);
-      glow.halo(x, y, -0.07, r, r * 0.6, STRING[s], 0.75 * k, 1.6); // 4.17: a round flare (was a rectangle)
-    }
-    // 2. light posts at the fret wires around what you hit (the chord's box for a chord)
+    // 1. a style with its own frets: its light posts at the fret wires around what you hit (the chord's box
+    // for a chord). The usual frets are lit already as the note lands (buildApproach).
+    const hdT = HX.owns('tube');
     const posts = new Map();
-    for (const h of H.hits) {
+    if (hdT) for (const h of H.hits) {
       const tg = H.targets[h.id];
       const k = Math.max(Math.exp(-(now - h.at) / 180)*.4, t < h.until ? .12 : 0) * fxK;
       if (k < 0.03) continue;
@@ -3685,62 +3750,37 @@ export function createHighway(stage) {
       const xs = h.chord ? chordBox(tg, an) : tg.notes.flatMap((nt) => (nt.f === 0 ? [anX0(an), anX1(an)] : [XF(nt.f - 1), XF(nt.f)]));
       for (const x of xs) posts.set(x.toFixed(3), Math.max(posts.get(x.toFixed(3)) || 0, k));
     }
-    const hdT = HX.owns('tube');
-    if (hdT) solid.muted = glow.muted = true;
-    for (const [xs, k] of posts) {
-      const x = Number(xs);
-      // no taller than the frets (4.0.6: taller ones read as pieces sticking out of the neck)
-      solid.box(x - 0.035, x + 0.035, -0.2, G.yTop + 0.32, -0.1, -0.03, col('#fff0f8', k, 2.2));
-      glow.upSoft(x - 0.25, x + 0.25, -0.2, G.yTop + 0.32, -0.11, col('#ff5aaa', 0.62 * k, 1.3), col('#ff5aaa', 0.15 * k));
-      if (hdT) HX.tube(3, x, -0.2, -0.065, x, G.yTop + 0.32, -0.065, 0.035, P.railHot || P.postA, Math.min(1, k * 2.5)); // 4.34.1: the style's hot colour, not white
-    }
-    solid.muted = glow.muted = false;
-    // 3. the note flares on the neck: a bright pop, held while you sustain
+    // no taller than the frets (4.0.6: taller ones read as pieces sticking out of the neck); 4.34.1: the style's hot colour, not white
+    for (const [xs, k] of posts) HX.tube(3, Number(xs), -0.2, -0.065, Number(xs), G.yTop + 0.32, -0.065, 0.035, P.railHot || P.postA, Math.min(1, k * 2.5));
+    // 2. the note itself flares on the neck, and stays lit while it rings
     for (const h of H.hits) {
       const tg = H.targets[h.id];
       const age = (now - h.at) / 1000;
       const holding = t < h.until;
-      const k = Math.max(Math.exp(-age / 0.16)*.4, holding ? .15 : 0);
+      if (!tg) continue;
+      if (h.ring === undefined) h.ring = 1;
+      const k = Math.max((1 - (age / 0.24) ** 2) * (0.5 + 0.5 * F.pop), holding ? (0.25 + 0.5 * F.hold) * h.ring : 0);
       if (k < 0.04) continue;
       const an = anchorAt(tg.t);
-      const fl = Math.exp(-age / 0.12)*.4;
+      const fl = Math.exp(-age / 0.11) * F.flare;
       if (h.chord) {
         const box = chordBox(tg, an);
         for (const nt of tg.notes) buildGem(nt, -0.02, an, false, false, true, box, fl, Math.min(1, k * 1.2), holding);
       } else for (const nt of tg.notes) buildGem(nt, -0.02, an, false, tg.kind === 'mute', true, null, fl, Math.min(1, k * 1.2), holding);
     }
-    // 4. 4.11: a ring of light bursts outward from each note you hit, so a hit reads at a glance:
-    // in the string's colour, white-hot when you were right on time (within 30 ms). It lives for a
-    // third of a second on the glow layer only: nothing about the notes, the neck, the timing or
-    // the scoring changes. Sound & settings › Hit burst turns it off.
-    // 4.17: a round shock wave (was four bars making a rectangle), soft on both sides, growing and fading.
-    // 4.23: about 15% smaller, a little softer and shorter, so the next notes stay easy to read; with
-    // calm motion (Settings, or Windows' reduce animations) the ring doesn't grow at all
-    if (burstOn && fxK > 0 && !ownHit) {
-      for (const h of H.hits) {
-        const age = (now - h.at) / 1000;
-        if (age > 0.3) continue;
-        const tg = H.targets[h.id];
-        if (!tg) continue;
-        const p = age / 0.3;
-        const e = 1 - (1 - p) * (1 - p) * (1 - p); // fast out, slowing down
-        const k = (1 - p) * (1 - p);
-        const dead = deadOn(h);
-        const an = anchorAt(tg.t);
-        for (const nt of tg.notes) {
-          const x = nt.f === 0 ? noteX(nt, an) : laneC(nt.f);
-          const y = strH(nt.s);
-          const lw = laneW(Math.max(1, nt.f || an.fret));
-          const rx = lw * (0.35 + (dead ? 1.05 : 0.8) * e * (fxK < 1 ? 0.5 : 1));
-          const ry = rx * 0.62;
-          const th = 0.07 + 0.1 * (1 - p);
-          glow.ring(x, y, -0.075, rx, ry, th, dead ? '#ffffff' : STRING[nt.s], (dead ? 0.82 : 0.72) * k * fxK, dead ? 2.2 : 1.7);
-          // a second, fainter ring just behind it, in the string's colour
-          if (dead) glow.ring(x, y, -0.074, rx * 0.72, ry * 0.72, th * 0.8, STRING[nt.s], 0.6 * k * fxK, 1.6);
-        }
-      }
+    // 3. 4.61: the flash, the ring, the light along the string and on the floor, the glow while it's held
+    for (const h of H.hits) {
+      const tg = H.targets[h.id];
+      if (!tg) continue;
+      h.dead = deadOn(h);
+      hitFx.hit(R3, h, tg, anchorAt(tg.t), now, t, F, calm, ownHit, HX.on ? 0.4 : 1);
     }
-    if (LK.sparks) buildSparks(now, fxK); // 4.30: a look can leave the sparks out
+    // a miss: a hollow grey note that sinks, and nothing else
+    for (const m of H.misses) {
+      const tg = H.targets[m.id];
+      if (tg) hitFx.miss(R3, (now - m.at) / 1000, tg, anchorAt(tg.t), F);
+    }
+    if (LK.sparks) buildSparks(now, fxK * F.sparks); // 4.30: a look can leave the sparks out
     else if (!(HX.style && HX.style.onHit)) styleFx.hits(LK, H.hits, H.targets); // 4.31: the style's own hit effect (4.34: or its own particles)
   }
 
@@ -3772,7 +3812,7 @@ export function createHighway(stage) {
       const age = (now - h.at) / 1000;
       if (age > 0.5) continue;
       const tg = H.targets[h.id];
-      if (!tg) continue;
+      if (!tg || h.way) continue; // (4.61: sparks fly for a note on time)
       const an = anchorAt(tg.t);
       const dead = deadOn(h);
       const chord = tg.notes.length > 1;
@@ -3782,7 +3822,7 @@ export function createHighway(stage) {
         const x0 = noteX(nt, an);
         const y0 = strH(nt.s);
         const n0 = (chord ? 3 : 6) + (dead ? (chord ? 2 : 4) : 0) + Math.round(warm * 2);
-        const n = fxK < 1 ? Math.ceil(n0 / 2) : n0; // Calm: half as many, fainter
+        const n = Math.ceil(n0 * (fxK < 0.6 ? 0.5 : Math.min(1.4, 0.4 + 0.6 * fxK))); // Calm or Subtle: half as many, fainter
         const hot = warm > 0.5 ? mixHex(STRING[nt.s], '#ffc060', (warm - 0.3) * 0.8, 8) : STRING[nt.s];
         for (let i = 0; i < n; i++) {
           const ang = Math.PI / 2 + (rnd() - 0.5) * 2.8; // mostly up, fanning out
@@ -3798,21 +3838,21 @@ export function createHighway(stage) {
           const tail = at(Math.max(0, age - 0.06));
           const cool = Math.min(1, u * 1.6);
           const a = (1 - u) * (1 - u * 0.4);
-          const c = mix('#ffffff', hot, cool, Math.min(1, a) * fxK, 2.2 - 0.7 * cool);
+          const c = mix('#ffffff', hot, cool, Math.min(1, a * fxK), 2.2 - 0.7 * cool);
           glow.bar(head, tail, 0.034 * (1 - u * 0.5), c, col(hot, 0), 'z');
         }
       }
     }
   }
 
-  /** MISS and EARLY / LATE on the text layer. */
+  /** MISS and EARLY / LATE spelled out: only with Hit feedback on Big (4.61: the shape of the light says it otherwise). */
   function drawHitsFront(t, a, dt) {
+    if (!HIT_LEVELS[hitFeel(prefs)].words) return;
     const now = performance.now();
     // a small MISS over the note you missed (only the latest, so they never pile up)
-    H.misses = (H.misses || []).filter((m) => now - m.at < 700).slice(-1);
-    for (const m of H.misses) {
+    const m = H.misses[H.misses.length - 1];
+    if (m && now - m.at < 700 && H.targets[m.id]) {
       const tg = H.targets[m.id];
-      if (!tg) continue;
       const an = anchorAt(tg.t);
       const age = (now - m.at) / 700;
       const [px, py] = R3.project(noteX(tg.notes[0], an), G.yTop + G.gy * 1.2 + age * 0.15, 0);
@@ -3820,7 +3860,7 @@ export function createHighway(stage) {
     }
     for (const h of H.hits) {
       const age = (now - h.at) / 1000;
-      if (h.offset === null || h.offset === undefined || Math.abs(h.offset) <= 90 || age >= 0.7) continue;
+      if (!h.way || age >= 0.7) continue;
       const tg = H.targets[h.id];
       const an = anchorAt(tg.t);
       const top = tg.notes.reduce((m, q) => (strH(q.s) > strH(m.s) ? q : m), tg.notes[0]);
@@ -3871,8 +3911,29 @@ export function createHighway(stage) {
   const setScore = (html) => {
     if (html !== scoreHtml) score.innerHTML = scoreHtml = html;
   };
+  // 4.61: the essentials (streak and accuracy) close to the strings while the settings panel covers the right side
+  const glStreak = h('b.hw-glance-n');
+  const glAcc = h('i');
+  const glance = h('div.hw-glance', { 'aria-hidden': 'true' }, glStreak, h('span.hw-glance-bar', null, glAcc), h('span.hw-glance-pct'));
+  root.append(glance);
+  let glKey = '';
+  function updateGlance() {
+    const on = mixOpen && !!H.judge && scoreOn() && rig.on && !aside() && !H.training && H.judge.judged > 0;
+    const pct = on ? Math.round(H.judge.accuracy * 100) : 0;
+    const n = on ? streakNow() : 0;
+    const key = on ? `${n}|${pct}` : '';
+    if (key === glKey) return;
+    glKey = key;
+    glance.classList.toggle('on', on);
+    if (!on) return;
+    glStreak.textContent = String(n);
+    glance.dataset.step = String(streakStep(n) * 4);
+    glAcc.style.transform = `scaleX(${pct / 100})`;
+    glance.lastChild.textContent = `${pct}%`;
+  }
   let lastTime = '';
   function updateHud(t) {
+    updateGlance();
     const tab = H.tab;
     const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
     const tt = `${fmt(Math.max(0, t))} / ${fmt(stage.engine.duration || 0)}`;

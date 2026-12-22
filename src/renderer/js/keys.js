@@ -15,6 +15,7 @@ import { on } from './store.js';
 import { h, icon, showMenu } from './ui.js';
 import { keyboard } from './midi.js';
 import { pianoSound, SOUNDS, FUNNY, SOUND_GROUPS } from './pianosound.js';
+import { pianoDials } from './pianotone.js';
 import { hasPitch } from './sing.js';
 import { bassFromStem } from './piano-bass.js';
 import { soloArrangement } from './piano-solo.js';
@@ -24,6 +25,7 @@ import { PIANO_PARTS, MORE_PARTS, partOr } from './pianoparts.js';
 import { singerTune } from './piano-tune.js';
 import { arrange, coverArrangement, mixArrangement, KeysJudge, KEYS_LEVELS, noteName, partEvents, findKey } from './piano-arrange.js';
 import { createSheet } from './piano-sheet.js';
+import { pieceArrangement } from './piano-piece.js';
 
 const KEY = 'stagehand.keys';
 const WRONG = '#ff5c5c';
@@ -69,7 +71,7 @@ const HANDS = [
 
 let prefCache = null;
 let prefRaw;
-function prefs() {
+function readPrefs() {
   let raw = null;
   try {
     raw = localStorage.getItem(KEY);
@@ -93,8 +95,8 @@ function prefs() {
   prefCache.arranger = partOr(prefCache.arranger); // (one that's hidden now plays Pianist)
   return prefCache;
 }
-function setPref(k, v) {
-  const p = { ...prefs(), [k]: v };
+function writePref(k, v) {
+  const p = { ...readPrefs(), [k]: v };
   try {
     localStorage.setItem(KEY, JSON.stringify(p));
   } catch (_) {
@@ -140,6 +142,17 @@ const isBlack = (m) => [1, 3, 6, 8, 10].includes(((m % 12) + 12) % 12);
  * highway steps the neck aside (on) or brings it back.
  */
 export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, singerTrack, watching = () => false }) {
+  // 4.61: sheet music (a piece) has a level of its own: as written unless you pick an easier one
+  const isPiece = () => !!(S.song && S.song.piece);
+  let pieceP = null;
+  function prefs() {
+    const p = readPrefs();
+    if (!isPiece()) return p;
+    if (!pieceP || pieceP.of !== p) pieceP = { of: p, p: { ...p, level: KEYS_LEVELS[p.pieceLevel] ? p.pieceLevel : 'expert' } };
+    return pieceP.p;
+  }
+  const setPref = (k, v) => writePref(k === 'level' && isPiece() ? 'pieceLevel' : k, v);
+  const levelName = (id) => (isPiece() && id === 'expert' ? 'As written' : (KEYS_LEVELS[id] || {}).name || '');
   const chip = h('button.hw-chip.hw-mode.hw-keys-chip', { type: 'button', hidden: true });
   const view = h('div.hw-piano', { hidden: true, 'aria-hidden': 'true' });
   const sheetCv = h('canvas.pk-sheet');
@@ -157,9 +170,10 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
   // the song waits, and starts by itself the moment the part is ready
   const waitTitle = h('div.pk-wait-title');
   const waitStep = h('div.pk-wait-step');
-  // 4.60: the part taking shape, above the bar (pianosketch.js)
-  const waitCv = h('canvas.pk-wait-sketch', { width: 744, height: 200, 'aria-hidden': 'true' });
-  const sketch = createSketch(waitCv);
+  // 4.60, redone 4.61: the part being composed, live (pianosketch.js)
+  const waitCv = h('canvas.pk-wait-sketch', { 'aria-hidden': 'true' });
+  let drawn = null; // made the first time a part is written, not before
+  const sketch = new Proxy({}, { get: (_t, k) => (...a) => (drawn || (drawn = createSketch(waitCv)))[k](...a) });
   const waitFill = h('div.pk-wait-fill');
   const waitBar = h('div.pk-wait-bar', null, waitFill);
   const waitNote = h('div.pk-wait-note', { text: 'The song starts by itself when it’s ready' });
@@ -168,7 +182,10 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
   let appVersion = '';
   if (api.app && api.app.info) api.app.info().then((i) => ((appVersion = (i && i.version) || ''), paintWhich())).catch(() => {});
   sheetBox.append(tape, keyName, score);
-  view.append(sheetBox, fallCv, badge, which, now, wait);
+  // 4.61: the piano's volume, low and high notes, always one move away
+  const dials = pianoDials();
+  dials.el.classList.add('pk-dials');
+  view.append(sheetBox, fallCv, badge, which, now, dials.el, wait);
   root.append(view);
   const g = fallCv.getContext('2d');
   const sheet = createSheet(sheetCv);
@@ -249,7 +266,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
   // Easy is a solo melody. If the player explicitly asks to practise
   // their left hand, give them Solo's simplified bass instead of silence.
   function easyBass(p) {
-    return (p.arranger === 'solo' || p.arranger === 'melody') && p.level === 'easy' && p.hands === 'L';
+    return !isPiece() && (p.arranger === 'solo' || p.arranger === 'melody') && p.level === 'easy' && p.hands === 'L';
   }
   function levelNotes(p) {
     if (easyBass(p)) return S.arr.levels.medium.filter(n => n.hand === 'L');
@@ -264,6 +281,11 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     const p = prefs();
     const all = levelNotes(p);
     S.notes = p.hands === 'both' ? all : all.filter((n) => n.hand === p.hands);
+    // sheet music has no band under it: the hand you leave out is played for you
+    S.others = isPiece() && p.hands !== 'both' ? all.filter((n) => n.hand !== p.hands) : [];
+    S.all = isPiece() ? all : S.notes; // (Watch plays you the whole piece)
+    cueStop();
+    pianoSound.warm();
     S.judge = new KeysJudge(S.notes);
     S.judge.rewind(stage.engine.position);
     S.stuck = null;
@@ -280,7 +302,8 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     S.range = keyRange(lo, hi, p.size);
     S.pedals = p.hands === 'R' ? [] : (S.arr.pedals && S.arr.pedals[p.level]) || [];
     sheet.set({ notes: S.notes, grid: S.arr.grid, key: S.arr.key, chords: S.arr.chords, feel: S.arr.feel, words: S.arr.sources.tuneless ? S.arr.words : [], pedals: S.pedals });
-    keyName.textContent = `${S.arr.key.name} · ${S.arr.grid.bars[1] ? S.arr.grid.bars[1].beats : 4}/4${S.arr.feel === 'swing' ? ' · swing' : ''}`;
+    const sig = (S.arr.grid.bars[1] || {}).sig;
+    keyName.textContent = `${S.arr.key.name} · ${sig ? sig.join('/') : `${S.arr.grid.bars[1] ? S.arr.grid.bars[1].beats : 4}/4`}${S.arr.feel === 'swing' ? ' · swing' : ''}`;
     S.secs = 0;
     S.at = Date.now();
     S.slowest = stage.engine.speed || 1;
@@ -356,7 +379,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
       waitGo.hidden = !S.hold;
       waitNote.textContent = S.hold ? 'The song starts by itself when it’s ready' : 'Playing while it’s written';
     }
-    sketch.run(!wait.hidden);
+    if (drawn || !wait.hidden) sketch.run(!wait.hidden);
     if (!S.loading) release();
   }
   function release(play = true) {
@@ -374,7 +397,8 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
 
   /** 4.52: the switch on screen: the part showing is lit; it pulses while being written. */
   function paintWhich() {
-    which.hidden = PIANO_PARTS.length < 2; // (nothing to pick)
+    dials.paint(pianoSound.on || watching() || isPiece() ? '' : 'Your piano makes its own sound now: use the buttons on it. These work when Stagehand makes the sound (Piano tab), and in Watch.');
+    which.hidden = isPiece() || PIANO_PARTS.length < 2; // (nothing to pick)
     which.replaceChildren(...PIANO_PARTS.map(([id, label]) => {
       const on = (prefs().arranger || 'pianist') === id;
       const b = h('button', { type: 'button', text: label, 'data-id': id, 'aria-pressed': String(on) });
@@ -385,10 +409,10 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     }));
     const id = prefs().arranger || 'pianist';
     const name = Object.fromEntries(PIANO_PARTS)[id] || 'Pianist';
-    const lvl = easyBass(prefs()) ? 'Easy bass' : (KEYS_LEVELS[prefs().level] || {}).name || '';
-    now.dataset.id = id;
+    const lvl = easyBass(prefs()) ? 'Easy bass' : levelName(prefs().level);
+    now.dataset.id = isPiece() ? 'piece' : id;
     now.classList.toggle('busy', S.loading);
-    now.textContent = `${S.arr?.fallback ? 'Classic (fallback)' : name}${S.loading ? ' · writing…' : ''}${lvl ? ` · ${lvl}` : ''}${appVersion ? ` · v${appVersion}` : ''}`;
+    now.textContent = `${isPiece() ? 'Sheet music' : S.arr?.fallback ? 'Classic (fallback)' : name}${S.loading ? ' · writing…' : ''}${lvl ? ` · ${lvl}` : ''}${appVersion ? ` · v${appVersion}` : ''}`;
     paintWait();
   }
 
@@ -398,6 +422,14 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     setPref('arranger', id);
     S.arr = null;
     prepare();
+  }
+
+  /** A part as the wait card's picture wants it: this level's notes, the chords, the key and the bars, in seconds. */
+  function sketchOf(arr) {
+    const p = prefs();
+    const at = (k) => arr.grid.timeOf(k);
+    const chords = (arr.chords || []).map((c) => ({ t: at(c.k), d: at(c.k + c.len) - at(c.k), name: c.name, root: c.root, pcs: c.pcs }));
+    return { notes: arr.levels[p.level] || arr.levels.medium, chords, key: arr.key && arr.key.name, bars: arr.grid.bars.map((b) => at(b.k0)) };
   }
 
   /**
@@ -410,10 +442,24 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     const words = (src.lyrics || []).filter((w) => Number.isFinite(w.t));
     const weights = Array(12).fill(0);
     for (const t of [src.lead, src.rhythm, src.bass]) for (const e of partEvents(t)) for (const m of e.midis) weights[m % 12]++;
-    sketch.band([partEvents(src.rhythm || src.lead), partEvents(src.bass)], src.length);
+    sketch.stage('read');
+    // the song's own sound, for the spectrum on the card (read by the picture's worker)
+    if (api.audio && api.audio.prepare) api.audio.prepare(song.id).then((i) => token === S.token && S.loading && i && sketch.audio(i.url)).catch(() => {});
+    sketch.band([partEvents(src.rhythm || src.lead), partEvents(src.bass), src.rhythm ? partEvents(src.lead) : []], src.length);
+    // a first draft from the chart alone, so the card shows the real part being worked on from the start
+    // (a moment later, so the card is on screen first)
+    setTimeout(() => {
+      if (token !== S.token || !S.loading) return;
+      try {
+        sketch.draft(sketchOf(pianistArrangement({ ...src, bassEvents: [], track: null, sift: null })));
+      } catch (err) {
+        console.warn('Piano draft', err);
+      }
+    }, 60);
     const key = weights.some(Boolean) ? findKey(weights) : null;
     let track = null;
     if (singerTrack) {
+      sketch.stage('sing');
       paintBadge('Picking out the tune for your right hand… (about a minute, the first time)');
       track = await singerTrack(song, { onPiece: (x) => token === S.token && sketch.sung(x) }).catch(() => null);
       if (token !== S.token) return;
@@ -422,9 +468,11 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     if (pianist && !words.length && track?.from !== 'vocals') track = null;
     let tune = track && !pianist ? singerTune(track, { words, key }) : [];
     if (!words.length && !pianist) tune = track?.from === 'vocals' ? vocalOnly(tune, src.lead) : [];
+    sketch.stage('bass');
     paintBadge('Finding the bass line for your left hand…');
     src.bassEvents = await bassFromStem(api, song, stage.engine).catch(() => []);
     if (token !== S.token) return;
+    sketch.stage('write');
     paintBadge('Writing both hands…');
     if (pianist) {
       S.arr = pianistArrangement({ ...src, track, sift: words.length ? null : (list) => vocalOnly(list, src.lead) });
@@ -433,7 +481,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     const split = track?.from === 'vocals';
     S.arr.checkStems = !split || !src.bassEvents.length;
     // the finished part draws itself in on the card (only if the card was up long enough to be seen)
-    await sketch.finish(levelNotes(prefs()));
+    await sketch.finish(sketchOf(S.arr));
     if (token !== S.token) return;
     S.loading = false;
     paintWhich();
@@ -451,11 +499,29 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     else paintBadge(split ? (pianist ? 'Pianist · The singer’s tune over the song’s own chords and bass.' : 'Melody · The singer’s tune, the bass, and the riffs in between.') : `${part} · Tune read from the whole song. Split it for a cleaner tune.`, splitBtn);
   }
 
+  /** 4.61: sheet music: the notes are already written, so there's nothing to wait for. */
+  async function preparePiece(song, token) {
+    S.arr = null;
+    S.notes = [];
+    S.judge = null;
+    try {
+      const piece = song.score || (await api.pieces.get(song.id.slice(6)));
+      if (token !== S.token) return;
+      S.arr = pieceArrangement(piece);
+      pick();
+      paintBadge(keyboard.input ? '' : 'Plug your piano in by USB to play along (you can still watch)');
+    } catch (e) {
+      if (token === S.token) paintBadge(`Couldn’t open this piece: ${e.message}`);
+    }
+  }
+
   async function prepare() {
     const token = ++S.token;
     const song = S.song;
     autoStop();
+    cueStop();
     S.refreshPending = false;
+    if (isPiece()) return preparePiece(song, token);
     S.loading = true;
     S.waitJob = null;
     S.waitText = '';
@@ -597,6 +663,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
   function end() {
     log(false);
     autoStop();
+    cueStop();
     release();
     if (S.refreshPending) S.arr = null;
     keyboard.stop('keys');
@@ -608,10 +675,13 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
   /** Piano on or off for this song (remembered for the song). */
   function turn(on) {
     if (!S.song) return;
-    const map = { ...prefs().on };
-    if (on) map[S.song.id] = 1;
-    else delete map[S.song.id];
-    setPref('on', map);
+    if (isPiece()) on = true; // (sheet music has nothing else to show)
+    if (!isPiece()) {
+      const map = { ...prefs().on };
+      if (on) map[S.song.id] = 1;
+      else delete map[S.song.id];
+      setPref('on', map);
+    }
     const was = S.on;
     S.on = !!on;
     paintChip();
@@ -630,7 +700,9 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     S.eased = false;
     if (!eased && sum.notes >= 8 && S.secs >= 5 && j.hits > 0) {
       S.lastResult = { ...sum, level: prefs().level, hands: prefs().hands, prev: S.best, songId: S.song.id };
-      api.stats.log({ songId: S.song.id, part: 'keys', seconds: S.secs, accuracy: sum.acc, notes: sum.notes, hit: sum.hit, speed: S.slowest, at: S.at, bestStreak: sum.bestStreak, ...(full ? { full: true } : {}) }).catch(() => {});
+      if (isPiece()) api.pieces.played(S.song.id.slice(6), { acc: sum.acc, notes: sum.notes, level: prefs().level, hands: prefs().hands, speed: S.slowest, full: !!full }).catch(() => {});
+      // (a piece isn't in your songs: its time still counts, as free playing)
+      api.stats.log({ songId: isPiece() ? null : S.song.id, part: 'keys', seconds: S.secs, accuracy: sum.acc, notes: sum.notes, hit: sum.hit, speed: S.slowest, at: S.at, bestStreak: sum.bestStreak, ...(full ? { full: true } : {}) }).catch(() => {});
       if (S.slowest >= 0.999 && sum.notes >= 20) S.best = Math.max(S.best || 0, sum.acc);
     }
     S.secs = 0;
@@ -648,15 +720,11 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
   }
 
   // ----------------------------------------------- Watch: it plays itself --
-  // 4.51: with Watch on, every note of the part is played for you, lit as it's hit and (unless turned off) heard
+  // 4.51: with Watch on, every note of the part is played for you, lit as it's hit (its sound: cueSound below)
   const auto = { at: -Infinity, down: [] }; // down: { midi, end }
   function autoStop() {
-    for (const n of auto.down) {
-      pianoSound.noteOff(n.midi);
-      if (S.judge) S.judge.release(S.vis, n.midi);
-    }
+    for (const n of auto.down) if (S.judge) S.judge.release(S.vis, n.midi);
     auto.down = [];
-    if (auto.pedal) pianoSound.setPedal((auto.pedal = false));
   }
   function autoPlay(vis, playing) {
     const on = watching() && playing && S.notes && S.notes.length && S.judge;
@@ -666,17 +734,12 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
       auto.at = vis;
       if (!on) return;
     }
-    const hear = prefs().hear !== false;
     for (let i = auto.down.length - 1; i >= 0; i--) {
       const n = auto.down[i];
       if (n.end > vis) continue;
-      if (hear) pianoSound.noteOff(n.midi);
       S.judge.release(n.end, n.midi);
       auto.down.splice(i, 1);
     }
-    // 4.58: the part's own pedal, so Watch rings like a pianist playing it
-    const foot = hear && (S.pedals || []).some((p) => vis >= p.t && vis < p.t + p.d);
-    if (foot !== !!auto.pedal) pianoSound.setPedal((auto.pedal = foot));
     const notes = S.notes;
     let lo = 0;
     let hi = notes.length;
@@ -691,11 +754,117 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
       const c = tint(prefs().colours, n.midi, n.hand);
       S.flare.set(n.midi, { at: performance.now(), c });
       if (k >= 0) burst(n.midi, c);
-      if (hear) pianoSound.noteOn(n.midi, n.vel || (n.hand === 'L' ? 78 : n.role === 'chord' ? 65 : 92), true);
       auto.down = auto.down.filter((x) => x.midi !== n.midi);
       auto.down.push({ midi: n.midi, end: n.t + Math.max(0.08, n.d - 0.02) });
     }
     auto.at = vis;
+  }
+
+  // ----------------------------------------- what's played for you, heard --
+  // 4.61: Watch's notes, the hand you leave out of a piece, and its metronome. They used to be struck when the
+  // picture reached them, so they were heard late by the whole wait to the speakers (and by any stutter). Now each
+  // is set a moment ahead on the player's own clock, and goes out exactly with its place in the song.
+  const cue = { to: 0, now: 0, sec: 0, speed: 1, on: false, over: 0, of: null, ends: null, voices: [] };
+  const CUE_AHEAD = 0.4; // seconds set ahead
+  function cueStop(keepRinging = false) {
+    if (!cue.on && !cue.voices.length) return;
+    const now = stage.engine.ctx ? stage.engine.ctx.currentTime : 0;
+    for (const v of cue.voices) if (!keepRinging || v.from > now) v.v.stop();
+    cue.voices = [];
+    cue.on = false;
+  }
+  /** When each of these notes stops ringing: its own end, or when the pedal comes up, or when its key is struck again. */
+  function cueEnds(notes) {
+    const next = new Map();
+    const out = new Array(notes.length);
+    const feet = S.pedals || [];
+    for (let i = notes.length - 1; i >= 0; i--) {
+      const n = notes[i];
+      let end = n.t + Math.max(0.08, n.d - 0.02);
+      let a = 0;
+      let b = feet.length;
+      while (a < b) {
+        const m = (a + b) >> 1;
+        if (feet[m].t <= end) a = m + 1;
+        else b = m;
+      }
+      const f = feet[a - 1];
+      if (f && end < f.t + f.d) end = f.t + f.d;
+      if (next.has(n.midi)) end = Math.min(end, next.get(n.midi) - 0.01);
+      next.set(n.midi, n.t);
+      out[i] = Math.max(n.t + 0.05, end);
+    }
+    return out;
+  }
+  function cueSound(playing) {
+    const eng = stage.engine;
+    const list = !playing || S.loading || !S.arr ? null : watching() ? (prefs().hear !== false ? S.all : null) : S.others;
+    const ticks = playing && isPiece() && S.arr && !S.loading ? S.arr.ticks : null;
+    const go = (list && list.length) || ticks ? eng.goingOut() : null;
+    if (!go || !eng.ctx) return cueStop(!!S.stuck);
+    const now = eng.ctx.currentTime;
+    const loop = eng.loop;
+    let sec = go.sec + (now - go.time) * go.speed;
+    if (loop && sec >= loop.end) sec = loop.start + ((sec - loop.end) % Math.max(0.05, loop.end - loop.start));
+    const due = cue.sec + (now - cue.now) * cue.speed;
+    if (cue.on && cue.of === list && cue.speed === go.speed && Math.abs(sec - due) < 0.08) {
+      // carrying on
+    } else if (cue.on && cue.of === list && cue.speed === go.speed && loop && Math.abs(sec - (loop.start + due - loop.end)) < 0.08) {
+      cue.to = loop.start + cue.over; // round the loop: its first notes are set already
+      cue.over = 0;
+    } else {
+      cueStop();
+      cue.on = true;
+      cue.to = sec - 0.03;
+      cue.over = 0;
+      if (cue.of !== list) {
+        cue.of = list;
+        cue.ends = list ? cueEnds(list) : null;
+      }
+    }
+    cue.sec = sec;
+    cue.now = now;
+    cue.speed = go.speed;
+    const put = (from, to, base) => {
+      // base: the audio clock when song time 0 would go out
+      const at = (x) => base + x / go.speed;
+      if (list) {
+        let a = 0;
+        let b = list.length;
+        while (a < b) {
+          const m = (a + b) >> 1;
+          if (list[m].t < from) a = m + 1;
+          else b = m;
+        }
+        for (let i = a; i < list.length && list[i].t < to; i++) {
+          const n = list[i];
+          const v = pianoSound.playAt(n.midi, n.vel || (n.hand === 'L' ? 78 : n.role === 'chord' ? 65 : 92), at(n.t), at(cue.ends[i]));
+          if (v) cue.voices.push({ v, from: at(n.t), to: at(cue.ends[i]) });
+        }
+      }
+      if (ticks) {
+        for (const k of ticks) {
+          if (k.t < from || k.t >= to || !(k.count || prefs().click)) continue;
+          const v = pianoSound.tickAt(at(k.t), k.strong);
+          if (v) cue.voices.push({ v, from: at(k.t), to: at(k.t) + 0.1 });
+        }
+      }
+    };
+    const until = sec + CUE_AHEAD * go.speed;
+    const base = now - sec / go.speed;
+    const stop = loop ? Math.min(until, loop.end) : until;
+    if (stop > cue.to) {
+      put(cue.to, stop, base);
+      cue.to = stop;
+    }
+    if (loop && until > loop.end) {
+      const over = until - loop.end;
+      if (over > cue.over) {
+        put(loop.start + cue.over, loop.start + over, base + (loop.end - loop.start) / go.speed);
+        cue.over = over;
+      }
+    }
+    if (cue.voices.length > 60) cue.voices = cue.voices.filter((v) => v.to > now - 0.5);
   }
 
   // ------------------------------------------------------- Wait for me --
@@ -784,10 +953,11 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     const look = (k, v) => () => (setPref(k, v), paintLook());
     showMenu(r.left, r.bottom + 6, [
       { heading: true, label: 'How much to play' },
-      ...Object.entries(KEYS_LEVELS).map(([id, l]) => ({ label: l.name, hint: P('level', id), title: l.hint, keep: true, onClick: repick('level', id) })),
+      ...Object.entries(KEYS_LEVELS).map(([id, l]) => ({ label: levelName(id), hint: P('level', id), title: isPiece() ? '' : l.hint, keep: true, onClick: repick('level', id) })),
       '-',
-      { label: 'In Watch, hear the piano part', hint: P('hear', true), keep: true, title: 'With Watch on (top bar), the piano plays its part out loud', onClick: () => (setPref('hear', !prefs().hear), autoStop()) },
-      ...(PIANO_PARTS.length > 1 ? [{ label: 'Piano part', submenu: PIANO_PARTS.map(([id, , label]) => ({ label, hint: P('arranger', id), keep: true, onClick: () => setArranger(id) })) }] : []),
+      { label: 'In Watch, hear the piano part', hint: P('hear', true), keep: true, title: 'With Watch on (top bar), the piano plays its part out loud', onClick: () => (setPref('hear', !prefs().hear), cueStop()) },
+      isPiece() ? { label: 'Metronome', hint: check(() => !!prefs().click), keep: true, title: 'A tick on every beat (you’re always counted in)', onClick: () => setPref('click', !prefs().click) } : null,
+      ...(PIANO_PARTS.length > 1 && !isPiece() ? [{ label: 'Piano part', submenu: PIANO_PARTS.map(([id, , label]) => ({ label, hint: P('arranger', id), keep: true, onClick: () => setArranger(id) })) }] : []),
       { label: 'Hands', submenu: HANDS.map(([id, label]) => ({ label, hint: P('hands', id), keep: true, onClick: repick('hands', id) })) },
       { label: 'Show', submenu: KEYS_LOOKS.map(([id, label]) => ({ label, hint: P('look', id), keep: true, onClick: look('look', id) })) },
       {
@@ -821,7 +991,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
         submenu: () => (list.length ? list.map((d) => ({ label: d.label, hint: check(() => keyboard.input && keyboard.input.id === d.id), keep: true, onClick: () => keyboard.setDevice(d.id, d.label) })) : [{ label: 'No keyboard plugged in', disabled: true }]),
       },
       '-',
-      { label: 'Stop playing piano', icon: 'x', onClick: () => turn(false) },
+      isPiece() ? null : { label: 'Stop playing piano', icon: 'x', onClick: () => turn(false) },
     ]);
   };
   /** The piano size changed: the same part, the same score, a different keyboard drawn. */
@@ -838,7 +1008,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
   /** 4.58: one of the piano's choices changed from the headset's menu (or here). */
   function control(k, v) {
     const p = prefs();
-    if (k === 'arranger') return PIANO_PARTS.some((x) => x[0] === v) && setArranger(v);
+    if (k === 'arranger') return !isPiece() && PIANO_PARTS.some((x) => x[0] === v) && setArranger(v);
     if (k === 'level' ? !KEYS_LEVELS[v] : k === 'hands' ? !HANDS.some((x) => x[0] === v) : k === 'size' ? !KEYS_SIZES.some((x) => x[0] === v) : false) return;
     if (k === 'wait' || k === 'names') v = v === true || v === 'true';
     if (String(p[k]) === String(v)) return;
@@ -887,6 +1057,28 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     g.beginPath();
     if (g.roundRect) g.roundRect(x, y, w, hh, Math.max(0, Math.min(r, w / 2, hh / 2)));
     else g.rect(x, y, w, hh);
+  }
+
+  /**
+   * 4.61: for each note, when its key was struck before it and when it's struck again (either hand), so two strikes
+   * of one key are always drawn as two bars with a gap between them.
+   */
+  let strikes = null;
+  function strikesOf(notes) {
+    if (strikes && strikes.notes === notes && strikes.n === notes.length) return strikes;
+    const before = new Float64Array(notes.length).fill(-Infinity);
+    const after = new Float64Array(notes.length).fill(Infinity);
+    const last = new Map();
+    notes.forEach((n, i) => {
+      const was = last.get(n.midi);
+      if (was !== undefined && n.t > notes[was].t) {
+        after[was] = n.t;
+        before[i] = notes[was].t + notes[was].d;
+      }
+      last.set(n.midi, i);
+    });
+    strikes = { notes, n: notes.length, before, after };
+    return strikes;
   }
 
   function drawFall(t, dtReal) {
@@ -955,27 +1147,30 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
       g.fillRect(px, line - 5, pw, 5);
     }
 
-    // the notes: long glowing bars. First every halo (wide and soft), then every bar on top.
+    // the notes: long glowing bars. First every halo (wide and soft), then the white keys' bars, then the black keys'
+    // on top of them (4.61: a black key sits over its neighbours, so its bar does too, with a dark edge round it).
     const j = S.judge;
     const notes = S.notes;
     const sounding = new Map(); // key → its colour, for notes that should be down now
-    const from = j ? Math.max(0, j.next - 40) : 0;
+    const from = j ? Math.max(0, j.next - 120) : 0; // (a long held note stays until it ends)
+    const { before, after } = strikesOf(notes);
     g.globalCompositeOperation = 'lighter';
-    for (let pass = 0; pass < 2; pass++) {
+    for (let pass = 0; pass < 3; pass++) {
       if (pass === 1) g.globalCompositeOperation = 'source-over';
       for (let i = from; i < notes.length; i++) {
         const n = notes[i];
         if (n.t > t + AHEAD + 0.1) break;
         if (n.t + n.d < t - 0.3) continue;
         const p = pos.get(n.midi);
-        if (!p) continue;
+        if (!p || (pass && p.black !== (pass === 2))) continue;
         const res = j ? j.result[i] : null;
-        const y0 = Y(n.t + n.d);
+        // a very short note is still tall enough to see, and always ends clear of the next one on its key
+        const y0 = Math.max(Math.min(Y(n.t + n.d), Y(n.t) - 6), Y(after[i]) + 5);
         const y1 = Math.min(line, Y(n.t));
         if (y1 <= y0) continue;
         const on = t >= n.t && t < n.t + n.d;
         const c = tint(theme, n.midi, n.hand);
-        if (on && pass === 1) sounding.set(n.midi, c);
+        if (on && pass) sounding.set(n.midi, c);
         const pad = p.black ? 0.5 : Math.max(1.5, p.w * 0.1);
         const x = p.x + pad;
         const w = p.w - pad * 2;
@@ -987,9 +1182,13 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
           // the halo, in four soft layers (a blur would cost far more)
           const k = glow * dim * (on || res === 'hit' ? 1.8 : 1);
           g.fillStyle = c.base;
+          // (it stops halfway to another strike of the same key, so the gap between them stays dark)
+          const up = Math.max(0, (y0 - Y(after[i])) / 2 - 1);
+          const down = Math.max(0, (Y(before[i]) - Y(n.t)) / 2 - 1);
           const halo = (grow, a) => {
+            const a0 = Math.min(grow, up);
             g.globalAlpha = Math.min(1, a * k);
-            roundRect(x - grow, y0 - grow, w + grow * 2, y1 - y0 + grow * 2, rad + grow);
+            roundRect(x - grow, y0 - a0, w + grow * 2, y1 - y0 + a0 + Math.min(grow, down), rad + grow);
             g.fill();
           };
           halo(22, 0.028);
@@ -997,6 +1196,12 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
           halo(7, 0.1);
           halo(3, 0.2);
           continue;
+        }
+        if (p.black) {
+          g.globalAlpha = 0.8;
+          g.fillStyle = '#08090e';
+          roundRect(x - 1.5, y0 - 1.5, w + 3, y1 - y0 + 3, rad + 1.5);
+          g.fill();
         }
         // the bar: light at the top, its full colour where it lands, a bright rim, a gloss down one side
         g.globalAlpha = miss ? 0.3 : dim;
@@ -1229,11 +1434,11 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
       if (!live()) return null;
       const p = prefs();
       const [lo, hi] = S.range;
-      const key = [S.song && S.song.id, S.token, S.loading, lo, hi, p.level, p.hands, p.arranger, p.wait, p.names, p.size, p.colours, S.notes.length].join('|');
+      const key = [S.song && S.song.id, S.token, S.loading, lo, hi, p.level, p.hands, p.arranger, p.wait, p.names, p.size, p.colours, S.notes.length, pianoSound.volume, pianoSound.lows, pianoSound.highs].join('|');
       if (sentPart && sentPart.key === key && sentPart.of === S.notes) return sentPart.out;
       const r = (x) => Math.round(x * 1000) / 1000;
       const at = (k) => r(S.arr.grid.timeOf(k));
-      const opts = { level: p.level, hands: p.hands, arranger: p.arranger, more: MORE_PARTS, wait: !!p.wait, names: p.names !== false, size: String(p.size) };
+      const opts = { level: p.level, hands: p.hands, arranger: p.arranger, more: MORE_PARTS, wait: !!p.wait, names: p.names !== false, size: String(p.size), volume: pianoSound.volume, lows: pianoSound.lows, highs: pianoSound.highs };
       const out = { key, lo, hi, level: p.level, opts, writing: !S.arr, notes: [], keyboard: !!keyboard.input };
       if (S.arr) {
         out.notes = S.notes.map((n) => [r(n.t), r(n.d), n.midi, n.hand === 'L' ? 0 : 1, n.vel || 80]);
@@ -1259,6 +1464,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     setSong(song) {
       if (S.song && song && S.song.id === song.id) return;
       release(false); // a new song plays (or not) by itself
+      cueStop();
       if (live()) end();
       S.song = song || null;
       S.arr = null;
@@ -1269,7 +1475,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
       S.best = undefined;
       S.token++;
       S.loading = false;
-      S.on = !!(song && prefs().on[song.id]);
+      S.on = !!(song && (song.piece || prefs().on[song.id]));
       paintChip();
       paintWhich();
       if (live()) begin();
@@ -1294,6 +1500,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
       }
       autoPlay(vis, playing);
       waitFor(vis, playing);
+      cueSound(playing && stage.engine.playing);
       const now = performance.now();
       const dtReal = Math.min(0.1, (now - (S.clockAt || now)) / 1000);
       S.clockAt = now;
@@ -1335,4 +1542,4 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
 }
 
 // 4.44: the Piano tab (pianopage.js) shows and changes the same choices
-export { prefs as keysPrefs, setPref as setKeysPref, GLOWS as KEYS_GLOWS, BACKDROPS as KEYS_BACKDROPS, HANDS as KEYS_HANDS };
+export { readPrefs as keysPrefs, writePref as setKeysPref, GLOWS as KEYS_GLOWS, BACKDROPS as KEYS_BACKDROPS, HANDS as KEYS_HANDS };

@@ -5,16 +5,27 @@
  */
 import { keyLayout, nearNotes, WHITE_L, BLACK_L } from './pianolay.js';
 import { roomWindow } from './roomwindow.js';
+import { createLyricPane } from './lyricpane.js';
 
 const HAND = ['#a47bff', '#ffc83a']; // left, right (the PC's own two unless it says otherwise)
 const SPEED = 0.28; // metres a second, falling
-const AHEAD = 2.8; // seconds of notes shown
-const TOP = SPEED * AHEAD;
 const MAXN = 420;
 const DEG = Math.PI / 180;
-export const LEANS = { up: 8, lean: 32, flat: 60 }; // degrees the board leans away from you
+/**
+ * How the notes come to you: lean = degrees the board leans away from upright, long = metres of notes shown, tall = how
+ * much taller the names are drawn (so they still read on a low slope), sign = how much bigger the sign is (it's further
+ * off). 4.61 (the user: way flatter, not flat, as PianoVision has it): 'lean' is a low slope, 20° up from the keys, and
+ * it's the usual one; what it was before is 'steep'.
+ */
+export const LEANS = {
+  up: { lean: 8, long: 0.78, tall: 1, sign: 1 },
+  steep: { lean: 32, long: 0.78, tall: 1, sign: 1 },
+  lean: { lean: 70, long: 1.15, tall: 1.7, sign: 1.45 },
+  flat: { lean: 81, long: 1.25, tall: 2.3, sign: 1.5 },
+};
 const F = 'Archivo, system-ui, sans-serif';
 const SHARP = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+const PLAIN = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'B♭', 'B']; // C major and A minor
 const FLAT = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
 
 /** '#rrggbb' → [r, g, b] 0–1, as the screen shows it (the shaders below write straight to it). */
@@ -46,7 +57,7 @@ function quads(THREE, max, { radius, top = 99, names = null }) {
     depthWrite: false,
     side: THREE.DoubleSide,
     fog: false,
-    uniforms: { rad: { value: radius }, top: { value: top }, names: { value: names } },
+    uniforms: { rad: { value: radius }, top: { value: top }, names: { value: names }, tall: { value: 1 } },
     vertexShader: `attribute vec3 iPos; attribute vec2 iSize; attribute vec3 iCol; attribute vec4 iFx;
       varying vec2 vP; varying vec2 vH; varying vec3 vC; varying vec4 vF; varying float vY;
       void main() {
@@ -54,7 +65,7 @@ function quads(THREE, max, { radius, top = 99, names = null }) {
         vP = position.xy * s; vH = iSize * 0.5; vC = iCol; vF = iFx; vY = iPos.y + vP.y;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(iPos + vec3(vP, 0.0), 1.0);
       }`,
-    fragmentShader: `uniform float rad; uniform float top; uniform sampler2D names;
+    fragmentShader: `uniform float rad; uniform float top; uniform float tall; uniform sampler2D names;
       varying vec2 vP; varying vec2 vH; varying vec3 vC; varying vec4 vF; varying float vY;
       void main() {
         float r = min(rad, min(vH.x, vH.y));
@@ -67,7 +78,7 @@ function quads(THREE, max, { radius, top = 99, names = null }) {
         vec3 c = mix(vC * (0.82 + 0.18 * smoothstep(-vH.x, vH.x, -vP.x)), min(vC * 1.15 + 0.35, 1.0), max(edge * 0.8, vF.z * 0.35 * body));
         float a = max(max(body * vF.x, edge * vF.y), halo * 0.55);
         if (vF.w >= 0.0) {
-          vec2 t = (vP - vec2(0.0, -vH.y + 0.0095)) / 0.0165 + 0.5;
+          vec2 t = (vP - vec2(0.0, -vH.y + 0.0095 * tall)) / vec2(0.0165, 0.0165 * tall) + 0.5;
           if (t.x > 0.0 && t.x < 1.0 && t.y > 0.0 && t.y < 1.0) {
             vec4 n = texture2D(names, vec2((vF.w + t.x) / 12.0, t.y));
             c = mix(c, vec3(0.05, 0.05, 0.08), n.a * 0.92);
@@ -140,7 +151,7 @@ export function createPianoView(THREE) {
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillStyle = '#fff';
-    (flat ? FLAT : SHARP).forEach((s, i) => {
+    (flat === 2 ? PLAIN : flat ? FLAT : SHARP).forEach((s, i) => {
       g.font = `800 ${s.length > 1 ? 62 : 80}px ${F}`;
       g.fillText(s, i * 96 + 48, 52, 92);
     });
@@ -165,8 +176,8 @@ export function createPianoView(THREE) {
   glass.renderOrder = 1;
   board.add(glass);
 
-  const lines = quads(THREE, 40, { radius: 0.0004, top: TOP });
-  const notes = quads(THREE, MAXN, { radius: 0.0045, top: TOP, names: nameTex.t });
+  const lines = quads(THREE, 40, { radius: 0.0004 });
+  const notes = quads(THREE, MAXN, { radius: 0.0045, names: nameTex.t });
   lines.mesh.renderOrder = 2;
   notes.mesh.renderOrder = 3;
   board.add(lines.mesh, notes.mesh);
@@ -185,6 +196,22 @@ export function createPianoView(THREE) {
   signMesh.renderOrder = 6;
   root.add(signMesh);
   let signSig = '';
+  // 4.61: the words over the sign, as big as they should be, filling with light as they're sung
+  const lyric = canvasTexture(THREE, 1400, 330);
+  const lyricMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.165), new THREE.MeshBasicMaterial({ map: lyric.t, transparent: true, depthWrite: false, fog: false, toneMapped: false }));
+  lyricMesh.renderOrder = 6;
+  lyricMesh.visible = false;
+  root.add(lyricMesh);
+  const lyricPane = createLyricPane(lyric);
+  /** The words at t (lines from the PC), or none. */
+  function words(lines, t) {
+    lyricMesh.visible = !!(lines && lines.length) && lyricPane.update(lines, t);
+    if (!lyricMesh.visible) return;
+    lyricMesh.position.copy(signMesh.position);
+    lyricMesh.position.y += 0.145 * signMesh.scale.x;
+    lyricMesh.scale.copy(signMesh.scale);
+    lyricMesh.rotation.x = signMesh.rotation.x;
+  }
 
   // your real piano, seen through the venue
   const view = roomWindow(THREE, new THREE.CapsuleGeometry(0.36, 1, 12, 32).rotateZ(Math.PI / 2), { depthTest: false }); // (the venue’s floor mustn’t cover it)
@@ -232,8 +259,6 @@ export function createPianoView(THREE) {
     }
     body.scale.set(lay.width + 0.03, 0.05, 0.05);
     body.position.set(0, -0.012, -WHITE_L / 2 - 0.028);
-    glass.scale.set(lay.width, TOP, 1);
-    glass.position.set(0, TOP / 2, -0.004);
     // the lanes: darker under black keys, a line at every octave (C) and a faint one between E and F
     const { g, c, t } = lanes;
     const px = c.width / lay.width;
@@ -286,7 +311,7 @@ export function createPianoView(THREE) {
       const c = p.colours || {};
       colours = [c.L || HAND[0], c.R || HAND[1]].map(rgb);
       rain = !!c.rainbow;
-      drawNames(/♭|^F |^D minor|^G minor|^C minor|^F minor/.test(p.name || ''));
+      drawNames(/^(C major|A minor)/.test(p.name || '') ? 2 : /♭|^F |^D minor|^G minor|^C minor|^F minor/.test(p.name || ''));
     }
     keysG.visible = !o.real; // (never a drawn piano where you can see your own)
     board.visible = !o.quiet;
@@ -295,11 +320,20 @@ export function createPianoView(THREE) {
     view.scale.set(((lay.width + 0.3) / 1.72) * (o.found ? 1 : 1.25), o.found ? 0.8 : 1, o.found ? 1 : 1.7);
     keyMat.opacity = body.material.opacity = o.ghost ? 0.55 : 1;
     boardMat.uniforms.dim.value = o.clear ? 0.72 : 1;
-    board.rotation.x = -o.lean * DEG;
-    const s = Math.sin(o.lean * DEG);
-    const c = Math.cos(o.lean * DEG);
-    signMesh.position.set(0, board.position.y + TOP * 0.8 * c + 0.03, board.position.z - TOP * 0.8 * s);
+    const { lean, long, tall, sign: big } = o.lean;
+    const AHEAD = long / SPEED; // seconds of notes shown
+    board.rotation.x = -lean * DEG;
+    glass.scale.set(lay.width, long, 1);
+    glass.position.set(0, long / 2, -0.004);
+    for (const m of [lines.mesh, notes.mesh]) m.material.uniforms.top.value = long;
+    notes.mesh.material.uniforms.tall.value = tall;
+    // the sign stands at the far end of the notes
+    const s = Math.sin(lean * DEG);
+    const c = Math.cos(lean * DEG);
+    const far = long * (lean > 50 ? 0.92 : 0.8);
+    signMesh.position.set(0, board.position.y + far * c + (lean > 50 ? 0.09 : 0.03), board.position.z - far * s);
     signMesh.rotation.x = -0.12;
+    signMesh.scale.setScalar(big);
 
     // what each key is doing: how near its next note is, sounding, or pressed by you
     const near = new Map(); // midi → { k (0–1 closeness, 2 sounding), h }
@@ -477,6 +511,7 @@ export function createPianoView(THREE) {
   return {
     root,
     view,
+    words,
     update,
     place,
     press,

@@ -8,6 +8,7 @@
  * notate() is the writing (no drawing, tested on its own); createSheet() draws.
  */
 import { TPB, spell, keyAccidentals } from './piano-arrange.js';
+import { notatePiece, pieceWidth } from './piano-notation.js';
 
 // ------------------------------------------------------------ writing --
 /** Note values in steps (sixteenths): whole, dotted half, half, dotted quarter, quarter, dotted eighth, eighth, sixteenth. */
@@ -297,7 +298,21 @@ function natural(g, x, y, s) {
   g.stroke();
   g.restore();
 }
-const ACC = { 1: sharp, '-1': flat, 0: natural };
+function doubleSharp(g, x, y, s) {
+  g.save();
+  g.lineWidth = s * 0.26;
+  g.beginPath();
+  g.moveTo(x - s * 0.38, y - s * 0.38);
+  g.lineTo(x + s * 0.38, y + s * 0.38);
+  g.moveTo(x + s * 0.38, y - s * 0.38);
+  g.lineTo(x - s * 0.38, y + s * 0.38);
+  g.stroke();
+  g.restore();
+}
+const doubleFlat = (g, x, y, s) => (flat(g, x - s * 0.55, y, s), flat(g, x + s * 0.2, y, s));
+const ACC = { 1: sharp, '-1': flat, 0: natural, 2: doubleSharp, '-2': doubleFlat };
+/** How many flags (or beams) a note value has. */
+const FLAGS = { e: 1, s: 2, t: 3 };
 
 function rest(g, it, x, top, s) {
   // top: the staff's top line
@@ -319,7 +334,7 @@ function rest(g, it, x, top, s) {
     g.bezierCurveTo(x - s * 0.2, top + s * 2.5, x - s * 0.45, top + s * 3.1, x + s * 0.05, top + s * 3.5);
     g.stroke();
   } else {
-    const flags = it.value === 's' ? 2 : 1;
+    const flags = FLAGS[it.value] || 1;
     g.lineWidth = s * 0.14;
     for (let i = 0; i < flags; i++) {
       const y = top + s * (1.4 + i);
@@ -354,7 +369,15 @@ export function createSheet(canvas) {
     S.words = words || []; // words with no notes of their own (shown under the treble on their own)
     S.feel = feel || 'straight';
     S.key = key;
-    S.chords = (chords || []).filter((c) => c.len >= TPB);
+    S.widest = null;
+    S.chords = (chords || []).filter((c) => c.len >= (grid.tpb || TPB));
+    if (grid.tpb) {
+      // 4.61: a piece of sheet music has its own finer ruler and its own writing
+      S.bars = { R: notatePiece(notes.filter((n) => n.hand === 'R'), grid, key, { hand: 'R' }), L: notatePiece(notes.filter((n) => n.hand === 'L'), grid, key, { hand: 'L' }) };
+      S.pps = pieceWidth(notes, grid);
+      S.index = new Map(notes.map((n, i) => [n, i]));
+      return;
+    }
     S.bars = { R: notate(notes.filter((n) => n.hand === 'R'), grid, key.fifths, { clefMid: 34 }), L: notate(notes.filter((n) => n.hand === 'L'), grid, key.fifths, { clefMid: 22 }) };
     // how wide a sixteenth is: wide enough to read at this song's tempo
     const beats = [];
@@ -378,21 +401,35 @@ export function createSheet(canvas) {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, W, H);
     if (!S.grid) return;
-    const s = Math.max(6, Math.min(10.5, H / 27)); // a staff space
+    const piece = !!S.grid.tpb; // sheet music goes further over and under the staves than a song's part: a little smaller, for room
+    const s = piece ? Math.max(5.6, Math.min(9.6, H / 30)) : Math.max(6, Math.min(10.5, H / 27)); // a staff space
     // the grand staff, centred: chord names above, room for ledger lines below
     const trebleTop = Math.round((H - 16 * s) / 2 + 3.2 * s);
     const trebleBot = trebleTop + 4 * s;
     const bassTop = trebleBot + s * 8; // room between the staves for the words and notes under the tune
     const bassBot = bassTop + 4 * s;
-    const fifths = S.key.fifths;
-    const ks = Math.abs(fifths);
+    // the bar under the playhead (its key, clefs and time signature are the ones that count)
+    const hereAt = S.grid.barAt(Math.max(0, Math.floor(S.grid.stepOf(t))));
+    const keyOf = (bar) => (bar && bar.key ? bar.key.fifths : S.key.fifths);
+    const fifths = keyOf(S.grid.bars[hereAt]);
+    const ks = Math.max(...(S.widest = S.widest || [Math.abs(S.key.fifths), ...S.grid.bars.map((b) => Math.abs(keyOf(b)))])); // (room for the piece's fullest key, so nothing jumps)
     const head = Math.round(s * 4.2 + ks * s * 1.05 + s * 4.2); // clef, key, time, room
     const playX = head + Math.round((W - head) * 0.18);
     const X = (time) => playX + (time - t) * S.pps;
     const tAt = (k) => S.grid.timeOf(k);
     const yOf = (step, bottomStep, bottomY) => bottomY - ((step - bottomStep) * s) / 2;
-    /** A time signature (beats over 4) on both staves at x. */
-    const timeSig = (x, beats) => {
+    /** A key signature on both staves from x; staves: [clef, its bottom line]. */
+    const keyMarks = (x0, f, staves) => {
+      const sharps = [[38, 24], [35, 21], [39, 25], [36, 22], [33, 19], [37, 23], [34, 20]]; // F C G D A E B (treble, bass steps)
+      const flats = [[34, 20], [37, 23], [33, 19], [36, 22], [32, 18], [35, 21], [31, 17]]; // B E A D G C F
+      for (let i = 0; i < Math.abs(f); i++) {
+        const [tr, bs] = (f > 0 ? sharps : flats)[i];
+        for (const [clef, bottom] of staves) (f > 0 ? sharp : flat)(g, x0 + i * s * 1.05, clef === 'G' ? yOf(tr, TREBLE_BOTTOM, bottom) : yOf(bs, BASS_BOTTOM, bottom), s * 0.8);
+      }
+    };
+    /** A time signature on both staves at x. */
+    const timeSig = (x, bar) => {
+      const [beats, under] = bar.sig || [bar.beats, 4];
       g.save();
       g.fillStyle = INK;
       g.font = `900 ${Math.round(s * 2.3)}px 'DejaVu Serif', Georgia, 'Times New Roman', serif`;
@@ -400,7 +437,7 @@ export function createSheet(canvas) {
       g.textBaseline = 'middle';
       for (const top of [trebleTop, bassTop]) {
         g.fillText(String(beats), x, top + s * 1.02);
-        g.fillText('4', x, top + s * 3.02);
+        g.fillText(String(under), x, top + s * 3.02);
       }
       g.restore();
     };
@@ -441,9 +478,21 @@ export function createSheet(canvas) {
       g.stroke();
       g.fillStyle = INK_DIM;
       g.fillText(String(bi + 1), x + 3, trebleTop - s * 0.8);
+      // so is a change of key, just before its bar
+      if (bi > 0 && keyOf(bars[bi]) !== keyOf(bars[bi - 1])) {
+        const f = keyOf(bars[bi]);
+        const n = Math.max(1, Math.abs(f));
+        const kx = x - s * (0.6 + n * 1.05);
+        g.fillStyle = 'rgba(14, 12, 10, 0.55)';
+        g.fillRect(kx - s * 0.8, trebleTop - s, n * s * 1.05 + s, bassBot - trebleTop + s * 2);
+        g.fillStyle = g.strokeStyle = '#f1ce68';
+        const clefs = ['R', 'L'].map((hand, i) => [(S.bars[hand][bi - 1] || {}).clef || 'GF'[i], i ? bassBot : trebleBot]);
+        if (f) keyMarks(kx, f, clefs);
+        else for (const [clef, bottom] of clefs) natural(g, kx, clef === 'G' ? yOf(34, TREBLE_BOTTOM, bottom) : yOf(20, BASS_BOTTOM, bottom), s * 0.8);
+      }
       // a change of time signature is written where it happens
-      if (bi > 0 && bars[bi].beats !== bars[bi - 1].beats && bi < bars.length - 1) {
-        timeSig(x + s * 0.9, bars[bi].beats);
+      if (bi > 0 && String(bars[bi].sig || bars[bi].beats) !== String(bars[bi - 1].sig || bars[bi - 1].beats) && bi < bars.length - 1) {
+        timeSig(x + s * 0.9, bars[bi]);
         g.font = `600 ${Math.round(s * 1.05)}px 'Archivo', 'Segoe UI', sans-serif`;
       }
     }
@@ -453,7 +502,7 @@ export function createSheet(canvas) {
     for (const c of S.chords) {
       const x = X(c.t);
       if (x < head - 80 || x > W + 20) continue;
-      g.fillText(c.name, x - s * 0.5, trebleTop - s * 2.4);
+      g.fillText(c.name, x - s * 0.5, trebleTop - s * (piece ? 5.4 : 2.4));
     }
     // words that have no notes of their own sit under the treble at their time
     if (S.words.length) {
@@ -497,20 +546,53 @@ export function createSheet(canvas) {
       g.restore();
     }
     // the notes
-    for (const [hand, bottomStep, top, bottom] of [['R', TREBLE_BOTTOM, trebleTop, trebleBot], ['L', BASS_BOTTOM, bassTop, bassBot]]) {
+    for (const [hand, home, top, bottom] of [['R', TREBLE_BOTTOM, trebleTop, trebleBot], ['L', BASS_BOTTOM, bassTop, bassBot]]) {
       const list = S.bars[hand];
+      let bottomStep = home;
+      let clefWas = null;
       const col = colors[hand];
       const stemTips = new Map(); // beam → [{x, y, up, value}]
+      const tups = new Map(); // a triplet's notes → where its number goes
       for (const bar of list) {
         const tb0 = tAt(bar.k0);
         const tb1 = tAt(bar.k1);
-        if (tb1 < tFrom || tb0 > tTo) continue;
+        if (tb1 < tFrom || tb0 > tTo) {
+          clefWas = bar.clef;
+          continue;
+        }
+        if (bar.clef) {
+          bottomStep = bar.clef === 'G' ? TREBLE_BOTTOM : BASS_BOTTOM;
+          // this hand moves to the other clef: written small, just before the bar
+          if (clefWas && clefWas !== bar.clef) {
+            g.fillStyle = g.strokeStyle = INK;
+            const cx = X(tb0) - s * 2.6;
+            if (bar.clef === 'G') trebleClef(g, cx, bottom - s * 0.4, s * 0.75);
+            else bassClef(g, cx, bottom - s * 0.8, s * 0.75);
+          }
+          clefWas = bar.clef;
+          if (bar.oct) {
+            // drawn an octave nearer the staff than it's played
+            const y = bar.oct > 0 ? top - s * 3.6 : bottom + s * 3.8;
+            g.save();
+            g.fillStyle = g.strokeStyle = INK_DIM;
+            g.font = `italic 700 ${Math.round(s * 1.2)}px 'DejaVu Serif', Georgia, serif`;
+            g.fillText(bar.oct > 0 ? '8va' : '8vb', X(tb0), y);
+            g.setLineDash([4, 4]);
+            g.lineWidth = 1;
+            g.beginPath();
+            g.moveTo(X(tb0) + s * 2.4, y - s * 0.4);
+            g.lineTo(X(tb1) - s * 1.4, y - s * 0.4);
+            g.stroke();
+            g.restore();
+          }
+        }
         for (const it of bar.items) {
           const x = X(tAt(it.k));
           if (it.rest) {
             g.fillStyle = INK_DIM;
             g.strokeStyle = INK_DIM;
             rest(g, it, it.whole ? X((tb0 + tb1) / 2) : x, top, s);
+            if (it.tup) (tups.get(it.tup) || tups.set(it.tup, []).get(it.tup)).push({ x, y: top - s * 0.6, up: true, tn: it.tn, beam: -1 });
             continue;
           }
           // what's being played, played right, or missed
@@ -564,6 +646,7 @@ export function createSheet(canvas) {
               const dy = (o.k.step - bottomStep) % 2 === 0 ? -s / 2 : 0; // a dot on a line moves up into the space
               g.beginPath();
               g.arc(hx + hw * 1.9, o.y + dy, s * 0.15, 0, Math.PI * 2);
+              if (it.dots > 1) g.arc(hx + hw * 2.7, o.y + dy, s * 0.15, 0, Math.PI * 2);
               g.fill();
             }
             if (o.k.show !== null && o.k.show !== undefined) ACC[String(o.k.show)](g, x - hw * 2.4, o.y, s * 0.8);
@@ -585,6 +668,7 @@ export function createSheet(canvas) {
             const hi = Math.min(...ys);
             const sx = it.up ? x + hw * 0.92 : x - hw * 0.92;
             const tip = it.up ? hi - s * 3.4 : lo + s * 3.4;
+            if (it.tup) (tups.get(it.tup) || tups.set(it.tup, []).get(it.tup)).push({ x: sx, y: tip, up: it.up, tn: it.tn, beam: it.beam });
             g.lineWidth = Math.max(1.2, s * 0.12);
             g.beginPath();
             g.moveTo(sx, it.up ? lo : hi);
@@ -593,8 +677,8 @@ export function createSheet(canvas) {
             if (it.beam >= 0) {
               if (!stemTips.has(it.beam)) stemTips.set(it.beam, []);
               stemTips.get(it.beam).push({ x: sx, tip, up: it.up, value: it.value, color, base: it.up ? lo : hi });
-            } else if (it.value === 'e' || it.value === 's') {
-              for (let f = 0; f < (it.value === 's' ? 2 : 1); f++) {
+            } else if (FLAGS[it.value]) {
+              for (let f = 0; f < FLAGS[it.value]; f++) {
                 const fy = tip + (it.up ? 1 : -1) * f * s * 0.9;
                 g.lineWidth = s * 0.22;
                 g.beginPath();
@@ -630,13 +714,43 @@ export function createSheet(canvas) {
           g.lineTo(p.x, y + (up ? bw / 2 : -bw / 2));
           g.stroke();
         }
-        // a second beam over neighbouring sixteenths
-        for (let i = 0; i < tips.length; i++) {
-          if (tips[i].value !== 's') continue;
-          const nb = tips[i + 1] && tips[i + 1].value === 's' ? tips[i + 1] : null;
-          const y2 = up ? y + bw * 1.6 : y - bw * 2.6;
-          if (nb) g.fillRect(tips[i].x, y2, nb.x - tips[i].x + 1, bw);
-          else if (!(tips[i - 1] && tips[i - 1].value === 's')) g.fillRect(i ? tips[i].x - s : tips[i].x, y2, s, bw);
+        // more beams over neighbouring sixteenths (and 32nds)
+        for (let level = 2; level <= 3; level++) {
+          const y2 = up ? y + bw * 1.6 * (level - 1) : y - bw * (1 + 1.6 * (level - 1));
+          const has = (p) => p && FLAGS[p.value] >= level;
+          for (let i = 0; i < tips.length; i++) {
+            if (!has(tips[i])) continue;
+            const nb = has(tips[i + 1]) ? tips[i + 1] : null;
+            if (nb) g.fillRect(tips[i].x, y2, nb.x - tips[i].x + 1, bw);
+            else if (!has(tips[i - 1])) g.fillRect(i ? tips[i].x - s : tips[i].x, y2, s, bw);
+          }
+        }
+        for (const p of tips) p.y = y;
+        for (const list2 of tups.values()) for (const p of list2) if (tips.some((q) => q.x === p.x && q.up === p.up)) p.y = y;
+      }
+      // the 3 over (or under) a triplet: with a bracket when there's no beam to hold it together
+      g.font = `italic 700 ${Math.round(s * 1.15)}px 'DejaVu Serif', Georgia, serif`;
+      g.fillStyle = g.strokeStyle = INK_DIM;
+      g.lineWidth = 1;
+      for (const list2 of tups.values()) {
+        if (!list2[0].tn) continue;
+        const up = list2.filter((p) => p.up).length * 2 >= list2.length;
+        const y = up ? Math.min(...list2.map((p) => p.y)) - s * 0.5 : Math.max(...list2.map((p) => p.y)) + s * 1.3;
+        const a = list2[0].x;
+        const b = list2[list2.length - 1].x;
+        const m = (a + b) / 2;
+        g.fillText(String(list2[0].tn), m - s * 0.35, y);
+        if (!list2.every((p) => p.beam >= 0 && p.beam === list2[0].beam) && b > a) {
+          const by = y - s * 0.35;
+          const down = up ? s * 0.45 : -s * 0.45;
+          g.beginPath();
+          g.moveTo(a - s * 0.3, by + down);
+          g.lineTo(a - s * 0.3, by);
+          g.lineTo(m - s * 0.7, by);
+          g.moveTo(m + s * 0.7, by);
+          g.lineTo(b + s * 0.3, by);
+          g.lineTo(b + s * 0.3, by + down);
+          g.stroke();
         }
       }
     }
@@ -666,20 +780,16 @@ export function createSheet(canvas) {
     g.bezierCurveTo(-4, (trebleTop + bassBot) / 2 - 10, 6, (trebleTop + bassBot) / 2 - 4, -2, (trebleTop + bassBot) / 2);
     g.bezierCurveTo(6, (trebleTop + bassBot) / 2 + 4, -4, (trebleTop + bassBot) / 2 + 10, 4, bassBot + 2);
     g.stroke();
-    trebleClef(g, 12 + s * 0.8, trebleBot, s);
-    bassClef(g, 12 + s * 0.6, bassBot, s);
-    const sharps = [[38, 24], [35, 21], [39, 25], [36, 22], [33, 19], [37, 23], [34, 20]]; // F C G D A E B (treble, bass steps)
-    const flats = [[34, 20], [37, 23], [33, 19], [36, 22], [32, 18], [35, 21], [31, 17]]; // B E A D G C F
-    for (let i = 0; i < ks; i++) {
-      const [tr, bs] = (fifths > 0 ? sharps : flats)[i];
-      const x = 12 + s * 4.3 + i * s * 1.05;
-      (fifths > 0 ? sharp : flat)(g, x, yOf(tr, TREBLE_BOTTOM, trebleBot), s * 0.8);
-      (fifths > 0 ? sharp : flat)(g, x, yOf(bs, BASS_BOTTOM, bassBot), s * 0.8);
-    }
+    const staves = [['R', 'G', trebleBot], ['L', 'F', bassBot]].map(([hand, home, bottom]) => {
+      const bar = S.bars[hand][hereAt];
+      return [(bar && bar.clef) || home, bottom];
+    });
+    for (const [clef, bottom] of staves) (clef === 'G' ? trebleClef : bassClef)(g, 12 + s * (clef === 'G' ? 0.8 : 0.6), bottom, s);
+    keyMarks(12 + s * 4.3, fifths, staves);
     // the time signature of the bar under the playhead, and the feel
-    const here = S.grid.bars[S.grid.barAt(Math.max(0, Math.floor(S.grid.stepOf(t))))] || S.grid.bars[0];
-    const mainBeats = (S.grid.bars[1] || here).beats;
-    timeSig(12 + s * 4.3 + ks * s * 1.05 + s * 1.2, here && !here.pickup ? here.beats : mainBeats);
+    const here = S.grid.bars[hereAt] || S.grid.bars[0];
+    const main = S.grid.bars[1] || here;
+    timeSig(12 + s * 4.3 + ks * s * 1.05 + s * 1.2, here && !here.pickup ? here : main);
     if (S.feel === 'swing') {
       g.save();
       g.fillStyle = INK;

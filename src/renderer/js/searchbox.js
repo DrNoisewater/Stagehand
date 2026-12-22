@@ -56,9 +56,21 @@ function forget() {
   } catch (_) {}
 }
 
+// 4.61: the piano's sheet music, looked through too (fetched the first time you use the box)
+let sheets = null;
+async function getSheets() {
+  try {
+    const m = await import('./pieces.js');
+    const list = await m.pieces();
+    if (!sheets) m.onPieces(() => m.pieces().then((l) => (sheets.list = l)));
+    sheets = { list, matching: m.matching, playPiece: m.playPiece };
+  } catch (_) {}
+}
+input.addEventListener('focus', () => sheets || getSheets());
+
 // ------------------------------------------------------------ the list --
-const GROUP = { tuningcard: 'Tuning', song: 'Songs', artist: 'Artists', album: 'Albums', tuning: 'Tunings', year: 'Year', setlist: 'Setlists', recent: 'Recent searches' };
-const ICON = { tuningcard: 'tuning', song: 'music', artist: 'person', album: 'library', tuning: 'tuning', year: 'clock', setlist: 'setlist', recent: 'history', all: 'search', online: 'globe' };
+const GROUP = { tuningcard: 'Tuning', song: 'Songs', artist: 'Artists', album: 'Albums', tuning: 'Tunings', year: 'Year', setlist: 'Setlists', recent: 'Recent searches', piece: 'Sheet music for piano' };
+const ICON = { tuningcard: 'tuning', song: 'music', artist: 'person', album: 'library', tuning: 'tuning', year: 'clock', setlist: 'setlist', recent: 'history', all: 'search', online: 'globe', customsforge: 'download', piece: 'piano' };
 
 /** One letter, lower case and without its accent, so "motley" lights up in "Mötley" (same length, so places line up). */
 const fold1 = (c) => {
@@ -122,12 +134,21 @@ function build() {
     if (g.kind !== 'tuningcard') pop.append(h('div.sp-head', null, h('span', { text: GROUP[g.kind] }), g.more > 0 ? h('span.sp-more', { text: `+${g.more} more` }) : null));
     for (const it of g.items) add(it, tw ? '' : q); // no bolding of single letters for tuning words
   }
+  // 4.61: pieces for the piano
+  const sheet = sheets && !tw && q.length > 2 ? sheets.matching(sheets.list, q) : [];
+  if (sheet.length) {
+    pop.append(h('div.sp-head', null, h('span', { text: GROUP.piece }), sheet.length > 3 ? h('span.sp-more', { text: `+${sheet.length - 3} more` }) : null));
+    for (const p of sheet.slice(0, 3)) add({ kind: 'piece', label: p.title, sub: p.by, piece: p }, q);
+  }
   // always: see every match in the list, or look further afield
   pop.append(h('div.sp-sep'));
   const n = groups.find((g) => g.kind === 'song');
   const count = n ? n.items.length + n.more : 0;
   add({ kind: 'all', label: count ? `Show all ${count} matching song${count === 1 ? '' : 's'}` : `No songs match “${q}”`, sub: count ? 'Enter' : '' }, '');
-  add({ kind: 'online', label: `Find “${q.length > 32 ? q.slice(0, 32) + '…' : q}” on MusicBrainz`, sub: 'songs you don’t have yet' }, '');
+  // 4.61: songs you don't have: CustomsForge straight away, or the artist's whole list
+  const typed = q.length > 32 ? `${q.slice(0, 32)}…` : q;
+  add({ kind: 'customsforge', label: `Find “${typed}” on CustomsForge`, sub: 'download it' }, '');
+  add({ kind: 'online', label: `Find “${typed}” on MusicBrainz`, sub: 'albums and artists' }, '');
   pop.append(h('div.sp-keys', { 'aria-hidden': 'true' }, h('span', { text: '↑ ↓ move' }), h('span', { text: 'Enter open' }), h('span', { text: 'Tab finish' }), h('span', { text: 'Esc close' })));
   showGhost();
   open();
@@ -144,7 +165,7 @@ function add(it, q) {
     if (!it.n) el.classList.add('dim');
     el.title = it.n ? 'Show the songs in this tuning' : 'None of your songs are in this tuning yet';
   }
-  el.innerHTML = `<span class="sp-ic">${icon(ICON[it.kind] || 'search')}</span><span class="sp-label">${it.kind === 'all' || it.kind === 'online' || it.kind === 'tuningcard' ? esc(it.label) : mark(it.label, q)}</span>${it.sub ? `<span class="sp-sub">${esc(it.sub)}</span>` : ''}`;
+  el.innerHTML = `<span class="sp-ic">${icon(ICON[it.kind] || 'search')}</span><span class="sp-label">${it.kind === 'all' || it.kind === 'online' || it.kind === 'customsforge' || it.kind === 'tuningcard' ? esc(it.label) : mark(it.label, q)}</span>${it.sub ? `<span class="sp-sub">${esc(it.sub)}</span>` : ''}`;
   if (it.kind === 'all' && !/^Show/.test(it.label)) el.classList.add('dim');
   // keep the focus in the box: the click picks, the box stays put
   el.addEventListener('mousedown', (e) => e.preventDefault());
@@ -222,6 +243,18 @@ function pick(i) {
     close();
     remember(q);
     import('./discover.js').then((d) => d.searchOnline(q));
+    return;
+  }
+  if (it.kind === 'customsforge') {
+    close();
+    remember(q);
+    discover.cfSearch(q);
+    return;
+  }
+  if (it.kind === 'piece') {
+    close();
+    remember(q);
+    sheets.playPiece(it.piece);
     return;
   }
   if (it.kind === 'all') {

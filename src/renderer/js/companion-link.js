@@ -11,6 +11,8 @@ import { practice } from './practice.js';
 import { clampSpeed } from './speed.js';
 import { keyboard } from './midi.js';
 import { headSound } from './headsound.js';
+import { pianoSound } from './pianosound.js';
+import { pieces, playPiece } from './pieces.js';
 
 let clients = 0;
 let timer = 0;
@@ -130,6 +132,39 @@ export function chartOf(song, tab, targets, { venue = null, lowTop = true } = {}
     })),
   };
 }
+// 4.61: the words, a line at a time: [[t, how long, text, joined to the next], …] (companion/lyricpane.js)
+let linesOf = null;
+let linesOut = [];
+function linesFor(lines) {
+  if (linesOf === lines) return linesOut;
+  linesOf = lines;
+  const r2 = (x) => Math.round((Number(x) || 0) * 100) / 100;
+  linesOut = (lines || []).filter((l) => l.words && l.words.length).map((l) => l.words.map((w) => [r2(w.t), r2(w.d), w.text, w.joined ? 1 : 0]));
+  return linesOut;
+}
+// 4.61: a note heard right goes to the headset at once: [its id, early -1, on time 0, late 1]
+const heardSent = new WeakSet();
+function heardNews() {
+  const hw = HW();
+  const out = [];
+  for (const x of (hw && hw.heard && !(hw.aside && hw.aside()) && hw.heard()) || []) {
+    if (heardSent.has(x)) continue;
+    heardSent.add(x);
+    if (performance.now() - x.at < 400) out.push([x.id, x.way || 0]);
+  }
+  return out;
+}
+// 4.61: the sheet music, for the headset's list (once a headset is there, and when something comes in)
+let sheetsFor = null;
+function sendSheets() {
+  pieces()
+    .then((l) => {
+      if (l === sheetsFor || clients <= 0) return;
+      sheetsFor = l;
+      api.companion.live({ type: 'sheets', list: l.map((p) => ({ id: `piece:${p.id}`, title: p.title, artist: p.by || '', know: p.know || '', level: p.level, played: p.at || 0, added: p.added || 0 })) });
+    })
+    .catch(() => {});
+}
 function sendChart() {
   const hw = HW();
   const song = stage.current();
@@ -140,13 +175,15 @@ function sendChart() {
   const lowTop = hw.lowTop ? hw.lowTop() : true;
   const aside = hw.aside ? hw.aside() : false;
   const piano = aside && hw.piano ? hw.piano() : null;
-  const key = `${song.id}|${tab.type}|${tab.name}|${targets.length}|${venue}|${lowTop}|${aside}`;
+  const lines = hw.lyrics ? hw.lyrics() : [];
+  const lyrics = linesFor(lines);
+  const key = `${song.id}|${tab.type}|${tab.name}|${targets.length}|${venue}|${lowTop}|${aside}|${lines.length}`;
   if (key === chartKey && targets === chartTargets && piano === chartPiano) return;
   chartKey = key;
   chartPiano = piano; // (the same one comes back until something about it changed)
   chartTargets = targets;
   try {
-    api.companion.chart(aside ? { song: song.id, aside: true, piano: piano || undefined } : chartOf(song, tab, targets, { venue, lowTop }));
+    api.companion.chart(aside ? { song: song.id, aside: true, piano: piano || undefined, lyrics } : { ...chartOf(song, tab, targets, { venue, lowTop }), lyrics });
   } catch (_) {}
 }
 
@@ -179,6 +216,7 @@ function judgeNews() {
   return out;
 }
 
+let ticks = 0;
 function tick() {
   timer = 0;
   if (clients <= 0) return;
@@ -193,12 +231,15 @@ function tick() {
     partsSent = partsFor;
   } else if (sent) s.partsAt = sent.partsAt;
   const jn = judgeNews();
+  const heard = heardNews();
+  if (heard.length) s.heard = heard;
+  if (++ticks % 90 === 1) sendSheets();
   if (jn) s.judge = jn;
   const p = sent;
   // while paused, only when something changed (a seek, a new song) or once a second
   const moved = p && p.playing && s.playing ? Math.abs(s.pos - (p.pos + ((s.at - p.at) / 1000) * p.speed)) > 0.002 : true;
   const changed = !p || s.playing || p.playing !== s.playing || (p.song && p.song.id) !== (s.song && s.song.id) || Math.abs(p.pos - s.pos) > 0.01 || p.phase !== s.phase || p.part !== s.part || p.partId !== s.partId || !!s.parts || p.notice !== s.notice || p.speed !== s.speed || p.sound !== s.sound || (p.pscore || {}).streak !== (s.pscore || {}).streak || (p.pscore || {}).waiting !== (s.pscore || {}).waiting || s.at - p.at > 1000;
-  if (changed || moved || (jn && ((jn.ev && jn.ev.length) || jn.reset || jn.off || !p || !p.judge || p.judge.streak !== jn.streak))) {
+  if (changed || moved || heard.length || (jn && ((jn.ev && jn.ev.length) || jn.reset || jn.off || !p || !p.judge || p.judge.streak !== jn.streak))) {
     sent = s;
     try {
       api.companion.state(s);
@@ -220,7 +261,7 @@ function setClients(n, ears = 0) {
   headSound.setReady(n > 0 ? ears : 0);
   const before = clients;
   clients = Number(n) || 0;
-  if (clients > before) partsSent = null; // a headset that just joined gets the parts list
+  if (clients > before) (partsSent = null), (sheetsFor = null); // a headset that just joined gets the parts list (and the sheet music)
   if (clients > 0 && !timer) {
     sent = null;
     tick();
@@ -266,6 +307,10 @@ async function command(c) {
   if (c.type === 'pick') {
     clearTimeout(waitPlay);
     waitPlay = 0;
+    if (/^piece:/.test(c.id)) {
+      const p = (await pieces()).find((x) => `piece:${x.id}` === c.id);
+      return p ? playPiece(p, { autoplay: false }) : undefined; // (Play in the headset starts it, like a song)
+    }
     return actions.playAlong(c.id, { autoplay: false });
   }
   // 4.48: the headset's Play on piano: the song opens in piano mode (falling notes onto your keys)
@@ -300,6 +345,8 @@ async function command(c) {
   if (c.type === 'part') return switchPart(c.id);
   if (c.type === 'sound') return headSound.set(c.to);
   if (c.type === 'sound-late') return headSound.late();
+  if (c.type === 'piano-set' && c.k === 'volume') return pianoSound.setVolume(Math.max(0, Math.min(1, Number(c.v) || 0)));
+  if (c.type === 'piano-set' && (c.k === 'lows' || c.k === 'highs')) return pianoSound.setTone({ [c.k]: Math.max(-1, Math.min(1, Number(c.v) || 0)) });
   if (c.type === 'piano-set' && HW() && HW().keys) return HW().keys.control(c.k, c.v);
 }
 

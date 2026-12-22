@@ -28,13 +28,14 @@ export const KEYS_LEVELS = {
 
 const NAMES_SHARP = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 const NAMES_FLAT = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
+const NAMES_PLAIN = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'B♭', 'B'];
 /** Key signatures: the number of sharps (+) or flats (−) of each major key's tonic. */
 const MAJOR_FIFTHS = [0, -5, 2, -3, 4, -1, 6, 1, -4, 3, -2, 5];
 
-/** A note's name in a key (sharps in sharp keys, flats in flat keys). */
+/** A note's name in a key (sharps in sharp keys, flats in flat keys, the usual mix in C major and A minor). */
 export function noteName(midi, fifths = 0) {
   const pc = ((Math.round(midi) % 12) + 12) % 12;
-  return (fifths < 0 ? NAMES_FLAT : NAMES_SHARP)[pc];
+  return (fifths < 0 ? NAMES_FLAT : fifths > 0 ? NAMES_SHARP : NAMES_PLAIN)[pc];
 }
 
 /** The note a fretted string sounds, as a piano key (the song's tuning, capo; the nearest key for off-pitch songs). */

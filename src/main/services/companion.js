@@ -332,6 +332,8 @@ class Companion extends EventEmitter {
       if (pl) this.parts = pl;
     }
     if (this.parts && s.song && this.parts.song !== s.song.id) this.parts = null;
+    // 4.61: notes just heard right, before they're scored: [id, early -1 / on time 0 / late 1]
+    if (Array.isArray(st.heard)) s.heard = st.heard.filter((e) => Array.isArray(e) && Number.isInteger(e[0])).slice(0, 40).map((e) => [e[0], Math.sign(Number(e[1]) || 0)]);
     // hits and misses from the PC's judge (only what's new; a headset joining late gets them all, below)
     const j = st.judge && typeof st.judge === 'object' ? st.judge : null;
     if (j) {
@@ -342,7 +344,7 @@ class Companion extends EventEmitter {
       this.score = j.off ? null : { ...s.judge, ev: undefined, reset: undefined };
     }
     if (st.parts && this.parts) s.parts = this.parts;
-    this.last = { ...s, judge: undefined, parts: undefined };
+    this.last = { ...s, judge: undefined, parts: undefined, heard: undefined };
     const text = JSON.stringify(s);
     for (const c of this.conns) if (c.device) c.send(text);
   }
@@ -361,6 +363,13 @@ class Companion extends EventEmitter {
 
   /** 4.58: a piano key that just moved ('key'), or a note to sound in the headset ('voice'). */
   pushLive(m) {
+    if (m && m.type === 'sheets' && Array.isArray(m.list)) {
+      // 4.61: the sheet music's list (kept for a headset joining later)
+      this.sheets = { type: 'sheets', list: m.list.filter((x) => x && /^piece:[\w-]{1,40}$/.test(x.id)).slice(0, 5000) };
+      const all = JSON.stringify(this.sheets);
+      for (const c of this.conns) if (c.device) c.send(all);
+      return;
+    }
     if (!m || (m.type !== 'key' && m.type !== 'voice')) return;
     const text = JSON.stringify(m);
     for (const c of this.conns) if (c.device && (m.type === 'key' || c.sound)) c.send(text);
@@ -386,6 +395,7 @@ class Companion extends EventEmitter {
   /** What a headset joining now needs: the notes, where the song is, and the marks so far. */
   _catchUp(c) {
     if (this.chart) c.send(JSON.stringify(this.chart));
+    if (this.sheets) c.send(JSON.stringify(this.sheets));
     if (this.last) {
       const judge = this.score ? { ...this.score, ev: [...this.marks], reset: true } : undefined;
       c.send(JSON.stringify({ ...this.last, judge, parts: this.parts || undefined }));
@@ -632,7 +642,7 @@ exit 0`;
     }
     if (!c.device) return;
     // from a paired headset: the page on the PC does it, exactly as if you'd clicked there
-    if (m.type === 'pick' && typeof m.id === 'string' && this.library.get(m.id)) return this.emit('cmd', { type: 'pick', id: m.id, from: c.device.name });
+    if (m.type === 'pick' && typeof m.id === 'string' && (this.library.get(m.id) || (this.sheets && this.sheets.list.some((x) => x.id === m.id)))) return this.emit('cmd', { type: 'pick', id: m.id, from: c.device.name });
     if (m.type === 'play' || m.type === 'pause' || m.type === 'toggle') return this.emit('cmd', { type: m.type });
     if (m.type === 'seek' && Number.isFinite(Number(m.t))) return this.emit('cmd', { type: 'seek', t: Math.max(0, Number(m.t)) });
     // 4.19: everything from inside the headset: start over, the part, the speed
@@ -648,7 +658,11 @@ exit 0`;
     if (m.type === 'sound') return this.emit('cmd', { type: 'sound', to: m.to === 'headset' ? 'headset' : 'pc' });
     if (m.type === 'sound-late') return this.emit('cmd', { type: 'sound-late' });
     if (m.type === 'piano-set' && /^(level|hands|arranger|wait|names|size)$/.test(m.k) && /^[\w-]{1,16}$/.test(String(m.v))) return this.emit('cmd', { type: 'piano-set', k: m.k, v: m.v });
-    if (m.type === 'library') return c.send(JSON.stringify(this._libraryMsg()));
+    if (m.type === 'piano-set' && /^(volume|lows|highs)$/.test(m.k) && Number.isFinite(Number(m.v))) return this.emit('cmd', { type: 'piano-set', k: m.k, v: Math.max(-1, Math.min(1, Number(m.v))) }); // 4.61
+    if (m.type === 'library') {
+      if (this.sheets) c.send(JSON.stringify(this.sheets));
+      return c.send(JSON.stringify(this._libraryMsg()));
+    }
   }
 }
 

@@ -127,3 +127,59 @@ test('a singer who carries on after the last chord doesn’t stop the part being
   const a = pianistArrangement({ ...s, tune: null, track, length: s.length + 8 });
   assert.ok(a.levels.expert.length > 20);
 });
+
+/** 4.61: a band leaning on 1, 1a, 2&, 3, 3a, 4& while the singer talks away in sixteenths, never quite in time. */
+const LEAN = [0, 3, 6, 8, 11, 14];
+function busy() {
+  const s = song();
+  const step = BEAT / 4;
+  const off = (i, much) => Math.sin(i * 12.9898) * much;
+  s.rhythm.chordEvents = [];
+  s.bass.notes = [];
+  s.tune = [];
+  for (let b = 0; b < BARS; b++) {
+    const r = ROOTS[b % 4];
+    for (const x of LEAN) {
+      const t = (b * 16 + x) * step + off(b * 16 + x, 0.012);
+      s.rhythm.chordEvents.push({ t, sus: 0.2, strings: [r, r + 7].map((m) => at(m, OPEN)) });
+      s.bass.notes.push({ t, sus: 0.2, ...at(r - 12, OPEN.slice(0, 4).map((x) => x - 12)) });
+    }
+    if (b % 4 < 3) for (let x = 0; x < 14; x++) if (x % 5 !== 4) s.tune.push({ t: Math.max(0, (b * 16 + x) * step + 0.02 + off(b * 31 + x * 7, 0.05)), d: 0.1, midi: [64, 64, 64, 67, 62][Math.floor(x / 3)] });
+  }
+  s.tune.sort((a, b) => a.t - b.t);
+  s.lyrics = s.tune.map((n) => ({ t: n.t, d: n.d, w: 'la' }));
+  return s;
+}
+
+test('no note lands on top of another: one key, two hands, or a hair apart (4.61)', () => {
+  for (const s of [song(), busy()]) {
+    for (const [lv, notes] of Object.entries(pianistArrangement(s).levels)) {
+      notes.forEach((n, i) => {
+        for (let j = i + 1; j < notes.length && notes[j].t < n.t + n.d + 0.1; j++) {
+          const m = notes[j];
+          const both = m.t < n.t + n.d - 0.001;
+          const gap = m.t - n.t;
+          const say = `${lv} at ${n.t.toFixed(2)}: ${n.hand}${n.midi} and ${m.hand}${m.midi}`;
+          if (m.midi === n.midi) assert.ok(gap >= 0.099 && n.t + n.d < m.t - 0.02, `one key twice, ${say}`);
+          assert.ok(gap < 0.005 || gap >= 0.069, `a stumble, ${say}`);
+          if (!both) continue;
+          assert.notEqual(Math.abs(m.midi - n.midi), 1, `a semitone, ${say}`);
+          if (m.hand !== n.hand) assert.ok(m.hand === 'R' ? m.midi > n.midi : m.midi < n.midi, `hands crossed, ${say}`);
+        }
+      });
+    }
+  }
+});
+
+test('the song’s rhythm goes on under a busy singer (4.61)', () => {
+  const { levels } = pianistArrangement(busy());
+  const stepOf = (n) => Math.round((n.t / BEAT) * 4) % 16;
+  for (const lv of ['hard', 'expert']) {
+    const tune = levels[lv].filter((n) => n.role === 'melody');
+    const again = tune.filter((n, i) => i && tune[i - 1].midi === n.midi && n.t - tune[i - 1].t < 0.6);
+    assert.ok(again.length > 10 && again.every((n) => LEAN.includes(stepOf(n)) || stepOf(n) % 4 === 0), `${lv}: pecking`);
+    const rest = levels[lv].filter((n) => n.role !== 'melody').map(stepOf);
+    assert.ok(rest.filter((x) => LEAN.includes(x)).length > rest.length * 0.85, `${lv}: chords off the groove`);
+    for (const x of LEAN) assert.ok(new Set(levels[lv].filter((n) => stepOf(n) === x).map((n) => Math.floor(n.t / BEAT / 4 + 0.01))).size >= BARS * 0.8, `${lv}: step ${x} is missing`);
+  }
+});

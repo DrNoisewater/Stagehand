@@ -408,6 +408,15 @@ const PANES = {
     };
     el.append(setting('Processor', 'Use the CPU only if separating stems makes your games stutter while they run together.', device));
 
+    const gpu = h('select.input', { 'aria-label': 'Graphics card' });
+    for (const [v, l] of [
+      ['full', 'Flat out (fastest)'],
+      ['gentle', 'Gentle (leaves room for games)'],
+    ])
+      gpu.append(h('option', { value: v, text: l, selected: (s.stems.gpuLoad || 'full') === v ? true : null }));
+    gpu.onchange = () => saveSettings({ stems: { gpuLoad: gpu.value } });
+    el.append(setting('Graphics card', 'How hard separation works your graphics card. “Flat out” gives it as much of the song at once as it has memory for. Either way it eases off while a song plays, so the highway stays smooth.', gpu));
+
     const load = h('select.input', { 'aria-label': 'CPU load' });
     for (const [v, l] of [
       ['full', 'All cores (fastest, runs hottest)'],
@@ -506,7 +515,7 @@ const PANES = {
     );
     el.append(...(await (await import('./updates.js')).aboutRows(setting, toggleCtl, saveSettings)));
     el.append(setting('Audio decoder', vg.path ? esc(vg.path) : 'Not installed yet. It installs the first time you play a song.', h('span', { class: `status-pill ${vg.path ? 'ok' : 'warn'}`, text: vg.path ? 'Installed' : 'Missing' })));
-    el.append(setting('Credits', 'Audio decoding by vgmstream. Stem separation by Demucs (Meta AI). Artist and album data from MusicBrainz; album covers from the Cover Art Archive. Interface set in Archivo by Omnibus-Type.'));
+    el.append(setting('Credits', 'Audio decoding by vgmstream. Stem separation by Demucs (Meta AI). Sheet music from PDMX (CC BY 4.0), written out by the MuseScore community. Artist and album data from MusicBrainz; album covers from the Cover Art Archive. Interface set in Archivo by Omnibus-Type.'));
     const logBtn = h('button.btn.small', { type: 'button', text: 'Show log' });
     logBtn.onclick = async () => {
       const lines = await api.app.log();
