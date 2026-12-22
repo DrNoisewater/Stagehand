@@ -5,6 +5,7 @@
  */
 import { did } from './rewards.js';
 import { api } from './api.js';
+import { state as store, on as onStore } from './store.js';
 import { h, icon, esc, showMenu, toast } from './ui.js';
 import { rig, TUNINGS, openStrings, noteName, TONES } from './rig.js';
 import { describe } from './gearspec.js';
@@ -485,8 +486,12 @@ export function createTabView(host, stage) {
     }
     const t = stage.engine.position;
     const live = stage.engine.playing;
-    paint(t);
-    updateSections(t);
+    // on another page nobody sees it: the tones still follow the song, the picture waits
+    const seen = store.page === 'now';
+    if (seen) {
+      paint(t);
+      updateSections(t);
+    }
     if (rig.on) {
       if (followsSong() && rig.mode === 'song') {
         const tone = songToneAt(t);
@@ -495,9 +500,9 @@ export function createTabView(host, stage) {
           rig.setSongTone(tone);
         }
       }
-      updateRig();
+      if (seen) updateRig();
     }
-    updateFootLevels();
+    if (seen) updateFootLevels();
     if (live || rig.on || V.dirty) {
       V.dirty = false;
       if (live || rig.on) V.raf = requestAnimationFrame(frame);
@@ -1338,6 +1343,7 @@ export function createTabView(host, stage) {
 
   stage.engine.addEventListener('state', () => draw(true));
   stage.engine.addEventListener('seek', () => draw(true));
+  onStore('page', () => draw(true));
   stage.engine.addEventListener('mix', () => {
     if (!V.visible) return;
     renderBar();

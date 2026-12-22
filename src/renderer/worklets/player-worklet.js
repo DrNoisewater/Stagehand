@@ -24,12 +24,14 @@ class StagehandPlayer extends AudioWorkletProcessor {
     this.loop = null;
     this.idx = new Int32Array(128);
     this.quanta = 0;
+    this.go = 0; // the start, stop or jump it's on (audio-engine.js); it comes back with every report
     this.speed = 1;
     this.st = null;
     this.port.onmessage = (e) => this.onMessage(e.data);
   }
 
   onMessage(m) {
+    if (m.go !== undefined) this.go = m.go;
     switch (m.type) {
       case 'load':
         this.tracks[m.index] = {
@@ -80,7 +82,7 @@ class StagehandPlayer extends AudioWorkletProcessor {
   }
 
   report() {
-    this.port.postMessage({ type: 'pos', frame: this.pos, time: currentTime, playing: this.playing, speed: this.speed });
+    this.port.postMessage({ type: 'pos', frame: this.st ? this.heardFrame() : this.pos, time: currentTime, playing: this.playing, speed: this.speed, go: this.go });
   }
 
   /** A position for reports: past the loop's end it is back inside the loop. */
@@ -102,6 +104,18 @@ class StagehandPlayer extends AudioWorkletProcessor {
     f = this.wrap(f);
     if (!tr || f < 0 || f >= tr.frames) return 0;
     return tr.ch > 1 ? tr.data[f * 2] + tr.data[f * 2 + 1] : tr.data[f];
+  }
+
+  /**
+   * The song's moment going out right now while stretching: a grain plays at its own speed, faded in over the rest of
+   * the one before (counting HS × speed from its start put the clock HS × (1 − speed) out: 21 ms late at 50%).
+   */
+  heardFrame() {
+    const st = this.st;
+    const a = st.outFrame + st.outPos;
+    const b = st.tail + st.outPos;
+    const f = Math.abs(a - b) < N ? b + (a - b) * HANN[st.outPos] : a; // (round a loop: the new grain's place)
+    return Math.max(0, Math.min(this.length, Math.round(this.inLoop(f))));
   }
 
   /** Builds the next HS output frames of every track. */
@@ -169,6 +183,7 @@ class StagehandPlayer extends AudioWorkletProcessor {
       acc.L.fill(0, N - HS);
       acc.R.fill(0, N - HS);
     }
+    st.tail = st.prev + HS; // where the grain before goes on, under this one
     st.outFrame = start;
     st.prev = start;
     st.src = this.inLoop(st.src + HS * this.speed);
@@ -199,11 +214,11 @@ class StagehandPlayer extends AudioWorkletProcessor {
   processStretched(outputs, n) {
     if (!this.st) {
       const mk = (len) => Array.from({ length: MAX_TRACKS }, () => ({ L: new Float32Array(len), R: new Float32Array(len) }));
-      this.st = { src: this.pos, prev: this.pos - HS, acc: mk(N), out: mk(HS), outPos: HS, outFrame: this.pos };
+      this.st = { src: this.pos, prev: this.pos - HS, acc: mk(N), out: mk(HS), outPos: HS, outFrame: this.pos - HS, tail: this.pos - HS };
       this.prime(this.st);
     }
     const st = this.st;
-    const startFrame = st.outPos < HS ? st.outFrame + st.outPos * this.speed : st.src;
+    const now = this.heardFrame();
     for (let k = 0; k < n; k++) {
       if (st.outPos >= HS) this.synth();
       for (let t = 0; t < MAX_TRACKS; t++) {
@@ -215,7 +230,7 @@ class StagehandPlayer extends AudioWorkletProcessor {
       st.outPos++;
     }
     this.pos = Math.min(this.length, Math.round(this.inLoop(st.outFrame + st.outPos * this.speed)));
-    if ((this.quanta++ & 3) === 0) this.port.postMessage({ type: 'pos', frame: Math.min(this.length, Math.round(this.inLoop(startFrame))), time: currentTime, playing: true, speed: this.speed });
+    if ((this.quanta++ & 3) === 0) this.port.postMessage({ type: 'pos', frame: now, time: currentTime, playing: true, speed: this.speed, go: this.go });
     if (!this.loop && st.outFrame >= this.length) {
       this.playing = false;
       this.pos = this.length;
@@ -261,7 +276,7 @@ class StagehandPlayer extends AudioWorkletProcessor {
       }
     }
     this.pos = p;
-    if ((this.quanta++ & 3) === 0) this.port.postMessage({ type: 'pos', frame: start, time: currentTime, playing: true, speed: 1 });
+    if ((this.quanta++ & 3) === 0) this.port.postMessage({ type: 'pos', frame: start, time: currentTime, playing: true, speed: 1, go: this.go });
     if (!loop && this.pos >= this.length) {
       this.playing = false;
       this.pos = this.length;

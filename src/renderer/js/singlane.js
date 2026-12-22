@@ -10,8 +10,10 @@
  * of the song when it has been split, and the guitar isn't scored.
  */
 import { api } from './api.js';
+import { keepTrack, savedTrack } from './piano-saved.js';
 import { state as store, on as onStore } from './store.js';
-import { h, icon, showMenu, toast } from './ui.js';
+import { h, icon, esc, showMenu, toast } from './ui.js';
+import { want } from './pick.js';
 import { mic } from './mic.js';
 import { offerSinger, singerJob } from './singer-upgrade.js';
 import { autotune, TUNE_STYLES, TUNE_NOTES, TUNE_LEVELS, TUNE_VOICES } from './autotune.js';
@@ -47,9 +49,9 @@ export const SING_LOOKS = [
 function prefs() {
   try {
     const p = JSON.parse(localStorage.getItem(KEY) || '{}') || {};
-    return { on: {}, look: 'bars', ...p, level: Object.hasOwn(SING_LEVELS, p.level) ? p.level : 'medium' };
+    return { look: 'bars', ...p, level: Object.hasOwn(SING_LEVELS, p.level) ? p.level : 'medium' };
   } catch (_) {
-    return { on: {}, level: 'medium', look: 'bars' };
+    return { level: 'medium', look: 'bars' };
   }
 }
 /** 4.18.2: where a song's notes to sing come from: 'auto', 'chart' or 'recording' (kept per song). */
@@ -137,6 +139,25 @@ export function checkWords(c) {
 
 let worker = null;
 let jobs = 0;
+let busy = 0; // readings going on now
+let freeing = 0;
+const IDLE = 20000; // the reader (about 345 MB, on the graphics card) is put away this long after its last song
+/** The singer reader, started when it's needed and put away again when nothing has asked for a while. */
+function reader() {
+  clearTimeout(freeing);
+  busy++;
+  if (!worker) worker = new Worker(new URL('../workers/vocal-pitch-worker.js', import.meta.url), { type: 'module' });
+  return worker;
+}
+function readerDone() {
+  busy = Math.max(0, busy - 1);
+  clearTimeout(freeing);
+  if (!busy) freeing = setTimeout(() => (worker && worker.terminate(), (worker = null)), IDLE);
+}
+/** Nobody is waiting on the screen for it: the reader leaves room between its pieces, so menus stay quick. */
+export function readerCalm(on) {
+  if (worker) worker.postMessage({ calm: !!on });
+}
 /** The singer reader's progress in Activity (it takes about a minute a song, the first time). */
 function readingJob(song, p, phase = 'Listening to the vocals', label = 'Reading the singer’s notes') {
   import('./activity.js').then(({ setJob }) => setJob(`singer:${song.id}`, p === null
@@ -166,14 +187,14 @@ export async function notesFromStem(song, syl, engine, { line: wantLine = false,
   if (had && had.length === syl.length && (!wantLine || hadLine)) return Object.assign(had, { line: hadLine });
   const { loadTrackData } = await import('./audio-engine.js');
   const data = await loadTrackData(f.url, undefined, { rate: engine.sampleRate, frames: engine.frames });
-  if (!worker) worker = new Worker(new URL('../workers/vocal-pitch-worker.js', import.meta.url), { type: 'module' });
-  const active = worker;
+  const active = reader();
   const id = ++jobs;
   const found = await new Promise((resolve, reject) => {
     const cleanup = () => {
       active.removeEventListener('message', on);
       active.removeEventListener('error', failed);
       active.removeEventListener('messageerror', failed);
+      readerDone();
       if (withModel) readingJob(song, null);
     };
     // A failed worker import must release every pending reader so Piano
@@ -202,11 +223,13 @@ export async function notesFromStem(song, syl, engine, { line: wantLine = false,
 
 /**
  * 4.56: the singer's whole line (the singer reader add-on on the vocals stem, or on the song itself when
- * it hasn't been split), for the Melody piano part: { t0, hop, midi, clear, from: 'vocals'|'song' }.
- * null when the add-on isn't there. Kept for the last few songs while the app is open.
+ * it hasn't been split), for the piano parts: { t0, hop, midi, clear, from: 'vocals'|'song' }.
+ * null when the add-on isn't there. Read once: kept on disk (piano-saved.js), and the last three here.
+ * Two asks for the same song share one reading. signal: nobody wants it any more; when that's everybody, the
+ * reading stops after the piece it's on, so the next song doesn't queue behind it. fresh: read it again.
  */
-const tracks = new Map();
-export async function singerTrack(song, engine, { song: useSong = true, onPiece = null } = {}) {
+const tracks = new Map(); // key → { job, pieces, hear, wanted, done, stop }
+export async function singerTrack(song, engine, { song: useSong = true, onPiece = null, signal = null, fresh = false } = {}) {
   if (!api.singer || !(await api.singer.status().catch(() => null) || {}).installed) return null;
   const st = await api.stems.status(song.id).catch(() => null);
   const f = st && st.state === 'ready' && Array.isArray(st.stems) ? st.stems.find((x) => x.name === 'vocals') : null;
@@ -218,49 +241,104 @@ export async function singerTrack(song, engine, { song: useSong = true, onPiece 
     url = info && info.url;
     from = 'song';
   }
-  if (!url) return null;
+  if (!url || (signal && signal.aborted)) return null;
   const key = `${song.id}|${url}`;
-  if (tracks.has(key)) return tracks.get(key);
-  const job = (async () => {
-    // 4.56.1: shown straight away (opening the song and starting the reader took half a minute with nothing showing)
-    readingJob(song, undefined, 'Opening the song', PIANO_JOB);
-    const { loadTrackData } = await import('./audio-engine.js');
-    const data = await loadTrackData(url, undefined, { rate: engine.sampleRate, frames: engine.frames });
-    readingJob(song, undefined, 'Getting ready to listen', PIANO_JOB);
-    if (!worker) worker = new Worker(new URL('../workers/vocal-pitch-worker.js', import.meta.url), { type: 'module' });
-    const active = worker;
-    const id = ++jobs;
-    return new Promise((resolve, reject) => {
-      const cleanup = () => {
-        active.removeEventListener('message', on);
-        active.removeEventListener('error', failed);
-        readingJob(song, null, '', PIANO_JOB);
-      };
-      const failed = (e) => {
-        cleanup();
-        if (worker === active) { active.terminate(); worker = null; }
-        reject(new Error(e.message || 'Singer reader unavailable'));
-      };
-      const on = (e) => {
-        if (e.data.id !== id) return;
-        if (e.data.progress !== undefined) {
-          if (onPiece && e.data.piece) onPiece(e.data.piece);
-          return void readingJob(song, e.data.progress, 'Picking out the tune for your right hand', PIANO_JOB);
-        }
-        if (e.data.warn) return void console.warn(`Singer reader: ${e.data.warn}`);
-        cleanup();
-        e.data.error || !e.data.track ? reject(new Error(e.data.error || 'No singer line')) : resolve({ ...e.data.track, from });
-      };
-      active.addEventListener('message', on);
-      active.addEventListener('error', failed);
-      active.postMessage({ id, buffer: data.buffer, dataOffset: data.wav.dataOffset, frames: data.wav.frames, channels: data.wav.channels, sampleRate: data.wav.sampleRate, syl: [], modelUrl: 'stagehand://model/rmvpe.onnx', wantTrack: true, gpu: useCard(engine) }, [data.buffer]);
-    });
-  })();
-  tracks.set(key, job);
-  job.catch(() => (tracks.delete(key), readingJob(song, null, '', PIANO_JOB)));
-  while (tracks.size > 3) tracks.delete(tracks.keys().next().value);
-  return job;
+  if (fresh && tracks.get(key)?.done) tracks.delete(key);
+  let e = tracks.get(key);
+  if (!e) {
+    tracks.set(key, (e = readTrack(song, engine, url, from, fresh)));
+    const mine = e;
+    e.job.then(() => (mine.done = true), () => tracks.get(key) === mine && tracks.delete(key));
+    for (const [k, x] of tracks) if (tracks.size > 3 && x.done) tracks.delete(k);
+  }
+  e.wanted++;
+  if (onPiece) {
+    e.pieces.forEach(onPiece); // (what was read before we came)
+    e.hear.add(onPiece);
+  }
+  let gone;
+  const left = new Promise((_, no) => {
+    gone = () => no(new Error('Not wanted any more'));
+    if (signal) signal.addEventListener('abort', gone, { once: true });
+  });
+  try {
+    return await (signal ? Promise.race([e.job, left]) : e.job);
+  } finally {
+    if (signal) signal.removeEventListener('abort', gone);
+    e.hear.delete(onPiece);
+    if (--e.wanted === 0 && !e.done) {
+      if (tracks.get(key) === e) tracks.delete(key);
+      e.stop();
+    }
+  }
 }
+
+function readTrack(song, engine, url, from, fresh) {
+  const e = { pieces: [], hear: new Set(), wanted: 0, done: false, stop: () => (e.off = true), off: false };
+  const say = (p, phase) => readingJob(song, p, phase, PIANO_JOB);
+  const stopped = () => {
+    if (e.off) throw new Error('Not wanted any more');
+  };
+  e.job = (async () => {
+    if (!fresh) {
+      const had = await savedTrack(song, url);
+      if (had) return had;
+    }
+    stopped();
+    // 4.56.1: shown straight away (opening the song and starting the reader took half a minute with nothing showing)
+    say(undefined, 'Opening the song');
+    try {
+      const { loadTrackData } = await import('./audio-engine.js');
+      const data = await loadTrackData(url, undefined, { rate: engine.sampleRate, frames: engine.frames });
+      stopped();
+      say(undefined, 'Getting ready to listen');
+      const active = reader();
+      const id = ++jobs;
+      const track = await new Promise((resolve, reject) => {
+        const cleanup = () => {
+          active.removeEventListener('message', on);
+          active.removeEventListener('error', failed);
+          readerDone();
+        };
+        const failed = (ev) => {
+          cleanup();
+          if (worker === active) (active.terminate(), (worker = null));
+          reject(new Error(ev.message || 'Singer reader unavailable'));
+        };
+        const on = (ev) => {
+          if (ev.data.id !== id) return;
+          if (ev.data.progress !== undefined) {
+            if (ev.data.piece) {
+              e.pieces.push(ev.data.piece);
+              e.hear.forEach((f) => f(ev.data.piece));
+            }
+            return void say(ev.data.progress, 'Picking out the tune for your right hand');
+          }
+          if (ev.data.warn) return void console.warn(`Singer reader: ${ev.data.warn}`);
+          cleanup();
+          ev.data.error || !ev.data.track ? reject(new Error(ev.data.error || 'No singer line')) : resolve({ ...ev.data.track, from });
+        };
+        active.addEventListener('message', on);
+        active.addEventListener('error', failed);
+        e.stop = () => {
+          e.off = true;
+          active.postMessage({ stop: id });
+          cleanup();
+          reject(new Error('Not wanted any more'));
+        };
+        active.postMessage({ id, buffer: data.buffer, dataOffset: data.wav.dataOffset, frames: data.wav.frames, channels: data.wav.channels, sampleRate: data.wav.sampleRate, syl: [], modelUrl: 'stagehand://model/rmvpe.onnx', wantTrack: true, gpu: useCard(engine) }, [data.buffer]);
+      });
+      keepTrack(song, url, track);
+      return track;
+    } finally {
+      say(null, '');
+    }
+  })();
+  e.job.catch(() => {});
+  return e;
+}
+/** Tests: forget the songs read while the app has been open. */
+export const forgetTracks = () => tracks.clear();
 
 // 4.50: every note the singer sang (the piano's tune), the last 10 songs
 const LKEY = 'stagehand.singerLine';
@@ -328,9 +406,12 @@ const NOTE_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A'
 mic.addEventListener('lost', () => toast({ title: 'Microphone unplugged', message: 'Plug it back in: it comes back by itself.', kind: 'info' }));
 mic.addEventListener('back', () => toast({ title: 'Microphone back', message: mic.name ? mic.name.split(' (')[0] : '', kind: 'info' }));
 
-export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
-  const chip = h('button.hw-chip.hw-mode.hw-sing-chip', { type: 'button', hidden: true });
-  const kchip = h('button.hw-chip.hw-mode.hw-karaoke-chip', { type: 'button', hidden: true });
+// what the play screen is on (pick.js): singing beside what you play, or only the words
+const wantVoice = () => want().v && want().i !== 'voice';
+const wantOnly = () => want().i === 'voice';
+
+export function createSing({ root, stage, onKaraoke, onLeave, onVocals, onChange }) {
+  const chip = h('button.hw-chip.hw-more.hw-sing-chip', { type: 'button', hidden: true, 'aria-haspopup': 'menu', title: 'Your singing: level, microphone, auto-tune, look' });
   const lane = h('div.hw-sing', { hidden: true, 'aria-hidden': 'true' });
   const cv = h('canvas');
   // the voice dot rides on a little LED meter (green, amber, red as you get louder)
@@ -402,26 +483,11 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
 
   const live = () => S.on && S.open && !!S.judge;
 
-  /**
-   * 4.18: Sing and Karaoke are two buttons that are always there, always the same size (nothing in the
-   * top bar jumps). The one that's on is lit and opens its options; a song with no words dims them.
-   */
+  /** The options button: there while you sing, saying your level. */
   function paintChip() {
-    const words = S.base.syl.length > 0;
-    const singing = S.on && !S.karaoke && !S.held;
-    const kar = S.on && S.karaoke;
-    const paint = (el, on, name, offTitle, onTitle) => {
-      el.hidden = !S.song;
-      el.setAttribute('aria-pressed', String(on));
-      el.classList.toggle('dim', !words);
-      el.classList.toggle('has-menu', on);
-      el.title = !words ? 'This song has no words in it' : on ? onTitle : offTitle;
-      const html = `${icon(name === 'Sing & play' ? 'mic' : 'music')}<span>${name}</span>${icon('chevron')}`;
-      if (el.__html !== html) el.innerHTML = el.__html = html;
-    };
-    // 4.18.2: "Sing" read like karaoke; this one is singing while your part plays on the highway
-    paint(chip, singing, 'Sing & play', 'Sing & play: sing into a microphone while you play your guitar or bass part', 'Sing & play is on: level, microphone, auto-tune, look');
-    paint(kchip, kar, 'Karaoke', 'Karaoke: just the words, big, and your singing scored', 'Karaoke is on: level, microphone, auto-tune, look');
+    chip.hidden = !S.song || !S.on;
+    const html = `<span>${esc(SING_LEVELS[prefs().level] ? SING_LEVELS[prefs().level].name : 'Medium')}</span>${icon('chevron')}`;
+    if (chip.__html !== html) chip.innerHTML = chip.__html = html;
   }
 
   function vocalsTrack() {
@@ -633,16 +699,13 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
     stageKaraoke(false);
   }
 
-  /** Switch singing (beside the guitar part) on or off for this song. It is remembered for the song. */
+  /** Singing beside what you play, on or off. (Your choice is kept in pick.js.) */
   function turn(on) {
     if (!S.song) return;
-    const want = !!on && S.base.syl.length > 0;
-    const map = { ...prefs().on };
-    if (want) map[S.song.id] = 1;
-    else delete map[S.song.id];
-    setPref('on', map);
-    apply(want || S.karaoke);
-    api.app.activity && want && api.app.activity(`Singing ${S.song.title}`).catch(() => {});
+    const sings = !!on && S.base.syl.length > 0;
+    if (sings === S.on && !S.karaoke) return;
+    apply(sings || S.karaoke);
+    api.app.activity && sings && api.app.activity(`Singing ${S.song.title}`).catch(() => {});
   }
 
   /** Singing starts or stops (either kind). */
@@ -650,6 +713,7 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
     const was = S.on;
     S.on = on;
     paintChip();
+    if (onChange) onChange();
     if (on && !was) begin();
     else if (on) stageKaraoke(S.karaoke);
     else if (was) end();
@@ -664,7 +728,7 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
     on = !!on && !!S.song && S.base.syl.length > 0;
     if (S.karaoke === on) return on;
     S.karaoke = on;
-    apply(on || !!(S.song && prefs().on[S.song.id]));
+    apply(on || !!(S.song && wantVoice()));
     api.app.activity && on && api.app.activity(`Karaoke: ${S.song.title}`).catch(() => {});
     return on;
   }
@@ -692,7 +756,6 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
     return sum;
   }
 
-  const noWords = () => toast({ title: 'No words to sing', message: 'This song has no lyrics in it.', kind: 'info' });
   async function options(el) {
     const r = el.getBoundingClientRect();
     const check = (f) => () => (f() ? '✓' : '');
@@ -711,6 +774,7 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
         onClick: () => {
           if (prefs().level === id) return;
           setPref('level', id);
+          paintChip();
           log(false);
           if (S.judge) newJudge();
         },
@@ -760,21 +824,10 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
         : { label: 'Lane size', submenu: () => [['compact', 'Compact'], ['tall', 'Taller']].map(([v, name]) => ({ label: name, hint: check(() => (prefs().laneSize || 'compact') === v), keep: true, onClick: () => setPref('laneSize', v) })) },
       { label: 'Look', submenu: SING_LOOKS.map(([id, name]) => ({ label: name, hint: check(() => singLook() === id), keep: true, onClick: () => setSingLook(id) })) },
       '-',
-      S.karaoke ? { label: 'Leave karaoke', icon: 'x', onClick: () => onLeave && onLeave() } : { label: 'Stop singing', icon: 'x', onClick: () => turn(false) },
+      S.karaoke ? { label: 'Leave karaoke', icon: 'x', onClick: () => onLeave && onLeave() } : { label: 'Stop singing', icon: 'x', onClick: () => (onVocals ? onVocals(false) : turn(false)) },
     ]);
   }
-  chip.onclick = () => {
-    if (!S.base.syl.length) return noWords();
-    if (S.on && !S.karaoke && !S.held) return options(chip);
-    if (onAsk) onAsk('sing');
-    else turn(true);
-  };
-  kchip.onclick = () => {
-    if (!S.base.syl.length) return noWords();
-    if (S.on && S.karaoke) return options(kchip);
-    if (onAsk) onAsk('karaoke');
-    else setKaraoke(true);
-  };
+  chip.onclick = () => options(chip);
   window.addEventListener('sing-look', () => {
     lane.dataset.look = singLook();
     S.line = -2;
@@ -808,7 +861,10 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
     const w = lane.clientWidth;
     const Z = lay();
     const hgt = Z.H;
-    if (cv.style.height !== `${hgt}px`) cv.style.height = `${hgt}px`;
+    if (cv.style.height !== `${hgt}px`) {
+      cv.style.height = `${hgt}px`;
+      if (lane.parentElement) lane.parentElement.style.setProperty('--sing-h', `${hgt}px`); // (the Ghost Piano leaves this much room)
+    }
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(hgt * dpr)) {
       cv.width = Math.round(w * dpr);
@@ -1365,7 +1421,6 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
 
   return {
     chip,
-    kchip,
     /** Singing is on and showing: the plain lyrics step aside. */
     get active() {
       return live();
@@ -1385,8 +1440,8 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
       S.lastResult = null;
       S.rng = null;
       S.bests = null;
-      S.karaoke = false;
-      S.on = !!(song && prefs().on[song.id] && S.base.syl.length);
+      S.karaoke = !!(song && S.base.syl.length && wantOnly()); // (a setlist carries on as it was)
+      S.on = S.karaoke || !!(song && S.base.syl.length && wantVoice());
       paintChip();
       if (S.on && S.open) begin();
     },
@@ -1405,7 +1460,7 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
         // karaoke was for that visit only
         if (S.karaoke) {
           S.karaoke = false;
-          S.on = !!(S.song && prefs().on[S.song.id]);
+          S.on = !!(S.song && S.base.syl.length && wantVoice());
           paintChip();
         }
       }

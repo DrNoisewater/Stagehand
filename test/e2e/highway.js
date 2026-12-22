@@ -42,11 +42,11 @@ const check = (cond, what) => {
   await page.keyboard.press('Space');
 
   await page.click('.stage-right button:has-text("Highway")');
-  await page.waitForSelector('.highway:not([hidden]) .hw-parts .hw-chip', { timeout: 10000 });
+  await page.waitForSelector('.highway:not([hidden]) .hw-inst', { timeout: 10000 });
   await wait(800);
   const fs1 = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isFullScreen());
   check(fs1, 'window went full screen');
-  const parts = await page.locator('.hw-parts .hw-chip').allTextContents();
+  const parts = await page.evaluate(() => document.querySelector('.highway').__hw.parts.map((p) => p.name || p.id));
   check(parts.length === 2, `parts: ${parts.join(' | ')}`);
 
   await page.click('.hw-sections button:has-text("Melody")');
@@ -94,7 +94,7 @@ const check = (cond, what) => {
   await wait(400);
   await shot(page, 'h2-lead-later');
 
-  await page.click('.hw-parts .hw-chip:has-text("Bass")');
+  await page.evaluate(() => document.querySelector('.highway').__hw.choose({ i: 'bass', v: false }));
   await page.click('.hw-sections button:has-text("Melody")');
   await wait(1500);
   await shot(page, 'h3-bass');
@@ -114,7 +114,7 @@ const check = (cond, what) => {
   await page.keyboard.press('Escape');
   await wait(1200);
   await shot(page, 'h4-6s-75pct');
-  await page.click('.hw-parts .hw-chip:has-text("Lead")');
+  await page.evaluate(() => document.querySelector('.highway').__hw.choose({ i: 'lead', v: false }));
   await page.click('.hw-sections button:has-text("Melody")');
   await wait(1500);
   await shot(page, 'h5-lead-6s');
@@ -154,7 +154,7 @@ const check = (cond, what) => {
   await shot(page, 'h6b-mix-collapsed');
 
   // Every tone, on the bass part too
-  await page.click('.hw-parts .hw-chip:has-text("Bass")');
+  await page.evaluate(() => document.querySelector('.highway').__hw.choose({ i: 'bass', v: false }));
   await wait(600);
   await page.click('.hw-top button:has-text("Your guitar")');
   await page.waitForSelector('.hw-top button:has-text("Tone:")', { timeout: 10000 });

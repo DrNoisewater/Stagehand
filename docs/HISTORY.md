@@ -4,6 +4,20 @@ Everything that used to be in HANDOFF.md below its two newest releases, newest f
 **Search this file for what you need (e.g. "4.19" or a file name); never read it whole: it is very long.**
 The older reference parts near the bottom (Layout, Testing, Packaging from 1.x–3.x) are out of date; CLAUDE.md and the code win.
 
+# 4.60.0 — The Coach rebuilt, vibrato you can follow, the piano wait card (2026-12-21; not tried)
+
+**Asked:** improve the highway a little (are bends true to the song, hold then wobble, tremolo, rakes; a much better way to show vibrato live); level the Coach up “by an order of magnitude”, more lessons, do the current ones even work? Then: the Pianist’s wait card says the wrong thing, show it working, and a crash (“reading 'k'”).
+**Found:** charts hold an exact bend curve and the highway already drew it. Vibrato’s strength (40/80/120) was read and thrown away. Rakes aren’t named in charts. Lessons only checked that a note was picked: Bends passed without bending.
+**Changed:**
+- **The Coach’s ear** (`technique.js`): `TechniqueEar` measures bends, vibrato (speed, width, evenness), sustain, tremolo, hammer-ons, palm mutes; timing comes from the judge. Never changes a song’s score; it’s half a lesson’s mark (`lessonMark`). Remembered per instrument (`stagehand.ear`).
+- **Highway:** vibrato is beads on the ribbon, one per push, true speed and width (`vibPulse`, `vib` 1–3 from `sng.js`/`xmlarr.js`), gold while yours is going; the neck gauge shows vibrato too, your mark is quick and green/white/red. Tremolo corners are pick strokes on the beat. Rakes and sweeps are joined (`markRakes`). One word after a bend or vibrato (`FLASH`). Score card: weakest skill, with a drill.
+- **Lessons:** 18 → 55 on a path of 11 units (`lessonbook.js`), a pitch panel and “what it heard” pictures (`lessonscope.js`), two-bar lessons lost their empty bars. `lessonmaker.js`: fresh drills without end (steps 1–8, follow how you do) and licks cut from the user’s own songs.
+- **Coach page** (`coach.js`): Today (next thing, big, with why; week; what it heard), Path, Skills (dials), Songs (the old blocks).
+- **Piano:** crash fixed (`chordAt` past the last chord, `piano-voice.js`); card reads “Creating your piano part” with a live picture (`pianosketch.js`).
+**Checked:** `lessons`, `coach`, `performance`, `piano-pianist` tests. The ear was tried on every technique lesson with the guide as the player: right scores 0.9–1, the same notes without the technique about 0. Nothing seen on screen, no real guitar.
+**Not done / open:** the ear’s limits (in `measure`) are set on made-up sound; a real guitar may need them looser. Idea: read the true bend and vibrato off the split guitar stem. `highway-classic.js` and Tab still draw vibrato the old way. `coach-audit.js` is updated for the tabs, not run.
+**Ask the user:** do the beads help; is the ear fair on real bends and vibrato; does the Coach page feel clear?
+
 # 4.59.0 — Every pedal knob turns true, every pedal sounds like what it is (2026-12-21; not tried)
 
 **Asked:** go through all the pedals: knobs that aren’t lined up or look odd when turned; then check every pedal really does what it’s meant to; then “does the infinite sustain pedal actually hold my note forever?”

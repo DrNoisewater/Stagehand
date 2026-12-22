@@ -31,6 +31,7 @@ const DEFAULT_PORT = 7787;
 const MAX_CONNS = 8;
 const WRONG_LIMIT = 5; // wrong codes before the code changes
 const PAIR_WAIT = 120e3; // a page that hasn't paired is let go after this
+const QUIET = 5000; // ms without a word from a headset that's in the song: it's gone
 const TYPES = { '.jpg': 'image/jpeg', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.ttf': 'font/ttf', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.avif': 'image/avif', '.ogg': 'audio/ogg' };
 
 /** Milliseconds on a clock both Electron processes share (wall time at start + a steady clock since). */
@@ -275,7 +276,8 @@ class Companion extends EventEmitter {
     this.server = null;
     this.port = null;
     this.code = null;
-    for (const c of this.conns) c.close(1001);
+    this._unwatch();
+    for (const c of this.conns) (c.vr = false), c.close(1001);
     this.conns.clear();
     const closed = new Promise((r) => s.close(() => r()));
     for (const sock of this._sockets) sock.destroy();
@@ -324,6 +326,7 @@ class Companion extends EventEmitter {
       partId: st.partId ? String(st.partId).slice(0, 80) : null,
       sound: st.sound === 'headset' ? 'headset' : 'pc', // 4.58: where the song plays
     };
+    if (Number.isFinite(st.lag) && st.lag) s.lag = Math.max(-0.5, Math.min(0.5, st.lag)); // 4.62: how far the time the PC scores the piano in is from the song's (s)
     const ps = st.pscore; // 4.58: how the piano is going
     if (ps && typeof ps === 'object') s.pscore = { acc: Number(ps.acc) || 0, streak: Number(ps.streak) || 0, judged: Number(ps.judged) || 0, waiting: !!ps.waiting };
     // 4.19: the song's parts (sent when they change; kept for a headset joining late)
@@ -592,8 +595,30 @@ exit 0`;
       clearTimeout(c.waitTimer);
       const had = !!c.device;
       this.conns.delete(c);
+      this._gone(c);
       if (had) this._changed();
     });
+  }
+
+  /** 4.62: a headset that was in the song has gone quiet (off your head and asleep, out of Wi-Fi): the song stops there. */
+  _gone(c) {
+    if (!c.vr) return;
+    c.vr = false;
+    if (this.last && this.last.playing && ![...this.conns].some((x) => x.vr)) this.emit('cmd', { type: 'pause' });
+  }
+  /** Looks for that while a headset is in the song (it says something at least once a second). */
+  _watch() {
+    if (this._watching) return;
+    this._watching = setInterval(() => {
+      const now = Date.now();
+      for (const c of this.conns) if (c.vr && now - c.heard > QUIET) this._gone(c);
+      if (![...this.conns].some((c) => c.vr)) this._unwatch();
+    }, 1000);
+    if (this._watching.unref) this._watching.unref();
+  }
+  _unwatch() {
+    clearInterval(this._watching);
+    this._watching = null;
   }
 
   _welcome(c, dev, extra = {}) {
@@ -609,6 +634,7 @@ exit 0`;
 
   _message(c, m) {
     const name = String(m.name || 'Quest').slice(0, 40);
+    c.heard = Date.now();
     if (m.type === 'ping') {
       // the headset works out how far its clock is from ours (allowed before pairing: it says nothing)
       return c.send(JSON.stringify({ type: 'pong', id: m.id, t0: m.t0, pc: nowMs() }));
@@ -650,6 +676,12 @@ exit 0`;
     if (m.type === 'mode' && m.mode === 'piano' && typeof m.id === 'string' && this.library.get(m.id)) return this.emit('cmd', { type: 'mode', mode: 'piano', id: m.id });
     if (m.type === 'part' && typeof m.id === 'string' && this.parts && this.parts.list.some((p) => p.id === m.id)) return this.emit('cmd', { type: 'part', id: m.id });
     if (m.type === 'speed' && Number.isFinite(Number(m.to))) return this.emit('cmd', { type: 'speed', to: Math.max(0.25, Math.min(1.5, Number(m.to))) });
+    // 4.62: it's in the song now, or has left it
+    if (m.type === 'vr') {
+      c.vr = !!m.on;
+      if (c.vr) this._watch();
+      return;
+    }
     // 4.58: the headset can be heard (or not), its music choice, and the piano's choices
     if (m.type === 'sound-ready') {
       c.sound = !!m.on;

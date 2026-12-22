@@ -106,7 +106,7 @@ export function makeGrid(beats, length = 0) {
   };
   /** Song time → the step a note there is written on (set to the song's feel by arrange()). */
   const q = (t) => Math.round(stepOf(t));
-  return { stepOf, timeOf, bars, barAt, q, steps: (B.length - 1) * TPB };
+  return { stepOf, timeOf, bars, barAt, q, steps: (B.length - 1) * TPB, beatTimes: B };
 }
 
 /**

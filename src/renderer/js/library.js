@@ -3,7 +3,7 @@ import { badgesHtml } from './songbadges.js';
 import { decorativeImage } from './menu-art.js';
 /** Centre pane: the song table (virtualised) and the cover grid. */
 import { api } from './api.js';
-import { modesHtml, runMode, modesMenu } from './playmodes.js';
+import { modesHtml, runMode, runPicked, modesMenu, pickButtons } from './playmodes.js';
 import { isOfficial, state, on, emit, visibleSongs, viewTitle, persistUi, bump, setSelection, setView, accBand, hasPart, lastSearch, clearSearch, viewHas } from './store.js';
 import { previewSong } from './preview.js';
 import { singerJob } from './singer-upgrade.js';
@@ -75,40 +75,9 @@ moreBtn.onclick = (e) => {
   actions.libraryMenu(r.right, r.bottom + 4);
   e.stopPropagation();
 };
-// 4.24: Songs is home for every way to play: what a double-click (or Enter) opens a song as
-const PLAY_AS = [
-  ['guitar', 'Guitar / bass', 'guitar'],
-  ['sing', 'Sing & play', 'mic'],
-  ['karaoke', 'Karaoke', 'music'],
-  ['piano', 'Piano', 'piano'],
-];
-let playAsPick = (() => {
-  try {
-    return localStorage.getItem('stagehand.playAs') || 'guitar';
-  } catch (_) {
-    return 'guitar';
-  }
-})();
-const playAsSeg = h('div.gseg.play-as', { role: 'group', 'aria-label': 'Double-click plays as' });
-function paintPlayAs() {
-  playAsSeg.innerHTML = '<span class="play-as-l" title="What double-clicking a song opens it as">Plays</span>';
-  for (const [id, label, ic] of PLAY_AS) {
-    const b = h('button', { type: 'button', title: `Double-clicking a song opens it as ${label}`, 'aria-pressed': String(playAsPick === id), html: `${icon(ic)}<span>${label}</span>` });
-    b.onclick = () => {
-      playAsPick = id;
-      try {
-        localStorage.setItem('stagehand.playAs', id);
-      } catch (_) {}
-      paintPlayAs();
-    };
-    playAsSeg.append(b);
-  }
-}
-paintPlayAs();
-function playAsPicked(id) {
-  if (playAsPick === 'guitar') return actions.playAlong(id);
-  return runMode(id, playAsPick);
-}
+// what you play: a double-click opens a song on it, and so does Play everywhere else
+const pickBox = pickButtons();
+pickBox.prepend(h('span.pick-l', { text: 'Play on' }));
 // My riffs: your riffs from Jam, a shelf of their own above the songs (never mixed in)
 const riffsBtn = h('button.chip', { type: 'button', html: `${icon('record')}<span>My riffs</span>`, title: 'Your riffs from Jam' });
 const riffShelf = h('section.rf-shelf', { hidden: true, 'aria-label': 'My riffs' });
@@ -132,7 +101,7 @@ async function showRiffs(open) {
 }
 riffsBtn.onclick = () => showRiffs(riffShelf.hidden);
 if (riffsOpen()) showRiffs(true);
-tools.append(riffsBtn, playAsSeg, partFilter, layoutSeg, moreBtn);
+tools.append(riffsBtn, pickBox, partFilter, layoutSeg, moreBtn);
 head.append(titleEl, tools);
 
 const table = h('div.table');
@@ -683,7 +652,7 @@ scroller.addEventListener('dblclick', (e) => {
   clearTimeout(goTimer);
   const id = idAt(e.target);
   // double-click plays along: straight to the highway
-  if (id && !e.target.closest('[data-star], [data-sing], [data-play], [data-mode], [data-modes]')) playAsPicked(id);
+  if (id && !e.target.closest('[data-star], [data-sing], [data-play], [data-mode], [data-modes]')) runPicked(id);
 });
 
 scroller.addEventListener('contextmenu', (e) => {

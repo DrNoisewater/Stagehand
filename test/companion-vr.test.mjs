@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadPlace, DEFAULTS, OLD, LIMITS, nudge, nudgeGuitar, resetHighway, resetGuitar, highwayPoint, lookDown, fretDist, neckLayout, stringAcross } from '../src/companion/place.js';
-import { menuModel, layout, hit, sortSongs, letterOf, jumpTo, clampTop, orderParts, partLabel, W, H, ROWS, TABS } from '../src/companion/menu.js';
+import { menuModel, layout, hit, sortSongs, letterOf, jumpTo, clampTop, orderParts, partLabel, goTo, goBack, goHome, panelHeight, CARDS, W, H, ROWS, TABS } from '../src/companion/menu.js';
 import { pretendHand, palmNormal, palmToward, pinching, joint, dist, JOINTS, BONES, INDEX_TIP, THUMB_TIP } from '../src/companion/handpose.js';
 
 test('the highway sits low: a glance down, not eye level', () => {
@@ -146,13 +146,17 @@ test('every menu page: buttons big enough for a finger, on the panel, not on top
   // 4.58: with the piano on: its own page, and putting it on yours
   const piano = { piano: true, opts: { level: 'hard', hands: 'both', arranger: 'pianist', wait: false, names: true }, room: { state: 'ok', share: 1 }, trim: { x: 0.002, y: 0, z: -0.004, yaw: 0.01 }, sound: 'headset' };
   pages.push(['every piano part', { ...menuModel(), tab: 'piano' }, { ...piano, opts: { ...piano.opts, more: true } }]);
-  pages.push(['piano', { ...menuModel(), tab: 'piano' }, piano], ['piano place', { ...menuModel(), tab: 'place', placeWhat: 'piano' }, piano], ['piano not found', { ...menuModel(), tab: 'place', placeWhat: 'piano' }, { ...piano, room: { state: 'look', share: 0.3 } }], ['piano view', { ...menuModel(), tab: 'view' }, piano]);
+  pages.push(['piano', { ...menuModel(), tab: 'piano' }, piano], ['piano place', { ...menuModel(), tab: 'place', placeWhat: 'piano' }, piano], ['piano locked', { ...menuModel(), tab: 'place', placeWhat: 'piano' }, { ...piano, locked: true, report: { drift: 1.2, fixed: 3.4, notes: 20 }, delay: { way: 9, all: 31 } }], ['piano not found', { ...menuModel(), tab: 'place', placeWhat: 'piano' }, { ...piano, room: { state: 'look', share: 0.3 } }], ['piano view', { ...menuModel(), tab: 'view' }, piano]);
   // the panel is 64 cm wide: 1024 px is 0.625 mm a pixel; a fingertip needs about 2.5 cm
   const MIN = 0.025 / (0.64 / W);
+  // 4.62: the cards that come up over everything else: setting the piano up, coming back to the song
+  const mark = (o) => ({ ...piano, room: { state: 'mark', step: 'low', miss: null, busy: false, size: 88, share: 0, ...o } });
+  const cards = [['mark', mark()], ['mark', mark({ step: 'high', miss: 'order' })], ['fit', { ...piano, room: { state: 'fit', share: 1 } }], ['back', piano], ['back', { ...piano, linkLost: true }], ['check', { ...piano, room: { state: 'check', why: 'fingers', share: 0 } }]];
+  for (const [kind, more] of cards) pages.push([`card ${kind}`, { ...menuModel(), card: kind }, more]);
   for (const [name, m, more] of pages) {
     const btns = layout(m, ctx(more));
     const press = btns.filter((b) => !['label', 'value'].includes(b.kind));
-    assert.ok(press.length > 3, name);
+    assert.ok(press.length > (m.card ? 1 : 3), name);
     for (const b of btns) {
       assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.w <= W && b.y + b.h <= H, `${name} ${b.id} on the panel`);
       if (b.kind !== 'label' && b.kind !== 'value' && b.kind !== 'bar') assert.ok(Math.min(b.w, b.h) >= MIN, `${name} ${b.id} ${b.w}×${b.h} big enough`);
@@ -167,6 +171,15 @@ test('every menu page: buttons big enough for a finger, on the panel, not on top
     }
     // the middle of each button hits that button
     for (const b of press.filter((x) => !x.off)) assert.equal(hit(btns, b.x + b.w / 2, b.y + b.h / 2)?.id, b.id, `${name} ${b.id}`);
+    if (m.card) {
+      for (const b of btns) assert.ok(b.y + b.h <= CARDS[m.card], `${name} ${b.id} on its card`);
+      assert.equal(btns.filter((b) => b.id.startsWith('tab:')).length, 0, 'a card is alone');
+      continue;
+    }
+    // 4.62: so are Back, Home and the way back into the song, always in the same place
+    const bar = ['nav:back', 'nav:home', 'nav:resume'].map((id) => btns.find((b) => b.id === id));
+    assert.ok(bar.every(Boolean), `${name} has Back, Home and Resume`);
+    assert.deepEqual(bar.map((b) => [b.x, b.y]), ['nav:back', 'nav:home', 'nav:resume'].map((id) => layout(menuModel(), ctx()).find((b) => b.id === id)).map((b) => [b.x, b.y]));
     // tabs and close are on every page
     for (const t of TABS) assert.ok(btns.some((b) => b.id === `tab:${t.id}`), `${name} has ${t.id}`);
     assert.ok(btns.some((b) => b.id === 'close'));
@@ -224,4 +237,26 @@ test('hands: 25 joints, the bones join them, the palm and a pinch', () => {
   h[THUMB_TIP * 3] = t[0] + 0.024;
   assert.equal(pinching(h, false), false, 'not yet a pinch');
   assert.equal(pinching(h, true), true, 'still held');
+});
+
+test('Back is the screen before, the list where it was; Home is the songs', () => {
+  const m = menuModel();
+  goTo(m, { sort: 'title' });
+  m.top = 15; // scrolled down
+  goTo(m, { tab: 'play' }); // a song was picked
+  goTo(m, { tab: 'place', placeWhat: 'piano' });
+  goTo(m, { tab: 'place' }); // (the same page again is no step)
+  assert.equal(goBack(m), true);
+  assert.equal(m.tab, 'play');
+  goBack(m);
+  assert.deepEqual([m.tab, m.sort, m.top], ['songs', 'title', 15]);
+  goTo(m, { tab: 'view' });
+  goHome(m);
+  assert.deepEqual([m.tab, m.sort, m.top], ['songs', 'title', 15], 'Home keeps your place in the list too');
+  goBack(m);
+  assert.equal(m.tab, 'view');
+  while (goBack(m));
+  assert.equal(goBack(m), false, 'nothing before it: then Back is the song');
+  assert.equal(panelHeight(m), H);
+  assert.equal(panelHeight({ ...m, card: 'back' }), CARDS.back);
 });

@@ -272,5 +272,5 @@ function keyboardSetting(setting) {
     timer = setTimeout(check, 1000);
   };
   keyboard.addEventListener('change', () => keys.isConnected && fill());
-  return setting('Piano keyboard', 'For the Piano part (the Piano button on the highway). Plug your digital piano or keyboard in by USB. Stagehand listens to which keys you press; the sound comes from the piano unless you pick Stagehand under Piano sound.', sel, keys, tryBtn);
+  return setting('Piano keyboard', 'For the Piano part (pick Piano on a song’s page or while it plays). Plug your digital piano or keyboard in by USB. Stagehand listens to which keys you press; the sound comes from the piano unless you pick Stagehand under Piano sound.', sel, keys, tryBtn);
 }

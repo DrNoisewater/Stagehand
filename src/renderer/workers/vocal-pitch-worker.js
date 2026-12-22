@@ -36,22 +36,41 @@ function singerModel(url, where) {
   return models[where];
 }
 
+// Readings nobody wants any more stop after the piece they're on (about 20 seconds of song); with nobody watching the
+// card, there's a pause as long as the piece took before the next one, so the rest of the app stays quick.
+const stopped = new Set();
+let calm = false;
+const between = (run, id) => {
+  let took = 0;
+  return async (m, n) => {
+    await new Promise((r) => setTimeout(r, calm ? Math.min(1500, took) : 0)); // (also lets a stop arrive)
+    if (stopped.has(id)) throw new Error('stopped');
+    const t = performance.now();
+    const out = await run(m, n);
+    took = performance.now() - t;
+    return out;
+  };
+};
+
 /** The singer's line with the model: on the card if it's there and free, else (or if that fails) on the processor. */
-async function trackSinger(url, audio, gpu, onPiece) {
+async function trackSinger(url, audio, gpu, onPiece, id) {
   if (gpu && (await gpuThere())) {
     try {
       const run = await singerModel(url, 'gpu');
-      return await trackWithModel(audio, run, onPiece);
+      return await trackWithModel(audio, between(run, id), onPiece);
     } catch (err) {
+      if (stopped.has(id)) throw err;
       gpuFine = false;
       models.gpu = null;
       console.warn(`The singer reader is back on the processor: ${(err && err.message) || err}`);
     }
   }
-  return trackWithModel(audio, await singerModel(url, 'cpu'), onPiece);
+  return trackWithModel(audio, between(await singerModel(url, 'cpu'), id), onPiece);
 }
 
 self.onmessage = async (e) => {
+  if (e.data.stop) return void stopped.add(e.data.stop);
+  if (e.data.calm !== undefined) return void (calm = !!e.data.calm);
   const { id, dataOffset, channels, sampleRate, syl, modelUrl, wantTrack, gpu } = e.data;
   let { buffer, frames } = e.data;
   try {
@@ -62,7 +81,7 @@ self.onmessage = async (e) => {
     const read = pcmReader(pcm, channels, frames);
     if (modelUrl) {
       try {
-        const track = await trackSinger(modelUrl, resample(read, sampleRate, frames), gpu !== false, (p, piece) => self.postMessage({ id, progress: p, piece: wantTrack ? piece : undefined }));
+        const track = await trackSinger(modelUrl, resample(read, sampleRate, frames), gpu !== false, (p, piece) => self.postMessage({ id, progress: p, piece: wantTrack ? piece : undefined }), id);
         // 4.56: the whole line, for the Melody piano part to read its own notes from
         if (wantTrack) {
           self.postMessage({ id, notes: [], line: null, track, by: 'model' }, [track.midi.buffer, track.clear.buffer]);
@@ -71,6 +90,7 @@ self.onmessage = async (e) => {
         self.postMessage({ id, notes: syl.map((s) => readSyllable(track, s)), line: singerLine(track, syl), by: 'model' });
         return;
       } catch (err) {
+        if (stopped.delete(id)) return; // nobody is waiting for an answer
         self.postMessage({ id, warn: String((err && err.message) || err) });
       }
     }

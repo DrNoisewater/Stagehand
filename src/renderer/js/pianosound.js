@@ -29,9 +29,9 @@ const tone = (v) => (Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0);
 function load() {
   try {
     const o = JSON.parse(localStorage.getItem(KEY) || '{}') || {};
-    return { on: !!o.on, voice: SOUNDS.some(([id]) => id === o.voice) ? o.voice : 'grand', vol: Number.isFinite(o.vol) ? Math.max(0, Math.min(1, o.vol)) : 0.8, lows: tone(o.lows), highs: tone(o.highs), touch: TOUCH[o.touch] ? o.touch : 'normal' };
+    return { on: !!o.on, voice: SOUNDS.some(([id]) => id === o.voice) ? o.voice : 'grand', vol: Number.isFinite(o.vol) ? Math.max(0, Math.min(1, o.vol)) : 0.8, sink: typeof o.sink === 'string' ? o.sink : '', lows: tone(o.lows), highs: tone(o.highs), touch: TOUCH[o.touch] ? o.touch : 'normal' };
   } catch (_) {
-    return { on: false, voice: 'grand', vol: 0.8, lows: 0, highs: 0, touch: 'normal' };
+    return { on: false, voice: 'grand', vol: 0.8, sink: '', lows: 0, highs: 0, touch: 'normal' };
   }
 }
 
@@ -58,7 +58,65 @@ export const pianoSound = new (class extends EventTarget {
     this._pedal = (e) => this.setPedal(Number.isFinite(e.value) ? e.value : e.down);
     this._soft = (e) => this.setSoft(e.down);
     this._mid = (e) => this.setSostenuto(e.down);
+    this.muted = false; // for now only: a muted piano next time would be a puzzle
+    setTimeout(() => engine.addEventListener('sink', () => this._aim()), 0); // (the player isn't made yet)
+    // speakers pulled out or plugged in: go to the right ones (as the song does)
+    const md = typeof navigator !== 'undefined' && navigator.mediaDevices;
+    if (md && md.addEventListener) md.addEventListener('devicechange', () => (clearTimeout(this._plugT), (this._plugT = setTimeout(() => this._aim(), 1300))));
     if (this.p.on) setTimeout(() => this.setOn(true), 0);
+  }
+  /** The speakers you picked for the piano: '' the same as the song, 'default' the ones Windows uses, or an output's id. */
+  get sink() {
+    return this.p.sink;
+  }
+  setSink(id) {
+    this.allOff();
+    this.p.sink = id || '';
+    this._aim();
+    if (this.p.on) this._ctx();
+    this._save();
+  }
+  /**
+   * Points the quick sound path at its speakers. One that's gone: the ones Windows uses, until it's back. While the
+   * guitar's sound engine has the song, "the same as the song" is found by its name; `_same` stays null when it can't be.
+   */
+  async _aim(P = this.paths.live) {
+    this._same = null;
+    if (engine.native && !engine.alone && engine.nativeName) {
+      const all = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+      const d = all.find((x) => x.kind === 'audiooutput' && !['default', 'communications'].includes(x.deviceId) && (x.label === engine.nativeName || x.label.startsWith(`${engine.nativeName} (`)));
+      this._same = d ? d.deviceId : null;
+    }
+    if (!P || !P.ctx.setSinkId) return;
+    const id = this.p.sink === 'default' ? '' : this.p.sink || (engine.native ? this._same : engine.sinkId) || '';
+    if ((P.ctx.sinkId || '') === id && !id) return;
+    await P.ctx.setSinkId('').catch(() => {});
+    if (id) await P.ctx.setSinkId(id).catch(() => {});
+  }
+  setMuted(m) {
+    this.muted = !!m;
+    this._gain();
+    this.dispatchEvent(new Event('change'));
+  }
+  _gain() {
+    for (const P of Object.values(this.paths)) if (P) P.out.gain.setTargetAtTime(this.muted ? 0 : this.p.vol, P.ctx.currentTime, 0.02);
+  }
+  /** How loud it is now (0 to 1), and about how many ms after a key it's heard (null: not known yet). */
+  level() {
+    const P = this.ctx && Object.values(this.paths).find((x) => x && x.ctx === this.ctx);
+    if (!P || !P.meter) return 0;
+    this._mb = this._mb || new Float32Array(1024);
+    P.meter.getFloatTimeDomainData(this._mb);
+    let s = 0;
+    for (const x of this._mb) s += x * x;
+    return Math.sqrt(s / this._mb.length);
+  }
+  get delayMs() {
+    if (this.remote && !this.p.sink) return null;
+    const P = this._path();
+    if (!P) return null;
+    const far = P === this.paths.song ? engine.extraLatency || 0 : 0;
+    return Math.round(((P.ctx.baseLatency || 0) + (P.ctx.outputLatency || 0) + far) * 1000);
   }
   get on() {
     return this.p.on;
@@ -139,7 +197,8 @@ export const pianoSound = new (class extends EventTarget {
   }
   setVolume(v) {
     this.p.vol = Math.max(0, Math.min(1, Number(v) || 0));
-    for (const P of Object.values(this.paths)) if (P) P.out.gain.setTargetAtTime(this.p.vol, P.ctx.currentTime, 0.02);
+    if (this.p.vol > 0) this.muted = false;
+    this._gain();
     this._save();
   }
 
@@ -150,8 +209,10 @@ export const pianoSound = new (class extends EventTarget {
    */
   _path() {
     // (while Stagehand's sound engine sends the mix itself, it may hold the speakers to itself: then a
-    // separate path would be shut out and silent, so the piano goes through the engine like the song)
-    const kind = engine.native || (engine.captured && engine.playing) ? 'song' : 'live';
+    // separate path would be shut out and silent, so the piano goes through the engine like the song, and is heard later.
+    // When it shares them, the piano keeps its own quick path to the same ones)
+    // (speakers of its own, picked in the mixer, are another matter)
+    const kind = (engine.native && !this.p.sink && !this._same) || (engine.captured && engine.playing) ? 'song' : 'live';
     const P = this.paths[kind];
     if (P && (kind === 'live' || engine.ctx === P.ctx)) return P;
     if (!this._building) this._building = this._build(kind).finally(() => (this._building = null));
@@ -175,20 +236,22 @@ export const pianoSound = new (class extends EventTarget {
     if (kind === 'song') ({ ctx, node } = await engine.extraOut());
     else {
       ctx = new AudioContext({ latencyHint: 'interactive' });
-      // the same speakers as the song when one was picked
-      if (engine.sinkId && ctx.setSinkId) await ctx.setSinkId(engine.sinkId).catch(() => {});
+      await this._aim({ ctx });
       if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
       node = ctx.destination;
     }
     if (this.paths[kind] && this.paths[kind].ctx === ctx) return;
-    this.paths[kind] = soundChain(ctx, node, this.p.vol, this.p);
+    const P = (this.paths[kind] = soundChain(ctx, node, this.muted ? 0 : this.p.vol, this.p));
+    P.meter = ctx.createAnalyser();
+    P.meter.fftSize = 1024;
+    P.out.connect(P.meter);
     this._load(ctx);
   }
 
   /** force: sound it even while the piano makes its own sound (keys clicked on screen, playing back a recording). */
   noteOn(midi, vel = 100, force = false) {
     if (!this.p.on && !this._demo && !force) return;
-    const far = this.remote;
+    const far = this.p.sink ? null : this.remote; // (speakers of its own: not the headset, even while the song is there)
     const P = far ? null : this._path();
     if (!P && !far) return; // the sound path is still being made (a moment, the first time)
     const ctx = far ? FAR : P.ctx;

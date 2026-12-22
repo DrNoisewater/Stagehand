@@ -221,7 +221,13 @@ class FakePortMain extends EventEmitter {
   const stemsDelay = new Map();
   const later = (ms) => new Promise((r) => setTimeout(r, ms || 0));
   const clipSessions = new (require('../../src/main/services/clip-sessions').ClipSessions)({ tempRoot: os.tmpdir() });
+  // finished piano parts: the real service, on real files (the audits can spoil one, or read the folder)
+  const { SavedParts } = require('../../src/main/services/savedparts');
+  let savedParts = new SavedParts({ dir: path.join(tmp, 'PianoParts'), library, log: () => {} });
   const API = {
+    'pianoparts.list': () => savedParts.list(),
+    'pianoparts.get': (id, kind) => savedParts.get(id, kind),
+    'pianoparts.put': (id, kind, rev, value) => savedParts.put(id, kind, rev, value),
     'clips.source': () => 'test-window',
     // 4.0.7: written to disk while it records (the real clip-sessions.js); the save copies the pieces out
     'clips.begin': (meta) => clipSessions.begin(meta),
@@ -516,7 +522,7 @@ class FakePortMain extends EventEmitter {
   }
   // any audit module (a path): node ui3-chromium.js helper out with SH_AUDIT=test/e2e/foo.js
   if (process.env.SH_AUDIT) {
-    await require(path.resolve(process.env.SH_AUDIT))({ page, outDir, check, stemHold, browser, companion });
+    await require(path.resolve(process.env.SH_AUDIT))({ page, outDir, check, stemHold, browser, companion, partsDir: path.join(tmp, 'PianoParts'), restartParts: () => (savedParts = new SavedParts({ dir: path.join(tmp, 'PianoParts'), library, log: () => {} })) });
     await companion.stop().catch(() => {});
     fs.writeFileSync(path.join(outDir, 'results.json'), JSON.stringify({ results, logs }, null, 2));
     await browser.close(); relay.quit(); server.close();

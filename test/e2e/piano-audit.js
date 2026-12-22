@@ -86,11 +86,11 @@ module.exports = async ({ page, outDir, check }) => {
   await page.waitForFunction(() => document.querySelector('.highway') && !document.querySelector('.highway').hidden && document.querySelector('.highway').__hw.tab, null, { timeout: 30000 }).catch(() => {});
   await page.waitForTimeout(800);
   for (let i = 0; i < 3 && (await page.locator('.hw-syncbox:not([hidden]) .btn.ghost').count()); i++) await page.locator('.hw-syncbox:not([hidden]) .btn.ghost').first().click().catch(() => {});
-  const chip = page.locator('.hw-keys-chip');
-  check((await chip.count()) === 1 && (await chip.isVisible()), `the Piano button is on the highway (${song.title})`);
+  const chip = page.locator('.hw-inst');
+  check((await chip.count()) === 1 && (await chip.isVisible()), `the instrument button is on the highway (${song.title})`);
   await page.evaluate(() => { window.__midiAsked = 0; }); // (Settings asked for it above)
   check(!(await page.evaluate(async () => (await import('./js/midi.js')).keyboard.on)), 'no keyboard is listened to before Piano is pressed');
-  await chip.click();
+  await page.evaluate(() => document.querySelector('.highway').__hw.choose({ i: 'piano', v: false }));
   const ok = await page.waitForFunction(() => { const K = document.querySelector('.highway').__hw.keys.state; return K.arr && K.notes.length > 0; }, null, { timeout: 20000 }).then(() => true).catch(() => false);
   const info = await page.evaluate(() => {
     const H = document.querySelector('.highway').__hw;

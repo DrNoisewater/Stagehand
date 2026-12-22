@@ -890,7 +890,11 @@ export class Rig extends EventTarget {
         }
       }
       if (ok) {
-        if (this.player) this.player.extraLatency = nb.songLatency;
+        if (this.player) {
+          this.player.extraLatency = nb.songLatency;
+          const i = nb.info || {};
+          if (this.player.nativeUp) this.player.nativeUp(i.outName, i.mode !== 'shared' && i.mode !== 'shared-low'); // the piano can use the speakers too, or not
+        }
       } else {
         if (this.player) await this.player.routeToNative(null);
         if (this.engineChoice === 'native') this.error = (lastErr && lastErr.message) || 'The sound engine didn’t start.';

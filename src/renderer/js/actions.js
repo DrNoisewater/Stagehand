@@ -1,4 +1,5 @@
 /** User actions shared by the library, inspector, stage and menus. */
+import { modeOf, INSTRUMENTS, canPlay, picked } from './pick.js';
 import { api } from './api.js';
 import { state, emit, bump, upsertSongs, loadLibrary, setSelection, setView, visibleSongs } from './store.js';
 import { showMenu, toast, confirmDialog } from './ui.js';
@@ -31,6 +32,8 @@ export async function playAlong(id, { autoplay = true } = {}) {
   // couldn't see; 4.0.3: official DLC looks for its audio in Rocksmith's folder instead
   // 4.11: a file without audio inside isn't a song without audio: official songs (Rocksmith 1 DLC
   // above all) keep it in Rocksmith's own folder, so every song gets its audio looked for
+  // what you last picked: guitar, bass, piano or only the words, and your voice with it (pick.js)
+  if (!song.piece && state.karaokeNext !== id && !(state.modeNext && state.modeNext.id === id)) state.modeNext = modeOf(song);
   const cur = stageApi.current && stageApi.current();
   // the same song carries on, unless it failed to open: then picking it again tries again
   const phase = stageApi.loadInfo ? stageApi.loadInfo().phase : 'ready';
@@ -219,14 +222,7 @@ export function songMenu(x, y, ids) {
           label: 'Play it on',
           icon: 'highway',
           submenu: [
-            { label: 'Guitar or bass', icon: 'guitar', onClick: () => playAs(one.id, 'guitar') },
-            { label: 'Piano', icon: 'piano', onClick: () => playAs(one.id, 'piano') },
-            ...((one.arrangements || []).some((a) => a.type === 'vocals' || a.type === 'jvocals')
-              ? [
-                  { label: 'Sing along with your part', icon: 'mic', onClick: () => playAs(one.id, 'sing') },
-                  { label: 'Karaoke', icon: 'music', onClick: () => playAs(one.id, 'karaoke') },
-                ]
-              : []),
+            ...INSTRUMENTS.filter(([k]) => canPlay(one, k)).map(([k, label, , ic]) => ({ label, icon: ic, hint: picked().i === k ? '✓' : '', onClick: () => import('./playmodes.js').then((m) => m.runMode(one.id, k)) })),
           ],
         }
       : null,

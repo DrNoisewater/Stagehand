@@ -250,6 +250,11 @@ contextBridge.exposeInMainWorld('stagehand', {
     remove: () => call('pianocover:remove'),
     make: (songId, beats, opts) => call('pianocover:make', songId, beats, opts),
   },
+  pianoparts: {
+    list: () => call('pianoparts:list'),
+    get: (songId, kind) => call('pianoparts:get', songId, kind),
+    put: (songId, kind, rev, value) => call('pianoparts:put', songId, kind, rev, value),
+  },
   singer: {
     status: () => call('singer:status'),
     get: () => call('singer:get'),

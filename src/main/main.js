@@ -19,6 +19,7 @@ const { ClipSessions } = require('./services/clip-sessions');
 const { AudioFinder } = require('./services/audiofind');
 const { StemService, MODELS } = require('./services/stems');
 const { PianoCover } = require('./services/pianocover');
+const { SavedParts } = require('./services/savedparts');
 const { vocalDifficulty } = require('./core/vocaldiff');
 const { ArtService } = require('./services/art');
 const { Companion } = require('./services/companion'); // 4.16: the Quest companion (off until switched on)
@@ -81,6 +82,7 @@ let audio;
 let finder;
 let stems;
 let pianoCover;
+let savedParts; // finished piano parts, kept so each is written once
 let art;
 let companion = null; // 4.16: the Quest companion
 let organizer;
@@ -139,6 +141,7 @@ function makeDirs() {
     art: path.join(local, 'Cache', 'art'),
     stems: path.join(local, 'Stems'),
     pianoCover: path.join(local, 'PianoCover'),
+    pianoParts: path.join(local, 'PianoParts'),
     tools: path.join(local, 'Tools'),
     engine: path.join(local, 'Engine'),
     backups: path.join(local, 'Backups'),
@@ -1114,6 +1117,10 @@ function registerIpc() {
   handle('pianocover:status', () => pianoCover.status());
   handle('pianocover:setup', () => pianoCover.setup((p) => send('pianocover:progress', { setup: true, ...p })));
   handle('pianocover:remove', () => pianoCover.remove());
+  // finished piano parts, kept (savedparts.js)
+  handle('pianoparts:list', () => savedParts.list());
+  handle('pianoparts:get', (songId, kind) => savedParts.get(String(songId), String(kind)));
+  handle('pianoparts:put', (songId, kind, rev, value) => savedParts.put(String(songId), String(kind), rev, value));
   handle('pianocover:make', (songId, beats, opts) => pianoCover.cover(songId, beats, opts || {}, (value) => send('pianocover:progress', { songId, value })));
   handle('singer:status', () => tools.singerStatus());
   handle('singer:get', () => tools.getSinger((p) => send('singer:progress', p)));
@@ -1347,11 +1354,13 @@ function registerIpc() {
     engine: await dirSize(D.engine),
     singer: (await tools.singerStatus()).size,
     pianocover: await dirSize(D.pianoCover),
+    pianoparts: await dirSize(D.pianoParts),
     parts: await dirSize(D.parts),
   }));
   handle('cache:clear', async (which) => {
     if (which === 'audio') await audio.clear();
     else if (which === 'stems') await stems.clearAll();
+    else if (which === 'pianoparts') await savedParts.clear();
     else if (which === 'art') await fsp.rm(D.art, { recursive: true, force: true });
     else throw new Error('Unknown cache');
   });
@@ -1425,6 +1434,7 @@ app.whenReady().then(async () => {
   });
   audio = new AudioService({ cacheDir: D.audio, tools, library, settings, finder, onSong: (s) => send('library:songs', [withStems(s)]), onSearch: (p) => send('audio:search', { state: p.state, songId: p.song.id }), log });
   stems = new StemService({ stemsDir: D.stems, audio, tools, settings, library, engineScript: ENGINE_SCRIPT, log });
+  savedParts = new SavedParts({ dir: D.pianoParts, library, log });
   pianoCover = new PianoCover({ tools, audio, library, dir: D.pianoCover, script: P2P_SCRIPT, log });
   await stems.startup();
   art = new ArtService({ cacheDir: D.art });

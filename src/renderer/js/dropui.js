@@ -416,6 +416,7 @@ export function dropSection(o = {}) {
     update();
   };
   rig.addEventListener('drop', onDrop);
+  box.destroy = () => rig.removeEventListener('drop', onDrop);
   box.setOpen = setOpen;
   box.isOpen = () => open;
   box.update = update;

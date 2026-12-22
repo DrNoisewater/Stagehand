@@ -1,10 +1,9 @@
-// 4.58: the headset finds your piano from the keys you press and your fingertips, keeps it there as the room slips,
-// and hangs it on a spot in the room that survives a recentre and the next session. A pretend player, seen a few
-// millimetres off as a headset sees hands.
+// 4.58: the headset finds your piano from the keys you press and your fingertips. A pretend player, seen a few
+// millimetres off as a headset sees hands. (What keeps it there once it's locked: companion-room.test.mjs.)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Tips, PianoKeeper, toRoom, toKeys, keyMiddles } from '../src/companion/pianofind.js';
-import { PianoRoom, compose, relative } from '../src/companion/pianoroom.js';
+import { compose, relative } from '../src/companion/pianoroom.js';
 import { isBlack } from '../src/companion/pianolay.js';
 
 const mid = keyMiddles(21, 108);
@@ -112,72 +111,4 @@ test('poses put together and taken apart again', () => {
   const p = { x: -0.4, y: -0.5, z: 0.7, yaw: -2.2, scale: 1.01 };
   const back = compose(a, relative(a, p));
   for (const k of ['x', 'y', 'z', 'yaw', 'scale']) assert.ok(Math.abs(back[k] - p[k]) < 1e-9, k);
-});
-
-test('hung on a spot in the room: a recentre, a restart and your own fine adjustment all hold', () => {
-  let kept = null;
-  const P = player(7);
-  const TIPS = [4, 9, 14, 19, 24];
-  const world = { x: 2, y: 0.8, z: -1, yaw: 0.7, scale: 1 }; // the piano in the real room
-  const hook = { x: 2.1, y: 0.8, z: -1.1, yaw: 0.2 }; // the spot the headset holds on to
-  let origin = { x: 1.6, y: 1.2, z: -0.4, yaw: 0.5 }; // where the headset thinks "the middle" is
-  const seen = (w) => relative(origin, w);
-  const play = (room, n, hooked) => {
-    for (let i = 0; i < n; i++) {
-      const midi = tune(P);
-      let last = null;
-      P.play(midi, seen(world), (t, pts, hit) => {
-        const hands = [0, 1].map((h) => ({ on: true, pts: (() => {
-          const a = new Float32Array(75);
-          TIPS.forEach((j, k) => a.set(pts[h * 5 + k], j * 3));
-          return a;
-        })() }));
-        if (hit != null) room.key(true, midi, hit);
-        const r = relative(origin, compose(world, { x: 0, y: 0.5, z: 0.5, yaw: 0 }));
-        last = room.frame(t, 1 / 72, hands, [r.x, r.y, r.z], hooked() ? seen(hook) : null);
-      });
-      if (last) assert.ok(!Number.isNaN(last.x));
-    }
-  };
-  const room = new PianoRoom({ save: (o) => (kept = JSON.parse(JSON.stringify(o))) });
-  room.range(21, 108);
-  assert.equal(room.status(false).state, 'plug');
-  let hung = false;
-  play(room, 4, () => hung);
-  assert.ok(['look', 'found'].includes(room.status().state));
-  play(room, 26, () => {
-    if (!hung && room.wantsAnchor) (hung = true), room.anchored('spot-1');
-    return hung;
-  });
-  assert.equal(hung, true, 'it asked for a spot to hang on');
-  assert.equal(room.wantsAnchor, false);
-  assert.ok(off(room.shown, seen(world)) < 0.012, 'on the piano');
-  assert.equal(kept.uuid, 'spot-1', 'remembered for next time');
-  // the headset recentres itself: nothing played, still on the piano on the next picture
-  const none = [{ on: false }, { on: false }];
-  const e0 = off(room.shown, seen(world));
-  origin = { x: 0.9, y: 1.1, z: 0.3, yaw: -0.8 };
-  room.frame(P.t + 0.02, 1 / 72, none, [0, 0, 0], seen(hook));
-  assert.ok(Math.abs(off(room.shown, seen(world)) - e0) < 0.002, 'it went along with the room');
-  // two millimetres to the right, by hand
-  const rest = (from) => {
-    for (let i = 0; i < 300; i++) room.frame(P.t + from + i / 72, 1 / 72, none, [0, 0, 0], seen(hook));
-    return toKeys(room.shown, [0, 0, 0]).x;
-  };
-  const x0 = rest(0.03);
-  room.nudge('x', 1);
-  const x1 = rest(5);
-  assert.ok(Math.abs(x0 - x1 - 0.002) < 3e-4);
-  // tomorrow: another start, another middle; the headset finds its spot, and the piano is there before a note is played
-  origin = { x: 1.9, y: 1.3, z: 0.1, yaw: 0.05 };
-  const again = new PianoRoom({ saved: kept });
-  again.range(21, 108);
-  assert.equal(again.frame(1, 1 / 72, none, [0, 0, 0], null), null, 'not before the spot is found');
-  const at = again.frame(1.1, 1 / 72, none, [0, 0, 0], seen(hook));
-  assert.ok(at && off(at, seen(world)) < 0.014, 'where you left it');
-  assert.equal(again.status().state, 'back');
-  // forget it, and it looks afresh
-  again.forget();
-  assert.equal(again.frame(1.2, 1 / 72, none, [0, 0, 0], seen(hook)), null);
-  assert.equal(kept.uuid, 'spot-1');
 });

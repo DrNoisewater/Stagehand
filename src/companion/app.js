@@ -29,7 +29,7 @@ const deviceName = (() => {
   return 'Browser';
 })();
 
-const clock = new PcClock();
+const clock = new PcClock({ keep: 40 }); // (at the piano it asks ten times a second: four seconds' worth)
 const headAudio = new HeadAudio({ clock, send: (m) => send(m), onChange: () => drawSound() });
 let sock = null;
 let paired = false;
@@ -80,6 +80,7 @@ function connect() {
     sock = null;
     paired = false;
     clearTimeout(pingTimer);
+    if (stage) stage.link(false);
     setLink('bad', pcName ? `Lost ${pcName}: trying again…` : 'Looking for Stagehand…');
     setTimeout(connect, retry);
     retry = Math.min(5000, retry * 1.6);
@@ -92,8 +93,9 @@ function ping(fast) {
   const t0 = clock.now();
   pings.set(id, t0);
   send({ type: 'ping', id, t0 });
-  // quick ones first to settle the clock, then once a second
-  pingTimer = setTimeout(() => ping(clock.samples.length < 8), fast ? 120 : 1000);
+  // quick ones first to settle the clock, then once a second. 4.62: at the piano in the headset, ten a second: they
+  // keep its Wi-Fi awake (it naps between messages, and a key pressed meanwhile waits for it to wake)
+  pingTimer = setTimeout(() => ping(clock.samples.length < 8), fast ? 120 : stage && stage.atPiano ? 100 : 1000);
 }
 
 function onMessage(m) {
@@ -132,6 +134,7 @@ function onMessage(m) {
       save();
     }
     setLink('ok', pcName);
+    if (stage) stage.link(true);
     headAudio.relink();
     showHome();
     return;
@@ -248,7 +251,9 @@ function artEl(s, size, cls) {
 
 const PART = { lead: 'LEAD', rhythm: 'RHY', combo: 'LEAD', bass: 'BASS', vocals: 'VOX' };
 const LIMIT = 250;
+let drawnFor = '';
 function drawList() {
+  const top = $('list').scrollTop; // (a new list from the PC leaves you where you were)
   const q = $('search').value.trim().toLowerCase();
   const words = q.split(/\s+/).filter(Boolean);
   const hits = words.length ? songs.filter((s) => words.every((w) => `${s.title} ${s.artist} ${s.album}`.toLowerCase().includes(w))) : songs.slice();
@@ -287,6 +292,8 @@ function drawList() {
     more.textContent = `${hits.length - LIMIT} more: type to narrow it down`;
     list.append(more);
   }
+  list.scrollTop = q === drawnFor ? top : 0;
+  drawnFor = q;
   markRow();
 }
 $('search').addEventListener('input', drawList);
@@ -477,7 +484,7 @@ function drawVrNote() {
   let t = '';
   if (!id) t = 'Pick a song, then step into the highway.';
   else if (!chart || chart.song !== id) t = 'Open the highway on the PC (it opens by itself when you pick here) to get the notes.';
-  else if (chart.piano) t = `Piano: ${chart.piano.notes.length} notes ready. In the headset, play a few keys and the picture settles onto your piano.`;
+  else if (chart.piano) t = `Piano: ${chart.piano.notes.length} notes ready. In the headset you set your piano up once: your lowest key, then your highest.`;
   else if (chart.aside) t = 'The PC is playing karaoke: the guitar notes are off.';
   else t = `${chart.targets.length} notes ready${chart.part ? ` · ${chart.part}` : ''}`;
   $('vrNote').textContent = t;

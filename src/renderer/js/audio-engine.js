@@ -107,11 +107,14 @@ export class AudioEngine extends EventTarget {
     this._specBuf = null;
     this.sinkId = '';
     this._ignoreBefore = 0;
+    this._go = 0; // which start, stop or jump the player's reports belong to
     this.speed = 1;
     // Native output: the final mix goes to the native sound engine instead of
     // a Windows device, and everything we hear is that much later.
     this.native = null; // { portFactory: () => Promise<MessagePort>, onRate: (rate) => void }
     this._nativeLag = 0;
+    this.alone = true; // the native engine has its speakers to itself: nothing else can use them (nativeUp)
+    this.nativeName = '';
     // 4.58: the song in the Quest headset's speakers instead: { onSong(samples, time), delay (s) }, or null
     this.headset = null;
     this.tap = null;
@@ -128,9 +131,18 @@ export class AudioEngine extends EventTarget {
   /** Send the mix to the native sound engine (or back to the normal output with null). */
   async routeToNative(route, latencySec = 0) {
     this.native = route || null;
+    this.alone = true; // (until it says otherwise)
+    this.nativeName = '';
     this.extraLatency = route ? Math.max(0, latencySec || 0) : 0;
     await this._applyRoute();
     this.dispatchEvent(new Event('route'));
+  }
+
+  /** The native engine is running: on which speakers, and does it have them to itself? */
+  nativeUp(name, alone) {
+    this.nativeName = name || '';
+    this.alone = !!alone;
+    this.dispatchEvent(new Event('sink'));
   }
 
   /** How much later than usual everything is heard: on its way through the native engine, or to the headset. */
@@ -324,14 +336,17 @@ export class AudioEngine extends EventTarget {
   async setSink(id) {
     this._hookPlug();
     this.sinkId = id || '';
+    this.dispatchEvent(new Event('sink'));
     if (this.native || this.headset) return; // the native engine (or the headset) owns the output for now
     if (this.ctx && this.ctx.setSinkId) await this.ctx.setSinkId(this.sinkId);
   }
 
   _onMessage(m) {
     if (m.type === 'pos') {
+      if (m.go !== undefined && m.go !== this._go) return; // from before the last start, stop or jump
       if (m.playing) {
         if (m.time < this._ignoreBefore) return; // rendered before the last seek
+        if (this.reports.length && this.reports[0].synthetic) this.reports.shift(); // the player has said where it is
         this.reports.push(m);
         if (this.reports.length > 96) this.reports.shift();
       } else {
@@ -412,7 +427,7 @@ export class AudioEngine extends EventTarget {
     this._ignoreBefore = this.ctx.currentTime - 0.003;
     this.reports = [{ frame: this.pausedFrame, time: this.ctx.currentTime + this._latency(), playing: true, synthetic: true, speed: this.speed }];
     this.playing = true;
-    this.node.port.postMessage({ type: 'play' });
+    this.node.port.postMessage({ type: 'play', go: ++this._go });
     this.dispatchEvent(new Event('state'));
   }
 
@@ -422,7 +437,7 @@ export class AudioEngine extends EventTarget {
     this.playing = false;
     this.reports = [];
     this.node.port.postMessage({ type: 'pause' });
-    this.node.port.postMessage({ type: 'seek', frame: this.pausedFrame });
+    this.node.port.postMessage({ type: 'seek', frame: this.pausedFrame, go: ++this._go });
     this.dispatchEvent(new Event('state'));
   }
 
@@ -434,7 +449,7 @@ export class AudioEngine extends EventTarget {
     if (!this.node) return;
     const frame = Math.max(0, Math.min(this.frames, Math.round(seconds * this.sampleRate)));
     this.pausedFrame = frame;
-    this.node.port.postMessage({ type: 'seek', frame });
+    this.node.port.postMessage({ type: 'seek', frame, go: ++this._go });
     if (this.playing) {
       this._ignoreBefore = this.ctx.currentTime - 0.003;
       this.reports = [{ frame, time: this.ctx.currentTime + this._latency(), playing: true, synthetic: true, speed: this.speed }];

@@ -13,6 +13,9 @@ import { keyboard } from './midi.js';
 import { headSound } from './headsound.js';
 import { pianoSound } from './pianosound.js';
 import { pieces, playPiece } from './pieces.js';
+import { lyricsLate } from './lyricstage.js';
+
+const r3 = (x) => Math.round((Number(x) || 0) * 1000) / 1000; // to a thousandth: the headset doesn't need more
 
 let clients = 0;
 let timer = 0;
@@ -64,6 +67,16 @@ const pianoScore = () => {
   return { ...(k.score() || { acc: 0, streak: 0, judged: 0 }), waiting: k.waiting() };
 };
 
+/** 4.62: the time the PC scores the piano in runs a little apart from the song's (its picture's): by how much, in s. */
+let lagNow = 0;
+function pianoLag(engine) {
+  const S = HW() && HW().keys && HW().keys.active && HW().keys.state;
+  if (!S || !S.playing || !S.clockAt || !engine || !engine.playing) return lagNow;
+  const lag = S.vis + ((performance.now() - S.clockAt) / 1000) * (engine.speed || 1) - (engine.position || 0);
+  if (Math.abs(lag) < 0.5) lagNow = Math.abs(lag - lagNow) > 0.1 ? lag : lagNow + (lag - lagNow) * 0.1;
+  return Math.round(lagNow * 1000) / 1000;
+}
+
 function snapshot() {
   const song = stage.current();
   const engine = stage.engine;
@@ -73,12 +86,14 @@ function snapshot() {
     pos: engine ? engine.position || 0 : 0,
     playing: !!(engine && engine.playing),
     speed: (engine && engine.speed) || 1,
+    lyricMs: lyricsLate() || undefined, // the Words timing slider
     phase: info.phase || null,
     part: stage.partLabel ? stage.partLabel() || null : null,
     notice: notice(),
     partId: song ? partNow() : null,
     sound: headSound.want ? 'headset' : 'pc',
     pscore: pianoScore(),
+    lag: pianoLag(engine),
     at: now(),
   };
 }
@@ -105,7 +120,6 @@ function flags(n) {
 }
 /** The part the highway shows, made small: what the headset needs to draw it (sent once per song and part). */
 export function chartOf(song, tab, targets, { venue = null, lowTop = true } = {}) {
-  const r3 = (x) => Math.round((Number(x) || 0) * 1000) / 1000;
   return {
     song: song.id,
     part: tab.type === 'combo' ? 'lead' : tab.type,
@@ -138,8 +152,7 @@ let linesOut = [];
 function linesFor(lines) {
   if (linesOf === lines) return linesOut;
   linesOf = lines;
-  const r2 = (x) => Math.round((Number(x) || 0) * 100) / 100;
-  linesOut = (lines || []).filter((l) => l.words && l.words.length).map((l) => l.words.map((w) => [r2(w.t), r2(w.d), w.text, w.joined ? 1 : 0]));
+  linesOut = (lines || []).filter((l) => l.words && l.words.length).map((l) => l.words.map((w) => [r3(w.t), r3(w.d), w.text, w.joined ? 1 : 0]));
   return linesOut;
 }
 // 4.61: a note heard right goes to the headset at once: [its id, early -1, on time 0, late 1]
@@ -354,9 +367,8 @@ async function command(c) {
 async function switchPart(id) {
   const hw = HW();
   if (hw && hw.open && hw.open()) {
-    // the highway's own part buttons (they also bring the guitar back from piano or karaoke)
-    const b = [...document.querySelectorAll('.hw-parts .hw-chip')].find((x) => x.dataset.id === id);
-    if (b) return b.click();
+    // the highway's own choice of instrument (it also brings the guitar back from piano or only the words)
+    if (hw.playPart && hw.playPart(id)) return;
   }
   if (!practice.song || !(practice.parts || []).some((p) => p.id === id)) return;
   await practice.loadPart(id);

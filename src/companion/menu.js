@@ -2,10 +2,13 @@
  * 4.19: the menu inside the headset: everything you'd otherwise take the headset off for. Four pages
  * (Songs, Playing, Placement, View) on one panel, laid out here as big buttons (at arm's length a
  * button is 4 cm or more), pressed with a finger, a pinch or a controller. Pure: what's on the panel
- * and where; vr.js paints it and does what's pressed. test/companion-menu.test.mjs checks it.
+ * and where; vr.js paints it and does what's pressed. test/companion-vr.test.mjs checks it.
  */
+import { SIZES } from './pianomark.js';
+
 export const W = 1024; // the panel's picture, in pixels
-export const H = 768;
+export const H = 872; // the page, and under it a bar that's always there: Back, Home, Resume
+const PAGE = 768; // where the page ends
 export const ROWS = 5; // songs on one page
 export const TABS = [
   { id: 'songs', label: 'Songs' },
@@ -17,16 +20,32 @@ export const TABS = [
 const PIANO_TABS = [TABS[0], TABS[1], { id: 'piano', label: 'Piano' }, { id: 'place', label: 'Place' }, TABS[3]];
 export const LEVELS = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['expert', 'Expert']];
 const PARTS = [['pianist', 'Pianist'], ['melody', 'Melody'], ['stagehand', 'Stagehand'], ['solo', 'Solo']];
-/** How finding your piano is going, in words: [title, what to do]. */
+/** How your piano's place is, in words: [title, what to do]. */
 export const FINDING = {
-  look: ['Play a few notes', 'low and high, and the picture settles onto your piano'],
-  plug: ['Plug your piano into the computer', 'by USB: the keys you press show the headset where it is'],
+  look: ['Set up your piano', 'press Set up in the menu, or play a few notes, low and high'],
+  wait: ['Looking for your piano', 'the headset remembers where it stood'],
+  plug: ['Plug your piano into the computer', 'by USB: then the headset knows which key you press'],
   hands: ['Let the headset see your hands', 'put the controllers down and hold your hands over the keys'],
-  lost: ['Looking for your piano again', 'keep playing, low and high'],
-  found: ['Found your piano', 'it’s kept in place as you play'],
-  back: ['Your piano is where you left it', 'every note you play keeps it in place'],
-  ok: ['Following your piano', 'every note you play keeps it in place'],
+  settle: ['Found your piano', 'a few more notes and it locks'],
+  mark: ['Marking your piano', 'your lowest key, then your highest'],
+  fit: ['Putting it right', 'press Lock piano when the outline sits on your keys'],
+  found: ['Locked on your piano', 'it stays there until you press Move piano'],
+  back: ['Your piano is where you left it', 'locked'],
+  ok: ['Locked on your piano', 'nothing you play and nowhere you look moves it'],
+  check: ['Is it still on your keys?', 'compare the outline with your real keys'],
 };
+/** Why a key you marked didn't count. */
+export const MISS = {
+  white: 'That was a black key. Press a white one.',
+  finger: 'The headset didn’t see your finger. Look at the key and press it again, a little longer.',
+  hands: 'The headset has to see both hands. Try again.',
+  close: 'Those two keys are too close together. Press your highest key.',
+  size: 'That doesn’t fit this many keys. Try again, or pick another size.',
+  height: 'One of the two was much higher than the other. Try again.',
+  order: 'That key is lower than the first one. Press your highest key.',
+};
+/** The things that take over the panel, one at a time, and how tall each is. */
+export const CARDS = { mark: 560, fit: 872, back: 400, check: 520 };
 export const SORTS = [
   { id: 'artist', label: 'Artist' },
   { id: 'title', label: 'Title' },
@@ -37,8 +56,29 @@ const PART_ORDER = { lead: 0, combo: 1, rhythm: 2, bass: 3 };
 
 /** The menu's own state (which page, which order, how far down the list). */
 export function menuModel() {
-  return { tab: 'songs', sort: 'artist', top: 0, letters: false, placeWhat: 'highway', sheets: false };
+  return { tab: 'songs', sort: 'artist', top: 0, letters: false, placeWhat: 'highway', sheets: false, card: null, been: [] };
 }
+const PLACE = ['tab', 'sort', 'top', 'letters', 'placeWhat', 'sheets'];
+const spot = (m) => Object.fromEntries(PLACE.map((k) => [k, m[k]]));
+/** Goes to another page; Back comes back to this one, the list where it was. */
+export function goTo(m, to) {
+  const was = spot(m);
+  Object.assign(m, to);
+  if (PLACE.every((k) => k === 'top' || was[k] === m[k])) return;
+  m.been.push(was);
+  if (m.been.length > 30) m.been.shift();
+}
+/** Back to the page before; false when there's none (then Back returns to the song). */
+export function goBack(m) {
+  const was = m.been.pop();
+  if (!was) return false;
+  Object.assign(m, was);
+  return true;
+}
+/** The songs, where you left the list. */
+export const goHome = (m) => goTo(m, { tab: 'songs', letters: false });
+/** How much of the panel is used now. */
+export const panelHeight = (m) => (m.card && CARDS[m.card]) || H;
 
 const words = (s) => String(s || '').replace(/^(the|a|an)\s+/i, '');
 const cmp = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' });
@@ -94,13 +134,20 @@ const pctOf = (s) => `${Math.round((s || 1) * 100)}%`;
 /**
  * What's on the panel now. ctx: { list (sorted songs), songId, title, artist, playing, pos, len,
  * parts, partId, speed, prefs, canPassthrough, handsSeen, aside, phase, sound, piano, opts (the piano's choices), room
- * (pianoroom.js status()), trim }.
+ * (pianoroom.js status()), trim, locked, report (mm since it was locked), delay (ms from key to light) }.
+ * m.card: 'mark', 'fit', 'back' or 'check': that alone is on the panel.
  * → buttons [{ id, x, y, w, h, kind, label, sub, on, off }]; kind: tab, btn, primary, row, label, bar, value.
  * `off` buttons are drawn dimmed and do nothing.
  */
 export function layout(m, c) {
   const out = [];
   const b = (id, x, y, w, h, kind, label, more = {}) => out.push({ id, x, y, w, h, kind, label, ...more });
+  if (m.card) return card(m, c, b, out);
+  // always there, under every page
+  const song = !!c.songId;
+  b('nav:back', 16, PAGE + 4, 280, 88, 'btn', '← Back', { off: !(m.been && m.been.length) && !song });
+  b('nav:home', 308, PAGE + 4, 280, 88, 'btn', 'Home', { on: m.tab === 'songs', sub: 'your songs' });
+  b('nav:resume', 600, PAGE + 4, 408, 88, 'primary', c.playing ? 'Back to the song' : c.pos > 0.5 ? 'Resume' : 'Play', { off: !song });
   const tabs = c.piano ? PIANO_TABS : TABS;
   const tw = Math.floor((916 - tabs.length * 12) / tabs.length);
   tabs.forEach((t, i) => b(`tab:${t.id}`, 16 + i * (tw + 12), 16, tw, 84, 'tab', t.label, { on: m.tab === t.id }));
@@ -200,26 +247,30 @@ export function layout(m, c) {
     if (m.placeWhat === 'piano') {
       const pp = p.piano || { x: 0, y: -0.5, z: -0.45 };
       const st = c.room ? c.room.state : 'look';
-      const on = ['ok', 'found', 'back', 'lost'].includes(st); // it's on your piano: these are fine adjustments
-      const t = c.trim || { x: 0, y: 0, z: 0, yaw: 0 };
-      const mm = (v, minus, plus) => (Math.abs(v) < 0.0005 ? 'as found' : `${Math.round(Math.abs(v) * 1000)} mm ${v < 0 ? minus : plus}`);
-      const deg = (t.yaw * 180) / Math.PI;
       const say = FINDING[st] || FINDING.look;
       b('found', 16, 192, 992, 84, 'label', c.piano ? say[0] : 'Play a song on piano first', { sub: c.piano ? say[1] : 'its page has Play on piano' });
+      b('front', 668, 620, 340, 128, 'btn', 'Recenter view', { sub: 'your piano stays put' });
+      if (c.locked) {
+        const r = c.report || {};
+        const mm = (v) => (v == null ? 'play a few notes' : `${v < 1 ? 'under 1' : Math.round(v)} mm`);
+        b('movePiano', 16, 288, 992, 128, 'primary', 'Move piano', { sub: 'put it right by hand, or mark the two ends again' });
+        b('mDrift', 16, 430, 490, 84, 'label', mm(r.drift), { sub: 'your fingers’ landing has shifted since it was locked' });
+        b('mFixed', 518, 430, 490, 84, 'label', mm(r.fixed ?? 0), { sub: 'the headset corrected itself by, all together' });
+        b('mDelay', 16, 524, 992, 84, 'label', c.delay ? `${Math.round(c.delay.all)} ms from your key to its light` : 'Play a few notes to measure the delay', { sub: c.delay ? `${Math.round(c.delay.way)} ms of it on the way to the headset` : 'from your key to its light' });
+        b('resetPiano', 16, 620, 640, 128, 'btn', 'Forget my piano', { sub: 'to set it up from the start' });
+        return out;
+      }
+      b('setupPiano', 16, 620, 640, 128, 'primary', st === 'settle' ? 'Look at the fit' : 'Set up my piano', { sub: !c.piano ? 'play a song on piano first' : st === 'settle' ? 'put it right and lock it' : 'press your lowest and your highest key', off: !c.piano });
       [
-        ['p:x', 'Left or right', on ? mm(t.x, 'left', 'right') : pp.x < 0 ? `${cm(pp.x)} to the left` : `${cm(pp.x)} to the right`, 'Left', 'Right'],
-        ['p:z', 'Nearer or farther', on ? mm(t.z, 'farther', 'nearer') : `${cm(pp.z)} in front`, 'Nearer', 'Farther'],
-        ['p:y', 'Height', on ? mm(t.y, 'lower', 'higher') : `${cm(pp.y)} below your eyes`, 'Lower', 'Higher'],
-        ['p:yaw', 'Turn', on ? (Math.abs(deg) < 0.1 ? 'as found' : `${Math.abs(deg).toFixed(1)}° ${deg > 0 ? 'left' : 'right'}`) : 'once it’s found', 'Right', 'Left'],
+        ['p:x', 'Left or right', pp.x < 0 ? `${cm(pp.x)} to the left` : `${cm(pp.x)} to the right`, 'Left', 'Right'],
+        ['p:z', 'Nearer or farther', `${cm(pp.z)} in front`, 'Nearer', 'Farther'],
+        ['p:y', 'Height', `${cm(pp.y)} below your eyes`, 'Lower', 'Higher'],
       ].forEach(([key, label, val, minus, plus], i) => {
-        const y = 288 + i * 82;
-        b(`${key}Label`, 16, y, 340, 74, 'label', label, { sub: val });
-        b(`${key}-`, 368, y, 314, 74, 'btn', minus, { off: key === 'p:yaw' && !on });
-        b(`${key}+`, 694, y, 314, 74, 'btn', plus, { off: key === 'p:yaw' && !on });
+        const y = 288 + i * 104;
+        b(`${key}Label`, 16, y, 340, 92, 'label', label, { sub: val });
+        b(`${key}-`, 368, y, 314, 92, 'btn', minus);
+        b(`${key}+`, 694, y, 314, 92, 'btn', plus);
       });
-      const sub = !c.piano ? 'play piano on the PC first' : !c.handsSeen ? 'needs your hands in view' : c.pmatchMiss ? 'missed: both index fingers on the end keys, try again' : 'index fingers on your lowest and highest keys';
-      b('pmatch', 16, 620, 640, 128, 'primary', 'Line it up by hand', { sub, off: !c.piano || !c.handsSeen });
-      b('resetPiano', 668, 620, 340, 128, 'btn', 'Find it again', { sub: 'forget where it is' });
       return out;
     }
     const rows =
@@ -243,7 +294,7 @@ export function layout(m, c) {
       b(`${key}+`, 672, y, 336, 92, 'btn', plus);
     });
     if (m.placeWhat === 'guitar') b('match', 16, 616, 640, 132, 'primary', 'Line it up with my hand', { sub: c.handsSeen ? 'fretting hand on the 5th fret' : 'needs your hands in view', off: !c.handsSeen });
-    else b('front', 16, 616, 640, 132, 'primary', 'Put it in front of me', { sub: 'where you’re facing now' });
+    else b('front', 16, 616, 640, 132, 'primary', 'Recenter view', { sub: 'in front of where you’re facing now' });
     b(m.placeWhat === 'guitar' ? 'resetGuitar' : 'resetHighway', 668, 616, 340, 132, 'btn', 'Start over', { sub: 'the first spot' });
   } else if (m.tab === 'view') {
     const opts = (id, y, label, sub, list, off) => {
@@ -258,6 +309,63 @@ export function layout(m, c) {
     opts('sound', 476, 'Music from', 'your guitar stays on the computer', sounds);
     b('exit', 16, 600, 992, 140, 'primary', c.leaving ? 'Press again to leave' : 'Leave VR', { sub: c.leaving ? 'or wait and nothing happens' : 'back to the page', warn: true });
   }
+  return out;
+}
+
+const deg = (r) => `${Math.abs((r * 180) / Math.PI).toFixed(1)}°`;
+/** One thing at a time, over everything else: setting the piano up, or coming back to the song. */
+function card(m, c, b, out) {
+  const say = (y, title, sub, big = true) => b(`say${y}`, 24, y, 976, 100, 'label', title, { sub, big });
+  const at = c.title ? `${c.title} · ${fmt(c.pos)}` : '';
+  if (m.card === 'mark') {
+    const r = c.room || {};
+    const low = r.step !== 'high';
+    say(20, r.busy ? 'Hold it…' : low ? 'Press your lowest key' : 'Now press your highest key', r.miss ? MISS[r.miss] || '' : 'with one finger, near its front edge, and keep it down a moment');
+    b('markHow', 24, 132, 976, 84, 'label', 'Or with a controller', { sub: `put its small ball on ${low ? 'the lowest' : 'the highest'} key and pull the trigger` });
+    b('markSizeLabel', 24, 232, 300, 92, 'label', 'My piano has', { sub: 'keys' });
+    SIZES.forEach((n, i) => b(`markSize:${n}`, 336 + i * 168, 232, 156, 92, 'btn', String(n), { on: r.size === n }));
+    b('markBoth', 24, 344, 976, 92, 'btn', c.counting ? `Hold still… ${c.counting}` : 'No USB cable? Both index fingers on the two end keys', { sub: 'press this, then hold them there for 3 seconds', off: !c.handsSeen && !c.counting });
+    if (low) b('card:cancel', 24, 452, 976, 92, 'btn', 'Not now');
+    else {
+      b('card:back', 24, 452, 480, 92, 'btn', '← Lowest key again');
+      b('card:cancel', 520, 452, 480, 92, 'btn', 'Cancel');
+    }
+    return out;
+  }
+  if (m.card === 'fit') {
+    const t = c.trim || { x: 0, y: 0, z: 0, yaw: 0, scale: 0 };
+    const mm = (v, minus, plus) => (Math.abs(v) < 0.0005 ? 'as marked' : `${Math.round(Math.abs(v) * 1000)} mm ${v < 0 ? minus : plus}`);
+    say(16, 'Does the outline sit on your keys?', 'look at the lowest, a middle and the highest key, or play them');
+    [
+      ['t:x', 'Left or right', mm(t.x, 'left', 'right'), 'Left', 'Right'],
+      ['t:z', 'Nearer or farther', mm(t.z, 'farther', 'nearer'), 'Nearer', 'Farther'],
+      ['t:y', 'Height', mm(t.y, 'lower', 'higher'), 'Lower', 'Higher'],
+      ['t:yaw', 'Turn', Math.abs(t.yaw) < 0.002 ? 'as marked' : `${deg(t.yaw)} ${t.yaw > 0 ? 'left' : 'right'}`, 'Right', 'Left'],
+      ['t:scale', 'Width', Math.abs(t.scale) < 0.001 ? 'as marked' : `${(Math.abs(t.scale) * 100).toFixed(1)}% ${t.scale < 0 ? 'narrower' : 'wider'}`, 'Narrower', 'Wider'],
+    ].forEach(([key, label, val, minus, plus], i) => {
+      const y = 128 + i * 104;
+      b(`${key}Label`, 24, y, 332, 92, 'label', label, { sub: val });
+      b(`${key}-`, 368, y, 310, 92, 'btn', minus);
+      b(`${key}+`, 690, y, 310, 92, 'btn', plus);
+    });
+    b('markAgain', 24, 656, 480, 88, 'btn', 'Mark the two ends');
+    b('card:cancel', 520, 656, 480, 88, 'btn', 'Cancel');
+    b('lockPiano', 24, 756, 976, 100, 'primary', 'Lock piano', { sub: 'then nothing moves it but Move piano' });
+    return out;
+  }
+  const resumes = m.after === 'resume' && c.songId;
+  if (m.card === 'check') {
+    const why = { room: 'The headset lost the room for a moment.', fingers: 'Your fingers land beside the keys drawn here.' }[(c.room || {}).why] || '';
+    say(20, 'Is the outline on your keys?', [why, resumes ? at : ''].filter(Boolean).join('  '));
+    b('checkYes', 24, 136, 976, 128, 'primary', resumes ? 'Yes, resume' : 'Yes, it is', { sub: resumes ? 'after a count of three' : '' });
+    b('checkFix', 24, 280, 976, 104, 'btn', 'No, put it back on my keys', { sub: c.missed ? 'the last notes weren’t clear enough: play a few more, or mark the two ends' : 'from the last notes you played' });
+    b('markAgain', 24, 400, 976, 100, 'btn', 'Mark the two ends', { sub: 'a few seconds' });
+    return out;
+  }
+  // 'back': one way to go on
+  say(20, c.linkLost ? 'The computer is back' : 'Welcome back', at ? `Paused: ${at}` : '');
+  b('nav:resume', 24, 136, 976, 140, 'primary', c.waiting ? 'Go on' : 'Resume', { sub: c.waiting ? 'the song waits for the lit keys' : 'from the same place, after a count of three' });
+  b('card:menu', 24, 292, 976, 88, 'btn', 'Menu');
   return out;
 }
 
