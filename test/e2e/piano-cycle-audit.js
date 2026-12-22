@@ -60,6 +60,8 @@ module.exports = async ({ page, outDir, check }) => {
     console.log(`PROFILE ${name} (${Math.round((profile.endTime - profile.startTime) / 1000)} ms)\n` + [...self].sort((a, b) => b[1] - a[1]).slice(0, 16).map(([k, v]) => `   ${v.toFixed(0)} ms  ${k}`).join('\n'));
     return out;
   };
+  // the marks on <body> say what the page shows (showing.js)
+  const marks = () => page.evaluate(() => [!!document.querySelector('body > .highway:not([hidden])'), document.body.classList.contains('hw-showing'), document.body.classList.contains('hw-whole')].join());
   const rows = [];
   const once = async (i) => {
     const id = ids[i % 2];
@@ -84,6 +86,7 @@ module.exports = async ({ page, outDir, check }) => {
     row.playMs = made.play;
     row.steps = made.times;
     await page.waitForTimeout(700);
+    row.marksUp = await marks();
     row.inPiano = await watch(1200);
     // home, and how long the menu takes to answer
     row.homeMs = await page.evaluate(async () => {
@@ -93,7 +96,15 @@ module.exports = async ({ page, outDir, check }) => {
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       return Math.round(performance.now() - t0);
     });
-    await page.evaluate(async () => { const { engine } = await import('./js/stage.js'); engine.pause(); });
+    // 4.62.1: with the song playing on, the list must not work out the whole page's look for every picture (it stuttered)
+    await page.evaluate(async () => { const { engine } = await import('./js/stage.js'); engine.setLoop({ start: 2, end: 25 }); if (!engine.playing) await engine.play(); });
+    await page.waitForTimeout(700);
+    const style = async () => (await cdp.send('Performance.getMetrics')).metrics.find((x) => x.name === 'RecalcStyleDuration').value;
+    const s0 = await style();
+    row.homePlaying = await watch(2000);
+    row.restyled = +(((await style()) - s0) / 2).toFixed(2); // (how much of the time)
+    row.marks = await marks();
+    await page.evaluate(async () => { const { engine } = await import('./js/stage.js'); engine.setLoop(null); engine.pause(); });
     await page.waitForTimeout(500);
     row.home = await profiled(`home ${i + 1}`, () => watch(1200));
     row.after = await page.evaluate(() => {
@@ -130,13 +141,15 @@ module.exports = async ({ page, outDir, check }) => {
     const last = list.at(-1);
     for (const id of list) { a.playAs(id, 'piano').catch(() => {}); await new Promise((r) => setTimeout(r, 350)); }
     const t1 = performance.now();
-    while (!(K().song && K().song.id === last && K().arr && !K().loading) && performance.now() - t0 < 40000) await new Promise((r) => setTimeout(r, 15));
-    return { lastPartMs: Math.round(performance.now() - t1), read: { started: W.read.started - before.started, done: W.read.done - before.done, dropped: W.read.dropped - before.dropped } };
+    while (!(K().song && K().song.id === last && K().arr && !K().loading) && performance.now() - t0 < 25000) await new Promise((r) => setTimeout(r, 15));
+    return { song: K().song && K().song.id === last, lastPartMs: Math.round(performance.now() - t1), read: { started: W.read.started - before.started, done: W.read.done - before.done, dropped: W.read.dropped - before.dropped } };
   }, ids);
   console.log('RAPID', JSON.stringify(queue));
   for (let i = 0; i < N; i++) await once(i);
   fs.writeFileSync(path.join(outDir, 'cycle.json'), JSON.stringify({ rows, queue, errs }, null, 1));
   check(!errs.length, `no page errors (${errs.slice(0, 3).join(' | ')})`);
+  check(rows.every((r) => r.restyled < 0.3), `the list with a song playing: ${rows.map((r) => Math.round(r.restyled * 100)).join(', ')}% of the time goes on the page's look`);
+  check(rows.every((r) => r.marksUp === 'true,true,true' && r.marks === 'false,false,false'), 'the page knows when the play screen is up');
   check(rows.every((r) => r.partMs > 0 && r.guitarMs > 0), 'every trip reached the piano part and the guitar');
 };
 

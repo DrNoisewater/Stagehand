@@ -78,7 +78,10 @@ sVolIcon.onclick = () => {
 };
 function paintVol() {
   const v = stage.songLevel();
-  if (document.activeElement !== sVol) sVol.value = String(v);
+  if (document.activeElement !== sVol && sVol.value !== String(v)) sVol.value = String(v);
+  // (asked for with every picture while a song plays: nothing is touched unless it changed)
+  if (N.shownVol === v) return;
+  N.shownVol = v;
   sVol.style.setProperty('--p', `${Math.round(v * 100)}%`);
   sVolIcon.innerHTML = icon(v > 0.01 ? 'volume' : 'volumeOff');
   sVolBox.classList.toggle('silent', v <= 0.01);
@@ -129,8 +132,7 @@ function draw() {
   if (!peaks) N.bins = null;
   const d = stage.duration() || 0;
   const t = stage.engine.position || 0;
-  tNow.textContent = fmtTime(t);
-  tEnd.textContent = fmtTime(d);
+  for (const [el, s] of [[tNow, fmtTime(t)], [tEnd, fmtTime(d)]]) if (el.textContent !== s) el.textContent = s;
   const loop = stage.loop();
   drawBars(wave, N.bins, d ? t / d : 0, { loop: loop && d ? [loop.start / d, loop.end / d] : null, hover: N.hover });
   // only swap the icon when it changes: replacing it mid-click loses the click

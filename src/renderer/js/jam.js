@@ -18,6 +18,7 @@ import { drums } from './drums.js';
 import * as riffs from './riffs.js';
 import { createFluid, guitarInk, hueRGB, ambient } from './fluidbg.js';
 import { recBar } from './recbar.js';
+import { marksBody } from './showing.js';
 
 
 const J = { open: false, raf: 0, last: 0, t: 0, beat: -1, ink: null, quietAt: 0 };
@@ -78,6 +79,7 @@ const note = h('div.jam-note' , { 'aria-live': 'off' });
 const hint = h('div.jam-hint', { text: 'Play anything. Esc to leave.' });
 root.append(top, note, hint);
 document.body.append(root);
+marksBody(root);
 const fluid = createFluid(root, { jam: true });
 const feat = createFeatures();
 const visuals = createVisuals(root);

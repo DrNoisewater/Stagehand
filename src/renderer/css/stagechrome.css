@@ -187,16 +187,16 @@
 .highway .hw-trainbar { border-radius:3px; border:1px solid #554a3b; background:var(--sc-panel); }
 
 /* Pop-ups opened from the highway (Tools menu, practice speed, tone) match its road-case panels. */
-body:has(.highway:not([hidden])) :is(.menu,.context-menu,.toast,.speed-pop,.tm) {
+body.hw-showing.hw-showing :is(.menu,.context-menu,.toast,.speed-pop,.tm) {
   background:linear-gradient(180deg,#25211cf7,#191715f9); color:#f1e1c4;
   border:1px solid #806b49; border-radius:3px; box-shadow:4px 6px 0 #000a,0 18px 44px #000a;
 }
-body:has(.highway:not([hidden])) .speed-pop::before { background:#25211c; border-color:#806b49; }
-body:has(.highway:not([hidden])) .speed-pop { --acc:#d2c7b2; }
-body:has(.highway:not([hidden])) .speed-pop.slow { --acc:#f1ce68; }
-body:has(.highway:not([hidden])) :is(.sp-head,.tm h4) { color:#a99e8c; }
-body:has(.highway:not([hidden])) .tm-now { border-radius:3px; background:linear-gradient(90deg,color-mix(in srgb,var(--gel) 20%,transparent),transparent),#201c18; }
-body:has(.highway:not([hidden])) .menu :is(button,.menu-item):hover { background:#3a332b; color:#ffe4a0; }
+body.hw-showing.hw-showing .speed-pop::before { background:#25211c; border-color:#806b49; }
+body.hw-showing.hw-showing .speed-pop { --acc:#d2c7b2; }
+body.hw-showing.hw-showing .speed-pop.slow { --acc:#f1ce68; }
+body.hw-showing.hw-showing :is(.sp-head,.tm h4) { color:#a99e8c; }
+body.hw-showing.hw-showing .tm-now { border-radius:3px; background:linear-gradient(90deg,color-mix(in srgb,var(--gel) 20%,transparent),transparent),#201c18; }
+body.hw-showing.hw-showing .menu :is(button,.menu-item):hover { background:#3a332b; color:#ffe4a0; }
 
 /* The Tab and Waveform screens wear the same road case as the highway. */
 #app .np-head, #app .np-foot { background:linear-gradient(180deg,#211d19f2,#181512f4),var(--sc-tex) center/720px; border-color:var(--sc-line-2); }

@@ -21,6 +21,7 @@ import { suggestionFor } from './captures.js';
 import { getRealAmp, modelLabel } from './realamps.js';
 import { paintSpeedChip, openSpeedPopover } from './speedpop.js';
 import { Analyzer, OnsetTracker, Judge, targetsFromTab, tuneShift } from './detect.js';
+import { marksBody } from './showing.js';
 
 const STRING = ['#ff4b55', '#ffcf3a', '#3da5ff', '#ff9a3c', '#45d07c', '#b67dff'];
 const STRING_DARK = ['#7a1d27', '#7a5e12', '#164e80', '#7a4515', '#1c6a3c', '#55307f'];
@@ -130,6 +131,7 @@ export function createClassicHighway(stage) {
   const msg = h('div.hw-msg', { hidden: true });
   root.append(canvas, top, sections, bottom, msg, dock);
   document.body.append(root);
+  marksBody(root);
   root.__hw = H; // for tests
   const ctx = canvas.getContext('2d');
 

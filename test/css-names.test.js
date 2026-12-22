@@ -17,3 +17,19 @@ if (bad.length) {
   process.exit(1);
 }
 console.log('ok   only the page-wide message is called "empty"');
+
+// 4.62.1: a rule on the page's <body> (or <html>) that asks "does it hold something that isn't hidden?" makes the browser
+// work out the whole page's look again whenever anything is added anywhere: the song stuttered at the list. A mark on
+// <body> says it instead (js/showing.js).
+const css = path.join(__dirname, '..', 'src', 'renderer', 'css');
+const slow = [];
+for (const f of fs.readdirSync(css).filter((x) => x.endsWith('.css'))) {
+  fs.readFileSync(path.join(css, f), 'utf8').split('\n').forEach((line, i) => {
+    if (/(^|[\s,}])(body|html|:root)[^\s,{]*:has\([^{]*:not\(/.test(line.replace(/\/\*.*?\*\//g, ''))) slow.push(`${f}:${i + 1}: ${line.trim().slice(0, 100)}`);
+  });
+}
+if (slow.length) {
+  console.error('FAIL these make every small change restyle the whole page (use a mark on <body>, js/showing.js):\n' + slow.join('\n'));
+  process.exit(1);
+}
+console.log('ok   no rule restyles the whole page for every small change');

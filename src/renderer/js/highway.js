@@ -57,6 +57,7 @@ import { openToneMenu } from './tonemenu.js';
 import { createSing, notesFromStem, singerTrack, readerPace } from './singlane.js';
 import { createKeys } from './keys.js';
 import { want, picked, setPick, playingAs, pickOf, instrumentOf, canPlay, INSTRUMENTS } from './pick.js';
+import { marksBody } from './showing.js';
 import { loadPianoParts } from './piano-solo.js';
 
 const STRING = ['#ff4b55', '#ffcf3a', '#3da5ff', '#ff9a3c', '#45d07c', '#b67dff'];
@@ -240,6 +241,7 @@ export function createHighway(stage) {
   const repBar = createRepeatBar(rep, stage.engine, { cls: 'hw-rep-bar' });
   root.append(glCanvas, canvas, top, sections, repBar, bottom, msg, statusBox, capoBox, dock, fpsBox, lyricsBox);
   document.body.append(root);
+  marksBody(root);
   // 4.12: sing along, an add-on. Off until its chip is pressed; its lane sits where the lyrics are.
   // Karaoke (the same chip): the neck and notes step aside and the guitar isn't scored while it shows.
   const sing = createSing({
