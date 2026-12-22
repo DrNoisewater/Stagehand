@@ -114,6 +114,8 @@ SH_AUDIT=test/e2e/stems-audit.js node test/e2e/ui3-chromium.js native/build/stag
 SH_AUDIT=test/e2e/companion-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir>
 # the headset's highway on a made-up part, no app needed (quick pictures of its look); writes vr-<t>.png
 node test/e2e/companion-vr-shot.js <outDir> 3.2 6.6
+# the headset itself, pretended (hands, controllers, a real VR session): moving the menus, the piano's handles, reach (~30 s; how to get IWER is at its top)
+IWER=<iwer.min.js> node test/e2e/companion-grab.js <outDir>
 # Setup's header art, cut from the app's own banner (commit the results); then pack it for the build
 SH_AUDIT=windows/setup/make-art.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir> && python3 windows/setup/make-art.py
 # 4.33: what freezes the highway: label uploads, shader builds, heap, frame gaps (writes stutter-<scene>.json); STUTTER_WHOLE=1 for the old whole uploads

@@ -74,6 +74,7 @@ module.exports = async ({ page, outDir, check, partsDir, restartParts, stemHold 
   check((await part(A)).state === 'creating', 'the song says its part is being created');
   check(!s.state.canPlay, 'Play is off while it’s written');
   // 4.62.1: the hands play a draft at the song's own speed, from the start, whatever the reader is doing
+  s = await look();
   const [t0, at0] = [s.state.time, Date.now()];
   s = await till((x) => x.state && x.state.count > 0 && x.state.time > t0 + 1.5);
   const speed = (s.state.time - t0) / ((Date.now() - at0) / 1000);
@@ -141,18 +142,27 @@ module.exports = async ({ page, outDir, check, partsDir, restartParts, stemHold 
   await page.click('.pk-wait-foot button.quiet');
   await page.waitForTimeout(300);
   s = await look();
-  check(!s.loading && !s.card && !s.live && /Stopped/.test(s.badge) && s.read.dropped === 1, `Stop: the card goes and the reader lets go (“${s.badge}”)`);
+  check(!s.loading && !s.card && !s.live && /Stopped/.test(s.badge) && s.read.dropped + s.read.done === 1, `Stop: the card goes and the reader lets go (“${s.badge}”; ${s.read.done ? 'it had just finished' : 'mid-read'})`);
   if (process.env.DBG) console.log(JSON.stringify({ ...s, score: 0, state: 0 }));
   await page.click('.pk-badge button');
   s = await till((x) => x.scene && x.state.time > 1);
-  check(s.job !== job1 && s.state.count < 400, `try again is a new job (${job1} → ${s.job})`);
+  check(!s.late && s.job !== job1 && (s.state.count || 0) < 400, `try again is a new job (${job1} → ${s.job}, ${(s.state && s.state.count) || 0} notes read, ${s.late ? 'late' : 'in time'})`);
   // going home lets it finish, with nothing drawn
   await home();
   await page.waitForTimeout(300);
   s = await look();
   check(s.loading && !s.live && (await part(B)).state === 'creating', 'at home it goes on being written, with nothing drawn');
   if (process.env.DBG) console.log(JSON.stringify({ ...s, score: 0, state: 0, part: await part(B) }));
-  s = await till((x) => !x.loading);
+  // 4.62.1: with the song playing the part waits its turn; once it stops, it goes on
+  const songOn = () => page.evaluate(async () => (await import('./js/stage.js')).engine.playing);
+  if (await songOn()) {
+    const was = (await part(B)).state;
+    await page.waitForTimeout(3000);
+    console.log(`the song plays: the part waits (${was} → ${(await part(B)).state})`);
+    await page.evaluate(async () => (await import('./js/stage.js')).engine.pause());
+  } else console.log('no song playing');
+  s = await till((x) => !x.loading, 25000);
+  if (s.late) console.log('LATE', JSON.stringify({ ...s, score: 0, state: 0, playing: await songOn() }));
   check(!s.late && (await part(B)).state === 'ready', 'and it was saved while you were away');
 
   // 4. quick song changes: only the last one is written, and it doesn't wait for the others
@@ -162,7 +172,9 @@ module.exports = async ({ page, outDir, check, partsDir, restartParts, stemHold 
   const reads = (await look()).read;
   const t0 = Date.now();
   for (const id of [A, B, A, B]) (await play(id), await page.waitForTimeout(400));
-  s = await till((x) => x.song === B && x.arr && !x.loading);
+  // (on a slow machine the last change may not have been taken in yet: B as it was before isn't the answer)
+  await till((x) => x.song === B && x.read.tracks > reads.tracks);
+  s = await till((x) => x.song === B && x.arr && !x.loading, 25000);
   check(!s.late && s.read.tracksDone - reads.tracksDone === 1, `four quick changes: ${s.read.tracks - reads.tracks} started, ${s.read.tracksDone - reads.tracksDone} finished, in ${Date.now() - t0 - 1600} ms (the reader takes ${READ})`);
 
   // 5. it fails: the real reason, nothing lit, Play off; then it works

@@ -40,13 +40,35 @@ const round = (v, d = 1000) => Math.round(v * d) / d;
 const num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
 
 /** The saved placement (the text kept in the headset's browser), with 4.16's left-over spot moved down once. */
+/** 4.62.1: where you've put the menu and the floating buttons yourself: { menu, dock }, each { piano, room } → { x, y, z } or none. */
+function putOf(o) {
+  const out = { menu: {}, dock: {} };
+  for (const what of ['menu', 'dock'])
+    for (const where of ['piano', 'room']) {
+      const p = o && o[what] && o[what][where];
+      if (p && ['x', 'y', 'z'].every((k) => Number.isFinite(p[k]) && Math.abs(p[k]) < 4)) out[what][where] = { x: p.x, y: p.y, z: p.z };
+    }
+  return out;
+}
+/** A place you put something is used again only where you'd find it: ahead of you, not across the room. eye, look: [x, y, z]. */
+export function inSight(p, eye, look) {
+  const dx = p.x - eye[0];
+  const dz = p.z - eye[2];
+  const flat = Math.hypot(dx, dz);
+  const far = Math.hypot(flat, p.y - eye[1]);
+  if (far < 0.15 || far > 3) return false;
+  return flat < 0.1 || (dx * look[0] + dz * look[2]) / flat / (Math.hypot(look[0], look[2]) || 1) > 0.25;
+}
+/** Held from afar: reach out and it goes away, draw your hand in and it comes. far: metres then; arm0, arm: hand from head, then and now. */
+export const reel = (far, arm0, arm) => Math.max(0.2, Math.min(2.5, far * (Math.max(0.1, arm) / Math.max(0.1, arm0)) ** 2));
+
 export function loadPlace(text) {
   let o = {};
   try {
     o = JSON.parse(text || '{}') || {};
   } catch (_) {}
   if (typeof o !== 'object' || Array.isArray(o)) o = {};
-  const p = { ...DEFAULTS, guitar: { ...DEFAULTS.guitar }, piano: { ...DEFAULTS.piano } };
+  const p = { ...DEFAULTS, guitar: { ...DEFAULTS.guitar }, piano: { ...DEFAULTS.piano }, put: putOf(o.put) };
   p.offset = clamp(num(o.offset, 0), LIMITS.offset);
   if (o.v === 2) {
     for (const k of ['height', 'dist', 'tilt', 'size']) p[k] = clamp(num(o[k], DEFAULTS[k]), LIMITS[k]);

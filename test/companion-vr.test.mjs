@@ -2,7 +2,7 @@
 // old spot moved down once), the menu's pages and buttons, your hands (which way the palm faces, a pinch).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadPlace, DEFAULTS, OLD, LIMITS, nudge, nudgeGuitar, resetHighway, resetGuitar, highwayPoint, lookDown, fretDist, neckLayout, stringAcross } from '../src/companion/place.js';
+import { inSight, reel, loadPlace, DEFAULTS, OLD, LIMITS, nudge, nudgeGuitar, resetHighway, resetGuitar, highwayPoint, lookDown, fretDist, neckLayout, stringAcross } from '../src/companion/place.js';
 import { PANEL_W, PANEL_H, REACH, panelAt, menuModel, layout, hit, sortSongs, letterOf, jumpTo, clampTop, orderParts, partLabel, goTo, goBack, goHome, panelHeight, CARDS, W, H, ROWS, TABS } from '../src/companion/menu.js';
 import { pretendHand, palmNormal, palmToward, pinching, joint, dist, JOINTS, BONES, INDEX_TIP, THUMB_TIP } from '../src/companion/handpose.js';
 
@@ -137,6 +137,18 @@ test('parts: every one listed, in order, named plainly', () => {
 });
 
 const ctx = (more = {}) => ({ list: sortSongs(Array.from({ length: 23 }, (_, i) => ({ id: `s${i}`, title: `Song ${i}`, artist: `Band ${String.fromCharCode(65 + (i % 20))}`, parts: ['lead'] })), 'artist'), songId: 's1', title: 'Song 1', artist: 'Band B', playing: false, pos: 10, len: 200, parts: [{ id: 'p1', type: 'lead' }, { id: 'p2', type: 'bass' }], partId: 'p1', speed: 1, prefs: loadPlace(''), canPassthrough: true, handsSeen: true, ...more });
+
+test('a menu you put somewhere: kept, and used again only where you’d find it', () => {
+  const put = { menu: { piano: { x: 0.1, y: 0.3, z: 0.2 }, room: { x: 'a', y: 0, z: 0 } }, dock: { room: { x: -0.4, y: -0.1, z: 99 } } };
+  assert.deepEqual(loadPlace(JSON.stringify({ v: 2, put })).put, { menu: { piano: { x: 0.1, y: 0.3, z: 0.2 } }, dock: {} });
+  assert.deepEqual(loadPlace('').put, { menu: {}, dock: {} });
+  const eye = [0, 1.2, 0];
+  assert.equal(inSight({ x: 0.3, y: 1, z: -0.4 }, eye, [0, 0, -1]), true);
+  assert.equal(inSight({ x: 0.3, y: 1, z: 0.4 }, eye, [0, 0, -1]), false, 'behind you');
+  assert.equal(inSight({ x: 0, y: 1, z: -5 }, eye, [0, 0, -1]), false, 'across the room');
+  assert.equal(reel(1, 0.4, 0.4), 1);
+  assert.ok(reel(1, 0.4, 0.2) < 0.3 && reel(1, 0.4, 0.5) > 1.5, 'your hand drawn in brings it, reached out sends it');
+});
 
 test('at the piano every panel is a bent arm away, with your keys in sight under it', () => {
   for (const tall of [H, ...Object.values(CARDS)])

@@ -61,7 +61,7 @@ export function panelAt(me, tall) {
   const z = Math.max(-0.12, Math.min(0.32, me.z - REACH));
   // under its foot you look down on the keys: the line from your eyes to their far end
   const seen = me.z > z + 0.05 ? (me.y * (z + 0.08)) / (me.z + 0.08) : 0;
-  const foot = Math.min(0.22, Math.max(0.15, seen + 0.02));
+  const foot = Math.min(0.24, Math.max(0.18, seen + 0.04)) /* (the bar you hold it by hangs under it) */;
   return { x: Math.max(-0.6, Math.min(0.6, me.x)), y: foot + high / 2, z };
 }
 export const SORTS = [
@@ -267,7 +267,7 @@ export function layout(m, c) {
       const st = c.room ? c.room.state : 'look';
       const say = FINDING[st] || FINDING.look;
       b('found', 16, 192, 992, 84, 'label', c.piano ? say[0] : 'Play a song on piano first', { sub: c.piano ? say[1] : 'its page has Play on piano' });
-      b('front', 668, 620, 340, 128, 'btn', 'Recenter view', { sub: 'your piano stays put' });
+      b('front', 668, 620, 340, 128, 'btn', 'Recenter view', { sub: 'menus too; not your piano' });
       if (c.locked) {
         const r = c.report || {};
         const mm = (v) => (v == null ? 'play a few notes' : `${v < 1 ? 'under 1' : Math.round(v)} mm`);
@@ -312,7 +312,7 @@ export function layout(m, c) {
       b(`${key}+`, 672, y, 336, 92, 'btn', plus);
     });
     if (m.placeWhat === 'guitar') b('match', 16, 616, 640, 132, 'primary', 'Line it up with my hand', { sub: c.handsSeen ? 'fretting hand on the 5th fret' : 'needs your hands in view', off: !c.handsSeen });
-    else b('front', 16, 616, 640, 132, 'primary', 'Recenter view', { sub: 'in front of where you’re facing now' });
+    else b('front', 16, 616, 640, 132, 'primary', 'Recenter view', { sub: 'it and the menus, in front of you now' });
     b(m.placeWhat === 'guitar' ? 'resetGuitar' : 'resetHighway', 668, 616, 340, 132, 'btn', 'Start over', { sub: 'the first spot' });
   } else if (m.tab === 'view') {
     const opts = (id, y, label, sub, list, off) => {
