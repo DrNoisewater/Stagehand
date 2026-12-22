@@ -6,15 +6,16 @@
  * the band's chords, the bass line in the left hand. It shows as real sheet
  * music (a grand staff scrolling past a playhead, piano-sheet.js) over
  * glowing notes falling onto a keyboard, as in the piano videos. Your keys are
- * scored note by note. Off until the Piano chip is pressed: nothing is read or
+ * scored note by note. Off until you pick Piano: nothing is read or
  * opened before that, and the guitar is left alone.
  */
 import { createGhost } from './pianoghost.js';
+import { createGhostPlayer } from './ghostplayer.js';
 import { savedPart, keepPart, chartMark, hasPart, setPartState, takeAgain, listParts } from './piano-saved.js';
 import { api } from './api.js';
 import { on } from './store.js';
 import { want } from './pick.js';
-import { h, icon, showMenu, stemsLeft } from './ui.js';
+import { h, icon, showMenu, stemsLeft, toast } from './ui.js';
 import { keyboard } from './midi.js';
 import { pianoSound, SOUNDS, FUNNY, SOUND_GROUPS } from './pianosound.js';
 import { pianoDials } from './pianotone.js';
@@ -143,7 +144,7 @@ const isBlack = (m) => [1, 3, 6, 8, 10].includes(((m % 12) + 12) % 12);
  * parts { lead, rhythm, bass, lyrics, beats, length }; onShow(on): the
  * highway steps the neck aside (on) or brings it back.
  */
-export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTrack, readerCalm = () => {}, watching = () => false }) {
+export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTrack, readerCalm = () => {}, watching = () => false, watch = () => {} }) {
   listParts();
   // 4.61: sheet music (a piece) has a level of its own: as written unless you pick an easier one
   const isPiece = () => !!(S.song && S.song.piece);
@@ -181,15 +182,27 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
   const waitNote = h('div.pk-wait-note', { text: 'The song starts by itself when it’s ready' });
   const waitStop = h('button.quiet', { type: 'button', text: 'Stop' });
   const waitGo = h('button', { type: 'button', text: 'Play now' });
-  const wait = h('div.pk-wait', { hidden: true, role: 'status' }, waitScene, h('div.pk-wait-plain', null, waitTitle, waitStep, waitBar), h('div.pk-wait-foot', null, waitNote, waitStop, waitGo));
+  const waitWatch = h('button.quiet', { type: 'button', text: 'Watch the ghost play', hidden: true });
+  const wait = h('div.pk-wait', { hidden: true, role: 'status' }, waitScene, h('div.pk-wait-plain', null, waitTitle, waitStep, waitBar), h('div.pk-wait-foot', null, waitNote, waitStop, waitWatch, waitGo));
   const ghost = createGhost(waitScene, { onPlay: (id) => S.job && id === S.job.id && playFinished(), onReady: (ok) => wait.classList.toggle('scene', ok) });
+  // Watch the ghost (ghostplayer.js): its hands play the finished part, over the sheet and the falling notes
+  const ghostBox = h('div.pk-wait-scene');
+  const ghostBack = h('button.quiet', { type: 'button', text: 'Back to the notes' });
+  const ghostView = h('div.pk-wait.pk-watch', { hidden: true }, ghostBox, h('div.pk-wait-foot', null, h('div.pk-wait-note', { text: 'It plays exactly what you hear. Nothing is scored.' }), ghostBack));
+  const player = createGhostPlayer(ghostBox, {
+    onToggle: () => stage.toggle(),
+    onFail: () => {
+      watchGhost(false);
+      toast({ title: 'The ghost didn’t show up', message: 'Its pictures couldn’t be opened. The notes play on as usual.', kind: 'info' });
+    },
+  });
   let appVersion = '';
   if (api.app && api.app.info) api.app.info().then((i) => ((appVersion = (i && i.version) || ''), paintWhich())).catch(() => {});
   sheetBox.append(tape, keyName, score);
   // 4.61: the piano's volume, low and high notes, always one move away
   const dials = pianoDials();
   dials.el.classList.add('pk-dials');
-  view.append(sheetBox, fallCv, badge, which, now, dials.el, wait);
+  view.append(sheetBox, fallCv, badge, which, now, dials.el, ghostView, wait);
   root.append(view);
   const g = fallCv.getContext('2d');
   const sheet = createSheet(sheetCv);
@@ -229,6 +242,8 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
     why: '', // why a part there already is being written again
     step: 'chart', // what's being done, as the Ghost Piano names it
     stuck: null, // 4.58 Wait for me: the notes the song is waiting for (their numbers)
+    ghosting: false, // watching the ghost's hands instead of the notes
+    shownOf: null, // ...and the notes it was last given
     asked: -Infinity, // Wait for me has looked after every note up to here
     eased: false, // Wait for me stopped the song in this run: it isn't scored
   };
@@ -446,6 +461,7 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
       waitStop.hidden = !!st;
       waitStop.textContent = S.failed ? 'Try again' : S.finished ? 'Look at it first' : 'Stop';
       waitGo.hidden = !(st || S.hold || S.finished || S.failed);
+      waitWatch.hidden = !S.finished;
       waitGo.textContent = S.finished || (st && S.arr) ? 'Play now' : 'Play without it';
       const info = stage.loadInfo ? stage.loadInfo() : {};
       const starts = S.held || !!st || stage.engine.playing || info.phase !== 'ready';
@@ -479,6 +495,11 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
       if (S.stemsFirst) prepare({ why: S.why });
     } else release(), stage.engine.playing || stage.toggle();
     paintWait();
+  };
+  waitWatch.onclick = () => {
+    waitWatch.blur();
+    watchGhost(true);
+    if (!stage.engine.playing) stage.toggle();
   };
   waitStop.onclick = () => {
     waitStop.blur();
@@ -855,6 +876,9 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
     keyboard.stop('keys');
     view.hidden = true;
     ghost.show(false);
+    ghostView.hidden = true;
+    player.show(false);
+    S.shownOf = null;
     paintLook();
     onShow && onShow(false);
   }
@@ -902,6 +926,43 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
       score.textContent = txt;
       score.hidden = !txt;
     }
+  }
+
+  // -------------------------------------------- Watch: the ghost's hands --
+  /** The ghost's hands play the part (Watch goes on with it), or back to the notes. */
+  function watchGhost(on) {
+    S.ghosting = !!on;
+    if (on) watch();
+    if (on && S.finished) (S.finished = false), paintWait(); // (the ready card makes room: the ghost has its own Play)
+    ghostUp();
+  }
+  /** Is it up? Only while Watch is on and there's a part to play; put away with either. */
+  function ghostUp() {
+    if (!watching()) S.ghosting = false;
+    const up = S.ghosting && live() && !!S.arr && !S.loading && wait.hidden;
+    if (up && S.shownOf !== S.all) {
+      S.shownOf = S.all;
+      player.part({ notes: S.all, grid: S.arr.grid, chords: S.arr.chords, key: S.arr.key.name, title: S.song.title, footer: [S.song.artist, levelName(prefs().level)].filter(Boolean).join(' · ') });
+    }
+    if (up !== player.on) {
+      ghostView.hidden = !up;
+      player.show(up);
+      if (!up) S.shownOf = null;
+    }
+    return up;
+  }
+  ghostBack.onclick = () => {
+    ghostBack.blur();
+    watchGhost(false);
+  };
+  /** What each part of the song is putting out right now, for the three valves (nothing without its stems). */
+  function stemLevels() {
+    const out = { voice: 0, guitar: 0, bass: 0 };
+    for (const name of stage.stems()) {
+      const k = name === 'vocals' ? 'voice' : name;
+      if (k in out) out[k] = Math.min(1, stage.engine.level(stage.trackIndex(name)) * 5);
+    }
+    return out;
   }
 
   // ----------------------------------------------- Watch: it plays itself --
@@ -1728,6 +1789,11 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
       S.lastT = vis;
       S.playing = playing;
       const look = view.dataset.look;
+      if (ghostUp()) {
+        // (the notes underneath aren't drawn: one picture at a time)
+        player.frame(vis, { playing, speed, seconds: stage.engine.duration || 0, levels: stemLevels });
+        return;
+      }
       if (look !== 'sheet') drawFall(vis, dtReal);
       if (S.arr && j && look !== 'fall') sheet.draw(vis, { W: sheetBox.clientWidth, H: sheetBox.clientHeight, colors: handColours(), state: (i) => (j ? j.result[i] : null) });
       if (playing) paintScore();
@@ -1741,8 +1807,13 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
       return S.lastResult;
     },
     turn,
+    watchGhost,
+    get ghosting() {
+      return player.on;
+    },
     state: S, // tests
     ghost, // tests
+    player, // tests
   };
 }
 

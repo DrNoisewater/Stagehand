@@ -265,6 +265,7 @@ export function createHighway(stage) {
     singerTrack: (song, opts) => singerTrack(song, stage.engine, opts),
     readerCalm,
     watching: () => !!prefs.watch, // 4.51: Watch plays the piano part for you
+    watch: () => watchOn(),
     onShow: (on) => {
       root.classList.toggle('hw-keys-on', on);
       asideChanged();
@@ -324,10 +325,10 @@ export function createHighway(stage) {
       if (!sing.karaoke) sing.turn(p.v);
       return paintModes();
     }
-    if (p.i === 'piano') return playAs('piano');
-    if (p.i === 'voice') return playAs('karaoke');
+    if (p.i === 'piano') return playAs('piano', null, p.v);
+    if (p.i === 'voice') return playAs('karaoke', null, p.v);
     const part = (H.parts || []).find((x) => x.id === partId) || (H.parts || []).find((x) => !x.bonus && (x.type === p.i || (p.i === 'lead' && x.type === 'combo')));
-    return playAs('guitar', part ? part.id : null);
+    return playAs('guitar', part ? part.id : null, p.v);
   }
   H.choose = choose; // the headset's part buttons, and tests
   /** What the two buttons say: what's really showing. */
@@ -525,6 +526,12 @@ export function createHighway(stage) {
   }
   watchMore.onclick = () => {
     const r = watchBox.getBoundingClientRect();
+    if (keys.active) {
+      return showMenu(r.left, r.bottom + 6, [
+        { label: 'Watch the notes play', sub: 'Every key lights up as it’s played', icon: 'eye', hint: prefs.watch && !keys.ghosting ? '✓' : '', onClick: () => (watchOn(), keys.watchGhost(false)) },
+        { label: 'Watch the ghost play', sub: 'Its hands play the song on the Ghost Piano', icon: 'piano', hint: keys.ghosting ? '✓' : '', onClick: () => keys.watchGhost(true) },
+      ]);
+    }
     showMenu(r.left, r.bottom + 6, [
       { label: 'Play song on highway', sub: 'Every note lights up as it’s played', icon: 'eye', onClick: watchOn },
       { label: 'Watch on real guitar', sub: 'The neck seen from above, with finger numbers', icon: 'neck', onClick: openNeck },
@@ -1949,6 +1956,7 @@ export function createHighway(stage) {
   function updateLyrics(t) {
     const L = H.lyricLines || [];
     if (lyricStage.lines !== L) lyricStage.set(L);
+    root.classList.toggle('hw-worded', prefs.lyrics !== false && L.length > 0 && !sing.active); // (the Ghost Piano leaves room for them)
     lyricStage.update(t, prefs.lyrics !== false && !sing.active && !(keys.active && keys.state.loading), (H.preview ? H.preview.engine : stage.engine).speed); // (Sing has its own words; the wait card needs the room)
   }
 
@@ -4267,6 +4275,7 @@ export function createHighway(stage) {
       }
       if (e.key === 'Escape') {
         if (mixOpen) setMixOpen(false);
+        else if (keys.ghosting) keys.watchGhost(false);
         else leave();
         e.preventDefault();
         e.stopPropagation();

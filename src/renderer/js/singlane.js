@@ -861,7 +861,10 @@ export function createSing({ root, stage, onKaraoke, onLeave, onVocals, onChange
     const w = lane.clientWidth;
     const Z = lay();
     const hgt = Z.H;
-    if (cv.style.height !== `${hgt}px`) cv.style.height = `${hgt}px`;
+    if (cv.style.height !== `${hgt}px`) {
+      cv.style.height = `${hgt}px`;
+      if (lane.parentElement) lane.parentElement.style.setProperty('--sing-h', `${hgt}px`); // (the Ghost Piano leaves this much room)
+    }
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(hgt * dpr)) {
       cv.width = Math.round(w * dpr);

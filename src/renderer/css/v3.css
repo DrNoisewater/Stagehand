@@ -2247,6 +2247,16 @@ body:has(> .highway:not([hidden])) :is(.hw-opts, .hw-card, .speed-pop, .rep-bar,
 .pk-wait[hidden] { display: none; }
 .pk-wait-scene, .pk-wait-plain { grid-area: 1 / 1; min-width: 0; min-height: 0; }
 .pk-wait-scene { width: 100%; height: 100%; container-type: size; display: grid; place-items: center; }
+.pk-watch { z-index: 2; }
+/* watching the ghost: the words, or the singing lane, get their own room above the piano */
+.highway.hw-worded .pk-watch { padding-top: 118px; }
+.highway:has(.hw-sing:not([hidden])) .pk-watch { padding-top: calc(var(--sing-h, 150px) + 56px); }
+.highway.hw-keys-on:has(.pk-watch:not([hidden])) .hw-lyrics { top: 96px; }
+.highway.hw-keys-on:has(.pk-watch:not([hidden])) .hw-sing { top: 112px; z-index: 4; }
+.highway.hw-keys-on.hw-repeating:has(.pk-watch:not([hidden])) .hw-lyrics { top: 142px; }
+.highway.hw-keys-on.hw-repeating:has(.pk-watch:not([hidden])) .hw-sing { top: 156px; }
+/* (what's under the Ghost Piano is out of sight, its labels too) */
+.hw-piano:has(> .pk-wait:not([hidden])) > :not(.pk-wait) { visibility: hidden; }
 .pk-ghost { display: block; width: min(100cqw, 151.28205cqh); height: auto; aspect-ratio: 1416 / 936; border-radius: 10px; box-shadow: 0 18px 60px #000c; }
 /* the plain lines: while the pictures load, and if they can't */
 .pk-wait-plain { align-self: center; width: min(460px, 90%); display: grid; gap: 10px; text-align: center; }

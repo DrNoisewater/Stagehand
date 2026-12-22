@@ -17,17 +17,17 @@
  */
 import { partEvents } from './piano-arrange.js';
 
-const BASE = new URL('../vendor/ghostpiano/', import.meta.url).href;
+export const BASE = new URL('../vendor/ghostpiano/', import.meta.url).href;
 const FPS = 30;
 let loading = null; // the scene's two scripts, once
-const scripts = () =>
+export const scripts = () =>
   (loading ||= import(`${BASE}ghost.js`)
     .then(() => import(`${BASE}session.js`))
     .catch((e) => ((loading = null), Promise.reject(e))));
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 /** The last item starting at or before t (list sorted by t), or -1. */
-function lastAt(list, t) {
+export function lastAt(list, t) {
   let a = 0;
   let b = list.length;
   while (a < b) {

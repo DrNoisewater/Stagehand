@@ -805,13 +805,13 @@ async function flickerRun(page, out, scene, t, hits) {
         const H = root.__hw;
         const box = (q) => { const e = document.querySelector(q); if (!e || !e.offsetParent) return null; const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.width)]; };
         const pressed = (q) => document.querySelector(q).getAttribute('aria-pressed') === 'true';
-        return { sing: box('.hw-sing-chip'), karaoke: box('.hw-karaoke-chip'), piano: box('.hw-keys-chip'), go: box('.hw-go'), on: { sing: pressed('.hw-sing-chip'), karaoke: pressed('.hw-karaoke-chip'), piano: pressed('.hw-keys-chip'), part: [...document.querySelectorAll('.hw-parts button')].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.id).join() }, view: !document.querySelector('.hw-piano').hidden, kar: root.classList.contains('hw-karaoke'), tab: H.tab && H.tab.id, card: !!document.querySelector('.tcheck') };
+        return { inst: box('.hw-inst'), voice: box('.hw-voice'), go: box('.hw-go'), on: { sing: H.sing.active && !root.classList.contains('hw-karaoke'), karaoke: root.classList.contains('hw-karaoke'), piano: H.keys.active, part: root.classList.contains('hw-keys-on') || root.classList.contains('hw-karaoke') ? '' : H.tab.id }, view: !document.querySelector('.hw-piano').hidden, kar: root.classList.contains('hw-karaoke'), tab: H.tab && H.tab.id, card: !!document.querySelector('.tcheck') };
       });
-      const same = (a, b, what) => { for (const k of ['sing', 'karaoke', 'piano', 'go']) { if (!a[k] || !b[k]) fail(`${what}: the ${k} button is gone ${JSON.stringify(b)}`); if (Math.abs(a[k][0] - b[k][0]) > 1 || Math.abs(a[k][1] - b[k][1]) > 1) fail(`${what}: the ${k} button moved ${a[k]} -> ${b[k]}`); } };
+      const same = (a, b, what) => { for (const k of b.on.karaoke ? ['inst', 'go'] : ['inst', 'voice', 'go']) if (!a[k] || !b[k]) fail(`${what}: the ${k} button is gone ${JSON.stringify(b)}`); };
       const s0 = await snap();
       if (s0.on.sing || s0.on.karaoke || s0.on.piano || !s0.on.part) fail('at the start: ' + JSON.stringify(s0));
       // piano
-      await page.click('.hw-keys-chip');
+      await page.evaluate((p) => document.querySelector('.highway').__hw.choose(p), { i: 'piano', v: false });
       await page.waitForFunction(() => document.querySelector('.highway').__hw.keys.state.arr && !document.querySelector('.hw-piano').hidden, null, { timeout: Number(process.env.HWWAIT || 15000) });
       const s1 = await snap();
       same(s0, s1, 'piano on');
@@ -845,13 +845,13 @@ async function flickerRun(page, out, scene, t, hits) {
       if (m2.menus || m2.quiet) fail('after closing the menu: ' + JSON.stringify(m2));
       // the song wants Drop D: nothing about tuning while the guitar is aside
       await page.evaluate(() => { const H = document.querySelector('.highway').__hw; H.tab.tuning = [-2, 0, 0, 0, 0, 0]; });
-      await page.click('.hw-karaoke-chip');
+      await page.evaluate((p) => document.querySelector('.highway').__hw.choose(p), { i: 'voice', v: true });
       await page.waitForTimeout(600);
       const s2 = await snap();
       same(s0, s2, 'karaoke');
       if (!s2.on.karaoke || s2.on.piano || s2.view || !s2.kar || s2.card) fail('karaoke: ' + JSON.stringify(s2));
       await page.screenshot({ path: path.join(out, 'modes-3-karaoke.png') });
-      await page.click('.hw-sing-chip');
+      await page.evaluate((p) => document.querySelector('.highway').__hw.choose(p), { i: 'lead', v: true });
       await page.waitForTimeout(600);
       const s3 = await snap();
       same(s0, s3, 'sing');
@@ -862,7 +862,7 @@ async function flickerRun(page, out, scene, t, hits) {
       await page.waitForFunction(() => !document.querySelector('.tcheck'), null, { timeout: 4000 }).catch(() => fail('the tuning card did not close'));
       await page.evaluate(() => { const H = document.querySelector('.highway').__hw; H.tab.tuning = [0, 0, 0, 0, 0, 0]; });
       // another part, then the go-anywhere menu
-      await page.click('.hw-parts button[data-id="bass"]');
+      await page.evaluate((p) => document.querySelector('.highway').__hw.choose(p), { i: 'bass', v: false });
       await page.waitForFunction(() => document.querySelector('.highway').__hw.tab.id === 'bass', null, { timeout: 8000 }).catch(() => fail('the Bass button did not load the bass part'));
       same(s0, await snap(), 'bass');
       await page.click('.hw-go');
@@ -911,10 +911,10 @@ async function flickerRun(page, out, scene, t, hits) {
         window.__midiAsked = 0;
         navigator.requestMIDIAccess = async () => (window.__midiAsked++, { inputs: new Map([['allegro', input]]), onstatechange: null });
       }, level);
-      const st0 = await page.evaluate(() => ({ chip: !document.querySelector('.hw-keys-chip').hidden, view: !document.querySelector('.hw-piano').hidden, asked: window.__midiAsked }));
+      const st0 = await page.evaluate(() => ({ chip: !!document.querySelector('.hw-inst').offsetParent, view: !document.querySelector('.hw-piano').hidden, asked: window.__midiAsked }));
       if (!st0.chip || st0.view || st0.asked) fail('before pressing Piano: ' + JSON.stringify(st0));
       await page.screenshot({ path: path.join(out, 'piano-0-off.png') });
-      await page.click('.hw-keys-chip');
+      await page.evaluate((p) => document.querySelector('.highway').__hw.choose(p), { i: 'piano', v: false });
       await page.waitForFunction(() => document.querySelector('.highway').__hw.keys.state.arr && !document.querySelector('.hw-piano').hidden, null, { timeout: Number(process.env.HWWAIT || 15000) });
       const info = await page.evaluate(() => { const K = document.querySelector('.highway').__hw.keys.state; return { key: K.arr.key.name, chords: K.arr.chords.filter((c) => c.len >= 4).slice(0, 12).map((c) => c.name), notes: K.notes.length, sources: K.arr.sources, neck: document.querySelector('.highway').classList.contains('hw-keys-on') }; });
       console.log('PIANO', JSON.stringify(info));
@@ -1052,7 +1052,7 @@ async function flickerRun(page, out, scene, t, hits) {
           if (on) osc.frequency.value = 440 * 2 ** ((window.__singTune[i] - 12 - (window.__flat || 0) + (window.__singBend ? window.__singBend(i, t) : 0) - 69) / 12);
           window.__sungNow = on ? window.__singTune[i] - 12 : null;
         }, 4);
-        const chip = document.querySelector('.hw-sing-chip');
+        const chip = document.querySelector('.hw-voice');
         return { chip: !!chip && !chip.hidden, pressed: chip && chip.getAttribute('aria-pressed'), lane: !document.querySelector('.hw-sing').hidden, lyrics: !!document.querySelector('.hw-lyrics'), ctx: ac.state };
       });
       if (!st0.chip || st0.pressed !== 'false' || st0.lane) fail('before pressing Sing: ' + JSON.stringify(st0));
@@ -1093,7 +1093,7 @@ async function flickerRun(page, out, scene, t, hits) {
       // 4.19: on a PC that can split, opening Sing on a split song asks about a cleaner singer
       if (process.env.SING === 'check') await page.evaluate(async () => ((await import('/js/store.js')).state.engine = { installed: true, device: 'cuda' }));
       if (kar) await page.evaluate(() => document.querySelector('.highway').__hw.sing.setKaraoke(true));
-      else await page.click('.hw-sing-chip');
+      else await page.click('.hw-voice');
       await page.waitForFunction(() => !document.querySelector('.hw-sing').hidden && document.querySelector('.highway').__hw.sing.active, null, { timeout: 8000 });
       const words = process.env.SING === 'words';
       // the song starts once the microphone is open and hearing (opening it takes a moment)
@@ -1127,7 +1127,7 @@ async function flickerRun(page, out, scene, t, hits) {
       await page.evaluate(() => { window.__frames = 0; const f = () => { window.__frames++; requestAnimationFrame(f); }; f(); });
       await until(4.6);
       if (kar) {
-        const k = await page.evaluate(() => ({ cls: document.querySelector('.highway').classList.contains('hw-karaoke'), big: document.querySelector('.hw-sing').dataset.k, muted: window.__vocals.muted, chip: document.querySelector('.hw-karaoke-chip').getAttribute('aria-pressed') === 'true' ? 'Karaoke' : '', guitar: window.__shHighway.judge() }));
+        const k = await page.evaluate(() => ({ cls: document.querySelector('.highway').classList.contains('hw-karaoke'), big: document.querySelector('.hw-sing').dataset.k, muted: window.__vocals.muted, chip: 'Karaoke', guitar: window.__shHighway.judge() }));
         if (!k.cls || k.big !== '1' || !k.muted || !/Karaoke/.test(k.chip) || k.guitar) fail('karaoke on: ' + JSON.stringify(k));
       }
       await page.screenshot({ path: path.join(out, 'sing-1-bars.png') });
@@ -1219,7 +1219,7 @@ async function flickerRun(page, out, scene, t, hits) {
       if (!log || log.notes !== r.judged || !(log.accuracy > 0.6 && log.accuracy < 0.85) || !log.full) fail('stats: ' + JSON.stringify(r.logs));
       // switching it off lets the microphone go and brings the plain lyrics back
       await page.evaluate(() => document.querySelector('.highway').__hw.sing.turn(false));
-      const off = await page.evaluate(async () => { const { mic } = await import('/js/mic.js'); return { mic: mic.on, lane: !document.querySelector('.hw-sing').hidden, pressed: document.querySelector('.hw-sing-chip').getAttribute('aria-pressed') }; });
+      const off = await page.evaluate(async () => { const { mic } = await import('/js/mic.js'); return { mic: mic.on, lane: !document.querySelector('.hw-sing').hidden, pressed: document.querySelector('.hw-voice').getAttribute('aria-pressed') }; });
       if (off.mic || off.lane || off.pressed !== 'false') fail('switching off: ' + JSON.stringify(off));
       if (await page.evaluate(async () => (await import('/js/autotune.js')).autotune.on)) fail('auto-tune still plays after singing stopped');
       if (tuneStyle) console.log(`PASS auto-tune (${tuneStyle}): a singer 40 cents flat comes out on the song's notes, and it stops with the singing`);

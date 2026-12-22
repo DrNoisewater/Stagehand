@@ -80,7 +80,7 @@ function pose(hand,events,lastX){
  if(ns.length){
   // Fit a monotonic assignment. Large, unplayable spans still light every key.
   if(ns.length>5)ns=ns.slice(0,5);
-  while(ns.length>1&&Math.abs(keys[ns[0].midi].x-keys[ns.at(-1).midi].x)>178)ns.pop();
+  while(ns.length>1&&Math.abs(keys[ns[0].midi].x-keys[ns.at(-1).midi].x)>179)ns.pop();
   function test(ids,start){
    if(ids.length<ns.length){
     for(let f=start;f<=5-ns.length+ids.length;f++) test([...ids,f],f+1);

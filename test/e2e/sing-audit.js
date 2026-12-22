@@ -86,16 +86,16 @@ module.exports = async ({ page, outDir, check }) => {
     const r = document.querySelector('#library .row');
     return r ? [...r.querySelectorAll('.pm')].map((b) => `${b.dataset.mode}${b.classList.contains('none') ? '-' : '+'}`) : [];
   });
-  check(btns.length === 6 && btns.includes('karaoke+') && btns.includes('piano+'), `each row has Lead, Rhythm, Bass, Sing & play, Karaoke and Piano (${btns.join(' ')})`);
+  check(btns.length === 5 && btns.includes('voice+') && btns.includes('piano+'), `each row has Lead, Rhythm, Bass, Piano and Vocals (${btns.join(' ')})`);
   // 4.24: Songs is home: Stagehand opens on it, first in the menu, and "Double-click plays" picks how
   check(await page.evaluate(() => document.querySelector('#sidebar .nav-section').dataset.page === 'songs'), 'Songs is first in the menu');
-  check((await page.locator('#library .play-as button').count()) === 4, 'Songs has Double-click plays: Guitar / bass, Sing & play, Karaoke, Piano');
+  check((await page.locator('#library .pick button').count()) >= 2, 'Songs has Play on: the instrument, and vocals');
   await page.screenshot({ path: path.join(outDir, 'karaoke-list.png') });
-  await page.locator('#library .row .pm-karaoke:not(.none)').first().click();
+  await page.evaluate(() => document.querySelector('#library .row .pm-voice:not(.none)').click()); // (folded into one button on a list this narrow)
   await page.waitForFunction(() => { const r = document.querySelector('.highway'); return r && !r.hidden; }, null, { timeout: 30000 });
   await page.waitForTimeout(2500);
-  const kk = await page.evaluate(() => { const r = document.querySelector('.highway'); return { k: r.classList.contains('hw-karaoke'), chip: r.querySelector('.hw-karaoke-chip[aria-pressed="true"]')?.textContent || '', words: r.__hw.sing.state.base.syl.length }; });
-  check(kk.words ? kk.k && /Karaoke/.test(kk.chip) : !kk.k, `its Karaoke button opens it as karaoke (${JSON.stringify(kk)})`);
+  const kk = await page.evaluate(() => { const r = document.querySelector('.highway'); return { k: r.classList.contains('hw-karaoke'), chip: r.querySelector('.hw-inst').textContent, words: r.__hw.sing.state.base.syl.length }; });
+  check(kk.words ? kk.k && /Vocals/.test(kk.chip) : !kk.k, `its Karaoke button opens it as karaoke (${JSON.stringify(kk)})`);
   await page.screenshot({ path: path.join(outDir, 'karaoke-open.png') });
   await page.evaluate(() => window.__shHighway.leave());
   await page.waitForTimeout(800);
