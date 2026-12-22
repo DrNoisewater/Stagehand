@@ -366,9 +366,8 @@ async function command(c) {
 async function switchPart(id) {
   const hw = HW();
   if (hw && hw.open && hw.open()) {
-    // the highway's own part buttons (they also bring the guitar back from piano or karaoke)
-    const b = [...document.querySelectorAll('.hw-parts .hw-chip')].find((x) => x.dataset.id === id);
-    if (b) return b.click();
+    // the highway's own choice of instrument (it also brings the guitar back from piano or only the words)
+    if (hw.playPart && hw.playPart(id)) return;
   }
   if (!practice.song || !(practice.parts || []).some((p) => p.id === id)) return;
   await practice.loadPart(id);

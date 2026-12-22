@@ -12,7 +12,8 @@
 import { api } from './api.js';
 import { keepTrack, savedTrack } from './piano-saved.js';
 import { state as store, on as onStore } from './store.js';
-import { h, icon, showMenu, toast } from './ui.js';
+import { h, icon, esc, showMenu, toast } from './ui.js';
+import { want } from './pick.js';
 import { mic } from './mic.js';
 import { offerSinger, singerJob } from './singer-upgrade.js';
 import { autotune, TUNE_STYLES, TUNE_NOTES, TUNE_LEVELS, TUNE_VOICES } from './autotune.js';
@@ -48,9 +49,9 @@ export const SING_LOOKS = [
 function prefs() {
   try {
     const p = JSON.parse(localStorage.getItem(KEY) || '{}') || {};
-    return { on: {}, look: 'bars', ...p, level: Object.hasOwn(SING_LEVELS, p.level) ? p.level : 'medium' };
+    return { look: 'bars', ...p, level: Object.hasOwn(SING_LEVELS, p.level) ? p.level : 'medium' };
   } catch (_) {
-    return { on: {}, level: 'medium', look: 'bars' };
+    return { level: 'medium', look: 'bars' };
   }
 }
 /** 4.18.2: where a song's notes to sing come from: 'auto', 'chart' or 'recording' (kept per song). */
@@ -405,9 +406,12 @@ const NOTE_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A'
 mic.addEventListener('lost', () => toast({ title: 'Microphone unplugged', message: 'Plug it back in: it comes back by itself.', kind: 'info' }));
 mic.addEventListener('back', () => toast({ title: 'Microphone back', message: mic.name ? mic.name.split(' (')[0] : '', kind: 'info' }));
 
-export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
-  const chip = h('button.hw-chip.hw-mode.hw-sing-chip', { type: 'button', hidden: true });
-  const kchip = h('button.hw-chip.hw-mode.hw-karaoke-chip', { type: 'button', hidden: true });
+// what the play screen is on (pick.js): singing beside what you play, or only the words
+const wantVoice = () => want().v && want().i !== 'voice';
+const wantOnly = () => want().i === 'voice';
+
+export function createSing({ root, stage, onKaraoke, onLeave, onVocals, onChange }) {
+  const chip = h('button.hw-chip.hw-more.hw-sing-chip', { type: 'button', hidden: true, 'aria-haspopup': 'menu', title: 'Your singing: level, microphone, auto-tune, look' });
   const lane = h('div.hw-sing', { hidden: true, 'aria-hidden': 'true' });
   const cv = h('canvas');
   // the voice dot rides on a little LED meter (green, amber, red as you get louder)
@@ -479,26 +483,11 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
 
   const live = () => S.on && S.open && !!S.judge;
 
-  /**
-   * 4.18: Sing and Karaoke are two buttons that are always there, always the same size (nothing in the
-   * top bar jumps). The one that's on is lit and opens its options; a song with no words dims them.
-   */
+  /** The options button: there while you sing, saying your level. */
   function paintChip() {
-    const words = S.base.syl.length > 0;
-    const singing = S.on && !S.karaoke && !S.held;
-    const kar = S.on && S.karaoke;
-    const paint = (el, on, name, offTitle, onTitle) => {
-      el.hidden = !S.song;
-      el.setAttribute('aria-pressed', String(on));
-      el.classList.toggle('dim', !words);
-      el.classList.toggle('has-menu', on);
-      el.title = !words ? 'This song has no words in it' : on ? onTitle : offTitle;
-      const html = `${icon(name === 'Sing & play' ? 'mic' : 'music')}<span>${name}</span>${icon('chevron')}`;
-      if (el.__html !== html) el.innerHTML = el.__html = html;
-    };
-    // 4.18.2: "Sing" read like karaoke; this one is singing while your part plays on the highway
-    paint(chip, singing, 'Sing & play', 'Sing & play: sing into a microphone while you play your guitar or bass part', 'Sing & play is on: level, microphone, auto-tune, look');
-    paint(kchip, kar, 'Karaoke', 'Karaoke: just the words, big, and your singing scored', 'Karaoke is on: level, microphone, auto-tune, look');
+    chip.hidden = !S.song || !S.on;
+    const html = `<span>${esc(SING_LEVELS[prefs().level] ? SING_LEVELS[prefs().level].name : 'Medium')}</span>${icon('chevron')}`;
+    if (chip.__html !== html) chip.innerHTML = chip.__html = html;
   }
 
   function vocalsTrack() {
@@ -710,16 +699,13 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
     stageKaraoke(false);
   }
 
-  /** Switch singing (beside the guitar part) on or off for this song. It is remembered for the song. */
+  /** Singing beside what you play, on or off. (Your choice is kept in pick.js.) */
   function turn(on) {
     if (!S.song) return;
-    const want = !!on && S.base.syl.length > 0;
-    const map = { ...prefs().on };
-    if (want) map[S.song.id] = 1;
-    else delete map[S.song.id];
-    setPref('on', map);
-    apply(want || S.karaoke);
-    api.app.activity && want && api.app.activity(`Singing ${S.song.title}`).catch(() => {});
+    const sings = !!on && S.base.syl.length > 0;
+    if (sings === S.on && !S.karaoke) return;
+    apply(sings || S.karaoke);
+    api.app.activity && sings && api.app.activity(`Singing ${S.song.title}`).catch(() => {});
   }
 
   /** Singing starts or stops (either kind). */
@@ -727,6 +713,7 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
     const was = S.on;
     S.on = on;
     paintChip();
+    if (onChange) onChange();
     if (on && !was) begin();
     else if (on) stageKaraoke(S.karaoke);
     else if (was) end();
@@ -741,7 +728,7 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
     on = !!on && !!S.song && S.base.syl.length > 0;
     if (S.karaoke === on) return on;
     S.karaoke = on;
-    apply(on || !!(S.song && prefs().on[S.song.id]));
+    apply(on || !!(S.song && wantVoice()));
     api.app.activity && on && api.app.activity(`Karaoke: ${S.song.title}`).catch(() => {});
     return on;
   }
@@ -769,7 +756,6 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
     return sum;
   }
 
-  const noWords = () => toast({ title: 'No words to sing', message: 'This song has no lyrics in it.', kind: 'info' });
   async function options(el) {
     const r = el.getBoundingClientRect();
     const check = (f) => () => (f() ? '✓' : '');
@@ -788,6 +774,7 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
         onClick: () => {
           if (prefs().level === id) return;
           setPref('level', id);
+          paintChip();
           log(false);
           if (S.judge) newJudge();
         },
@@ -837,21 +824,10 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
         : { label: 'Lane size', submenu: () => [['compact', 'Compact'], ['tall', 'Taller']].map(([v, name]) => ({ label: name, hint: check(() => (prefs().laneSize || 'compact') === v), keep: true, onClick: () => setPref('laneSize', v) })) },
       { label: 'Look', submenu: SING_LOOKS.map(([id, name]) => ({ label: name, hint: check(() => singLook() === id), keep: true, onClick: () => setSingLook(id) })) },
       '-',
-      S.karaoke ? { label: 'Leave karaoke', icon: 'x', onClick: () => onLeave && onLeave() } : { label: 'Stop singing', icon: 'x', onClick: () => turn(false) },
+      S.karaoke ? { label: 'Leave karaoke', icon: 'x', onClick: () => onLeave && onLeave() } : { label: 'Stop singing', icon: 'x', onClick: () => (onVocals ? onVocals(false) : turn(false)) },
     ]);
   }
-  chip.onclick = () => {
-    if (!S.base.syl.length) return noWords();
-    if (S.on && !S.karaoke && !S.held) return options(chip);
-    if (onAsk) onAsk('sing');
-    else turn(true);
-  };
-  kchip.onclick = () => {
-    if (!S.base.syl.length) return noWords();
-    if (S.on && S.karaoke) return options(kchip);
-    if (onAsk) onAsk('karaoke');
-    else setKaraoke(true);
-  };
+  chip.onclick = () => options(chip);
   window.addEventListener('sing-look', () => {
     lane.dataset.look = singLook();
     S.line = -2;
@@ -1442,7 +1418,6 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
 
   return {
     chip,
-    kchip,
     /** Singing is on and showing: the plain lyrics step aside. */
     get active() {
       return live();
@@ -1462,8 +1437,8 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
       S.lastResult = null;
       S.rng = null;
       S.bests = null;
-      S.karaoke = false;
-      S.on = !!(song && prefs().on[song.id] && S.base.syl.length);
+      S.karaoke = !!(song && S.base.syl.length && wantOnly()); // (a setlist carries on as it was)
+      S.on = S.karaoke || !!(song && S.base.syl.length && wantVoice());
       paintChip();
       if (S.on && S.open) begin();
     },
@@ -1482,7 +1457,7 @@ export function createSing({ root, stage, onKaraoke, onLeave, onAsk }) {
         // karaoke was for that visit only
         if (S.karaoke) {
           S.karaoke = false;
-          S.on = !!(S.song && prefs().on[S.song.id]);
+          S.on = !!(S.song && S.base.syl.length && wantVoice());
           paintChip();
         }
       }

@@ -5,6 +5,7 @@
  */
 import { api } from './api.js';
 import { state, on, emit } from './store.js';
+import { guitarAsideFor } from './pick.js';
 import { rig } from './rig.js';
 import { Analyzer, OnsetTracker, Judge, targetsFromTab, tuneShift } from './detect.js';
 import * as stage from './stage.js';
@@ -15,15 +16,9 @@ import { checkTuning } from './tuning-check.js';
 
 /** Is this song being opened (or showing) as karaoke or piano, with the guitar stepped aside? */
 function guitarAside(song) {
-  if (state.karaokeNext === song.id) return true;
-  if (state.modeNext && state.modeNext.id === song.id && (state.modeNext.mode === 'piano' || state.modeNext.mode === 'karaoke')) return true;
   const hw = typeof window !== 'undefined' ? window.__shHighway : null;
   if (hw && hw.open() && hw.aside && hw.aside()) return true;
-  try {
-    const on = (JSON.parse(localStorage.getItem('stagehand.keys') || '{}') || {}).on || {};
-    if (on[song.id] && !(state.modeNext && state.modeNext.id === song.id)) return true; // Piano is switched on for this song
-  } catch (_) {}
-  return false;
+  return guitarAsideFor(song.id);
 }
 
 // 4.0.6: the tuning check is a card with every string (tuning-check.js); it replaced

@@ -104,7 +104,7 @@ html[data-look='roadshow'] .gchip-tuner { border-left-color:#77644e; }
 html[data-look='roadshow'] .gchip-pop .guitar-card { background:#211d17; border:1px solid #77644e; border-radius:1px; }
 html[data-look='opera'] .gchip-pop .guitar-card { border-radius:3px; background:#151311; border:1px solid #2f2a25; }
 
-/* 4.23: each song's ways to play it, in the middle of its row (Lead, Rhythm, Bass, Sing & play, Karaoke).
+/* 4.23: each song's ways to play it, in the middle of its row (Lead, Rhythm, Bass, Piano, only the words).
    What the file hasn't got is crossed out, not hidden; on a narrower list they fold into one Modes button. */
 @container (min-width:1101px) {
   .cols { grid-template-columns:52px minmax(150px,2.2fr) minmax(100px,1.4fr) minmax(90px,1.2fr) 46px 112px 198px 92px 48px 50px 84px; }
@@ -115,7 +115,7 @@ html[data-look='opera'] .gchip-pop .guitar-card { border-radius:3px; background:
 .pm svg, .pm-more svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
 .pm:hover, .pm:focus-visible, .pm-more:hover, .pm-more:focus-visible { background:#3a3127; border-color:var(--tungsten,#ffb547); transform:translateY(-1px); outline:none; }
 .pm-lead { color:#ffb79e; } .pm-rhythm { color:#ffd58f; } .pm-bass { color:#c9bfff; }
-.pm-sing, .pm-karaoke { color:var(--gel-vocals,#33c8e0); border-color:#2f5f66; }
+.pm-voice { color:var(--gel-vocals,#33c8e0); border-color:#2f5f66; }
 .pm-piano { color:#c9a6ff; border-color:#4f3f6b; }
 .pm.none { color:#8a8172; border-style:dashed; border-color:#4a4236; background:transparent; position:relative; opacity:.7; }
 .pm.none::after { content:''; position:absolute; left:4px; right:4px; top:50%; height:1.5px; background:#8a8172; transform:rotate(-24deg); }
@@ -123,7 +123,7 @@ html[data-look='opera'] .gchip-pop .guitar-card { border-radius:3px; background:
 .pm-more span { font-size:11px; }
 @container (max-width:1100px) {
   .cols { grid-template-columns:42px minmax(120px,2fr) minmax(80px,1.3fr) 98px 108px 80px 42px 40px; }
-  .pm-row .pm:not(.pm-karaoke) { display:none; }
+  .pm-row .pm { display:none; }
   .pm-row .pm-more { display:inline-grid; }
 }
 @container (max-width:780px) {
@@ -134,14 +134,9 @@ html[data-look='opera'] .gchip-pop .guitar-card { border-radius:3px; background:
 }
 @container (max-width:580px) {
   .cols { grid-template-columns:32px minmax(100px,2fr) minmax(65px,1fr) 70px 55px; }
-  .pm-row .pm-karaoke { display:none; }
 }
 .tile .badges .pb { cursor:pointer; font:inherit; font-size:10.5px; font-weight:750; }
 .tile .badges .pb:hover, .tile .badges .pb:focus-visible { filter:brightness(1.35); outline:none; }
-.insp-modes { margin-top:8px; }
-.insp-modes .pm-row .pm { display:inline-grid; }
-.insp-modes .pm-row .pm-more { display:none; }
-.insp-modes .pm { height:30px; min-width:34px; }
 
 /* 4.23: Activity, at the bottom of the menu: quiet when idle, a few rows while things work, the full list on a click */
 .sh-activity { flex:none; min-width:0; margin:8px 0 0; padding:8px 8px 6px; border:1px solid #4a4134; border-radius:3px; background:#17140fcc; }
@@ -200,11 +195,6 @@ html[data-safe] #app { height:100%; }
 .disp-range output { min-width:42px; font-weight:700; }
 .disp-foot { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:8px; }
 /* 4.24: Songs' "Double-click plays" choice */
-.play-as { align-items:center; }
-.play-as .play-as-l { padding:0 6px 0 4px; font-size:11.5px; color:var(--ink-3); white-space:nowrap; }
-.play-as button { display:inline-flex; align-items:center; gap:5px; }
-.play-as button svg { width:13px; height:13px; fill:none; stroke:currentColor; stroke-width:1.9; }
-@container (max-width:1100px) { .play-as button span { display:none; } }
 .sh-activity.idle { padding:6px 8px; opacity:.8; }
 .sh-activity.idle .act-head { padding:0; }
 .sh-activity.idle:hover { opacity:1; }

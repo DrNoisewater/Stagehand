@@ -113,6 +113,8 @@ export class AudioEngine extends EventTarget {
     // a Windows device, and everything we hear is that much later.
     this.native = null; // { portFactory: () => Promise<MessagePort>, onRate: (rate) => void }
     this._nativeLag = 0;
+    this.alone = true; // the native engine has its speakers to itself: nothing else can use them (nativeUp)
+    this.nativeName = '';
     // 4.58: the song in the Quest headset's speakers instead: { onSong(samples, time), delay (s) }, or null
     this.headset = null;
     this.tap = null;
@@ -129,9 +131,18 @@ export class AudioEngine extends EventTarget {
   /** Send the mix to the native sound engine (or back to the normal output with null). */
   async routeToNative(route, latencySec = 0) {
     this.native = route || null;
+    this.alone = true; // (until it says otherwise)
+    this.nativeName = '';
     this.extraLatency = route ? Math.max(0, latencySec || 0) : 0;
     await this._applyRoute();
     this.dispatchEvent(new Event('route'));
+  }
+
+  /** The native engine is running: on which speakers, and does it have them to itself? */
+  nativeUp(name, alone) {
+    this.nativeName = name || '';
+    this.alone = !!alone;
+    this.dispatchEvent(new Event('sink'));
   }
 
   /** How much later than usual everything is heard: on its way through the native engine, or to the headset. */
@@ -325,6 +336,7 @@ export class AudioEngine extends EventTarget {
   async setSink(id) {
     this._hookPlug();
     this.sinkId = id || '';
+    this.dispatchEvent(new Event('sink'));
     if (this.native || this.headset) return; // the native engine (or the headset) owns the output for now
     if (this.ctx && this.ctx.setSinkId) await this.ctx.setSinkId(this.sinkId);
   }

@@ -13,6 +13,7 @@ import { createGhost } from './pianoghost.js';
 import { savedPart, keepPart, chartMark, hasPart, setPartState, takeAgain, listParts } from './piano-saved.js';
 import { api } from './api.js';
 import { on } from './store.js';
+import { want } from './pick.js';
 import { h, icon, showMenu, stemsLeft } from './ui.js';
 import { keyboard } from './midi.js';
 import { pianoSound, SOUNDS, FUNNY, SOUND_GROUPS } from './pianosound.js';
@@ -63,7 +64,7 @@ export const KEYS_SIZES = [
   ['49', '49 keys', 36, 84],
   ['fit', 'Only the keys this song uses', 0, 0],
 ];
-const DEFAULTS = { on: {}, level: 'medium', hands: 'both', look: 'both', colours: 'neon', glow: 'mid', backdrop: 'dark', size: '88', names: true, arranger: 'pianist', hear: true, wait: false };
+const DEFAULTS = { level: 'medium', hands: 'both', look: 'both', colours: 'neon', glow: 'mid', backdrop: 'dark', size: '88', names: true, arranger: 'pianist', hear: true, wait: false };
 const HANDS = [
   ['both', 'Both hands'],
   ['R', 'Right hand only'],
@@ -142,7 +143,7 @@ const isBlack = (m) => [1, 3, 6, 8, 10].includes(((m % 12) + 12) % 12);
  * parts { lead, rhythm, bass, lyrics, beats, length }; onShow(on): the
  * highway steps the neck aside (on) or brings it back.
  */
-export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, singerTrack, readerCalm = () => {}, watching = () => false }) {
+export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTrack, readerCalm = () => {}, watching = () => false }) {
   listParts();
   // 4.61: sheet music (a piece) has a level of its own: as written unless you pick an easier one
   const isPiece = () => !!(S.song && S.song.piece);
@@ -155,7 +156,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
   }
   const setPref = (k, v) => writePref(k === 'level' && isPiece() ? 'pieceLevel' : k, v);
   const levelName = (id) => (isPiece() && id === 'expert' ? 'As written' : (KEYS_LEVELS[id] || {}).name || '');
-  const chip = h('button.hw-chip.hw-mode.hw-keys-chip', { type: 'button', hidden: true });
+  const chip = h('button.hw-chip.hw-more.hw-keys-chip', { type: 'button', hidden: true, 'aria-haspopup': 'menu', title: 'Your piano: level, hands, look, sound, size, keyboard' });
   const view = h('div.hw-piano', { hidden: true, 'aria-hidden': 'true' });
   const sheetCv = h('canvas.pk-sheet');
   const fallCv = h('canvas.pk-fall');
@@ -235,12 +236,8 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
   let sentPart = null; // the part as the headset last got it
 
   function paintChip() {
-    chip.hidden = !S.song;
-    chip.setAttribute('aria-pressed', String(S.on));
-    chip.title = S.on ? 'Piano is on: level, hands, look, piano size, keyboard' : 'Piano: play this song on a keyboard plugged in by USB, from sheet music written from the song';
-    // always the same size, so nothing in the top bar jumps; lit, it opens its options
-    chip.classList.toggle('has-menu', S.on);
-    const html = `${icon('piano')}<span>Piano</span>${icon('chevron')}`;
+    chip.hidden = !S.song || !S.on;
+    const html = `<span>${levelName(prefs().level)}</span>${icon('chevron')}`; // your level, and all its options
     if (chip.__html !== html) chip.innerHTML = chip.__html = html;
   }
 
@@ -866,12 +863,6 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
   function turn(on) {
     if (!S.song) return;
     if (isPiece()) on = true; // (sheet music has nothing else to show)
-    if (!isPiece()) {
-      const map = { ...prefs().on };
-      if (on) map[S.song.id] = 1;
-      else delete map[S.song.id];
-      setPref('on', map);
-    }
     const was = S.on;
     S.on = !!on;
     paintChip();
@@ -1130,7 +1121,6 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
   });
 
   chip.onclick = () => {
-    if (!S.on) return onAsk ? onAsk() : turn(true);
     const r = chip.getBoundingClientRect();
     const check = (f) => () => (f() ? '✓' : '');
     const P = (k, v) => check(() => String(prefs()[k]) === String(v));
@@ -1142,6 +1132,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
       if (String(prefs()[k]) === String(v)) return;
       log(false);
       setPref(k, v);
+      paintChip();
       pick();
     };
     const look = (k, v) => () => (setPref(k, v), paintLook());
@@ -1186,7 +1177,6 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
       },
       '-',
       isPiece() || !S.arr ? null : { label: 'Write this part again', title: 'Listens to the singer and writes the whole part from the start. The saved one is kept until the new one is ready', onClick: () => (log(false), prepare({ fresh: true })) },
-      isPiece() ? null : { label: 'Stop playing piano', icon: 'x', onClick: () => turn(false) },
     ]);
   };
   /** The piano size changed: the same part, the same score, a different keyboard drawn. */
@@ -1210,6 +1200,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
     if (k === 'level' || k === 'hands') {
       log(false);
       setPref(k, v);
+      paintChip();
       return pick();
     }
     setPref(k, v);
@@ -1496,8 +1487,8 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
       const top = line + 1;
       const kH = p.black ? kh * 0.62 : kh - 1;
       const hot = keyCol(m);
-      const want = sounding.get(m);
-      const lit = hot || (want && want.base);
+      const due = sounding.get(m);
+      const lit = hot || (due && due.base);
       if (!p.black) {
         const kg = g.createLinearGradient(0, top, 0, top + kH);
         kg.addColorStop(0, '#fbf9f4');
@@ -1687,7 +1678,7 @@ export function createKeys({ root, stage, parts, onShow, onAsk, notesFromStem, s
       S.failed = S.why = '';
       S.split = null;
       S.made = null;
-      S.on = !!(song && (song.piece || prefs().on[song.id]));
+      S.on = !!(song && (song.piece || want().i === 'piano'));
       paintChip();
       paintWhich();
       if (live()) begin();

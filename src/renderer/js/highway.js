@@ -44,6 +44,7 @@ import { stemCard, loadUnmixer, unmixerReady } from './stemcard.js';
 import { StruggleWatch, nearestPick } from './struggle.js';
 import { createHitFx, HIT_LEVELS, HIT_ROWS, hitFeel, wayOf, streakStep, hearHold } from './hitfx.js';
 import { createGhostMenu } from './ghostmenu.js';
+import { createMixer } from './mixer.js';
 import { pianoSound } from './pianosound.js';
 import { state, on, splitFirst, setPage } from './store.js';
 import { createClassicHighway } from './highway-classic.js';
@@ -54,7 +55,8 @@ import { openNeckView, neckOpen } from './neckview.js';
 import { paintSpeedChip, openSpeedPopover, createRepeatBar } from './speedpop.js';
 import { openToneMenu } from './tonemenu.js';
 import { createSing, notesFromStem, singerTrack, readerCalm } from './singlane.js';
-import { createKeys, keysPrefs } from './keys.js';
+import { createKeys } from './keys.js';
+import { want, picked, setPick, playingAs, pickOf, instrumentOf, canPlay, INSTRUMENTS } from './pick.js';
 import { loadPianoParts } from './piano-solo.js';
 
 const STRING = ['#ff4b55', '#ffcf3a', '#3da5ff', '#ff9a3c', '#45d07c', '#b67dff'];
@@ -169,12 +171,17 @@ export function createHighway(stage) {
   // 4.18: every page of Stagehand is one click away from the highway (the song keeps playing)
   const goBtn = h('button.hw-chip.hw-go icon-only'.replace(' icon-only', '.icon-only'), { type: 'button', title: 'Go to another page of Stagehand', 'aria-label': 'Go to another page', 'aria-haspopup': 'menu', html: icon('grid') });
   const titleBox = h('div.hw-title');
-  const parts = h('div.hw-parts');
+  // what you play: one button with every part, the piano and only the words; Vocals on or off beside it. Each has its
+  // options (level and the rest) at its end while it's on
+  const instBtn = h('button.hw-chip.hw-inst', { type: 'button', 'aria-haspopup': 'menu', title: 'What you play. The song carries on' });
+  const instBox = h('div.hw-split.hw-parts', null, instBtn);
+  const voiceBtn = h('button.hw-chip.hw-voice', { type: 'button' });
+  const voiceBox = h('div.hw-split.hw-voices', null, voiceBtn);
   const playAlong = h('button.hw-chip', { type: 'button' });
   // Watch: sit back with the song; every note lights up as if played, nothing is scored
   // your own part or riff on screen: fix its chart (charteditor.js), and the highway picks up the changes
   const editBtn = h('button.hw-chip', { type: 'button', title: 'Check and fix this chart', html: `${icon('edit')}<span>Edit chart</span>`, hidden: true });
-  const watchBtn = h('button.hw-chip', { type: 'button', title: 'Watch: every note lights up as it’s played, nothing is scored', html: `${icon('eye')}<span>Watch</span>` });
+  const watchBtn = h('button.hw-chip.hw-watch', { type: 'button', title: 'Watch: every note lights up as it’s played, nothing is scored', html: `${icon('eye')}<span>Watch</span>` });
   // the little arrow beside Watch: Play song on highway (the usual Watch) or Watch on real guitar (the 3D neck)
   const watchMore = h('button.hw-chip.hw-more', { type: 'button', title: 'More ways to watch', 'aria-label': 'More ways to watch', 'aria-haspopup': 'menu', html: icon('chevron') });
   const watchBox = h('div.hw-split', null, watchBtn, watchMore);
@@ -219,7 +226,7 @@ export function createHighway(stage) {
   const rep = stage.repeat || createRepeat({ engine: stage.engine, setLoop: (l) => stage.setLoop(l), getLoop: () => (stage.getLoop ? stage.getLoop() : null) });
   speedChip.onclick = () => openSpeedPopover(speedChip, { engine: stage.engine, repeat: rep });
   const transport = h('div.hw-transport', null, playBtn, time, speedChip);
-  top.append(back, goBtn, titleBox, transport, h('span.grow'), score, h('span.grow'), views, parts, editBtn, watchBox, vrChip(), playAlong, rigBox);
+  top.append(back, goBtn, titleBox, transport, h('span.grow'), score, h('span.grow'), views, instBox, voiceBox, editBtn, watchBox, vrChip(), playAlong, rigBox);
   const msg = h('div.hw-msg', { hidden: true });
   // what the song is doing when it isn't playing yet: loading, waiting for stems, or failed (with a way out)
   const statusBox = h('div.hw-status', { hidden: true, role: 'status' });
@@ -238,14 +245,15 @@ export function createHighway(stage) {
   const sing = createSing({
     root,
     stage,
-    onLeave: () => playAs('guitar'),
-    onAsk: (mode) => playAs(mode),
+    onVocals: (on) => choose({ v: on }),
+    onChange: () => paintModes(),
+    onLeave: () => choose({ i: guitarPart() }),
     onKaraoke: (on) => {
       root.classList.toggle('hw-karaoke', on);
       asideChanged();
     },
   });
-  parts.after(sing.chip, sing.kchip);
+  voiceBox.append(sing.chip);
   H.sing = sing; // tests
   // 4.15: Piano, an add-on. Off until its chip is pressed: then the neck steps aside for sheet music and
   // falling notes written from the song, played on a keyboard plugged in by USB.
@@ -256,7 +264,6 @@ export function createHighway(stage) {
     notesFromStem: (song, lyrics, opts) => notesFromStem(song, lyrics.map((w) => ({ t: w.t, d: w.d || 0.3 })), stage.engine, opts),
     singerTrack: (song, opts) => singerTrack(song, stage.engine, opts),
     readerCalm,
-    onAsk: () => playAs('piano'),
     watching: () => !!prefs.watch, // 4.51: Watch plays the piano part for you
     onShow: (on) => {
       root.classList.toggle('hw-keys-on', on);
@@ -264,17 +271,20 @@ export function createHighway(stage) {
       renderStatus();
     },
   });
-  sing.kchip.after(keys.chip);
+  instBox.append(keys.chip);
   H.keys = keys; // tests
   /** The guitar steps aside (karaoke, or piano): no neck, no guitar score. */
   const aside = () => sing.karaoke || keys.active;
   /**
    * 4.18: one way to change what you're playing, from anywhere on the highway:
-   * 'guitar' (the part showing, or the part given), 'sing' (beside your part), 'karaoke', 'piano'.
+   * 'guitar' (the part showing, or the part given), 'karaoke' (only the words), 'piano'. vocals: your voice with it, on
+   * or off (left out: as it was). 'sing' is the guitar with your voice.
    * Whatever was on steps aside by itself; the song keeps playing.
    */
-  async function playAs(mode, partId = null) {
+  async function playAs(mode, partId = null, vocals) {
     if (!H.song || H.training || trainSnap) return;
+    const part = mode === 'guitar' || mode === 'sing' ? (H.parts || []).find((p) => p.id === partId) || H.tab : null;
+    playingAs({ i: mode === 'piano' ? 'piano' : mode === 'karaoke' ? 'voice' : typeOf(part), v: mode === 'sing' ? true : vocals ?? want().v });
     switching = true; // one mode steps aside before the next steps in: look once, at the end
     try {
       await switchTo(mode, partId);
@@ -287,17 +297,15 @@ export function createHighway(stage) {
   async function switchTo(mode, partId) {
     if (mode === 'piano') {
       sing.setKaraoke(false);
+      sing.turn(want().v);
       keys.turn(true);
     } else if (mode === 'karaoke') {
       keys.turn(false);
       if (!sing.setKaraoke(true)) toast({ title: 'No words to sing', message: 'This song has no lyrics in it.', kind: 'info' });
-    } else if (mode === 'sing') {
-      keys.turn(false);
-      sing.setKaraoke(false);
-      sing.turn(true);
     } else {
       keys.turn(false);
       sing.setKaraoke(false);
+      sing.turn(want().v);
       if (partId && !(H.tab && H.tab.id === partId)) {
         await loadSong(H.song, partId);
         H.cam.ready = false;
@@ -306,11 +314,61 @@ export function createHighway(stage) {
     paintModes();
   }
   H.playAs = playAs; // tests
-  /** The part buttons light only while the guitar (or bass) is what's showing. */
-  function paintModes() {
-    const on = !aside();
-    for (const b of parts.children) b.setAttribute('aria-pressed', String(on && !!H.tab && b.dataset.id === H.tab.id));
+  const typeOf = (p) => (p && ['rhythm', 'bass'].includes(p.type) ? p.type : 'lead');
+  const guitarPart = () => (['lead', 'rhythm', 'bass'].includes(prefs.part) ? prefs.part : 'lead');
+  /** You picked something here: it's your choice everywhere from now on. partId: one part of several of its kind. */
+  function choose(p, partId = null) {
+    setPick(p);
+    if (!('i' in p)) {
+      playingAs({ ...want(), v: p.v });
+      if (!sing.karaoke) sing.turn(p.v);
+      return paintModes();
+    }
+    if (p.i === 'piano') return playAs('piano');
+    if (p.i === 'voice') return playAs('karaoke');
+    const part = (H.parts || []).find((x) => x.id === partId) || (H.parts || []).find((x) => !x.bonus && (x.type === p.i || (p.i === 'lead' && x.type === 'combo')));
+    return playAs('guitar', part ? part.id : null);
   }
+  H.choose = choose; // the headset's part buttons, and tests
+  /** What the two buttons say: what's really showing. */
+  function paintModes() {
+    const t = H.tab;
+    const only = sing.karaoke;
+    const i = only ? 'voice' : keys.active ? 'piano' : typeOf(t);
+    const [, name, , ic] = instrumentOf(i);
+    const own = !aside() && t && (t.mine || t.bonus || (H.parts || []).filter((p) => typeOf(p) === i).length > 1);
+    setHtml(instBtn, 'inst', `${icon(ic)}<span>${esc(own ? t.name : name)}</span>${icon('chevron')}`);
+    instBtn.setAttribute('aria-label', `Playing: ${name}. Pick another`);
+    const words = !!(t && t.lyrics && t.lyrics.length);
+    const on = only || (sing.active && words);
+    voiceBox.hidden = only; // (it is the vocals)
+    voiceBtn.disabled = !words;
+    voiceBtn.setAttribute('aria-pressed', String(on));
+    setHtml(voiceBtn, 'voice', `${icon('mic')}<span>${words ? `Vocals ${on ? 'on' : 'off'}` : 'No words'}</span>`);
+    voiceBtn.title = !words ? 'This song has no words in it' : on ? 'You sing too. Click to only play' : 'Click to sing too, into a microphone, while you play';
+    mixer.paint();
+    (only ? instBox : voiceBox).append(sing.chip); // its options sit with whichever button it belongs to
+  }
+  voiceBtn.onclick = () => choose({ v: !sing.active });
+  instBtn.onclick = () => {
+    const r = instBtn.getBoundingClientRect();
+    const s = state.songs.get(H.song && H.song.id) || H.song;
+    if (!s) return;
+    const at = sing.karaoke ? 'voice' : keys.active ? 'piano' : H.tab && H.tab.id;
+    const strings = (H.parts || []).map((p) => {
+      const [, name, , ic] = instrumentOf(typeOf(p));
+      const usual = !p.mine && !p.bonus && H.parts.filter((x) => typeOf(x) === typeOf(p)).length === 1;
+      return { label: usual ? name : p.name, icon: p.mine ? 'record' : ic, hint: at === p.id ? '✓' : '', title: p.mine ? 'Charted from your own take' : '', onClick: () => choose({ i: typeOf(p) }, p.id) };
+    });
+    const kinds = (H.parts || []).map(typeOf);
+    // (one kind of guitar part is enough: a song with only a lead part isn't missing its rhythm)
+    const gone = kinds.includes('bass') ? [] : [{ label: 'Bass (not in this file)', icon: 'guitar', disabled: true }];
+    const rest = INSTRUMENTS.filter(([k]) => k === 'piano' || k === 'voice').map(([k, name, , ic]) => {
+      const ok = canPlay(s, k);
+      return { label: ok ? name : `${name} (not in this file)`, icon: ic, hint: at === k ? '✓' : '', disabled: !ok, onClick: () => choose({ i: k }) };
+    });
+    showMenu(r.left, r.bottom + 6, [{ heading: true, label: 'Play on' }, ...strings, ...gone, ...rest]);
+  };
   let wasAside = false;
   /** Karaoke or Piano came on or went away. */
   function asideChanged() {
@@ -365,8 +423,13 @@ export function createHighway(stage) {
     // 4.16: for the Quest companion's highway (the same venue, string order, and whether the neck stepped aside)
     venue: () => H.decorVenue || VENUE_ALIAS[prefs.venue] || prefs.venue || 'warehouse', lowTop: () => prefs.lowTop !== false, aside: () => !!aside(), piano: () => (keys.active ? keys.part() : null), keys,
     // 4.61: for the headset: the words' lines, and the notes just heard right (before they are scored)
+    playPart: (id) => { const p = (H.parts || []).find((x) => x.id === id); return !!p && (choose({ i: typeOf(p) }, id), true); }, // the headset picked a part
     lyrics: () => (prefs.lyrics !== false ? H.lyricLines || [] : []), heard: () => H.hits || [] };
   const extras = createPerformanceTools({root,top,stage,H,rig});
+  // the song and what you play, how loud and on which speakers (mixer.js); on the piano it takes the guitar's place in the bar
+  const mixer = createMixer(root, { who: () => (sing.karaoke ? null : keys.active ? 'piano' : instrument() === 'bass' ? 'bass' : 'guitar') });
+  H.mixer = mixer; // tests
+  rigBox.after(mixer.chip);
   top.append(mixBtn); // after Tools: the last thing in the top bar
   const practiceCheckpoint = () => window.__shPractice && window.__shPractice.checkpoint();
   const ctx = canvas.getContext('2d');
@@ -1629,6 +1692,8 @@ export function createHighway(stage) {
     document.getElementById('app').classList.add('under-highway');
     api.app.fullscreen(true).catch(() => {});
     H.cam.ready = false;
+    // what it opens as is known before its notes are read, so nothing starts and stops again
+    playingAs(state.karaokeNext === song.id ? { i: 'voice' } : state.modeNext && state.modeNext.id === song.id ? pickOf(state.modeNext) : null);
     if (!H.song || H.song.id !== song.id || !H.tab) await loadSong(song);
     else applyPlayAlong();
     resize();
@@ -1651,8 +1716,7 @@ export function createHighway(stage) {
       state.modeNext = null;
       if (m.id === song.id) {
         const p = m.part ? (H.parts || []).find((x) => !x.bonus && (x.type === m.part || (m.part === 'lead' && x.type === 'combo'))) : null;
-        if (p && m.mode === 'sing') playAs('guitar', p.id).then(() => playAs('sing'));
-        else playAs(m.mode, p ? p.id : null);
+        playAs(m.mode, p ? p.id : null, m.vocals);
       }
     }
     wasAside = aside();
@@ -1670,6 +1734,8 @@ export function createHighway(stage) {
     if (neck) neck.close();
     closeTraining();
     H.open = false;
+    playingAs(null);
+    mixer.setOpen(false);
     sing.setOpen(false);
     keys.setOpen(false);
     extras.close();
@@ -1722,8 +1788,9 @@ export function createHighway(stage) {
       H.scoringShift=tuneShift.st=rig.dropAmount();
       H.targets = buildTargets(H.tab);
       H.lyricLines = lyricLines(H.tab.lyrics, { written: !!song.piece });
-      sing.setSong(song, H.tab.lyrics || []);
+      sing.setSong(song, song.piece ? [] : H.tab.lyrics || []);
       keys.setSong(song);
+      paintModes();
       showMsg(null);
       applyPlayAlong();
       resetJudge();
@@ -1750,7 +1817,7 @@ export function createHighway(stage) {
   /** Is this song on the piano, or about to open there? */
   function onPiano(id) {
     if (state.modeNext && state.modeNext.id === id) return state.modeNext.mode === 'piano';
-    return keys.songId === id ? keys.active : !!(keysPrefs().on || {})[id];
+    return keys.songId === id ? keys.active : want().i === 'piano';
   }
   /** The panel in the middle when the song can't play yet, and why. */
   function renderStatus() {
@@ -1844,8 +1911,9 @@ export function createHighway(stage) {
   on('stage-phase', () => mixSplitMoved()); // (the stems finished loading)
 
   function pickPart() {
-    const want = prefs.part || 'lead';
-    const p = H.parts.find((x) => x.type === want && !x.bonus) || H.parts.find((x) => x.type === want) || (want === 'lead' ? H.parts.find((x) => x.type === 'combo') : null) || H.parts[0];
+    const i = want().i;
+    const kind = ['lead', 'rhythm', 'bass'].includes(i) ? i : guitarPart();
+    const p = H.parts.find((x) => x.type === kind && !x.bonus) || H.parts.find((x) => x.type === kind) || (kind === 'lead' ? H.parts.find((x) => x.type === 'combo') : null) || H.parts[0];
     return p && p.id;
   }
 
@@ -2193,8 +2261,9 @@ export function createHighway(stage) {
       updateHud(H.clock);
       updateMixLevels();
       ghost.frame();
-      sing.hold(!!H.training || keys.active); // the timing check's own song isn't for singing; piano has its own lane
-      if (sing.active && !H.training && !keys.active) sing.frame(H.clock, vis, eng.playing, eng.speed || 1);
+      const held = !!H.training || (keys.active && keys.state.loading); // the timing check's own song isn't for singing; a piano part being written has the stage
+      sing.hold(held);
+      if (sing.active && !held) sing.frame(H.clock, vis, eng.playing, eng.speed || 1);
       if (keys.active && !H.training) keys.frame(H.clock, vis, eng.playing, eng.speed || 1);
       H.raf = requestAnimationFrame(step);
     };
@@ -4046,18 +4115,7 @@ export function createHighway(stage) {
     const t = H.tab;
     setHtml(titleBox, 'title', H.song ? `<b>${esc(H.song.title)}</b><span>${esc(H.song.artist)}${t ? ` · ${esc(t.tuningName || '')}${t.capo ? `, capo ${t.capo}` : ''}` : ''}</span>` : '');
     setHtml(capoBox, 'capo', t && t.capo > 0 ? `<b>Requires capo</b><span>${esc(capoLabel(t.capo))}${t.name ? ` · ${esc(t.name)}` : ''}</span>` : '');
-    const partsKey = JSON.stringify([t && t.id, aside(), instrument(), H.parts.map((p) => [p.id, p.name, p.type])]);
-    if (changed('parts', partsKey)) parts.innerHTML = '';
-    for (const p of parts.firstChild ? [] : H.parts) {
-      const b = h('button.hw-chip', { type: 'button', 'aria-pressed': String(!!(t && t.id === p.id) && !aside()), text: p.name, title: p.mine ? `${p.name}: charted from your own take` : `Play the ${String(p.name).toLowerCase()} part on your ${p.type === 'bass' ? 'bass' : 'guitar'}` });
-      if (p.mine) {
-        b.dataset.mine = '';
-        b.innerHTML = `${icon('record')}<span>${esc(p.name)}</span>`; // your own part: a red record mark
-      }
-      b.dataset.id = p.id;
-      b.onclick = () => playAs('guitar', p.id);
-      parts.append(b);
-    }
+    paintModes();
     const hasStems = stage.stems().length > 0;
     watchBtn.setAttribute('aria-pressed', String(!!prefs.watch));
     watchMore.setAttribute('aria-pressed', String(!!prefs.watch));

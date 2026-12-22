@@ -2116,6 +2116,10 @@ html[data-decoration='reduced'] .guitar-card .gc-cable { display: none; }
 .hw-sing .sw-words { justify-content: center; }
 .highway.hw-repeating .hw-sing { top: 142px; }
 .hw-sing[hidden] { display: none; }
+/* singing with the piano: the lane sits where the words are, under the sheet music (or at the top without it) */
+.highway.hw-keys-on .hw-sing { top: calc(92px + clamp(190px, 30vh, 300px) + 92px); width: min(66vw, 1040px); }
+.highway.hw-keys-on.hw-repeating .hw-sing { top: calc(138px + clamp(190px, 30vh, 300px) + 92px); }
+.highway.hw-keys-on:has(.hw-piano[data-look='fall']) .hw-sing { top: 168px; }
 .highway:has(.hw-card:not([hidden])) .hw-sing { visibility: hidden; } /* the score card sits there */
 .hw-sing canvas { display: block; width: 100%; height: 124px; }
 /* the lane is a road case like the rest of the stage: dark panel, a gold rim, screws in the corners */
@@ -2195,6 +2199,7 @@ body:has(> .highway:not([hidden])) :is(.hw-opts, .hw-card, .speed-pop, .rep-bar,
 /* 4.15 piano (an add-on): sheet music on a road case up top, glowing notes falling onto a keyboard below */
 
 .highway.hw-keys-on .hw-score { visibility: hidden; }
+.highway.hw-keys-on .hw-rig { display: none; } /* (the mixer has the piano's volume) */
 .hw-piano { position: absolute; left: 0; right: 0; top: 92px; bottom: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 14px; pointer-events: none; }
 .highway.hw-repeating .hw-piano { top: 138px; }
 .hw-piano[hidden] { display: none; }
@@ -2265,7 +2270,6 @@ body:has(> .highway:not([hidden])) :is(.hw-opts, .hw-card, .speed-pop, .rep-bar,
 .hw-top .hw-title { flex-shrink: 0; max-width: 180px; }
 .hw-top .hw-score { min-width: 0; overflow: hidden; flex-shrink: 3; }
 @media (max-width: 1440px) { .hw-top .hw-score > b + span { display: none; } }
-@media (max-width: 1340px) { .hw-keys-chip > span, .hw-sing-chip > span { display: none; } }
 
 /* 4.16: Settings › Quest headset */
 .quest-card { margin: 4px 0 12px; padding: 14px 16px; border-radius: 12px; background: var(--deck-2); border: 1px solid var(--rule); display: grid; gap: 12px; }
@@ -2295,16 +2299,17 @@ body:has(.highway:not([hidden])) .menu { border-radius: 10px; border-color: #6d5
 body:has(.highway:not([hidden])) .menu button.hot { background: #3a332b; color: #ffe4a0; }
 body:has(.highway:not([hidden])) .menu .label { color: #a99e8c; text-transform: uppercase; letter-spacing: 0.08em; font-size: 10.5px; font-weight: 800; }
 
-/* 4.18 what you're playing, one row on the highway: the parts, Sing, Karaoke, Piano. Always there and
-   always the same size, so the top bar never jumps; the one that's on is lit and opens its options. */
-.hw-mode svg:last-child { width: 11px; height: 11px; margin-left: -2px; opacity: 0; }
-.hw-mode.has-menu svg:last-child { opacity: 0.75; }
-.hw-mode.dim { opacity: 0.45; }
-.hw-parts { margin-right: 2px; }
+/* what you're playing, on the highway: the instrument button and Vocals on or off, each with its options at its end */
+.hw-inst, .hw-voice { white-space: nowrap; }
+.hw-inst svg:last-child { width: 11px; height: 11px; margin-left: -2px; opacity: 0.75; }
+.hw-split:not(:has(.hw-more:not([hidden]))) .hw-chip:first-child { border-radius: 16px; }
+.hw-voices[hidden] { display: none; }
+.hw-voice:disabled { opacity: 0.45; cursor: default; }
+.hw-parts, .hw-voices { margin-right: 2px; }
+.hw-parts .hw-more, .hw-voices .hw-more { gap: 5px; }
 .hw-go { margin-left: 2px; }
-.highway.hw-training :is(.hw-mode, .hw-go) { display: none !important; }
-@media (max-width: 1500px) { .hw-mode > span { display: none; } .hw-mode { padding-left: 9px; padding-right: 7px; gap: 2px; } }
-@media (max-width: 1340px) { .hw-keys-chip > span, .hw-sing-chip > span { display: none; } }
+.highway.hw-training :is(.hw-voices, .hw-go) { display: none !important; }
+@media (max-width: 1440px) { .hw-keys-chip > span, .hw-sing-chip > span { display: none; } }
 
 /* 4.18 piano, the dark look (like the piano videos): the stage steps back, the sheet sits on dark glass */
 .highway.hw-keys-dark .hw-canvas { visibility: hidden; }
@@ -2408,9 +2413,6 @@ button.sg-label:hover { color: var(--ink); }
 .sg-top .sg-name { font-size: 11.5px; }
 .sg-top.sg-bare .sg-slot:not(.vacant) { flex-direction: row; align-items: center; justify-content: center; height: 28px; padding: 0; }
 .sg-top.sg-bare .sg-slot:not(.vacant) .sg-k { height: 20px; font-size: 11.5px; }
-/* 4.44: the parts (Lead, Rhythm, Bass…) on the left, the ways to play (Sing & play, Karaoke, Piano, Watch…) apart on the right */
-.hw-chip.hw-sing-chip { margin-left: 30px; position: relative; overflow: visible; }
-.hw-chip.hw-sing-chip::before { content: ''; position: absolute; left: -16px; top: 18%; bottom: 18%; width: 2px; border-radius: 1px; background: var(--rule, #3b4248); pointer-events: none; }
 /* 4.48: Enter VR on the highway; glows when a headset is connected */
 .hw-chip.hw-vr svg { width: 18px; height: 18px; }
 .hw-chip.hw-vr.live { color: #1a1206; background: var(--tungsten, #ffb547); box-shadow: 0 0 14px rgba(255, 181, 71, .55); }
@@ -2454,4 +2456,80 @@ button.sg-label:hover { color: var(--ink); }
 .dv-cfnow { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 18px; }
 .dv-cfnow span { color: var(--text-dim, #fff9); font-size: 13px; }
 /* 4.61: a piece of sheet music on the highway: only the piano, so no guitar parts and no singing to pick */
-.highway.hw-piece :is(.hw-parts, .hw-sing-chip, .hw-karaoke-chip) { display: none; }
+.highway.hw-piece :is(.hw-inst, .hw-voices) { display: none; }
+.highway.hw-piece .hw-parts .hw-more { border-radius: 16px; }
+
+/* the one instrument selector (Songs, a song's details): an instrument that opens a list, and Vocals on or off */
+.pick { display: inline-flex; gap: 6px; }
+.pick .btn { height: 32px; padding: 0 11px; display: inline-flex; align-items: center; gap: 7px; font-weight: 650; white-space: nowrap; }
+.pick .btn svg { width: 14px; height: 14px; flex: none; }
+.pick .btn svg:last-child:not(:first-child) { width: 10px; height: 10px; opacity: 0.7; }
+.pick .pick-inst { border-color: color-mix(in srgb, var(--tungsten) 55%, transparent); }
+.pick .pick-voice { color: var(--ink-3); }
+.pick .pick-voice[aria-pressed='true'] { color: var(--ink); border-color: var(--gel-vocals, #33c8e0); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gel-vocals, #33c8e0) 45%, transparent); }
+.pick .btn:disabled { opacity: 0.55; cursor: default; }
+@container (max-width: 760px) { .pick .pick-voice span { display: none; } }
+.insp-pick { margin: 12px 0 4px; display: grid; gap: 8px; }
+.insp-pick .pick { display: flex; }
+.insp-pick .pick .btn { height: 34px; }
+.insp-pick .pick-inst { flex: 1.3; justify-content: flex-start; }
+.insp-pick .pick-inst svg:last-child { margin-left: auto; }
+.insp-pick .pick-voice { flex: 1; justify-content: center; }
+.insp-pick .insp-play { margin: 0; }
+.pick-state { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12.5px; color: var(--ink-2); }
+.pick-state[hidden], .pick-note[hidden] { display: none; }
+.pick-state > i { width: 8px; height: 8px; border-radius: 50%; background: #7a7468; flex: none; }
+.pick-state[data-state='ready'] > i { background: #45d07c; box-shadow: 0 0 7px #45d07c88; }
+.pick-state[data-state='creating'] > i { background: var(--tungsten); box-shadow: 0 0 7px var(--tungsten); animation: pick-breathe 1.4s ease-in-out infinite alternate; }
+.pick-state[data-state='attention'] > i { background: #ff6b57; }
+.pick-state small { flex: 1 0 100%; color: var(--ink-3); font-size: 11.5px; line-height: 1.4; }
+.pick-note { font-size: 12px; line-height: 1.45; color: var(--ink-3); padding-left: 9px; border-left: 2px solid color-mix(in srgb, var(--tungsten) 60%, transparent); }
+.pick-link { padding: 0; border: 0; background: none; color: var(--tungsten); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.pick-link:hover { filter: brightness(1.2); }
+@keyframes pick-breathe { from { opacity: 0.45; } to { opacity: 1; } }
+html[data-calm='true'] .pick-state > i { animation: none; }
+/* on every row, the one you last picked is lit */
+html[data-pick='lead'] .pm-lead:not(.none), html[data-pick='rhythm'] .pm-rhythm:not(.none), html[data-pick='bass'] .pm-bass:not(.none), html[data-pick='piano'] .pm-piano:not(.none), html[data-pick='voice'] .pm-voice:not(.none) { background: color-mix(in srgb, currentColor 20%, #211d18); border-color: currentColor; }
+
+/* the mixer on the play screen: the song and what you play (mixer.js) */
+.hw-mixer { position: absolute; z-index: 6; width: 344px; padding: 14px 16px 12px; border-radius: 8px; background: linear-gradient(180deg, #2b2621f7, #191613f7); border: 1px solid #6d5d44; box-shadow: 0 18px 44px #000c; color: var(--ink); font-size: 12.5px; }
+.hw-mixer[hidden] { display: none; }
+.mx-x { position: absolute; right: 8px; top: 8px; width: 26px; height: 26px; border: 0; border-radius: 6px; background: none; color: var(--ink-3); display: grid; place-items: center; cursor: pointer; }
+.mx-x:hover { color: var(--ink); background: #ffffff12; }
+.mx-x svg { width: 13px; height: 13px; }
+.mx-strip { display: grid; gap: 8px; padding-bottom: 12px; --gel: var(--tungsten, #ffb547); }
+.mx-strip + .mx-strip { padding-top: 12px; border-top: 1px solid #ffffff14; }
+.mx-you { --gel: #b98cff; }
+.mx-strip [hidden], .mx-strip[hidden], .mx-balance[hidden] { display: none; }
+.mx-head { display: flex; align-items: baseline; gap: 10px; padding-right: 24px; }
+.mx-head b { font-size: 14px; }
+.mx-keys { margin-left: auto; font-size: 11.5px; color: var(--ink-3); max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mx-keys::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; background: #6b655a; }
+.mx-keys.on::before { background: #45d07c; }
+.mx-keys.hit::before { animation: mx-hit 0.35s ease-out; }
+@keyframes mx-hit { from { box-shadow: 0 0 0 5px #45d07c66; } to { box-shadow: 0 0 0 0 #45d07c00; } }
+.mx-row { display: flex; align-items: center; gap: 10px; }
+.mx-mute { flex: none; width: 30px; height: 30px; border-radius: 6px; border: 1px solid #ffffff1f; background: #ffffff0a; color: var(--ink); display: grid; place-items: center; cursor: pointer; }
+.mx-mute[aria-pressed='true'] { color: #ff8a75; border-color: #ff8a7566; }
+.mx-mute svg { width: 15px; height: 15px; }
+.mx-fader { flex: 1; min-width: 0; display: grid; gap: 5px; }
+.mx-level { width: 100%; margin: 0; accent-color: var(--gel); }
+.mx-live { display: block; height: 4px; border-radius: 2px; background: #ffffff12; overflow: hidden; }
+.mx-live > i { display: block; height: 100%; background: var(--gel); transform: scaleX(0); transform-origin: left; transition: transform 90ms linear; }
+.mx-num { flex: none; width: 24px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.silent .mx-num, .silent .mx-level { opacity: 0.45; }
+.mx-on { flex: none; color: var(--ink-3); }
+.mx-out { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.mx-out span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mx-out i, .mx-out svg { width: 10px; height: 10px; flex: none; }
+.mx-test { flex: none; }
+.mx-from { justify-self: start; }
+.mx-from button { height: 26px; }
+.mx-note, .mx-balance { margin: 0; line-height: 1.45; color: var(--ink-3); font-size: 12px; }
+.mx-note.warn { color: #ffc76b; }
+.mx-balance { padding-top: 10px; border-top: 1px solid #ffffff14; color: var(--ink-2); }
+@media (max-width: 1760px) { .hw-mixer-chip > span { display: none; } }
+/* both on: Watch and VR keep their icons, so nothing runs off the end */
+@media (max-width: 1760px) { .hw-top:has(.hw-voices .hw-more:not([hidden])) :is(.hw-watch, .hw-vr) > span { display: none; } }
+/* what you play, above the song list */
+.pick-l { align-self: center; font-size: 12px; color: var(--ink-3); white-space: nowrap; }

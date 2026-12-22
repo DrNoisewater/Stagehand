@@ -1,4 +1,4 @@
-import { modesStrip } from './playmodes.js';
+import { songPick } from './playmodes.js';
 /** Right pane: song details, metadata editor (single and batch). */
 import { artImg, harvest } from './artkeep.js';
 import { api } from './api.js';
@@ -74,13 +74,8 @@ function renderOne(s) {
   harvest(root);
   root.innerHTML = '';
   const c = cover(s);
-  // 4.14: three buttons on the cover: sing it, play along (stems start splitting), just play it
+  // two buttons on the cover: play along (stems start splitting), just play it
   const btns = h('div.insp-cover-btns');
-  if ((s.arrangements || []).some((a) => a.type === 'vocals' || a.type === 'jvocals')) {
-    const sing = h('button.cv-btn.cv-sing', { type: 'button', title: 'Sing it (Karaoke)', 'aria-label': 'Sing it (Karaoke)', html: icon('mic') });
-    sing.onclick = () => actions.playKaraoke(s.id);
-    btns.append(sing);
-  }
   const phase = actions.stemPhase(s);
   const hw = h('button.cv-btn.cv-along', {
     type: 'button',
@@ -89,10 +84,6 @@ function renderOne(s) {
     html: icon('highway'),
   });
   hw.onclick = () => actions.playAlongWithStems(s.id);
-  // 4.18: and on piano
-  const pno = h('button.cv-btn.cv-piano', { type: 'button', title: 'Play it on piano', 'aria-label': 'Play it on piano', html: icon('piano') });
-  pno.onclick = () => actions.playAs(s.id, 'piano');
-  btns.append(pno);
   const play = h('button.play', { type: 'button', title: 'Play', 'aria-label': 'Play', html: icon('play') });
   play.onclick = () => actions.playSong(s.id, { autoplay: true });
   btns.append(hw, play);
@@ -109,12 +100,9 @@ function renderOne(s) {
   if (s.album) albumLine.append(h('span', { text: s.album }));
   if (s.year) albumLine.append(h('span', { text: String(s.year) }));
   root.append(albumLine);
-  const along = h('button.btn.glow-primary', { type: 'button', html: `${icon('play')}<span>Play along</span>`, title: 'Play it on the note highway' });
-  along.onclick = () => actions.playAlong(s.id);
   const listen = h('button.btn.soft', { type: 'button', text: 'Just listen', title: 'Play it here; the bottom bar has the controls' });
   listen.onclick = () => actions.playSong(s.id, { autoplay: true });
-  root.append(h('div.insp-play', null, along, listen));
-  root.append(modesStrip(s)); // 4.23: the same ways to play it as on its row
+  root.append(songPick(s, listen)); // what you play it on, and Play
 
   const fav = !!(s.user && s.user.fav);
   const row = h('div.insp-actions');
