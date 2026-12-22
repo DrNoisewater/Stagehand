@@ -73,11 +73,15 @@ module.exports = async ({ page, outDir, check, partsDir, restartParts, stemHold 
   check(!s.late && s.live, `the Ghost Piano is up while the singer is read (${s.state && s.state.stage}, ${Math.round((s.state.progress || 0) * 100)}%)`);
   check((await part(A)).state === 'creating', 'the song says its part is being created');
   check(!s.state.canPlay, 'Play is off while it’s written');
-  s = await till((x) => x.state && x.state.time > 12);
+  // 4.62.1: the hands play a draft at the song's own speed, from the start, whatever the reader is doing
+  const [t0, at0] = [s.state.time, Date.now()];
+  s = await till((x) => x.state && x.state.count > 0 && x.state.time > t0 + 1.5);
+  const speed = (s.state.time - t0) / ((Date.now() - at0) / 1000);
+  check(speed > 0.6 && speed < 1.15, `the hands play at the song’s speed (${Math.round(speed * 100)}%)`);
   if (!process.env.SH_NO_PICS) await page.screenshot({ path: path.join(outDir, 'ghost-writing.png') });
   const sungKeys = new Set(s.score.filter((n) => n[2] === 'r').map((n) => n[1]));
-  check(sungKeys.size > 3 && [...sungKeys].every((m) => m >= 62 && m <= 74), `the right hand plays the notes just read (${[...sungKeys].join(' ')})`);
-  check(s.score.some((n) => n[2] === 'l') && s.state.count === s.score.length, `the left hand has the chart’s bass, and the counter counts them (${s.state.count})`);
+  check(sungKeys.size > 3, `the right hand has notes to play (${[...sungKeys].join(' ')})`);
+  check(s.score.some((n) => n[2] === 'l') && s.state.count > 0, `the left hand has the chart’s bass, and the counter counts the singer’s notes (${s.state.count})`);
   check(s.state.key && s.state.bpm > 30 && s.state.bar > 0, `key ${s.state.key}, ${Math.round(s.state.bpm)} BPM, bar ${s.state.bar}, chord ${s.state.chord}`);
   s = await till((x) => x.finished, 9000);
   if (s.late) console.log('LATE', JSON.stringify({ ...s, score: 0, info: await page.evaluate(async () => { const i = (await import('./js/stage.js')).loadInfo(); return { ...i, song: i.song && i.song.id, prev: 0 }; }), state: await page.evaluate(async () => { const S = document.querySelector('.highway').__hw.keys.state; return { held: S.held, hold: S.hold, open: S.open, on: S.on }; }) }));

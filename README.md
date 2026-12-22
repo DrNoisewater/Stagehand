@@ -192,6 +192,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 
 ## What's new
 
+- **4.62.1:** Going back to your songs from the piano no longer makes the song stutter. The ghost plays your song at its real speed the whole time a part is being written. The yellow bar over the lowest piano key, which looked like a note, is gone.
 - **4.62.0:** Piano parts are saved, so a song you’ve opened before is ready almost at once, and a ghost shows each new part being written; you can watch its hands play it too. One button picks your instrument everywhere, with vocals separate. A mixer while you play sets the song and your piano, each on its own speakers. In the Quest headset the notes stay locked to your real piano, and lyrics stay in time at every speed.
 - **4.61.0:** The Piano page is a music library: 601 free pieces with sheet music, a Listen button on each, and your own MIDI or MusicXML files. The pianist keeps time with the band. Notes you hit light up where you’re looking, lyrics fill as they’re sung, and the volumes slide out when the mouse nears the right edge. The headset gets all of it, and its piano notes come in on a low slope.
 - **4.60.0:** The Coach is rebuilt: what to do next and why, a path of 55 lessons, a dial for every skill, endless fresh drills, and licks cut from your own songs. It now hears how you play, not only which notes: bends, vibrato, palm mutes and more. On the highway, vibrato shows as beads, one for every push of your finger.

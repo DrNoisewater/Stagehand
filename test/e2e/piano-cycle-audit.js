@@ -152,7 +152,7 @@ function standIn(READ) {
     set onmessage(f) { this.addEventListener('message', f); }
     set onerror(f) { this.addEventListener('error', f); }
     postMessage(m) {
-      if (m.calm !== undefined) return;
+      if (m.pace) return;
       if (m.stop) return void (this.jobs.delete(m.stop), W.read.dropped++, this.jobs.size || (free = now() + READ / 10)); // (it finishes the piece it's on)
       W.read.started++;
       if (m.wantTrack) W.read.tracks++;

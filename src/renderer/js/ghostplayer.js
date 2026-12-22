@@ -8,33 +8,9 @@
  *   p.frame(vis, { playing, speed, seconds, levels })     every frame: vis is the song's place as heard
  *   p.show(on)
  */
-import { scripts, BASE, chordCells, lastAt } from './pianoghost.js';
+import { scripts, BASE, chordCells, lastAt, ghostNotes, handAt } from './pianoghost.js';
 
-const LEAD = 0.07; // seconds: a hand sets off this early, so the finger lands as the key goes down
-const LET_GO = 0.06; // a key struck again comes up this long before
 const SLOW = 11; // ms a picture may take before it's 30 a second instead of 60
-
-/** The part as the scene takes it: a key struck again is let go first, so you see both strikes. */
-export function ghostNotes(notes) {
-  const next = new Map();
-  const out = [];
-  for (let i = notes.length - 1; i >= 0; i--) {
-    const n = notes[i];
-    if (!Number.isInteger(n.midi) || n.midi < 21 || n.midi > 108 || !(n.d > 0)) continue;
-    const again = next.get(n.midi);
-    const d = again === undefined ? n.d : Math.min(n.d, Math.max(0.03, again - LET_GO - n.t));
-    next.set(n.midi, n.t);
-    out.push({ start: n.t, duration: Math.max(0.03, d), midi: n.midi, hand: n.hand === 'L' ? 'left' : 'right', velocity: Math.min(1, (n.vel || (n.hand === 'L' ? 78 : 92)) / 127) });
-  }
-  return out.reverse();
-}
-
-/** The keys one hand is on, or is just about to land on, at t. */
-export function handAt(list, hand, t, lead = LEAD) {
-  let to = t;
-  for (const n of list) if (n.hand === hand && n.start > t && n.start <= t + lead) to = to === t ? n.start : Math.min(to, n.start);
-  return list.filter((n) => n.hand === hand && n.start <= to && n.start + n.duration > to);
-}
 
 export function createGhostPlayer(box, { onToggle, onFail = () => {} }) {
   let part = null;

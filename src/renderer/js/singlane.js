@@ -146,7 +146,10 @@ const IDLE = 20000; // the reader (about 345 MB, on the graphics card) is put aw
 function reader() {
   clearTimeout(freeing);
   busy++;
-  if (!worker) worker = new Worker(new URL('../workers/vocal-pitch-worker.js', import.meta.url), { type: 'module' });
+  if (!worker) {
+    worker = new Worker(new URL('../workers/vocal-pitch-worker.js', import.meta.url), { type: 'module' });
+    if (pace !== 'full') worker.postMessage({ pace });
+  }
   return worker;
 }
 function readerDone() {
@@ -154,9 +157,18 @@ function readerDone() {
   clearTimeout(freeing);
   if (!busy) freeing = setTimeout(() => (worker && worker.terminate(), (worker = null)), IDLE);
 }
-/** Nobody is waiting on the screen for it: the reader leaves room between its pieces, so menus stay quick. */
-export function readerCalm(on) {
-  if (worker) worker.postMessage({ calm: !!on });
+/**
+ * How hard the piano's readings work: 'full'; 'calm', with room between the pieces so menus stay quick; or 'hold', not
+ * at all: a song is playing and nobody is waiting on the screen for the part. (4.62.1: a reader that hadn't started
+ * yet missed being told, and one on the graphics card made the song and the menus stutter even with room left.)
+ */
+let pace = 'full';
+export function readerPace(p) {
+  if (p === pace) return;
+  const held = pace === 'hold' || p === 'hold';
+  pace = p;
+  if (worker) worker.postMessage({ pace });
+  if (held) for (const e of tracks.values()) if (e.say) e.say();
 }
 /** The singer reader's progress in Activity (it takes about a minute a song, the first time). */
 function readingJob(song, p, phase = 'Listening to the vocals', label = 'Reading the singer’s notes') {
@@ -275,7 +287,12 @@ export async function singerTrack(song, engine, { song: useSong = true, onPiece 
 
 function readTrack(song, engine, url, from, fresh) {
   const e = { pieces: [], hear: new Set(), wanted: 0, done: false, stop: () => (e.off = true), off: false };
-  const say = (p, phase) => readingJob(song, p, phase, PIANO_JOB);
+  let told = [];
+  const say = (p, phase) => {
+    told = [p, phase];
+    e.say = p === null ? null : () => say(...told);
+    readingJob(song, p, pace === 'hold' && p !== null ? 'Waiting while your song plays' : phase, PIANO_JOB);
+  };
   const stopped = () => {
     if (e.off) throw new Error('Not wanted any more');
   };

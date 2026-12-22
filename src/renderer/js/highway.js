@@ -54,7 +54,7 @@ import { createRepeat } from './repeat.js';
 import { openNeckView, neckOpen } from './neckview.js';
 import { paintSpeedChip, openSpeedPopover, createRepeatBar } from './speedpop.js';
 import { openToneMenu } from './tonemenu.js';
-import { createSing, notesFromStem, singerTrack, readerCalm } from './singlane.js';
+import { createSing, notesFromStem, singerTrack, readerPace } from './singlane.js';
 import { createKeys } from './keys.js';
 import { want, picked, setPick, playingAs, pickOf, instrumentOf, canPlay, INSTRUMENTS } from './pick.js';
 import { loadPianoParts } from './piano-solo.js';
@@ -263,7 +263,7 @@ export function createHighway(stage) {
     parts: pianoParts,
     notesFromStem: (song, lyrics, opts) => notesFromStem(song, lyrics.map((w) => ({ t: w.t, d: w.d || 0.3 })), stage.engine, opts),
     singerTrack: (song, opts) => singerTrack(song, stage.engine, opts),
-    readerCalm,
+    readerPace,
     watching: () => !!prefs.watch, // 4.51: Watch plays the piano part for you
     watch: () => watchOn(),
     onShow: (on) => {
