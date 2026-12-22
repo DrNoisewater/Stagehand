@@ -47,7 +47,7 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
-### After 4.61.0 (2026-12-22; not released, not tried)
+### 4.62.0 — Saved piano parts, the Ghost Piano, one instrument button, a mixer, notes locked to the real piano (2026-12-22; not tried)
 
 **Asked:** the user's brief “Piano, VR and performance overhaul”: their own Ghost Piano on the wait card, no stutter or repeated work, saved parts, one instrument choice, audio controls while playing, notes locked to the real piano in VR, lyrics on time, a Quest sideload look. Then: watch the ghost's hands play the song.
 **Found:** finished parts were never saved; the old card held play up ~1.2 s; left songs went on being read; the singer's reader (~345 MB) was never put away; mouse handlers piled up per song. In VR the hits moved the piano. The words used a second clock (wrong away from 100%).
@@ -74,17 +74,3 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 **Checked:** `piano-pianist`, `piano-solo`, `companion-*`, `singer_stems` tests; the piano home, Listen, a piece on the piano highway, hits, lyrics and the headset looked at in Chromium. Not heard, no real guitar or headset, not run on Windows.
 **Not done / open:** ghost menu not tried on the piano; words only in 14 pieces; the no-3D highway has the old hits; the Find online links (Mutopia, MuseScore, BitMidi) not opened from here.
 **Ask the user:** does the pianist keep time now; are hits clear but not distracting; is the trail’s slope right; how much of the graphics card is used.
-
-### 4.60.0 — The Coach rebuilt, vibrato you can follow, the piano wait card (2026-12-21; not tried)
-
-**Asked:** improve the highway a little (are bends true to the song, hold then wobble, tremolo, rakes; a much better way to show vibrato live); level the Coach up “by an order of magnitude”, more lessons, do the current ones even work? Then: the Pianist’s wait card says the wrong thing, show it working, and a crash (“reading 'k'”).
-**Found:** charts hold an exact bend curve and the highway already drew it. Vibrato’s strength (40/80/120) was read and thrown away. Rakes aren’t named in charts. Lessons only checked that a note was picked: Bends passed without bending.
-**Changed:**
-- **The Coach’s ear** (`technique.js`): `TechniqueEar` measures bends, vibrato (speed, width, evenness), sustain, tremolo, hammer-ons, palm mutes; timing comes from the judge. Never changes a song’s score; it’s half a lesson’s mark (`lessonMark`). Remembered per instrument (`stagehand.ear`).
-- **Highway:** vibrato is beads on the ribbon, one per push, true speed and width (`vibPulse`, `vib` 1–3 from `sng.js`/`xmlarr.js`), gold while yours is going; the neck gauge shows vibrato too, your mark is quick and green/white/red. Tremolo corners are pick strokes on the beat. Rakes and sweeps are joined (`markRakes`). One word after a bend or vibrato (`FLASH`). Score card: weakest skill, with a drill.
-- **Lessons:** 18 → 55 on a path of 11 units (`lessonbook.js`), a pitch panel and “what it heard” pictures (`lessonscope.js`), two-bar lessons lost their empty bars. `lessonmaker.js`: fresh drills without end (steps 1–8, follow how you do) and licks cut from the user’s own songs.
-- **Coach page** (`coach.js`): Today (next thing, big, with why; week; what it heard), Path, Skills (dials), Songs (the old blocks).
-- **Piano:** crash fixed (`chordAt` past the last chord, `piano-voice.js`); card reads “Creating your piano part” with a live picture (`pianosketch.js`).
-**Checked:** `lessons`, `coach`, `performance`, `piano-pianist` tests. The ear was tried on every technique lesson with the guide as the player: right scores 0.9–1, the same notes without the technique about 0. Nothing seen on screen, no real guitar.
-**Not done / open:** the ear’s limits (in `measure`) are set on made-up sound; a real guitar may need them looser. Idea: read the true bend and vibrato off the split guitar stem. `highway-classic.js` and Tab still draw vibrato the old way. `coach-audit.js` is updated for the tabs, not run.
-**Ask the user:** do the beads help; is the ear fair on real bends and vibrato; does the Coach page feel clear?
