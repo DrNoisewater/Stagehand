@@ -64,6 +64,16 @@ const pianoScore = () => {
   return { ...(k.score() || { acc: 0, streak: 0, judged: 0 }), waiting: k.waiting() };
 };
 
+/** 4.62: the time the PC scores the piano in runs a little apart from the song's (its picture's): by how much, in s. */
+let lagNow = 0;
+function pianoLag(engine) {
+  const S = HW() && HW().keys && HW().keys.active && HW().keys.state;
+  if (!S || !S.playing || !S.clockAt || !engine || !engine.playing) return lagNow;
+  const lag = S.vis + ((performance.now() - S.clockAt) / 1000) * (engine.speed || 1) - (engine.position || 0);
+  if (Math.abs(lag) < 0.5) lagNow = Math.abs(lag - lagNow) > 0.1 ? lag : lagNow + (lag - lagNow) * 0.1;
+  return Math.round(lagNow * 1000) / 1000;
+}
+
 function snapshot() {
   const song = stage.current();
   const engine = stage.engine;
@@ -79,6 +89,7 @@ function snapshot() {
     partId: song ? partNow() : null,
     sound: headSound.want ? 'headset' : 'pc',
     pscore: pianoScore(),
+    lag: pianoLag(engine),
     at: now(),
   };
 }
