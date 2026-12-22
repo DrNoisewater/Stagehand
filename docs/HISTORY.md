@@ -4,6 +4,17 @@ Everything that used to be in HANDOFF.md below its two newest releases, newest f
 **Search this file for what you need (e.g. "4.19" or a file name); never read it whole: it is very long.**
 The older reference parts near the bottom (Layout, Testing, Packaging from 1.x–3.x) are out of date; CLAUDE.md and the code win.
 
+# 4.59.0 — Every pedal knob turns true, every pedal sounds like what it is (2026-12-21; not tried)
+
+**Asked:** go through all the pedals: knobs that aren’t lined up or look odd when turned; then check every pedal really does what it’s meant to; then “does the infinite sustain pedal actually hold my note forever?”
+**Changed:**
+- **Knobs** (373 on pedals, racks and the Junction): the photo’s knob stays still, its painted pointer is covered (`.photo-fill`) and only the pointer turns (`.photo-ptr`, `gearFaceplate` in `rigui.js`, `rockopera.css`). Pictures in `art/gear/knobs/`, made by `tools/gear/knob_sprites.py` from `pointers.json`. **To fix one knob:** `knob_sprites.py find`, correct `pointers.json`, `build`, then `build_photos.py`. Selectors stop on their printed positions; Bass Phase and the rack’s 5-band EQ had controls on the wrong knobs. Amps still turn the old way.
+- **Held notes** (`wk_hold` in `sh_wacky.h`; Reliquary, Fossil, Veles, Apoptosis): held forever before too, but fluttered 15 dB. Now each part of the note keeps turning at its own speed: flutter under 1 dB, same level for ever. Reliquary: Eternal lit early waits for the next note; Miracle also catches a note that dies by itself.
+- **Sounds that were wrong** (`sh_fx.c`, `sh_drive.c`): Amp, Multi, Auto and Stereo Analog Vibe bend the pitch (`vib_build`; they were tremolos); No-Fi Echo ends in silence; Bass Filter Delay/Echo, Bass Enbiggenator and Bass Flanger filters thin the lows, as they say; MB Comp evens the highs too; Acoustic Emulator’s Mid-range up is more mids; Oil Can and Mod Delay don’t go further out of tune at long Times; square tremolos don’t tick; Bass Distortion has no hole around the A string. The famous tone “Fuzz and vibe” uses the Supervibe.
+**Checked:** knobs: photo sheets by eye, and 369 in the real page in Chromium (within 1°). Sound: every regular pedal and rack measured on its own against its description; the Lab pedals’ own checks; `effects-behaviour`, `pedals-wasm`, `gear-controls`; held notes run for 5 minutes. New checks added for the vibes and the holds. Not run on Windows, not heard.
+**Not done / open:** amp knobs the same way. Turning any rig knob rebuilds the tone, so a held note is let go. A few controls have no matching printed label (Bass Auto Filter Attack on DRY, Bass Sub Octave Mix/Tone on OCT 1/2, Custom Drive Voicing on OUTPUT, Spring Reverb Depth on TONE).
+**Ask the user:** do the knobs look right turning; does Reliquary’s held note sound natural; are the Vibes strong enough; are any loved tones with those pedals changed for the worse?
+
 # 4.58.0 — Pianist, a real grand, real funny sounds, the VR piano redone (2026-12-21; not tried)
 
 **Asked:** any PSARC into a realistic piano part like PianoVision’s: right bass notes, the chords, some vocals mixed in; no random sharps/flats when the singer slides; never five-finger chords; piano sounds like a real piano; funny sounds much more realistic. Then: a major overhaul of the piano in VR (PianoVision’s new tracking: finds your piano, hardly drifts), and the music through the computer’s or the headset’s speakers, picked in the app or in VR.

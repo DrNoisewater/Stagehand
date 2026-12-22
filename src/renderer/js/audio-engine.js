@@ -482,6 +482,21 @@ export class AudioEngine extends EventTarget {
     return Math.min(this.frames, frame) / this.sampleRate;
   }
 
+  /**
+   * 4.61: the piece of the song going out right now, before the wait to the speakers: { time (the player's own audio
+   * clock), sec (the song's moment going out then), speed }. A sound started at time + (x - sec) / speed is heard
+   * exactly with the song's moment x. Null while nothing plays, or just after a jump, until the player has said
+   * where it is.
+   */
+  goingOut() {
+    if (!this.playing) return null;
+    for (let i = this.reports.length - 1; i >= 0; i--) {
+      const r = this.reports[i];
+      if (!r.synthetic) return { time: r.time, sec: r.frame / this.sampleRate, speed: r.speed || 1 };
+    }
+    return null;
+  }
+
   get duration() {
     return this.sampleRate ? this.frames / this.sampleRate : 0;
   }

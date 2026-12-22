@@ -555,8 +555,14 @@ class StemService extends EventEmitter {
   }
 
   /** Tells the engine a running split's new priority and CPU share. */
-  _tune(_job) {
+  _tune(job) {
     // (4.4.1: a running engine is left as it is; the next split gets the new priority)
+    // 4.61: but it eases off the graphics card while a song plays, so the highway stays smooth: it looks for
+    // this file between pieces (nothing is sent to it, so nothing can hang)
+    if (!job.work) return;
+    const f = path.join(job.work, 'gentle');
+    if (this.playing) fsp.writeFile(f, '').catch(() => {});
+    else fsp.rm(f, { force: true }).catch(() => {});
   }
 
   /** A song started or stopped playing (a split in the background takes half the CPU meanwhile). */
@@ -644,6 +650,8 @@ class StemService extends EventEmitter {
     const model = job.model || (job.force && this._readyIn(song.audioKey, BETTER) ? BETTER : this.model());
     const work = path.join(this.dir, '.work', `${info.key}.${model}.${crypto.randomBytes(3).toString('hex')}`);
     await fsp.mkdir(work, { recursive: true });
+    job.work = work;
+    this._tune(job);
     const tm = { start: job.startedAt, decoded: Date.now() };
     const s = this.settings.get().stems;
     this._running(job, song, { progress: 0, message: 'Starting engine' });
@@ -662,6 +670,7 @@ class StemService extends EventEmitter {
       '--shifts', String(s.shifts || 1),
       '--device', s.device || 'auto',
       '--cpu-load', job.load,
+      '--gpu-load', s.gpuLoad === 'gentle' ? 'gentle' : 'full',
       // normal priority, as before 4.4.0: a split ahead may become the song you wait for
       '--priority', 'normal',
     ];
@@ -731,7 +740,9 @@ class StemService extends EventEmitter {
       .finally(() => {
         job.finished = true;
         job.child = null;
+        job.work = null;
       });
+    await fsp.rm(path.join(work, 'gentle'), { force: true });
 
     tm.done = Date.now();
     const meta = { model, key: info.key, title: song.title || '', artist: song.artist || '', stems: doneEvent.stems, sampleRate: doneEvent.sampleRate, frames: doneEvent.frames, seconds: doneEvent.seconds, device: doneEvent.device, deviceName: device, createdAt: Date.now() };
@@ -764,7 +775,7 @@ class StemService extends EventEmitter {
     this.doneAt.set(info.key, Date.now());
     const sec = (a, b) => (a && b ? `${((b - a) / 1000).toFixed(1)} s` : '?');
     this.log(
-      `Stems for ${song.title} took ${meta.seconds}s on ${device || meta.device}. ` +
+      `Stems for ${song.title} took ${meta.seconds}s on ${device || meta.device}${doneEvent.atOnce ? ` (${doneEvent.atOnce.join(' and ')} pieces at once${doneEvent.half ? ', half precision' : ''})` : ''}. ` +
         `Timing: decode ${sec(tm.start, tm.decoded)}, engine start ${sec(tm.sent, tm.first)}, ` +
         `model ${sec(tm.load, tm.device)}, separate ${sec(tm.sep, tm.write)}, write ${sec(tm.write, tm.done)}, save ${sec(tm.done, Date.now())}`
     );

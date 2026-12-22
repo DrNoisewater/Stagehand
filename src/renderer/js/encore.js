@@ -788,15 +788,16 @@ export function hide({ force = false } = {}) {
  * the last release or two, so a fresh install isn't toured through history).
  */
 export const FEATURES = [
+  { id: '4.61-sheets', at: '.nav-section[data-page="piano"]', acts: ['present'], open: 'piano', text: 'The <em>Piano</em> page is a music library now: 601 free pieces by the original rock stars, mostly too dead to sue. Don’t know them by name? You know the tune: press <em>Listen</em>. Got a MIDI or MusicXML file? <em>Drop it on the window</em>.' },
+  { id: '4.61-pianist', acts: ['conduct'], text: 'The pianist sobered up. It follows the <em>band</em> now, not the singer (rookie mistake), and it stopped sitting on five keys at once. It shows off while it works, too: watch the screen.' },
+  { id: '4.61-dials', acts: ['present'], text: 'Three little dials on the piano: how loud, the <em>lows</em> and the <em>highs</em>. Turn them mid-song, like a roadie with opinions.' },
+  { id: '4.61-hits', acts: ['cackle'], text: 'Hit a note and the strings <em>light up</em>, right where you’re looking. Half a ring on top: you rushed. Half below: you dragged. And float the mouse to the right edge: the volumes come out for an encore.' },
+  { id: '4.61-lyrics', acts: ['sing'], text: 'The lyrics finally got a lighting budget: big, and each word <em>catches fire</em> as it’s sung. Three lights count you in, so there’s no excuse.' },
+  { id: '4.61-vr', acts: ['present'], text: 'In the <em>headset</em>: the new lyrics, hits you can see, the sheet music, and a piano trail that comes in low and mean instead of falling on your head.' },
+  { id: '4.61-cf', at: '#search', acts: ['present'], text: 'Searching for a song you don’t have? <em>CustomsForge</em> is right there in the list now.' },
   { id: '4.60-coach', at: '.nav-section[data-page="coach"]', acts: ['conduct'], text: 'The <em>Coach</em> is all new. It tells you what to do next and why, with a path of 55 lessons and a dial for every skill. And it <em>listens</em> now: bends, vibrato, palm mutes. No more passing a bend lesson without bending.' },
   { id: '4.60-fresh', at: '.nav-section[data-page="coach"]', acts: ['present'], text: 'Never run out of practice: in <em>Coach › Skills</em>, press <em>Fresh drill</em> for one made on the spot, or <em>From my songs</em> to learn the best bends or slides out of your own songs, slowly.' },
   { id: '4.60-vibrato', acts: ['sing'], text: 'Vibrato on the highway is now a string of <em>beads</em>: push the string once for every bead. Fat beads mean wide. They turn gold while yours is going.' },
-  { id: '4.58-pianist', acts: ['present'], text: 'The piano finally plays like a pianist: full chords under the singer’s tune, the song’s own bass at the bottom, and never more keys than you have fingers. Every song uses it now, so there’s nothing to pick.' },
-  { id: '4.58-realpiano', at: '.nav-section[data-page="piano"]', acts: ['cackle'], text: 'The <em>Grand piano</em> is a real one now: every note recorded from a concert grand, soft to loud. And the cats, dogs and… other noises are real recordings too.' },
-  { id: '4.58-vrpiano', acts: ['present'], text: 'The piano in your Quest is all new. Play a few notes, low and high, and the falling notes settle onto your <em>real piano</em>, and every note you play keeps them there. You see your own piano and your own hands, with the stage all around. Keys glow before it’s their turn, and there’s a <em>Piano</em> page in the headset’s menu.' },
-  { id: '4.58-headsound', acts: ['present'], text: 'In the headset, pick where the music plays: press the little arrow by <em>Enter VR</em>, or <em>Music from</em> in the headset’s menu. Your computer’s speakers, or the headset’s own.' },
-  { id: '4.58-wait', acts: ['present'], text: 'Learning a song on piano? Turn on <em>Wait for me</em> in the piano’s menu. The song stops at each note until you’ve played it, then carries on.' },
-  { id: '4.57-realguitar', acts: ['present'], text: 'New next to <em>Watch</em> on the highway: press its little arrow and pick <em>Watch on real guitar</em>. The song plays on a lifelike guitar or bass neck seen from above, with finger numbers in each string’s colour landing on every note, bends, slides and chords.' },
 ];
 const FSEEN = 'stagehand.encoreFeatures';
 function seenSet() {

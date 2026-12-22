@@ -530,7 +530,190 @@ def load_roformer(path, spec=None):
     return model.eval()
 
 
-def roformer_separate(model, mix, device, chunk, overlap, batch=1, progress=None, stop=None, on_gpu_error=None):
+# 4.61: keeping the graphics card busy. It used to get one piece of the song, wait while the result was copied
+# back and mixed in, then get the next: about half the card's time went by idle. Now several pieces go in at once
+# (as many as its memory has room for) and the next ones are lined up before the last are done. While a song
+# plays it goes back to one piece at a time, so the highway stays smooth.
+GPU_BATCH_LIMIT = 8  # more at once hardly helps, and a cancel would take longer
+
+
+def is_oom(e):
+    return "out of memory" in str(e).lower()
+
+
+def fit_batch(one, limit=GPU_BATCH_LIMIT):
+    """How many pieces go on the card at once, when one needs `one` bytes. Leaves room for the app and Windows:
+    a full card doesn't fail on Windows, it swaps to the computer's memory and crawls."""
+    import torch
+
+    free, total = torch.cuda.mem_get_info()
+    idle = torch.cuda.memory_reserved() - torch.cuda.memory_allocated()
+    room = free + idle - max(1.5 * 1024 ** 3, total * 0.15)
+    return max(1, min(limit, int(room / max(1.0, one * 1.1))))
+
+
+def gpu_precision(name=None, cap=None):
+    """Half precision where the card is much faster at it (RTX and newer); None = full. GTX 10 cards are slower
+    at it, and GTX 16 cards get it wrong."""
+    import torch
+
+    try:
+        name = name if name is not None else torch.cuda.get_device_name(0)
+        cap = tuple(cap if cap is not None else torch.cuda.get_device_capability(0))
+    except Exception:  # noqa: BLE001
+        return None
+    if cap < (7, 0) or "GTX" in name.upper() or "MX" in name.upper().split():
+        return None
+    return torch.float16
+
+
+def feed(count, launch, take, device, batch=1, stop=None, gentle=None, grow=False, info=None):
+    """Runs pieces 0..count-1 through launch(list of pieces) -> a tensor on the device, and hands each finished
+    group to take(pieces, result on the CPU), in order. On a graphics card the next group starts while the last
+    is copied back. grow=True: after the first piece, as many at once as fit. gentle() -> True: one at a time.
+    Returns (pieces done, None), or (pieces done, the error that stopped it)."""
+    import collections
+
+    import torch
+
+    cuda = str(device).startswith("cuda") and torch.cuda.is_available()
+    waiting = collections.deque()
+    done = 0
+
+    def settle(left):
+        nonlocal done
+        while len(waiting) > left:
+            pieces, host, event = waiting[0]
+            if event is not None:
+                event.synchronize()
+            take(pieces, host)
+            waiting.popleft()
+            done += len(pieces)
+
+    i = 0
+    size = 1 if grow else max(1, batch)
+    measure = grow and cuda
+    while i < count:
+        if stop and stop():
+            raise Cancelled()
+        apply_pending_load()
+        easy = bool(gentle and gentle())
+        pieces = list(range(i, min(count, i + (1 if easy else size))))
+        try:
+            if measure:
+                before = torch.cuda.memory_allocated()
+                torch.cuda.reset_peak_memory_stats()
+            y = launch(pieces)
+            if cuda:
+                host = torch.empty(y.shape, dtype=y.dtype, pin_memory=True)
+                host.copy_(y, non_blocking=True)
+                event = torch.cuda.Event()
+                event.record()
+            else:
+                host, event = y.cpu(), None
+            del y
+            waiting.append((pieces, host, event))
+            i += len(pieces)
+            settle(0 if (easy or measure or not cuda) else 1)
+            if measure:
+                measure = False
+                size = fit_batch(torch.cuda.max_memory_allocated() - before)
+            if info is not None:
+                info["batch"] = max(info.get("batch", 1), len(pieces))
+        except Cancelled:
+            raise
+        except Exception as e:  # noqa: BLE001
+            try:
+                settle(0)
+            except Exception:  # noqa: BLE001  (the card itself gave up: what's done is done)
+                waiting.clear()
+            i = done
+            if is_oom(e) and len(pieces) > 1:  # too many at once: fewer from here on
+                size = max(1, len(pieces) // 2)
+                free_gpu()
+                continue
+            return done, e
+    try:
+        settle(0)
+    except Exception as e:  # noqa: BLE001
+        return done, e
+    return done, None
+
+
+def demucs_separate(model, mix, device, shifts=1, overlap=0.25, batch=1, grow=False, stop=None, gentle=None, progress=None, info=None):
+    """What demucs.apply.apply_model does with split=True, with several pieces on the card at once (it does one
+    at a time). The pieces, their weights and the random shifts are the same. mix: (channels, frames) on the CPU.
+    Returns (stems, channels, frames) on the CPU."""
+    import random
+
+    import torch
+    from demucs.apply import BagOfModels, TensorChunk
+    from demucs.utils import center_trim
+
+    bag = isinstance(model, BagOfModels)
+    subs = list(model.models) if bag else [model]
+    parts = list(model.weights) if bag else [[1.0] * len(model.sources)]
+    length = mix.shape[-1]
+    total = torch.zeros(len(model.sources), mix.shape[0], length)
+    totals = [0.0] * len(model.sources)
+    passes = max(1, shifts)
+    for mi, (sub, share) in enumerate(zip(subs, parts)):
+        sub.to(device)
+        sub.eval()
+        rate = sub.samplerate
+        seg = int(rate * sub.segment)
+        stride = int((1 - overlap) * seg)
+        weight = torch.cat([torch.arange(1, seg // 2 + 1), torch.arange(seg - seg // 2, 0, -1)]).float()
+        weight = weight / weight.max()
+        max_shift = int(0.5 * rate) if shifts else 0
+        padded = TensorChunk(mix[None]).padded(length + 2 * max_shift)
+        for p in range(passes):
+            offset = random.randint(0, max_shift) if shifts else 0
+            whole = TensorChunk(padded, offset, length + max_shift - offset) if shifts else TensorChunk(padded)
+            n = whole.length
+            starts = list(range(0, n, stride))
+            out = torch.zeros(len(model.sources), mix.shape[0], n)
+            summed = torch.zeros(n)
+
+            def launch(pieces):
+                chunks = [TensorChunk(whole, starts[j], seg) for j in pieces]
+                sizes = [sub.valid_length(c.length) if hasattr(sub, "valid_length") else c.length for c in chunks]
+                if len(set(sizes)) > 1:  # (a model without one fixed length: each on its own)
+                    side = max(sizes)
+                    y = [center_trim(launch([j]), sz) for j, sz in zip(pieces, sizes)]
+                    return torch.cat([torch.nn.functional.pad(v, ((side - v.shape[-1]) // 2, side - v.shape[-1] - (side - v.shape[-1]) // 2)) for v in y])
+                x = torch.cat([c.padded(sz) for c, sz in zip(chunks, sizes)])
+                if str(device).startswith("cuda"):
+                    x = x.pin_memory().to(device, non_blocking=True)
+                with torch.inference_mode():
+                    return sub(x).float()
+
+            def take(pieces, y):
+                for r, j in enumerate(pieces):
+                    s = starts[j]
+                    ln = min(seg, n - s)
+                    out[..., s : s + ln] += center_trim(y[r], ln) * weight[:ln]
+                    summed[s : s + ln] += weight[:ln]
+                if progress:
+                    progress((mi * passes + p + (pieces[-1] + 1) / len(starts)) / (len(subs) * passes))
+
+            done, err = feed(len(starts), launch, take, device, batch=batch, stop=stop, gentle=gentle, grow=grow, info=info)
+            if err is not None:
+                raise err
+            out /= summed
+            got = out[..., max_shift - offset :] if shifts else out
+            for k, w in enumerate(share):
+                total[k] += got[k] * (w / passes)
+        for k, w in enumerate(share):
+            totals[k] += w
+        sub.to("cpu")
+    for k in range(total.shape[0]):
+        total[k] /= totals[k]
+    return total
+
+
+def roformer_separate(model, mix, device, chunk, overlap, batch=1, progress=None, stop=None, on_gpu_error=None,
+                      grow=False, gentle=None, half=None, info=None):
     """The singer model over the whole song in overlapping chunks, blended with
     short fades. mix: float32 tensor (channels, frames) on the CPU at the model's
     rate. Returns (vocals shaped like mix on the CPU, the device it finished on).
@@ -563,54 +746,61 @@ def roformer_separate(model, mix, device, chunk, overlap, batch=1, progress=None
     weight = torch.zeros(total)
     if device != "cpu":
         model.to(device)
-    for b0 in range(0, len(starts), max(1, batch)):
-        if stop and stop():
-            raise Cancelled()
-        apply_pending_load()
-        group = starts[b0 : b0 + max(1, batch)]
+    full = {"precision": half}  # (half precision until a piece comes back broken)
+
+    def launch(pieces):
         parts = []
-        for s in group:
+        for j in pieces:
+            s = starts[j]
             p = x[:, s : s + chunk]
             short = chunk - p.shape[-1]
             if short:  # the last chunk: filled out (mirrored when it can be)
                 p = F.pad(p[None], (0, short), mode="reflect" if short < p.shape[-1] else "constant")[0]
             parts.append(p)
-        xb = torch.stack(parts)
+        xb = torch.stack(parts).to(device)
+        with torch.inference_mode():
+            if full["precision"] is not None:
+                with torch.autocast(str(device).split(":")[0], dtype=full["precision"]):
+                    y = model(xb)
+            else:
+                y = model(xb)
+            if y.ndim == 4:
+                y = y[:, 0]
+            return y.float()
 
-        def run(dev):
-            with torch.inference_mode():
-                y = model(xb.to(dev))
-                if y.ndim == 4:
-                    y = y[:, 0]
-                return y.float().cpu()
-
-        try:
-            y = run(device)
-        except Cancelled:
-            raise
-        except Exception as e:  # noqa: BLE001
-            if device == "cpu":
-                raise
-            if on_gpu_error:
-                on_gpu_error(e)
-            model.to("cpu")
-            try:
-                torch.cuda.empty_cache()
-            except Exception:  # noqa: BLE001
-                pass
-            device = "cpu"
-            y = run(device)
-        for k, s in enumerate(group):
+    def take(pieces, y):
+        if half is not None and not bool(torch.isfinite(y).all()):
+            full["precision"] = None  # this card gets half precision wrong: again, and full from here on
+            y = launch(pieces).cpu()
+        for r, j in enumerate(pieces):
+            s = starts[j]
             ln = min(chunk, total - s)
             w = win.clone()
             if fade and s == 0:
                 w[:fade] = 1
             if fade and s + chunk >= total:
                 w[-fade:] = 1
-            out[:, s : s + ln] += y[k, :, :ln] * w[:ln]
+            out[:, s : s + ln] += y[r, :, :ln] * w[:ln]
             weight[s : s + ln] += w[:ln]
         if progress:
-            progress(min(1.0, (b0 + len(group)) / len(starts)))
+            progress(min(1.0, (begun[0] + pieces[-1] + 1) / (begun[0] + len(starts))))
+
+    begun = [0]  # pieces done before a hand-over to the CPU
+    done, err = feed(len(starts), launch, take, device, batch=batch, stop=stop, gentle=gentle, grow=grow, info=info)
+    if err is not None:
+        if device == "cpu":
+            raise err
+        if on_gpu_error:
+            on_gpu_error(err)
+        model.to("cpu")
+        free_gpu()
+        device = "cpu"
+        full["precision"] = None
+        begun[0] = done
+        starts = starts[done:]
+        _, err = feed(len(starts), launch, take, "cpu", stop=stop)
+        if err is not None:
+            raise err
     out = out / weight.clamp_min(1e-8)
     return out[:, pad : pad + n].contiguous(), device
 
@@ -732,8 +922,34 @@ def separate(args, stop=None, keep=False):
 
     wav = torch.from_numpy(audio)
     msr = model.samplerate
+    cuda = device == "cuda"
+    if cuda:
+        try:
+            torch.backends.cudnn.benchmark = True  # (every piece is the same size)
+            torch.set_float32_matmul_precision("high")
+        except Exception:  # noqa: BLE001
+            pass
+
+    def resample(x, old, new):
+        """The song to another rate, on the card when there is one (4.61: it always ran on the CPU)."""
+        if cuda and device == "cuda":
+            try:
+                return julius.resample_frac(x.to(device), old, new).cpu()
+            except Exception:  # noqa: BLE001  (no room on the card: on the CPU)
+                free_gpu()
+        return julius.resample_frac(x, old, new)
+
+    # the card goes flat out, except while a song plays (the app puts a file called "gentle" next to the
+    # stems: the highway needs the card too) or when Settings say so
+    easy_file = os.path.join(args.outdir, "gentle")
+    always_easy = getattr(args, "gpu_load", "full") == "gentle"
+
+    def gentle():
+        return cuda and (always_easy or os.path.exists(easy_file))
+
+    used = {"singer": {}, "demucs": {}}
     if sr != msr:
-        wav = julius.resample_frac(wav, sr, msr)
+        wav = resample(wav, sr, msr)
 
     vocals = None
     share = 0.0
@@ -757,17 +973,13 @@ def separate(args, stop=None, keep=False):
             emit("status", message="GPU %s, finishing on the CPU" % reason)
             emit("device", device="cpu", name="CPU", threads=threads, fallback=reason)
 
-        batch = 1
-        if device == "cuda":
-            try:
-                batch = 2 if torch.cuda.get_device_properties(0).total_memory >= 8 * 1024 ** 3 else 1
-            except Exception:  # noqa: BLE001
-                pass
+        half = gpu_precision() if cuda else None
         try:
             vocals, device = roformer_separate(
-                singer, wav, device, ROFORMER["chunk"], ROFORMER["overlap"], batch=batch,
-                progress=singer_progress, stop=stop, on_gpu_error=gpu_failed,
+                singer, wav, device, ROFORMER["chunk"], ROFORMER["overlap"], grow=cuda, gentle=gentle, half=half,
+                progress=singer_progress, stop=stop, on_gpu_error=gpu_failed, info=used["singer"],
             )
+            used["singer"]["half"] = half is not None
         finally:
             if device != "cpu":  # the card is Demucs' now
                 singer.to("cpu")
@@ -788,7 +1000,24 @@ def separate(args, stop=None, keep=False):
         emit("status", message="Separating")
         emit("progress", value=0.0)
 
+    def demucs_progress(frac):
+        value = min(0.999, shim.base + shim.span * frac)
+        if value - shim.last >= 0.005 or frac >= 1.0:
+            shim.last = max(shim.last, value)
+            emit("progress", value=round(shim.last, 4))
+
     def run_on(dev):
+        if dev == "cuda":
+            try:
+                return demucs_separate(model, wav, dev, shifts=args.shifts, overlap=args.overlap, grow=True, stop=stop,
+                                       gentle=gentle, progress=demucs_progress, info=used["demucs"])
+            except Cancelled:
+                raise
+            except Exception as e:  # noqa: BLE001
+                if is_oom(e):
+                    raise
+                sys.stderr.write("Several pieces at once failed (%s): one at a time\n" % first_line(e))
+                free_gpu()
         with torch.no_grad():
             return apply_model(
                 model, wav[None], device=dev, shifts=args.shifts, split=True,
@@ -831,10 +1060,7 @@ def separate(args, stop=None, keep=False):
         for i, name in enumerate(names):
             s = sources[i]
             if sr != msr:
-                try:
-                    s = julius.resample_frac(s, msr, sr)
-                except Exception:  # noqa: BLE001  (the card is out of memory: on the CPU)
-                    s = julius.resample_frac(s.float().cpu(), msr, sr)
+                s = resample(s, msr, sr)
             s = s.float().cpu().numpy()
             if s.shape[1] >= frames:
                 s = s[:, :frames]
@@ -846,7 +1072,8 @@ def separate(args, stop=None, keep=False):
         torch.set_num_threads(threads)
 
     emit("progress", value=1.0)
-    emit("done", stems=names, sampleRate=sr, frames=int(frames), seconds=round(time.time() - t0, 1), device=device)
+    emit("done", stems=names, sampleRate=sr, frames=int(frames), seconds=round(time.time() - t0, 1), device=device,
+         **({"atOnce": [used["singer"].get("batch", 0), used["demucs"].get("batch", 0)], "half": bool(used["singer"].get("half"))} if cuda else {}))
     return 0
 
 
@@ -910,6 +1137,7 @@ def serve(idle_seconds=600):
                 input=msg["input"], outdir=msg["outdir"], model=msg.get("model") or "htdemucs_6s",
                 shifts=int(msg.get("shifts") or 1), overlap=float(msg.get("overlap") or 0.25),
                 device=msg.get("device") or "auto", cpu_load=msg.get("cpu_load") or "full",
+                gpu_load=msg.get("gpu_load") or "full",
             )
 
             if msg.get("priority"):
@@ -939,6 +1167,7 @@ def main():
     ap.add_argument("--outdir")
     ap.add_argument("--model", default="htdemucs_6s")
     ap.add_argument("--device", default="auto", choices=["auto", "cpu", "cuda"])
+    ap.add_argument("--gpu-load", default="full", choices=["full", "gentle"])
     ap.add_argument("--shifts", type=int, default=1)
     ap.add_argument("--overlap", type=float, default=0.25)
     ap.add_argument("--cpu-load", dest="cpu_load", default="full", choices=["full", "half", "low"])

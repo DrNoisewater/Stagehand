@@ -4,6 +4,7 @@
 // Each word's pitch is where the voice is steady; then the whole tune is read at once against the song's key
 // and chords, so a sharp or flat gets in only when the song uses it.
 import { TPB } from './piano-arrange.js';
+import { lockTune } from './piano-timing.js';
 
 const pc = (m) => ((m % 12) + 12) % 12;
 const SURE = 0.3; // the reader's confidence for a frame to count
@@ -60,11 +61,50 @@ function rest(midi, w, a, b, hop) {
 }
 
 /**
+ * 4.61: when each word is really heard. Words are timed by hand, a little early or late; the voice itself says when it
+ * comes in: after a silence, or where it leaves the last note for this one. Each word leans on the voice where the two
+ * agree, and where the voice doesn't show it (the same note sung on), it keeps the chart's time as this chart usually
+ * runs against the voice.
+ */
+function heardAt(syl, sm, ok, { frame, time, hop }) {
+  const N = sm.length;
+  const near = Math.max(1, Math.round(0.05 / hop));
+  const heard = syl.map((s, i) => {
+    const a = Math.max(near, frame(Math.max(s.t - 0.13, (syl[i - 1]?.t ?? -9) + 0.05)));
+    const b = Math.min(N - near, frame(Math.min(s.t + 0.25, (syl[i + 1]?.t ?? Infinity) - 0.03)));
+    let best = NaN;
+    for (let f = a; f < b; f++) {
+      if (!ok[f]) continue;
+      let quiet = true;
+      for (let j = 1; j <= 3; j++) if (ok[f - j]) quiet = false;
+      if (quiet && (Number.isNaN(best) || Math.abs(time(f) - s.t) < Math.abs(best - s.t))) best = time(f);
+    }
+    if (!Number.isNaN(best)) return best;
+    // no gap: halfway from the pitch it was on to the pitch it goes to
+    const was = median(Array.from(sm.subarray(Math.max(0, a - near * 2), a)).filter(Number.isFinite));
+    const is = median(Array.from(sm.subarray(frame(s.t + 0.1), frame(s.t + 0.1) + near * 3)).filter(Number.isFinite));
+    if (!(Math.abs(is - was) > 0.8)) return NaN;
+    for (let f = a; f < b + near; f++) if (ok[f] && Math.abs(sm[f] - is) < Math.abs(sm[f] - was)) return time(f);
+    return NaN;
+  });
+  const apart = heard.map((h, i) => h - syl[i].t).filter(Number.isFinite);
+  if (apart.length < 12) return syl;
+  const usual = median(apart);
+  return syl.map((s, i) => {
+    const late = heard[i] - s.t - usual; // the voice against this chart's habit
+    const t = s.t + usual + (Math.abs(late) < 0.13 ? late * 0.7 : 0);
+    return { ...s, t, joined: !Number.isFinite(heard[i]) };
+  });
+}
+
+/**
  * @param track { t0, hop, midi: Float32Array (fractional notes, NaN when silent), conf or clear: Float32Array }
  * @param opts.words   the chart's sung words [{ t, d, w }]; without them each held note is a key
  * @param opts.harmony { chords, key } from songHarmony
  * @param opts.grid    the song's beats
- * @returns [{ t, d, midi, x, word? }]
+ * @returns [{ t, d, midi, x, word?, hit, sang }] each on its step in the band's time (piano-timing.js); `sang` is when it was
+ *   really sung, `hit` how clearly the singer starts it: 1 a new word after a breath or on a new note, 0.6 a new word
+ *   straight on the same note, 0.3 the same word moving to another note
  */
 export function voiceTune(track, { words = [], harmony, grid }) {
   const { t0, hop, midi } = track;
@@ -103,6 +143,8 @@ export function voiceTune(track, { words = [], harmony, grid }) {
       f = e + 1;
     }
   }
+
+  if (!wordless) syl = heardAt(syl, sm, ok, { frame, time, hop });
 
   const found = [];
   syl.forEach((s, i) => {
@@ -172,13 +214,19 @@ export function voiceTune(track, { words = [], harmony, grid }) {
       }
     }
     if (!notes.length) notes.push({ a: first, b, x: main.x, held: main.held });
+    // a second note starts where the voice is halfway there, not where it has settled
+    const moved = (p, n) => {
+      let f = n.a;
+      while (f > p.b && ok[f - 1] && Math.abs(sm[f - 1] - n.x) < Math.abs(sm[f - 1] - p.x)) f--;
+      return time(f);
+    };
     notes.forEach((n, j) => {
-      const start = j === 0 ? (wordless ? time(first) : s.t) : time(n.a);
-      const stop = j + 1 < notes.length ? time(notes[j + 1].a) : time(b);
-      found.push({ t: start, d: Math.max(0.08, stop - start), x: n.x, held: n.held, ...(j === 0 && s.w !== undefined ? { word: s.w } : {}), extra: j > 0 });
+      const start = j === 0 ? (wordless ? time(first) : s.t) : moved(notes[j - 1], n);
+      const stop = j + 1 < notes.length ? moved(n, notes[j + 1]) : time(b);
+      found.push({ t: start, d: Math.max(0.08, stop - start), x: n.x, held: n.held, hit: j ? 0.3 : s.joined ? 0.6 : 1, ...(j === 0 && s.w !== undefined ? { word: s.w } : {}), extra: j > 0 });
     });
   });
-  return tuneToKeys(found, harmony, grid);
+  return lockTune(tuneToKeys(found, harmony, grid), grid);
 }
 
 /** The whole tune onto keys at once: near what was sung, in the song's key and chords, no jitter between neighbours. */
@@ -270,7 +318,7 @@ export function tuneToKeys(found, harmony, grid) {
         continue;
       }
     }
-    out.push({ t: n.t, d: n.d, midi: n.midi, x: n.x, ...(n.word !== undefined ? { word: n.word } : {}) });
+    out.push({ t: n.t, d: n.d, midi: n.midi, x: n.x, hit: n.hit, ...(n.word !== undefined ? { word: n.word } : {}) });
   }
   // a lone note an octave from both neighbours is the reader slipping an octave
   for (let i = 1; i < out.length - 1; i++) {

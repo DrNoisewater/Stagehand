@@ -19,6 +19,7 @@ import { menuModel, layout as menuLayout, FINDING, hit as menuHit, sortSongs, ju
 import { JOINTS as JOINT_NAMES, INDEX_TIP, MIDDLE_TIP, palmToward, pinching } from './handpose.js';
 import { createHandsView, controllerShape } from './hands.js';
 import { createGuitarOutline } from './guitar.js';
+import { createLyricPane } from './lyricpane.js';
 
 const STRING = ['#ff4b55', '#ffcf3a', '#3da5ff', '#ff9a3c', '#45d07c', '#b67dff']; // the PC's string colours
 const FRET_W = 0.085; // metres per fret across
@@ -179,7 +180,12 @@ function paintMenu({ g, c, t }, buttons, hoverId) {
       g.textAlign = 'center';
       g.fillStyle = '#ffc35a';
       g.font = `800 38px ${F}`;
-      g.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2 + 2, b.w - 8);
+      g.fillText(b.label, b.x + b.w / 2, b.y + b.h / 2 + (b.sub ? -12 : 2), b.w - 8);
+      if (b.sub) {
+        g.font = `500 24px ${F}`;
+        g.fillStyle = '#9fb0b8';
+        g.fillText(b.sub, b.x + b.w / 2, b.y + b.h / 2 + 24, b.w - 8);
+      }
     } else if (b.kind === 'bar') {
       const y = b.y + b.h / 2;
       g.fillStyle = hov ? '#3a4249' : '#2c3135';
@@ -201,7 +207,7 @@ function paintMenu({ g, c, t }, buttons, hoverId) {
   t.needsUpdate = true;
 }
 
-export function createStage({ canvas, getState, getChart, getSongs = () => [], getParts = () => null, arOk = () => false, marks, pcNow, pcOffset = () => 0, setSound = () => {}, send, onExit }) {
+export function createStage({ canvas, getState, getChart, getSongs = () => [], getSheets = () => [], getParts = () => null, arOk = () => false, marks, pcNow, pcOffset = () => 0, setSound = () => {}, send, onExit }) {
   const prefs = loadPrefs();
   const savePrefs = () => {
     try {
@@ -475,11 +481,30 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   beatsMesh.frustumCulled = false;
   neck.add(beatsMesh);
   // sparks on a hit: soft flashes that rise and fade
-  const sparks = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.09, 0.09), new THREE.MeshBasicMaterial({ map: haloTex, color: 0xffffff, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false }), 64);
-  sparks.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(64 * 3), 3);
+  const SPARKS = 96;
+  const sparks = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.09, 0.09), new THREE.MeshBasicMaterial({ map: haloTex, color: 0xffffff, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false }), SPARKS);
+  sparks.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(SPARKS * 3), 3);
   sparks.frustumCulled = false;
   neck.add(sparks);
   const flashes = [];
+  // 4.61: the PC's own marks for a hit (renderer/js/hitfx.js): on time a whole ring opens, a little early the top half
+  // rises, a little late the bottom half falls. A miss is a grey ring that sinks. A streak lights up under the strings.
+  const RINGS = 40;
+  const ringMesh = (len) => {
+    const m = new THREE.InstancedMesh(new THREE.RingGeometry(0.03, 0.036, 40, 1, 0, len), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), RINGS);
+    m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(RINGS * 3), 3);
+    m.frustumCulled = false;
+    m.count = 0;
+    neck.add(m);
+    return m;
+  };
+  const ringWhole = ringMesh(Math.PI * 2);
+  const ringHalf = ringMesh(Math.PI);
+  const rings = []; // { x, y, s, way (-1, 0, 1, or null for a miss), wide, born }
+  const streakLight = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.1), new THREE.MeshBasicMaterial({ map: haloTex, color: 0xffb547, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+  streakLight.position.set(0, 0.012, 0.02);
+  neck.add(streakLight);
+  let streakNow = 0;
   // chord names, a few made as needed
   const chordLabels = [];
   const chordTex = new Map();
@@ -511,6 +536,13 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   const hudMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.225), new THREE.MeshBasicMaterial({ map: hud.t, transparent: true, depthWrite: false, fog: false }));
   base.add(hudMesh);
   let hudSig = '';
+  // 4.61: the words, between the far end of the highway and the score
+  const lyric = textCanvas(1400, 330);
+  const lyricMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 0.636), new THREE.MeshBasicMaterial({ map: lyric.t, transparent: true, depthWrite: false, fog: false }));
+  lyricMesh.visible = false;
+  base.add(lyricMesh);
+  const lyricPane = createLyricPane(lyric);
+  let hasWords = false; // this song has words: the score sits higher
   function drawHud(now) {
     const st = getState();
     const ch = getChart();
@@ -606,7 +638,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   let sortedFor = null;
   let sorted = [];
   const songList = () => {
-    const songs = getSongs() || [];
+    const songs = (mm.sheets ? getSheets() : getSongs()) || [];
     const key = `${mm.sort}|${songs.length}`;
     if (sortedFor !== songs || sorted.key !== key) {
       sortedFor = songs;
@@ -667,6 +699,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const parts = getParts();
     return {
       list: songList(),
+      sheets: getSheets().length > 0,
       songId,
       title: st && st.song ? st.song.title : '',
       artist: st && st.song ? st.song.artist : '',
@@ -695,7 +728,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const c = menuCtx();
     const left = matchUntil ? Math.ceil((matchUntil - performance.now()) / 1000) : 0;
     const pleft = pmatchUntil ? Math.ceil((pmatchUntil - performance.now()) / 1000) : 0;
-    const sig = `${mm.tab}|${mm.sort}|${mm.top}|${mm.letters}|${mm.placeWhat}|${hoverId}|${c.songId}|${c.title}|${c.playing}|${Math.floor(c.pos)}|${c.len}|${c.partId}|${c.parts.map((p) => p.id).join(',')}|${c.speed}|${c.phase}|${c.aside}|${JSON.stringify(prefs)}|${c.canPassthrough}|${passthrough}|${c.handsSeen}|${c.list.length}|${left}|${pleft}|${c.piano}|${pmatchMiss}|${c.leaving}|${c.sound}|${JSON.stringify([c.opts, c.trim, c.room && c.room.state])}`;
+    const sig = `${mm.tab}|${mm.sort}|${mm.top}|${mm.letters}|${mm.sheets}|${c.sheets}|${mm.placeWhat}|${hoverId}|${c.songId}|${c.title}|${c.playing}|${Math.floor(c.pos)}|${c.len}|${c.partId}|${c.parts.map((p) => p.id).join(',')}|${c.speed}|${c.phase}|${c.aside}|${JSON.stringify(prefs)}|${c.canPassthrough}|${passthrough}|${c.handsSeen}|${c.list.length}|${left}|${pleft}|${c.piano}|${pmatchMiss}|${c.leaving}|${c.sound}|${JSON.stringify([c.opts, c.trim, c.room && c.room.state])}`;
     if (sig === menuSig) return;
     menuSig = sig;
     buttons = menuLayout(mm, c);
@@ -762,6 +795,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     } else if (k === 'up') mm.top = clampTop(mm.top - ROWS, songList().length);
     else if (k === 'down') mm.top = clampTop(mm.top + ROWS, songList().length);
     else if (k === 'scroll') mm.top = clampTop(mm.top + Number(v), songList().length);
+    else if (k === 'sheets') (mm.sheets = v === 'on'), (mm.sort = mm.sheets ? 'recent' : 'artist'), (mm.top = 0), (mm.letters = false);
     else if (k === 'letters') mm.letters = !mm.letters;
     else if (k === 'letter') {
       const at = jumpTo(songList(), mm.sort, v);
@@ -808,6 +842,15 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       // on your own piano: a couple of millimetres at a time. Nearer is towards you
       if (pianoRoom.found) pianoRoom.nudge(key, key === 'z' ? -dir : dir);
       else nudgePiano(prefs, key, key === 'z' ? -dir : dir);
+    } else if (k === 'dial') {
+      // 4.61: the piano's dials: how loud, its lows, its highs
+      const d = v.slice(0, -1);
+      const o = getChart()?.piano?.opts;
+      if (!o) return;
+      const was = Number(o[d]) || 0;
+      const to = Math.round(Math.max(d === 'volume' ? 0 : -1, Math.min(1, was + (v.endsWith('+') ? 0.1 : -0.1))) * 100) / 100;
+      o[d] = to;
+      send({ type: 'piano-set', k: d, v: to });
     } else if (k === 'resetGuitar') resetGuitar(prefs);
     else if (k === 'resetPiano') resetPiano(prefs), pianoRoom.forget();
     else if (k === 'board') prefs.board = v;
@@ -852,8 +895,11 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     hw.scale.setScalar(prefs.size);
     // the score: above the highway's far part, a little below straight ahead
     const far = highwayPoint(prefs, 3.6);
-    hudMesh.position.set(0, far.y + 0.6, far.z);
-    hudMesh.rotation.set(-Math.atan2(-(far.y + 0.6), -far.z), 0, 0);
+    const up = hasWords ? 1.16 : 0.6;
+    hudMesh.position.set(0, far.y + up, far.z);
+    hudMesh.rotation.set(-Math.atan2(-(far.y + up), -far.z), 0, 0);
+    lyricMesh.position.set(0, far.y + 0.66, far.z);
+    lyricMesh.rotation.set(-Math.atan2(-(far.y + 0.66), -far.z), 0, 0);
     hudMesh.scale.setScalar(1.6);
     pill.position.set(-0.36 * prefs.size - 0.12, prefs.height + 0.16, -prefs.dist + 0.05);
     pill.lookAt(base.localToWorld(headP.set(0, 0, 0)));
@@ -1134,6 +1180,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   const white = new THREE.Color(1, 1, 1);
   const grey = new THREE.Color(0.35, 0.37, 0.42);
   const q = new THREE.Quaternion();
+  const FWD = new THREE.Vector3(0, 0, 1);
   const numTilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.55);
   const v = new THREE.Vector3();
   const sc = new THREE.Vector3();
@@ -1197,7 +1244,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const l = wordLine.list;
     return [text(l.slice(0, Math.max(0, k))), k >= 0 ? text([l[k]]) : '', text(l.slice(k + 1))];
   }
-  function drawPiano(p, st, now, dt, wall, xr) {
+  function drawPiano(p, st, now, dt, wall, xr, lines) {
     if (!p) {
       pianoRoom.queue.length = 0;
       pianoReal = false;
@@ -1234,7 +1281,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       let j = i + 1;
       while (j < cs.length && i >= 0 && cs[j][1] === cs[i][1]) j++;
       if (cs[j] && cs[j][0] - now < 6) say.next = cs[j][1];
-      const w = wordsNow(p, now);
+      const w = lines && lines.length ? null : wordsNow(p, now);
       if (w) say.words = w;
       const ps = st && st.pscore;
       if (ps && ps.judged) (say.score = `${Math.round(ps.acc * 100)}%`), (say.streak = ps.streak);
@@ -1242,6 +1289,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       else if (inVr && ['found', 'back', 'lost', 'look', 'plug'].includes(is.state)) say.note = is.state === 'found' || is.state === 'back' ? `✓ ${find[0]}` : `${find[0]}, ${find[1]}`;
     }
     piano.say(say);
+    piano.words(say.look ? null : lines, now);
     // the Menu button, off the piano's left end
     if (!menuOpen) {
       const m = compose(at, { x: -(piano.half + 0.13) * (at.scale || 1), y: 0.1, z: -0.05, yaw: 0 });
@@ -1264,6 +1312,9 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     hw.visible = !pianoOn;
     piano.root.visible = pianoOn;
     hudMesh.visible = !pianoOn; // (the piano has its own sign)
+    const sung = show && !!(ch.lyrics && ch.lyrics.length);
+    if (sung !== hasWords) (hasWords = sung), place();
+    lyricMesh.visible = sung && lyricPane.update(ch.lyrics, now);
     if (!pianoOn && pillMoved) (pillMoved = false), place();
     setVenue((ch && ch.venue) || 'warehouse');
     venue.visible = !passthrough;
@@ -1399,18 +1450,64 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       const fl = marks.flashes.shift();
       const x = ch && ch.byId.get(fl.id);
       if (!x) continue;
-      for (const [s, f] of x.n) for (let k = 0; k < 4; k++) flashes.push({ x: f === 0 ? (a.fret - 1 + a.width / 2) * FRET_W : fretX(f), y: yOf(s), s, born: wall, dx: (Math.random() - 0.5) * 0.25, dy: 0.15 + Math.random() * 0.25 });
+      for (const [s, f] of x.n) {
+        const at = { x: f === 0 ? (a.fret - 1 + a.width / 2) * FRET_W : fretX(f), y: yOf(s), s, born: wall };
+        rings.push({ ...at, way: fl.way || 0, wide: f === 0 ? 2 : 1 });
+        flashes.push({ ...at, dx: 0, dy: 0, sx: 1.7, sy: 1.7 }); // the note itself
+        if (!fl.way) flashes.push({ ...at, dx: 0, dy: 0, sx: 7, sy: 0.3 }); // a light along its string
+        for (let k = 0; k < 3; k++) flashes.push({ ...at, dx: (Math.random() - 0.5) * 0.25, dy: 0.15 + Math.random() * 0.25, sx: 0.7, sy: 0.7 });
+      }
     }
+    while (marks.misses.length) {
+      const x = ch && ch.byId.get(marks.misses.shift());
+      if (x && !x.l) for (const [s, f] of x.n) rings.push({ x: f === 0 ? (a.fret - 1 + a.width / 2) * FRET_W : fretX(f), y: yOf(s), s, born: wall, way: null, wide: 1 });
+    }
+    if (rings.length > 80) rings.splice(0, rings.length - 80);
+    let whole = 0;
+    let half = 0;
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const p = rings[i];
+      const miss = p.way === null;
+      const age = (wall - p.born) / 1000 / (miss ? 0.45 : 0.38);
+      if (age > 1) {
+        rings.splice(i, 1);
+        continue;
+      }
+      const side = !miss && p.way ? p.way : 0;
+      const m = side ? ringHalf : ringWhole;
+      const n2 = side ? half++ : whole++;
+      if (n2 >= RINGS) continue;
+      const open = miss ? 0.85 : 0.9 + 1.3 * (1 - (1 - age) ** 3);
+      const k = (1 - age) ** 1.4;
+      q.identity();
+      if (side > 0) q.setFromAxisAngle(FWD, Math.PI); // late: the bottom half
+      m.setMatrixAt(n2, m4.compose(v.set(p.x, p.y - (miss ? 0.05 * age : 0.03 * side * age), 0.014), q, sc.set(open * p.wide, open, 1)));
+      m.setColorAt(n2, miss ? col.setRGB(0.2, 0.22, 0.27).multiplyScalar(k) : col.set(STRING[p.s] || '#fff').lerp(white, 0.14).multiplyScalar(1.1 * k));
+    }
+    q.identity();
+    for (const [m, n2] of [[ringWhole, whole], [ringHalf, half]]) {
+      m.count = Math.min(RINGS, n2);
+      m.instanceMatrix.needsUpdate = true;
+      m.instanceColor.needsUpdate = true;
+    }
+    // a streak: a line of light under the strings, wider at 10, 25, 50 and 100 in a row
+    const run = (show && marks.score && marks.score.streak) || 0;
+    const wantLight = run >= 100 ? 1 : run >= 50 ? 0.75 : run >= 25 ? 0.5 : run >= 10 ? 0.25 : 0;
+    streakNow += (wantLight - streakNow) * Math.min(1, dt * 2.5);
+    streakLight.visible = streakNow > 0.01;
+    streakLight.position.x = hand.position.x;
+    streakLight.scale.set(a.width * FRET_W * (0.8 + streakNow * 3), 0.6 + streakNow * 0.6, 1);
+    streakLight.material.opacity = 0.25 + streakNow * 0.6;
     let si = 0;
     for (let i = flashes.length - 1; i >= 0; i--) {
       const p = flashes[i];
       const age = (wall - p.born) / 1000;
-      if (age > 0.5 || si >= 64) {
+      if (age > 0.5 || si >= SPARKS) {
         flashes.splice(i, 1);
         continue;
       }
       const k = 1 - age / 0.5;
-      sparks.setMatrixAt(si, m4.compose(v.set(p.x + p.dx * age, p.y + p.dy * age, 0.01), q.identity(), sc.set(k, k, 1)));
+      sparks.setMatrixAt(si, m4.compose(v.set(p.x + p.dx * age, p.y + p.dy * age, 0.01), q.identity(), sc.set(k * p.sx, k * p.sy, 1)));
       sparks.setColorAt(si, col.set(STRING[p.s] || '#fff').lerp(white, 0.5).multiplyScalar(k));
       si++;
     }
@@ -1446,7 +1543,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       openSoon = null;
     }
     pointing(wall, playing);
-    drawPiano(pianoOn ? ch.piano : null, st, now, dt, wall, xr);
+    drawPiano(pianoOn ? ch.piano : null, st, now, dt, wall, xr, ch && ch.lyrics);
     if (menuOpen) drawMenu();
     pill.visible = !menuOpen && !playing;
     const bright = menuOpen || !playing || matchUntil;

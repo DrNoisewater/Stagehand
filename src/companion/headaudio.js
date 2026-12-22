@@ -56,7 +56,8 @@ export class HeadAudio {
     const now = performance.now();
     const ts = this.ctx.getOutputTimestamp ? this.ctx.getOutputTimestamp() : null;
     const heard = ts && ts.contextTime > 0 && ts.performanceTime > 0 ? ts.contextTime + (now - ts.performanceTime) / 1000 : this.ctx.currentTime - (this.ctx.outputLatency || this.ctx.baseLatency || 0.02);
-    this.node.port.postMessage({ k: this.clock.pcNow() - heard * 1000 });
+    this.k = this.clock.pcNow() - heard * 1000;
+    this.node.port.postMessage({ k: this.k });
   }
   /** A piece of the song: [ 'S', rate, first sample, when ] then the samples (companion.js pushAudio). */
   onSong(buf) {
@@ -76,18 +77,19 @@ export class HeadAudio {
     this.lates = [];
     this.send({ type: 'sound-late' });
   }
-  /** One of your piano's notes: { k: 'on' | 'off' | 'stop', id, m, v, voice, vol, fade }. */
+  /** One of the piano's notes: { k: 'on' | 'off' | 'stop', id, m, v, voice, vol, fade }; 4.61: at, when it's due (the PC's clock), for one played with the song. */
   async onVoice(m) {
     if (!this.node || this.ctx.state !== 'running') return;
     if (!this.snd) this.snd = this._sounds();
     const { P, voices, grand, funny } = await this.snd;
-    const t = this.ctx.currentTime;
+    const t = Math.max(this.ctx.currentTime, m.at && Number.isFinite(this.k) ? (m.at - this.k) / 1000 : 0);
     if (m.k === 'on') {
       P.out.gain.value = m.vol;
+      if (P.setTone && Number.isFinite(m.lows) && Number.isFinite(m.highs)) P.setTone(m.lows, m.highs);
       let v = null;
-      if (grand.GRAND.has(m.voice)) grand.loadGrand(this.ctx), (v = grand.grandVoice(P, m.voice, m.m, m.v));
-      else if (funny.RECORDED.has(m.voice)) funny.loadFunny(this.ctx, m.voice), (v = funny.funnyVoice(P, m.voice, m.m, m.v));
-      this.voices.set(m.id, v || voices.makeVoice(P, m.voice, m.m, m.v));
+      if (grand.GRAND.has(m.voice)) grand.loadGrand(this.ctx), (v = grand.grandVoice(P, m.voice, m.m, m.v, t));
+      else if (funny.RECORDED.has(m.voice)) funny.loadFunny(this.ctx, m.voice), (v = funny.funnyVoice(P, m.voice, m.m, m.v, t));
+      this.voices.set(m.id, v || voices.makeVoice(P, m.voice, m.m, m.v, t));
     } else {
       const v = this.voices.get(m.id);
       if (!v) return;

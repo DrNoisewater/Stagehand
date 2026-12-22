@@ -37,7 +37,7 @@ const PART_ORDER = { lead: 0, combo: 1, rhythm: 2, bass: 3 };
 
 /** The menu's own state (which page, which order, how far down the list). */
 export function menuModel() {
-  return { tab: 'songs', sort: 'artist', top: 0, letters: false, placeWhat: 'highway' };
+  return { tab: 'songs', sort: 'artist', top: 0, letters: false, placeWhat: 'highway', sheets: false };
 }
 
 const words = (s) => String(s || '').replace(/^(the|a|an)\s+/i, '');
@@ -50,7 +50,8 @@ export function sortSongs(songs, sort, recent = {}) {
   else if (sort === 'recent') {
     const when = (s) => Math.max(Number(recent[s.id]) || 0, Number(s.played) || 0);
     // played ones first (latest first), then the newest added
-    list.sort((a, b) => when(b) - when(a) || (Number(b.added) || 0) - (Number(a.added) || 0) || cmp(a.title || '', b.title || ''));
+    // (sheet music: then the ones everybody knows)
+    list.sort((a, b) => when(b) - when(a) || (b.know ? 1 : 0) - (a.know ? 1 : 0) || (Number(b.added) || 0) - (Number(a.added) || 0) || cmp(a.title || '', b.title || ''));
   } else list.sort((a, b) => cmp(words(a.artist), words(b.artist)) || cmp(words(a.title), words(b.title)));
   return list;
 }
@@ -73,11 +74,16 @@ export function orderParts(list) {
 }
 /** A part's name on its button: "Lead", "Bass", a bonus one by its own name. */
 export function partLabel(p) {
+  if (p.id === 'piece') return 'Piano';
   const base = { lead: 'Lead', combo: 'Lead', rhythm: 'Rhythm', bass: 'Bass' }[p.type] || p.name || 'Part';
   if (!p.bonus) return base;
   return p.name && p.name.toLowerCase() !== base.toLowerCase() ? `${p.name} (bonus)` : `${base} (bonus)`;
 }
 
+const signed = (v) => {
+  const n = Math.round((Number(v) || 0) * 10);
+  return n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0';
+};
 const fmt = (t) => {
   t = Math.max(0, t || 0);
   const m = Math.floor(t / 60);
@@ -111,7 +117,7 @@ export function layout(m, c) {
     const o = c.opts || {};
     const lit = (list, v) => list.map(([id, text]) => [id, text, id === v]);
     // (the other piano parts are hidden for now, so there's more room for each line: pianoparts.js on the PC)
-    const [H, y] = o.more ? [92, [112, 216, 424, 528, 632]] : [112, [112, 240, 368, 496, 624]];
+    const [H, y] = o.more ? [92, [112, 216, 424, 528, 632]] : [92, [112, 216, 320, 424, 632]];
     pick('lvl', y[0], H, 'How much', 'to play', lit(LEVELS, o.level));
     pick('hnd', y[1], H, 'Hands', '', lit([['both', 'Both'], ['L', 'Left'], ['R', 'Right']], o.hands));
     if (o.more) pick('arr', 320, H, 'Piano part', 'more on the PC', lit(PARTS, o.arranger));
@@ -119,16 +125,31 @@ export function layout(m, c) {
     b('waitLabel', 16, y[2], 236, H, 'label', 'Learning', {});
     b(`wait:${o.wait ? 'off' : 'on'}`, 268, y[2], 364, H, 'btn', 'Wait for me', { on: !!o.wait, sub: 'stops until you play it' });
     b(`names:${o.names ? 'off' : 'on'}`, 644, y[2], 364, H, 'btn', 'Note names', { on: !!o.names, sub: 'on the notes' });
-    pick('board', y[3], H, 'The notes', 'how they come down', [['up', 'Upright', p.board === 'up'], ['lean', 'Leaning', p.board === 'lean' || !p.board], ['flat', 'Low', p.board === 'flat']]);
+    pick('board', y[3], H, 'The notes', 'how they come down', [['up', 'Upright', p.board === 'up'], ['steep', 'Steep', p.board === 'steep'], ['lean', 'Low', p.board === 'lean' || !p.board], ['flat', 'Lowest', p.board === 'flat']]);
+    // 4.61: the piano's three dials, a step at a time
+    if (!o.more) {
+      b('dialLabel', 16, 528, 236, H, 'label', 'The piano', { sub: 'its sound' });
+      const say = { volume: `${Math.round((o.volume ?? 0.8) * 100)}%`, lows: signed(o.lows), highs: signed(o.highs) };
+      [['volume', 'Loud'], ['lows', 'Lows'], ['highs', 'Highs']].forEach(([k, name], i) => {
+        const x = 268 + i * 250;
+        b(`dial:${k}-`, x, 528, 66, H, 'btn', '−');
+        b(`dialv:${k}`, x + 70, 528, 98, H, 'value', say[k], { sub: name });
+        b(`dial:${k}+`, x + 172, 528, 66, H, 'btn', '+');
+      });
+    }
     pick('sound', y[4], 116, 'Music from', '', sounds);
     return out;
   }
   if (m.tab === 'songs') {
     const list = c.list || [];
-    SORTS.forEach((s, i) => b(`sort:${s.id}`, 16 + i * 180, 116, 170, 64, 'btn', s.label, { on: m.sort === s.id }));
+    SORTS.forEach((s, i) => b(`sort:${s.id}`, 16 + i * 150, 116, 142, 64, 'btn', m.sheets && s.id === 'recent' ? 'Hits' : s.label, { on: m.sort === s.id }));
+    // 4.61: your songs, or the sheet music for the piano
+    const more = !!c.sheets;
+    if (more) b(`sheets:${m.sheets ? 'off' : 'on'}`, 466, 116, 236, 64, 'btn', 'Sheet music', { on: !!m.sheets });
+    const [ix, iw] = more ? [714, 294] : [466, 542];
     if (m.letters) {
       const have = new Set(list.map((s) => letterOf(s, m.sort)));
-      b('info', 560, 116, 448, 64, 'label', 'Jump to a letter');
+      b('info', ix, 116, iw, 64, 'label', 'Jump to a letter');
       LETTERS.forEach((L, i) => {
         const col = i % 7;
         const row = Math.floor(i / 7);
@@ -136,10 +157,10 @@ export function layout(m, c) {
       });
     } else {
       const top = clampTop(m.top, list.length);
-      b('info', 560, 116, 448, 64, 'label', list.length ? `${top + 1}–${Math.min(list.length, top + ROWS)} of ${list.length}` : 'No songs yet');
+      b('info', ix, 116, iw, 64, 'label', list.length ? `${top + 1}–${Math.min(list.length, top + ROWS)} of ${list.length}` : 'No songs yet');
       for (let i = 0; i < ROWS && top + i < list.length; i++) {
         const s = list[top + i];
-        b(`song:${s.id}`, 16, 196 + i * 112, 840, 104, 'row', s.title || 'Untitled', { sub: [s.artist, s.year].filter(Boolean).join(' · '), on: s.id === c.songId, parts: s.parts || [] });
+        b(`song:${s.id}`, 16, 196 + i * 112, 840, 104, 'row', s.title || 'Untitled', { sub: [s.artist, s.year || s.know].filter(Boolean).join(' · '), on: s.id === c.songId, parts: s.parts || [] });
       }
     }
     b('up', 872, 196, 136, 176, 'btn', '▲', { off: m.letters || clampTop(m.top, list.length) <= 0 });

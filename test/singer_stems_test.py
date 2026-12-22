@@ -291,6 +291,24 @@ def torch_checks(root):
     y, dev = eng.roformer_separate(m, x, "cuda", 1000, 2, batch=2, on_gpu_error=told.append)
     check("a GPU that runs out of memory hands over to the CPU", dev == "cpu" and len(told) == 1 and m.on == "cpu" and float((y - x).abs().max()) < 1e-5, (dev, told))
 
+    class Small(torch.nn.Module):
+        """A card with room for two pieces at once, that gets half precision wrong."""
+
+        sizes = []
+
+        def forward(self, x):
+            if x.shape[0] > 2:
+                raise RuntimeError("CUDA out of memory. Tried to allocate 2.00 GiB")
+            self.sizes.append(x.shape[0])
+            return (x * float("nan") if torch.is_autocast_enabled("cpu") else x)[:, None]
+
+    y, dev = eng.roformer_separate(Small(), x, "cpu", 1000, 2, batch=4, half=torch.bfloat16)
+    check("too many pieces at once: fewer from there on; broken half precision is done again in full",
+          max(Small.sizes) == 2 and float((y - x).abs().max()) < 1e-5, Small.sizes[:6])
+    easy = {"batch": 0}
+    eng.roformer_separate(Gain(), x, "cpu", 1000, 2, batch=4, gentle=lambda: True, info=easy)
+    check("gentle: one piece at a time", easy["batch"] == 1, easy)
+
     stops = {"n": 0}
 
     def stop():

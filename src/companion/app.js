@@ -35,6 +35,7 @@ let sock = null;
 let paired = false;
 let pcName = '';
 let songs = [];
+let sheets = []; // 4.61: the sheet music for the piano
 let state = null;
 let chart = null; // the notes the PC's highway shows (step 2)
 let parts = null; // 4.19: the song's parts, as the PC lists them { song, list }
@@ -140,13 +141,18 @@ function onMessage(m) {
     save();
     return;
   }
+  if (m.type === 'sheets') {
+    sheets = m.list || [];
+    drawList();
+    return;
+  }
   if (m.type === 'library') {
     songs = m.songs || [];
     drawList();
     return;
   }
   if (m.type === 'chart') {
-    chart = prepChart(m) || (m.aside ? { song: m.song, aside: true, piano: m.piano && Array.isArray(m.piano.notes) ? m.piano : null } : null);
+    chart = prepChart(m) || (m.aside ? { song: m.song, aside: true, lyrics: m.lyrics, piano: m.piano && Array.isArray(m.piano.notes) ? m.piano : null } : null);
     marks.clear();
     drawVrNote();
     return;
@@ -159,6 +165,7 @@ function onMessage(m) {
   }
   if (m.type === 'state') {
     const before = state && state.song && state.song.id;
+    if (m.heard) marks.heard(m.heard, performance.now());
     if (m.judge) marks.apply(m.judge, performance.now());
     if (m.parts) parts = m.parts;
     state = m;
@@ -244,7 +251,9 @@ const LIMIT = 250;
 function drawList() {
   const q = $('search').value.trim().toLowerCase();
   const words = q.split(/\s+/).filter(Boolean);
-  const hits = words.length ? songs.filter((s) => words.every((w) => `${s.title} ${s.artist} ${s.album}`.toLowerCase().includes(w))) : songs;
+  const hits = words.length ? songs.filter((s) => words.every((w) => `${s.title} ${s.artist} ${s.album}`.toLowerCase().includes(w))) : songs.slice();
+  // searching finds sheet music too, by its name, who wrote it, or what it's known for
+  if (words.length) hits.push(...sheets.filter((s) => words.every((w) => `${s.title} ${s.artist} ${s.know} sheet music`.toLowerCase().includes(w))));
   $('count').textContent = `${hits.length} song${hits.length === 1 ? '' : 's'}`;
   const list = $('list');
   list.innerHTML = '';
@@ -257,10 +266,10 @@ function drawList() {
     const mid = document.createElement('div');
     mid.innerHTML = '<div class="t"></div><div class="a"></div>';
     mid.firstChild.textContent = s.title;
-    mid.lastChild.textContent = [s.artist, s.year].filter(Boolean).join(' · ');
+    mid.lastChild.textContent = [s.artist, s.year || s.know].filter(Boolean).join(' · ');
     const parts = document.createElement('div');
     parts.className = 'parts';
-    for (const p of s.parts) {
+    for (const p of s.parts || []) {
       if (!PART[p] || (p === 'combo' && s.parts.includes('lead'))) continue;
       const c = document.createElement('span');
       c.className = `chip ${p}`;
@@ -306,7 +315,7 @@ function drawNow() {
     host.style.backgroundColor = '';
     return;
   }
-  const row = songs.find((x) => x.id === s.id) || s;
+  const row = songs.find((x) => x.id === s.id) || sheets.find((x) => x.id === s.id) || s;
   $('nowTitle').textContent = s.title;
   $('nowArtist').textContent = s.artist;
   const a = artEl(row, 256, 'now-art');
@@ -408,6 +417,7 @@ async function getStage() {
     getState: () => state,
     getChart: () => chart,
     getSongs: () => songs,
+    getSheets: () => sheets,
     getParts: () => parts,
     arOk: () => arOk,
     marks,

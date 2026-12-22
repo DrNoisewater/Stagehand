@@ -5,10 +5,11 @@
  * animals and friends are real recordings too (pianofunny.js); every other sound is made on the fly.
  * Turn your piano's own speakers down (or its volume to 0) so you hear only this.
  *
- * Two ways out (4.49): while a song plays, through the app's sound bus for extra sounds (engine.extraOut()),
- * so it stays in time with the song; with no song playing (you play along with PianoVision, or just play),
- * through its own quick sound path, the shortest delay Windows gives, to the same speakers (not while
- * Stagehand's sound engine sends the mix itself: it may hold the speakers, so the piano goes through it).
+ * Two ways out. Your own keys (4.61: also while a song plays) take a quick sound path of their own, the shortest
+ * delay Windows gives, to the same speakers: you play to what you hear, so any wait puts you behind the song. (Not
+ * while Stagehand's sound engine sends the mix itself, since it may hold the speakers, nor while a video is being
+ * recorded: then they join the song.) Notes Stagehand plays for you (playAt: Watch, the other hand, the metronome)
+ * go out with the song, set ahead of time on its own clock, so they land exactly with it.
  * The sustain pedal holds notes and lets them go cleanly when it comes up (4.49: down past 60%, up below
  * 35%, so a pedal that sends every position doesn't flutter); the soft pedal plays quieter; the middle pedal
  * holds the notes already down. Settings › Guitar & bass › Piano keyboard, and the Piano chip's menu.
@@ -22,12 +23,15 @@ import { RECORDED, loadFunny, funnyVoice } from './pianofunny.js';
 const KEY = 'stagehand.pianoSound';
 export { SOUNDS, FUNNY, SOUND_GROUPS } from './pianovoices.js';
 
+/** How much of the low or high notes: −1 (least) to 1 (most), 0 as the sound is. */
+const tone = (v) => (Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0);
+
 function load() {
   try {
     const o = JSON.parse(localStorage.getItem(KEY) || '{}') || {};
-    return { on: !!o.on, voice: SOUNDS.some(([id]) => id === o.voice) ? o.voice : 'grand', vol: Number.isFinite(o.vol) ? Math.max(0, Math.min(1, o.vol)) : 0.8, touch: TOUCH[o.touch] ? o.touch : 'normal' };
+    return { on: !!o.on, voice: SOUNDS.some(([id]) => id === o.voice) ? o.voice : 'grand', vol: Number.isFinite(o.vol) ? Math.max(0, Math.min(1, o.vol)) : 0.8, lows: tone(o.lows), highs: tone(o.highs), touch: TOUCH[o.touch] ? o.touch : 'normal' };
   } catch (_) {
-    return { on: false, voice: 'grand', vol: 0.8, touch: 'normal' };
+    return { on: false, voice: 'grand', vol: 0.8, lows: 0, highs: 0, touch: 'normal' };
   }
 }
 
@@ -64,6 +68,19 @@ export const pianoSound = new (class extends EventTarget {
   }
   get volume() {
     return this.p.vol;
+  }
+  get lows() {
+    return this.p.lows;
+  }
+  get highs() {
+    return this.p.highs;
+  }
+  /** 4.61: more or less of the low and high notes, at once (notes already ringing too): { lows, highs }, −1 to 1. */
+  setTone({ lows = this.p.lows, highs = this.p.highs }) {
+    this.p.lows = tone(lows);
+    this.p.highs = tone(highs);
+    for (const P of Object.values(this.paths)) if (P) P.setTone(this.p.lows, this.p.highs);
+    this._save();
   }
   get touch() {
     return this.p.touch;
@@ -134,7 +151,7 @@ export const pianoSound = new (class extends EventTarget {
   _path() {
     // (while Stagehand's sound engine sends the mix itself, it may hold the speakers to itself: then a
     // separate path would be shut out and silent, so the piano goes through the engine like the song)
-    const kind = engine.playing || engine.native ? 'song' : 'live';
+    const kind = engine.native || (engine.captured && engine.playing) ? 'song' : 'live';
     const P = this.paths[kind];
     if (P && (kind === 'live' || engine.ctx === P.ctx)) return P;
     if (!this._building) this._building = this._build(kind).finally(() => (this._building = null));
@@ -144,8 +161,9 @@ export const pianoSound = new (class extends EventTarget {
   }
   /** The chosen sound's recordings, if it has any. */
   _load(ctx) {
-    if (GRAND.has(this.p.voice)) loadGrand(ctx);
-    else if (RECORDED.has(this.p.voice)) loadFunny(ctx, this.p.voice);
+    if (GRAND.has(this.p.voice)) return loadGrand(ctx);
+    if (RECORDED.has(this.p.voice)) return loadFunny(ctx, this.p.voice);
+    return null;
   }
   _ctx() {
     const P = this._path();
@@ -163,7 +181,7 @@ export const pianoSound = new (class extends EventTarget {
       node = ctx.destination;
     }
     if (this.paths[kind] && this.paths[kind].ctx === ctx) return;
-    this.paths[kind] = soundChain(ctx, node, this.p.vol);
+    this.paths[kind] = soundChain(ctx, node, this.p.vol, this.p);
     this._load(ctx);
   }
 
@@ -200,7 +218,7 @@ export const pianoSound = new (class extends EventTarget {
   /** 4.58: the music is in the headset's speakers: the note is made there, from the same recordings (headaudio.js). */
   _farVoice(send, midi, hit) {
     const id = ++this._farId;
-    send({ k: 'on', id, m: midi, v: hit, voice: this.p.voice, vol: this.p.vol });
+    send({ k: 'on', id, m: midi, v: hit, voice: this.p.voice, vol: this.p.vol, lows: this.p.lows, highs: this.p.highs });
     return { release: () => send({ k: 'off', id }), stop: (_t, fade) => send({ k: 'stop', id, fade }) };
   }
   /** Where the notes go: a way to send them to the headset, or null for this computer's speakers. */
@@ -208,6 +226,77 @@ export const pianoSound = new (class extends EventTarget {
     if (!!send === !!this.remote) return;
     this.allOff();
     this.remote = send || null;
+  }
+  /** Gets the sound that goes out with the song ready (the recordings too), so the first notes aren't missed. */
+  warm() {
+    if (this.remote) return;
+    const P = this._songPath();
+    if (P) this._load(P.ctx);
+  }
+  /** The same, waited for: the clock playAt's times are on, once there's a sound path (null if there isn't one). */
+  async songReady() {
+    if (!this._songPath() && this._making) await this._making;
+    const P = this._songPath();
+    if (!P) return null;
+    await Promise.race([this._load(P.ctx), new Promise((r) => setTimeout(r, 1500))]);
+    return P.ctx;
+  }
+  /** The sound path that goes out with the song, or null while it's being made. */
+  _songPath() {
+    const P = this.paths.song;
+    if (P && engine.ctx === P.ctx) return P;
+    if (!this._making) this._making = this._build('song').catch(() => {}).finally(() => (this._making = null));
+    return null;
+  }
+  /**
+   * 4.61: one whole note played for you with the song: it starts at `from` and is let go at `to` (the player's
+   * audio clock, engine.goingOut). Returns { stop() } or null if there's no sound path yet.
+   */
+  playAt(midi, vel, from, to) {
+    const hit = Math.max(1, vel) / 127;
+    if (this.remote) {
+      // in the headset: due on the PC's clock, as the song's own pieces are
+      const id = ++this._farId;
+      const ms = (at) => performance.timeOrigin + engine.heardAt(at);
+      this.remote({ k: 'on', id, m: midi, v: hit, voice: this.p.voice, vol: this.p.vol, lows: this.p.lows, highs: this.p.highs, at: ms(from) });
+      const send = this.remote;
+      const wait = Math.max(0, ms(to) - performance.timeOrigin - performance.now() - 60);
+      const off = setTimeout(() => send({ k: 'off', id, at: ms(to) }), wait);
+      return { stop: () => (clearTimeout(off), send({ k: 'stop', id, fade: 0.05 })) };
+    }
+    const P = this._songPath();
+    if (!P) return null;
+    this._load(P.ctx);
+    let v = null;
+    if (GRAND.has(this.p.voice)) v = grandVoice(P, this.p.voice, midi, hit, from);
+    else if (RECORDED.has(this.p.voice)) v = funnyVoice(P, this.p.voice, midi, hit, from);
+    if (!v) v = makeVoice(P, this.p.voice, midi, hit, from);
+    v.release(Math.max(to, from + 0.04));
+    let gone = false;
+    return {
+      stop: () => {
+        if (gone) return;
+        gone = true;
+        v.stop(P.ctx.currentTime, 0.05);
+      },
+    };
+  }
+  /** 4.61: a tick of the metronome at `at` (the player's audio clock); strong: the first beat of a bar. */
+  tickAt(at, strong) {
+    if (this.remote) return null;
+    const P = this._songPath();
+    if (!P) return null;
+    const o = P.ctx.createOscillator();
+    const g = P.ctx.createGain();
+    const t = Math.max(P.ctx.currentTime, at);
+    o.type = 'triangle';
+    o.frequency.value = strong ? 1760 : 1320;
+    g.gain.setValueAtTime(strong ? 0.3 : 0.18, t);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + 0.06);
+    o.connect(g).connect(P.clean);
+    o.start(t);
+    o.stop(t + 0.07);
+    return { stop: () => (o.stop(P.ctx.currentTime), g.disconnect()) };
   }
   noteOff(midi) {
     this.keysDown.delete(midi);

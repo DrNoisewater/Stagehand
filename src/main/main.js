@@ -41,6 +41,7 @@ const { CareerBackups } = require('./services/profile-backup');
 const { lifetime } = require('./services/lifetime');
 const { Captures } = require('./services/captures');
 const { Parts, RIFFS } = require('./services/parts');
+const { Pieces } = require('./services/pieces');
 const { RsExport, findWwise } = require('./services/rsexport');
 // Your Jam riffs play like songs: 'riff:<id>' (what you jammed over) or 'riff:<id>:learn' (with your recording)
 const riffOf = (id) => {
@@ -105,6 +106,7 @@ const needDev = () => {
 };
 let takes;
 let parts; // your own parts (Record take, transcribed)
+let pieces = null; // 4.61: sheet music for the piano
 const partsStore = { audioPath: (...a) => parts.audioPath(...a) }; // (the file server has its own `parts`)
 let captures;
 let room; // Backstage (4.3; Friends before)
@@ -147,6 +149,7 @@ function makeDirs() {
     staging: path.join(local, 'Imports'),
     takes: path.join(roaming, 'Takes'),
     parts: path.join(roaming, 'Parts'),
+    pieces: path.join(roaming, 'Sheet music'),
     captures: path.join(roaming, 'Captures'),
   };
 }
@@ -172,7 +175,14 @@ function withStems(s) {
   return { ...s, hasStems: !!stems.ready(s), betterStems: stems.better(s), official: officialList.isOfficial(s) };
 }
 
+/** 4.61: a piece of sheet music plays like a song called 'piece:<id>'. */
+const pieceOf = (id) => {
+  const m = /^piece:([a-z0-9-]{1,40})$/.exec(String(id || ''));
+  return m ? m[1] : null;
+};
+
 function requireSong(id) {
+  if (pieceOf(id)) return { id, piece: true, title: 'Sheet music', artist: '', path: null, arrangements: [] };
   if (riffOf(id)) return { id, riff: true, title: 'My riff', artist: '', path: null, arrangements: [] };
   const s = library.get(id);
   if (!s) throw Object.assign(new Error('That song is no longer in the library'), { code: 'NO_SONG' });
@@ -358,6 +368,17 @@ async function serve(req) {
     const m = parts.length === 2 && /^[a-z0-9-]{6,40}$/.test(parts[0]) ? /^(play|learn)\.wav$/.exec(parts[1]) : null;
     if (!m) return notFound();
     file = partsStore.audioPath(RIFFS, parts[0], m[1]);
+  } else if (u.host === 'piece') {
+    // 4.61: sheet music has no recording: silence of the right length (the piano plays it)
+    const m = parts.length === 1 && pieces ? /^([a-z0-9-]{1,40})\.wav$/.exec(parts[0]) : null;
+    if (!m) return notFound();
+    try {
+      const { body, size } = await pieces.silence(m[1]);
+      return new Response(body, { status: 200, headers: { 'Content-Type': 'audio/wav', 'Content-Length': String(size), 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' } });
+    } catch (err) {
+      log(`Sheet music: ${err.message}`);
+      return notFound();
+    }
   } else if (u.host === 'take') {
     if (parts.length !== 1 || !/^k_[a-f0-9]{10}$/.test(parts[0])) return notFound();
     await takes.list();
@@ -388,7 +409,8 @@ async function serve(req) {
     headers.set('Content-Type', 'image/avif');
     return new Response(res.body, { status: res.status, headers });
   }
-  if (u.host === 'take' || u.host === 'riff') {
+  if (u.host === 'take' || u.host === 'riff' || u.host === 'audio') {
+    // (4.61: 'audio' too, for the piano's "Creating your piano part" picture, which listens in the background)
     // 4.1.2: the Recordings window sends a recording's sound into the sound engine,
     // which a browser only allows when the file says the app's own page may read it
     const headers = new Headers(res.headers);
@@ -1013,6 +1035,7 @@ function registerIpc() {
   handle('audio:prepare', async (songId) => {
     const r = riffOf(songId);
     if (r) return parts.audioInfo(RIFFS, r.id, r.variant);
+    if (pieceOf(songId)) return pieces.audioInfo(pieceOf(songId));
     const song = requireSong(songId);
     return withFileRead(song.path, () => audio.prepare(song));
   });
@@ -1024,20 +1047,43 @@ function registerIpc() {
   });
 
   // your own parts come after the song's (they never replace one)
-  handle('tab:list', async (songId) => riffOf(songId) ? (await parts.arrangements(RIFFS)).filter((a) => a.id === `mine:${riffOf(songId).id}`).map((a) => ({ ...a, bonus: false })) : [...tabs.list(requireSong(songId)), ...(await parts.arrangements(songId).catch(() => []))]);
+  handle('tab:list', async (songId) => pieceOf(songId) ? [{ id: 'piece', type: 'lead', name: 'Piano', bonus: false }] : riffOf(songId) ? (await parts.arrangements(RIFFS)).filter((a) => a.id === `mine:${riffOf(songId).id}`).map((a) => ({ ...a, bonus: false })) : [...tabs.list(requireSong(songId)), ...(await parts.arrangements(songId).catch(() => []))]);
   handle('tab:vocals', (songId) => {
-    if (riffOf(songId)) return null;
+    if (riffOf(songId) || pieceOf(songId)) return null;
     const song = requireSong(songId);
     return withFileRead(song.path, () => tabs.vocals(song));
   });
   // 4.19: how hard a set of words and notes is to sing (the real notes, once a song has been checked against its singer)
   handle('tab:vocalDiff', (lyrics) => vocalDifficulty(Array.isArray(lyrics) ? lyrics.slice(0, 20000) : []));
   handle('tab:load', (songId, arrId) => {
+    if (pieceOf(songId)) return pieces.tab(pieceOf(songId));
     const song = requireSong(songId);
     if (riffOf(songId)) return parts.tab(RIFFS, `mine:${riffOf(songId).id}`);
     if (String(arrId || '').startsWith('mine:')) return parts.tab(songId, arrId);
     return withFileRead(song.path, () => tabs.load(song, arrId ? String(arrId) : null));
   });
+
+  // 4.61: sheet music for the piano (pieces.js)
+  handle('pieces:list', () => pieces.list());
+  handle('pieces:get', (id) => pieces.get(String(id)));
+  handle('pieces:import', async (paths) => {
+    let files = Array.isArray(paths) ? paths.map(String) : null;
+    if (!files) {
+      const r = await dialog.showOpenDialog(win, {
+        title: 'Add sheet music',
+        properties: ['openFile', 'multiSelections'],
+        filters: [{ name: 'Sheet music (MIDI, MusicXML)', extensions: ['mid', 'midi', 'kar', 'mxl', 'musicxml', 'xml'] }],
+      });
+      if (r.canceled) return null;
+      files = r.filePaths;
+    }
+    return pieces.import(files);
+  });
+  handle('pieces:edit', (id, patch) => pieces.edit(String(id), patch || {}));
+  handle('pieces:remove', (id) => pieces.remove(String(id)));
+  handle('pieces:favourite', (id, on) => pieces.favourite(String(id), !!on));
+  handle('pieces:played', (id, r) => pieces.played(String(id), r || null));
+  handle('pieces:watch', () => pieces.watch());
 
   handle('stems:status', (songId) => stems.status(library.get(songId)));
   handle('stems:request', (songIds, opts) => stems.request(songIds, opts || {}));
@@ -1407,6 +1453,8 @@ app.whenReady().then(async () => {
   await levels.load().catch((e) => log(`Levels failed to load: ${e.message}`));
   takes = new Takes(D.takes);
   parts = new Parts(D.parts, { log });
+  pieces = new Pieces({ dir: D.pieces, dataDir: path.join(__dirname, 'data', 'pieces'), downloads: () => app.getPath('downloads'), log });
+  pieces.on('added', (r) => send('pieces:added', r));
   clipSessions = new ClipSessions({ tempRoot: app.getPath('temp') });
   captures = new Captures({
     dir: D.captures,
@@ -1568,11 +1616,12 @@ app.on('before-quit', async (e) => {
     const helperGone = rigAudio ? rigAudio.quit() : null;
     if (companion) companion.stop().catch(() => {});
     importer.stop();
+    if (pieces) pieces.stop();
     discover.cancelGaps();
     stems.stopAll();
     killTracked();
     // every save gets to finish even if one fails (one failing used to let the app close on the others)
-    const ends = await Promise.allSettled([helperGone, room ? room.close() : null, library.save(), settings.save(), discover.save(), importer.save(), toneStore.flush(), multiFxStore ? multiFxStore.flush() : null, stats.flush(), toneIndex ? toneIndex.flush() : null]);
+    const ends = await Promise.allSettled([helperGone, room ? room.close() : null, library.save(), settings.save(), discover.save(), importer.save(), toneStore.flush(), multiFxStore ? multiFxStore.flush() : null, stats.flush(), pieces ? pieces.saving : null, toneIndex ? toneIndex.flush() : null]);
     for (const e of ends) if (e.status === 'rejected') log(`Saving on quit: ${e.reason && e.reason.message}`);
   } catch (_) {}
   clearTimeout(hard);

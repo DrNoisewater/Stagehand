@@ -144,6 +144,9 @@ function readingJob(song, p, phase = 'Listening to the vocals', label = 'Reading
     : { kind: 'singer', label, song: song.title || '', state: 'running', progress: p, phase })).catch(() => {});
 }
 const PIANO_JOB = 'Creating the piano part'; // (this reading is only ever for the piano, so it says so)
+/** 4.61: may the singer reader use the graphics card now? Not while a song plays (the highway needs it), nor when Settings say to split on the processor. */
+const useCard = (engine) => !engine.playing && ((store.settings || {}).stems || {}).device !== 'cpu';
+
 /** Every syllable's note and line ({ p, c, q }), read off the song's vocals stem (null when it has none). */
 export async function notesFromStem(song, syl, engine, { line: wantLine = false, windows = false } = {}) {
   const st = await api.stems.status(song.id).catch(() => null);
@@ -190,7 +193,7 @@ export async function notesFromStem(song, syl, engine, { line: wantLine = false,
     active.addEventListener('message', on);
     active.addEventListener('error', failed);
     active.addEventListener('messageerror', failed);
-    active.postMessage({ id, buffer: data.buffer, dataOffset: data.wav.dataOffset, frames: data.wav.frames, channels: data.wav.channels, sampleRate: data.wav.sampleRate, syl: syl.map((s) => ({ t: s.t, d: s.d })), modelUrl: withModel ? 'stagehand://model/rmvpe.onnx' : null }, [data.buffer]);
+    active.postMessage({ id, buffer: data.buffer, dataOffset: data.wav.dataOffset, frames: data.wav.frames, channels: data.wav.channels, sampleRate: data.wav.sampleRate, syl: syl.map((s) => ({ t: s.t, d: s.d })), modelUrl: withModel ? 'stagehand://model/rmvpe.onnx' : null, gpu: useCard(engine) }, [data.buffer]);
   });
   keepNotes(key, found);
   if (found.line) keepLine(key, found.line);
@@ -250,7 +253,7 @@ export async function singerTrack(song, engine, { song: useSong = true, onPiece 
       };
       active.addEventListener('message', on);
       active.addEventListener('error', failed);
-      active.postMessage({ id, buffer: data.buffer, dataOffset: data.wav.dataOffset, frames: data.wav.frames, channels: data.wav.channels, sampleRate: data.wav.sampleRate, syl: [], modelUrl: 'stagehand://model/rmvpe.onnx', wantTrack: true }, [data.buffer]);
+      active.postMessage({ id, buffer: data.buffer, dataOffset: data.wav.dataOffset, frames: data.wav.frames, channels: data.wav.channels, sampleRate: data.wav.sampleRate, syl: [], modelUrl: 'stagehand://model/rmvpe.onnx', wantTrack: true, gpu: useCard(engine) }, [data.buffer]);
     });
   })();
   tracks.set(key, job);

@@ -1,20 +1,23 @@
 /**
- * 4.44: the Piano tab. Everything piano in one place:
- *   Your piano     the keyboard, live: every key you press lights up, notes rise above it,
- *                  the chord you hold is named; click keys to play; pick how many keys show
+ * 4.44: the Piano tab. 4.61: a piano home.
+ *   What to play   sheet music and your songs (js/pianolibrary.js): the most of the page
+ *   Your piano     a slim keyboard that's always there, and grows: every key you press lights up,
+ *                  notes rise above it, the chord you hold is named; click keys to play
+ * and in a panel that opens over it:
  *   Sound          who makes the sound, which sound, how loud, how hard you have to play
  *   Record         what you play, played back, or saved as a MIDI file
- *   Play a song    any song as a piano part (the same as the Piano button on the highway)
  *   On the highway level, hands and how the falling notes look
  * The same choices stay where they were (Settings, the Piano chip's menu).
  */
-import { state, on, songModes } from './store.js';
+import { state, on } from './store.js';
 import { h, icon, toast } from './ui.js';
 import { keyboard } from './midi.js';
 import { pianoSound, SOUNDS, FUNNY, SOUND_GROUPS, TOUCH } from './pianosound.js';
+import { pianoDials } from './pianotone.js';
 import { KEYS_LEVELS, bestChord, chordName } from './piano-arrange.js';
 import { KEYS_LOOKS, KEYS_COLOURS, KEYS_SIZES, keysPrefs, setKeysPref, KEYS_GLOWS, KEYS_BACKDROPS, KEYS_HANDS } from './keys.js';
-import { runMode } from './playmodes.js';
+import { pianoLibrary } from './pianolibrary.js';
+import { setKeyLight, stopListening } from './piecelisten.js';
 
 const root = document.getElementById('page-piano');
 const KEY = 'stagehand.pianoPage';
@@ -35,9 +38,9 @@ const QWERTY = { a: 0, w: 1, s: 2, e: 3, d: 4, f: 5, t: 6, g: 7, y: 8, h: 9, u: 
 
 function load() {
   try {
-    return { size: '88', lo: 21, hi: 108, names: 'c', trail: true, qwerty: false, octave: 4, take: null, ...(JSON.parse(localStorage.getItem(KEY) || '{}') || {}) };
+    return { size: '88', lo: 21, hi: 108, names: 'c', trail: true, qwerty: false, octave: 4, take: null, big: false, ...(JSON.parse(localStorage.getItem(KEY) || '{}') || {}) };
   } catch (_) {
-    return { size: '88', lo: 21, hi: 108, names: 'c', trail: true, qwerty: false, octave: 4, take: null };
+    return { size: '88', lo: 21, hi: 108, names: 'c', trail: true, qwerty: false, octave: 4, take: null, big: false };
   }
 }
 const P = load();
@@ -86,6 +89,16 @@ function release(m, src) {
   paintKey(m);
   paintNow();
 }
+// a piece listened to on its card: the keys show it, left hand and right (piecelisten.js makes the sound)
+setKeyLight((m, hand) => {
+  const d = down.get(m);
+  if (hand != null) {
+    if (!d) down.set(m, { vel: 90, src: 'listen' });
+  } else if (d && d.src === 'listen') down.delete(m);
+  else return;
+  paintKey(m);
+  paintNow();
+});
 /** The sustain pedal: true/false or how far down (0–1). */
 function setPedal(d, src) {
   const v = typeof d === 'number' ? d : d ? 1 : 0;
@@ -139,8 +152,7 @@ function learnKey(m) {
 
 // ---- the page
 const shown = () => state.page === 'piano' && root && root.isConnected;
-const head = h('header.pn-head');
-const status = h('div.pn-status');
+const status = h('div.pn-status', { role: 'status' });
 const devSel = h('select.input', { 'aria-label': 'Your piano' });
 const kbWrap = h('div.pn-kbwrap');
 const trail = h('canvas.pn-trail', { 'aria-hidden': 'true' });
@@ -151,28 +163,80 @@ const rangeSeg = h('div.gseg.pn-seg', { role: 'group', 'aria-label': 'Keys shown
 const namesSeg = h('div.gseg.pn-seg', { role: 'group', 'aria-label': 'Key names' });
 const soundBox = h('div.pn-sound');
 const recBox = h('div.pn-rec');
-const songBox = h('div.pn-songs');
 const hwBox = h('div.pn-hw');
+const lib = root ? pianoLibrary() : null;
+
+// the panel that opens over the keyboard: one of Sound, Record, On the highway
+const PANELS = [
+  ['sound', 'Sound', 'volume', soundBox],
+  ['rec', 'Record', 'record', recBox],
+  ['hw', 'Highway', 'sliders', hwBox],
+];
+const panelTitle = h('h2');
+const panelBody = h('div.pn-panelbody');
+const panel = h('section.pn-panel', { id: 'pn-panel', hidden: true }, h('header', null, panelTitle, h('span.grow'), h('button.icon-btn', { type: 'button', 'aria-label': 'Close', title: 'Close', html: icon('x'), onclick: () => openPanel(null) })), panelBody);
+let panelOpen = null;
+const panelBtns = PANELS.map(([id, label, ic]) => h('button.chip', { type: 'button', html: `${icon(ic)}<span>${label}</span>`, 'aria-expanded': 'false', 'aria-controls': 'pn-panel', dataset: { panel: id }, onclick: () => openPanel(panelOpen === id ? null : id) }));
+function openPanel(id) {
+  const was = panelOpen;
+  panelOpen = id;
+  panel.hidden = !id;
+  if (id) fitPanel();
+  for (const b of panelBtns) b.setAttribute('aria-expanded', String(b.dataset.panel === id));
+  const at = PANELS.find((x) => x[0] === id);
+  if (at) {
+    panelTitle.textContent = at[0] === 'hw' ? 'On the highway' : at[1];
+    panel.dataset.panel = id;
+    panelBody.scrollTop = 0;
+  } else if (was && panel.contains(document.activeElement)) panelBtns.find((b) => b.dataset.panel === was).focus();
+  for (const [x, , , box] of PANELS) box.hidden = x !== id;
+}
+// the panel never reaches past the top of the page
+const fitPanel = () => (panel.style.maxHeight = `${Math.max(200, Math.min(560, dock.getBoundingClientRect().top - root.getBoundingClientRect().top - 16))}px`);
+window.addEventListener('resize', () => panelOpen && shown() && fitPanel());
+const bigBtn = h('button.chip.pn-bigbtn', { type: 'button', onclick: () => setBig(!P.big) });
+const dock = h('div.pn-dock');
+function setBig(v) {
+  P.big = !!v;
+  save();
+  dock.classList.toggle('big', P.big);
+  bigBtn.innerHTML = `${icon('chevron')}<span>${P.big ? 'Smaller keys' : 'Bigger keys'}</span>`;
+  bigBtn.setAttribute('aria-expanded', String(P.big));
+  if (P.big && shown() && !raf) raf = requestAnimationFrame(drawTrail);
+}
 if (root) {
   kbWrap.append(trail, kb);
-  root.append(
-    head,
-    h('section.card.pn-piano', null, h('div.pn-bar', null, h('h2', { text: 'Your piano' }), nowEl, h('span.grow'), learnMsg), kbWrap, h('div.pn-bar.pn-opts', null, h('label.pn-lab', { text: 'Keys shown' }), rangeSeg, h('span.pn-gap'), h('label.pn-lab', { text: 'Names' }), namesSeg, h('span.grow'), trailBtn(), qwertyBtn(), panicBtn())),
-    h('div.pn-grid', null, h('section.card', null, h('h2', { text: 'Sound' }), soundBox), h('section.card', null, h('h2', { text: 'Record' }), recBox)),
-    h('div.pn-grid', null, h('section.card', null, h('h2', { text: 'Play a song on piano' }), songBox), h('section.card', null, h('h2', { text: 'On the highway' }), hwBox))
+  panelBody.append(soundBox, recBox, hwBox);
+  dock.append(
+    panel,
+    h('div.pn-bar', null, status, devSel, nowEl, learnMsg, h('span.grow'), ...panelBtns, bigBtn),
+    kbWrap,
+    h('div.pn-bar.pn-opts', null, h('label.pn-lab', { text: 'Keys shown' }), rangeSeg, h('span.pn-gap'), h('label.pn-lab', { text: 'Names' }), namesSeg, h('span.grow'), trailBtn(), qwertyBtn(), panicBtn())
   );
+  root.append(lib.el, dock);
+  dock.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && panelOpen) {
+      e.stopPropagation();
+      openPanel(null);
+    }
+    if (e.code === 'Space' && e.target.tagName === 'BUTTON') e.stopPropagation();
+  });
+  openPanel(null);
+  setBig(P.big);
 }
 
 function paintHead() {
   const has = !!keyboard.input;
   status.className = `pn-status ${has ? 'ok' : 'off'}`;
-  status.innerHTML = `<i></i><span>${has ? `${keyboard.name} is connected` : keyboard.error || 'Looking for your piano…'}</span>`;
+  const say = has ? `${keyboard.name} is connected` : keyboard.error || 'Looking for your piano…';
+  status.title = say;
+  status.replaceChildren(h('i'), h('span.pn-say', { text: say }));
+  devSel.hidden = !has;
   keyboard.devices().then((list) => {
     devSel.replaceChildren(...(list.length ? list.map((d) => h('option', { value: d.id, text: d.label, selected: d.id === keyboard.deviceId || (keyboard.input && keyboard.input.id === d.id) ? true : null })) : [h('option', { value: '', text: 'No piano plugged in' })]));
   });
 }
 devSel.onchange = () => keyboard.setDevice(devSel.value, devSel.selectedOptions[0] ? devSel.selectedOptions[0].textContent : '');
-if (root) head.append(h('div.pn-title', null, h('h1.page-title', { text: 'Piano' }), h('small', { text: 'Play, practise and play along with your own piano' })), h('span.grow'), status, devSel);
 
 // ---- the keys
 let keyEls = new Map();
@@ -259,7 +323,7 @@ function paintNow() {
 let raf = 0;
 function drawTrail() {
   raf = 0;
-  if (!shown()) return;
+  if (!shown() || !P.big) return;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   const W = kbWrap.clientWidth;
   const H = trail.clientHeight;
@@ -414,11 +478,7 @@ function paintSound() {
       row.append(b);
     }
   }
-  const vol = h('input.glow-range', { type: 'range', min: '0', max: '1', step: '0.05', value: String(pianoSound.volume), 'aria-label': 'Volume', style: { '--g': 'var(--gel-piano)', '--p': `${Math.round(pianoSound.volume * 100)}%` } });
-  vol.oninput = () => {
-    pianoSound.setVolume(Number(vol.value));
-    vol.style.setProperty('--p', `${Math.round(Number(vol.value) * 100)}%`);
-  };
+  const dials = pianoDials({ big: true }); // volume, low notes, high notes: the same dials as over the piano part
   const touch = h('div.gseg.pn-seg', { role: 'group', 'aria-label': 'Touch' });
   seg(touch, Object.entries(TOUCH).map(([id, [name, tip]]) => [id, name, tip]), () => pianoSound.touch, (v) => pianoSound.setTouch(v));
   const hear = h('button.btn.small.soft', { type: 'button', html: `${icon('play')}<span>Hear it</span>` });
@@ -427,7 +487,7 @@ function paintSound() {
     h('div.pn-row', null, h('label.pn-lab', { text: 'Sound from' }), fromSel),
     h('p.pn-hint', { text: pianoSound.on ? 'Turn the piano’s own volume down, or plug headphones into the PC.' : 'Keys you click here, and recordings, still play in Stagehand’s sound.' }),
     cards,
-    h('div.pn-row', null, h('label.pn-lab', { text: 'Volume' }), vol, hear),
+    h('div.pn-row', null, h('label.pn-lab', { text: 'Tone' }), dials.el, hear),
     h('div.pn-row', null, h('label.pn-lab', { text: 'Touch' }), touch)
   );
 }
@@ -458,6 +518,7 @@ function paintRec() {
   const midiBtn = h('button.btn.small.soft', { type: 'button', html: `${icon('download')}<span>Save as MIDI</span>`, title: 'A .mid file: open it in any music program', disabled: !take || rec.on ? true : null });
   midiBtn.onclick = () => saveMidi(take);
   const n = take ? take.ev.filter((x) => x[1] === 1).length : 0;
+  panelBtns[1].classList.toggle('pn-live', rec.on);
   recBox.replaceChildren(
     h('div.pn-row', null, recBtn, h('span.pn-hint', { text: rec.on ? 'Recording: play away. The pedals are kept too.' : take ? `Last take: ${n} notes, ${fmt(take.ev[take.ev.length - 1][0])}` : 'Press Record and play. Nothing is kept until you do.' })),
     h('div.pn-row', null, playBtn, midiBtn)
@@ -527,39 +588,6 @@ function saveMidi(take) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
-// ---- play a song on piano: the ones you played last, or find one
-let find = '';
-function paintSongs() {
-  const box = h('input.input.pn-find', { type: 'search', placeholder: 'Find a song or artist', value: find, 'aria-label': 'Find a song' });
-  const list = h('div.pn-list');
-  const fill = () => {
-    const q = find.trim().toLowerCase();
-    const ok = (s) => {
-      const m = songModes(s);
-      return !m.noAudio && (m.lead || m.rhythm || m.bass || m.words);
-    };
-    let songs = [...state.songs.values()].filter(ok);
-    if (q) songs = songs.filter((s) => `${s.title} ${s.artist}`.toLowerCase().includes(q));
-    else songs = songs.filter((s) => s.user && s.user.lastPlayed).sort((a, b) => b.user.lastPlayed - a.user.lastPlayed);
-    songs = songs.slice(0, 12);
-    list.replaceChildren(
-      ...(songs.length
-        ? songs.map((s) => {
-            const b = h('button.pn-song', { type: 'button', title: `Play ${s.title} on piano` }, h('span', null, h('b', { text: s.title }), h('small', { text: s.artist || '' })), h('span.pn-go', { html: `${icon('piano')}<span>Play</span>` }));
-            b.onclick = () => runMode(s.id, 'piano');
-            return b;
-          })
-        : [h('p.pn-hint', { text: q ? 'No song found.' : 'Songs you’ve played show here. Find any song above.' })])
-    );
-  };
-  box.oninput = () => {
-    find = box.value;
-    fill();
-  };
-  fill();
-  songBox.replaceChildren(h('p.pn-hint', { text: 'Any song becomes a piano part, written from its guitar, bass and singing. On the highway, the Piano button switches to it too.' }), box, list);
-}
-
 // ---- how the piano looks on the highway (the same as the Piano chip's menu there)
 function paintHw() {
   const p = keysPrefs();
@@ -591,11 +619,12 @@ function render() {
   paintNow();
   paintSound();
   paintRec();
-  paintSongs();
   paintHw();
+  lib.show();
   if (!raf) raf = requestAnimationFrame(drawTrail);
 }
 on('page', () => {
+  if (state.page !== 'piano') stopListening();
   if (state.page === 'piano') {
     keyboard.start('pianopage').then(() => shown() && paintHead());
     render();
@@ -605,6 +634,8 @@ on('page', () => {
       if (rec.ev.length) P.take = { ev: rec.ev, at: Date.now() };
       save();
     }
+    panelBtns[1].classList.remove('pn-live');
+    openPanel(null);
     stopPlayback();
     upAll();
     learn = 0;
@@ -617,4 +648,4 @@ on('page', () => {
     keyboard.stop('pianopage');
   }
 });
-on('library', () => shown() && paintSongs());
+on('library', () => shown() && lib.songsChanged());

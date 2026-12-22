@@ -310,3 +310,56 @@ body:has(.highway:not([hidden])) .menu :is(button,.menu-item):hover { background
 .highway .hw-tl-loop { font-size:11px; font-weight:800; padding:1px 6px; border-radius:4px; color:#14151a; background:#ff5a3d; }
 .highway .hw-tl-loop.B { background:#4ad2ff; }
 .highway .hw-tl-more { opacity:.6; font-size:16px; }
+
+/* ================================================= 4.61: the ghost menu and the glance box
+   The ghost menu (ghostmenu.js): a light strip where Sound & settings comes out, see-through until the pointer gets there. */
+.highway .hw-ghost {
+  position:absolute; right:16px; top:96px; z-index:16; display:grid; gap:9px; padding:10px; border-radius:3px;
+  border:1px solid #5b504388; background:#14120f73; color:var(--sc-ink);
+  opacity:0; visibility:hidden; pointer-events:none; transform:translateX(18px);
+  transition:opacity .24s ease, transform .24s var(--ease, ease), background-color .16s ease, border-color .16s ease, visibility 0s .24s;
+}
+.highway .hw-ghost.on { opacity:.72; visibility:visible; pointer-events:auto; transform:none; transition-delay:0s; }
+.highway .hw-ghost.on.solid { opacity:1; background-color:#191613f2; border-color:var(--sc-line); box-shadow:-3px 5px 0 #0008; }
+.highway.hw-quiet .hw-ghost { opacity:0; pointer-events:none; }
+.hw-ghost-faders { display:flex; gap:9px; }
+.hw-ghost-fader {
+  --fg:var(--gel); position:relative; width:54px; height:156px; overflow:hidden; border-radius:2px; border:1px solid #0009;
+  background:linear-gradient(90deg,#0c0b0a,#1d1915 50%,#0c0b0a); box-shadow:inset 0 2px 5px #000c,0 1px 0 #ffffff14; cursor:ns-resize; touch-action:none;
+}
+.hw-ghost-fader:focus { outline:none; }
+.hw-ghost-fill, .hw-ghost-live { position:absolute; inset:0; transform:scaleY(0); transform-origin:bottom; }
+.hw-ghost-fill { background:color-mix(in srgb,var(--fg) 34%,transparent); box-shadow:inset 0 2px 0 var(--fg); }
+.hw-ghost-live { left:0; right:auto; width:5px; background:var(--fg); }
+.hw-ghost-ic { position:absolute; left:50%; bottom:7px; width:36px; height:36px; margin-left:-18px; display:grid; place-items:center; padding:0; border:0; border-radius:50%; background:#000a; color:var(--sc-ink); cursor:pointer; }
+.hw-ghost-ic:hover { background:#000d; color:#fff; }
+.hw-ghost-ic svg, .hw-ghost-btn svg { width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+/* silent: seen at a glance, as everywhere: a red crossed-out speaker, a slow pulse */
+.hw-ghost-fader.silent { --fg:#7a7266; animation:sh-silent 1.6s ease-in-out infinite; }
+.hw-ghost-fader.silent .hw-ghost-ic { color:var(--danger, #ff5d6c); }
+.hw-ghost-btns { display:flex; gap:6px; }
+.hw-ghost-btn { flex:1; min-width:0; height:30px; display:grid; place-items:center; padding:0; border:1px solid var(--sc-line-2); border-radius:2px; background:#2a2622cc; color:var(--sc-ink-2); font:800 11px var(--font); cursor:pointer; position:relative; }
+.hw-ghost-btn[hidden] { display:none; }
+.hw-ghost-btn:hover { color:var(--sc-ink); border-color:#8a7a62; background:#3a332b; }
+.hw-ghost-btn svg { width:19px; height:19px; }
+.hw-ghost-btn.speed.slow { color:var(--sc-gold); }
+.hw-ghost-btn.all { color:var(--sc-gold-ink); background:var(--sc-gold); border-color:#ffe9ac; }
+.hw-ghost-btn.all:hover { background:var(--sc-gold-hi); color:var(--sc-gold-ink); }
+.hw-ghost-btn.part .cross { display:none; }
+.hw-ghost-btn.part.off { color:var(--sc-ink-3); }
+.hw-ghost-btn.part.off .cross { display:block; position:absolute; left:50%; top:50%; width:24px; height:2px; margin:-1px 0 0 -12px; background:var(--danger, #ff5d6c); transform:rotate(-45deg); }
+/* the glance box: streak and accuracy beside the strings, only while Sound & settings covers the right side */
+.highway .hw-glance {
+  position:absolute; left:50%; top:53%; z-index:2; width:92px; margin-left:calc(-21vw - 104px); display:grid; justify-items:end; gap:5px; pointer-events:none;
+  opacity:0; transform:translateY(6px); transition:opacity .3s ease, transform .3s ease;
+}
+.highway .hw-glance.on { opacity:.92; transform:none; }
+.hw-glance-n { font:900 34px/1 var(--font); font-stretch:75%; font-variant-numeric:tabular-nums; color:var(--sc-ink); text-shadow:0 2px 0 #000, 0 0 12px #000; transition:color .5s ease; }
+.hw-glance[data-step='1'] .hw-glance-n { color:#ffe9b8; }
+.hw-glance[data-step='2'] .hw-glance-n { color:#ffd982; }
+.hw-glance[data-step='3'] .hw-glance-n { color:#ffc154; }
+.hw-glance[data-step='4'] .hw-glance-n { color:#ffa63a; }
+.hw-glance-bar { width:64px; height:5px; border-radius:1px; background:#000a; box-shadow:0 0 0 1px #0008; overflow:hidden; }
+.hw-glance-bar i { display:block; height:100%; background:var(--sc-gold); transform:scaleX(0); transform-origin:left; }
+.hw-glance-pct { font:800 12px var(--font); font-variant-numeric:tabular-nums; color:var(--sc-ink-2); text-shadow:0 1px 2px #000; }
+@media (prefers-reduced-motion: reduce) { .highway .hw-ghost, .highway .hw-glance { transform:none; transition-duration:.01s; } .hw-ghost-fader.silent { animation:none; } }

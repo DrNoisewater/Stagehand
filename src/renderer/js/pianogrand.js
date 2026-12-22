@@ -59,14 +59,14 @@ function loudness(i, vel) {
  * One note. S: { ctx, clean, wet }; vel 0 to 1. Null while its recording hasn't loaded.
  * Returns { release(t), stop(t, fade) } like every other sound.
  */
-export function grandVoice(S, kind, midi, vel) {
+export function grandVoice(S, kind, midi, vel, start = 0) {
   const v = Math.max(1, Math.min(127, vel * 127));
   const i = Math.max(0, Math.min(TUNE.length - 1, Math.round((midi - FIRST) / 3)));
   let l = v < 50 ? 0 : v < 76 ? 1 : v < 102 ? 2 : 3;
   if (!buffers[l][i]) l = buffers.findIndex((b) => b[i]);
   if (l < 0) return null;
   const ctx = S.ctx;
-  const t = ctx.currentTime;
+  const t = Math.max(ctx.currentTime, start);
   const g = ctx.createGain();
   const level = Math.pow(10, (loudness(i, v) - PACKED[l][i]) / 20);
   g.gain.value = level;

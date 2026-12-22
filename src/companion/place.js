@@ -18,7 +18,7 @@ export const DEFAULTS = Object.freeze({
   offset: 0, // ms: notes sooner (-) or later (+), for the headset's own delay
   hands: 'dim', // your hands while a song plays: bright, dim or faint
   passthrough: false,
-  board: 'lean', // 4.58: how far the piano's falling notes lean back: up, lean or flat
+  board: 'lean', // 4.58: how far the piano's falling notes lean back: up, steep, lean (a low slope) or flat
   guitar: Object.freeze({ on: true, x: -0.34, y: -0.5, z: -0.24, angle: 55 }),
   // 4.43: the piano's keyboard (its middle), turned by yaw (radians), sized by scale (your piano's keys)
   piano: Object.freeze({ x: 0, y: -0.5, z: -0.45, yaw: 0, scale: 1 }),
@@ -33,7 +33,7 @@ export const GSTEP = { x: 0.02, y: 0.02, z: 0.02, angle: 5 };
 export const PLIMITS = { x: [-1, 1], y: [-1.2, 0.2], z: [-1.2, 0], yaw: [-Math.PI, Math.PI], scale: [0.8, 1.25] };
 export const PSTEP = { x: 0.02, y: 0.01, z: 0.02 };
 const HANDS = ['bright', 'dim', 'faint'];
-const BOARDS = ['up', 'lean', 'flat'];
+const BOARDS = ['up', 'steep', 'lean', 'flat'];
 
 const clamp = (v, [lo, hi]) => Math.max(lo, Math.min(hi, v));
 const round = (v, d = 1000) => Math.round(v * d) / d;
