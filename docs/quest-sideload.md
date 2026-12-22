@@ -19,7 +19,7 @@ The headset is not showing a video from the PC. The PC sends it the song’s not
 | | What it is | How big | Measured? |
 |---|---|---|---|
 | Drawing | The headset’s picture rate | Aim: a steady 72 to 120 pictures a second | **Not yet**, needs your headset |
-| Connection | Your key, through the PC, over Wi-Fi, to its light | About 40 to 65 ms in all (below) | Partly |
+| Connection | Your key, through the PC, over Wi-Fi, to its light | About 35 to 65 ms in all (below) | Partly |
 | PC work | Making the parts and stems, once a song | Seconds to minutes, before you play | Same in every version |
 
 From your key to its light:
@@ -39,7 +39,7 @@ So the only part an app could save is the Wi-Fi: a few milliseconds, and the spi
 | Making parts and stems | PC | PC | Headset: too slow for stems, so songs must be prepared on a PC first |
 | Sound | PC or headset | PC or headset | Headset. No guitar amp: the Rocksmith cable’s sound engine is Windows only |
 | Your keys | PC | PC, or a cable into the headset | A cable into the headset |
-| Key to light | 40 to 65 ms | 35 to 65 ms (35 to 55 with the cable in the headset) | 35 to 55 ms |
+| Key to light | 35 to 65 ms | 35 to 65 ms (35 to 55 with the cable in the headset) | 35 to 55 ms |
 | Work to build | None | Weeks: the VR side written again | Months, and two Stagehands to keep up |
 | Updates | By themselves, with the PC | A new install each time | A new install each time |
 
