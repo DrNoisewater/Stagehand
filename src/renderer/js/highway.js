@@ -53,7 +53,7 @@ import { createRepeat } from './repeat.js';
 import { openNeckView, neckOpen } from './neckview.js';
 import { paintSpeedChip, openSpeedPopover, createRepeatBar } from './speedpop.js';
 import { openToneMenu } from './tonemenu.js';
-import { createSing, notesFromStem, singerTrack } from './singlane.js';
+import { createSing, notesFromStem, singerTrack, readerCalm } from './singlane.js';
 import { createKeys, keysPrefs } from './keys.js';
 import { loadPianoParts } from './piano-solo.js';
 
@@ -255,6 +255,7 @@ export function createHighway(stage) {
     parts: pianoParts,
     notesFromStem: (song, lyrics, opts) => notesFromStem(song, lyrics.map((w) => ({ t: w.t, d: w.d || 0.3 })), stage.engine, opts),
     singerTrack: (song, opts) => singerTrack(song, stage.engine, opts),
+    readerCalm,
     onAsk: () => playAs('piano'),
     watching: () => !!prefs.watch, // 4.51: Watch plays the piano part for you
     onShow: (on) => {
@@ -581,6 +582,7 @@ export function createHighway(stage) {
     const sid = H.song && H.song.id;
     if (!dropPop.isConnected) root.insertBefore(dropPop, dock);
     if (!pop.el || pop.song !== sid || pop.kind !== kind) {
+      if (pop.el && pop.el.destroy) pop.el.destroy(); // (or one stays listening for every song opened)
       pop = { song: sid, kind, el: null, closed: false, seen: false };
       dropPop.innerHTML = '';
       const x = h('button.hw-droppop-x', { type: 'button', title: 'Hide the Drop (it comes back when it starts working)', 'aria-label': 'Hide the Drop', html: icon('x') });

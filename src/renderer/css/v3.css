@@ -2233,19 +2233,27 @@ body:has(> .highway:not([hidden])) :is(.hw-opts, .hw-card, .speed-pop, .rep-bar,
 .pk-now.busy { animation: pk-which-pulse 1s ease-in-out infinite alternate; }
 .pk-which button.busy { animation: pk-which-pulse 1s ease-in-out infinite alternate; }
 @keyframes pk-which-pulse { from { opacity: 1; } to { opacity: 0.45; } }
-/* 4.56.1: the wait card in the middle while the piano part is written */
-.pk-wait { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3; width: min(1180px, 94%); height: min(96%, 700px); box-sizing: border-box; padding: 10px 14px; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto; grid-template-areas: 'title step' 'art art' 'bar bar' 'foot foot'; align-items: center; gap: 8px 16px; color: #e6e9f4; background: #070a12f5; border: 1px solid #4fdcff44; border-radius: 18px; box-shadow: 0 20px 60px #000d, 0 0 50px #4fdcff1f; pointer-events: auto; }
+/* the wait card while the piano part is written: the Ghost Piano (vendor/ghostpiano) at its own shape, whatever the window */
+.pk-wait { position: absolute; inset: 0; z-index: 3; box-sizing: border-box; padding: 10px 14px; display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; gap: 8px; color: #f4e4c9; background: radial-gradient(120% 90% at 50% 40%, #1b0f09fa, #0c0705fa 70%); pointer-events: auto; }
 .pk-wait[hidden] { display: none; }
-.pk-wait-title { grid-area: title; font: 800 19px var(--font); color: #fff; letter-spacing: 0.01em; }
-/* the live view of the part being composed (pianosketch.js) */
-.pk-wait-sketch { grid-area: art; display: block; width: 100%; height: 100%; min-height: 0; border-radius: 12px; background: #04060d; box-shadow: inset 0 0 0 1px #4fdcff22; }
-.pk-wait-step { grid-area: step; justify-self: end; text-align: right; font: 600 13px var(--font); color: #4fdcff; min-height: 1.2em; }
-.pk-wait-bar { grid-area: bar; position: relative; width: 100%; height: 6px; border-radius: 999px; background: #ffffff17; overflow: hidden; }
-.pk-wait-fill { height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #5fe08a, #4fdcff, #ffc446); box-shadow: 0 0 10px #4fdcff; transition: width 0.3s ease; }
+.pk-wait-scene, .pk-wait-plain { grid-area: 1 / 1; min-width: 0; min-height: 0; }
+.pk-wait-scene { width: 100%; height: 100%; container-type: size; display: grid; place-items: center; }
+.pk-ghost { display: block; width: min(100cqw, 151.28205cqh); height: auto; aspect-ratio: 1416 / 936; border-radius: 10px; box-shadow: 0 18px 60px #000c; }
+/* the plain lines: while the pictures load, and if they can't */
+.pk-wait-plain { align-self: center; width: min(460px, 90%); display: grid; gap: 10px; text-align: center; }
+.pk-wait.scene .pk-wait-plain { display: none; }
+.pk-wait-title { font: 800 19px var(--font); color: #ffe9a4; letter-spacing: 0.01em; }
+.pk-wait-step { font: 600 13px var(--font); color: #f6c069; min-height: 1.2em; }
+.pk-wait-bar { position: relative; width: 100%; height: 8px; border-radius: 999px; background: #ffe9a41c; box-shadow: inset 0 0 0 1px #8a4a1f88; overflow: hidden; }
+.pk-wait-bar[hidden] { display: none; }
+.pk-wait-fill { height: 100%; width: 0; border-radius: inherit; background: linear-gradient(180deg, #fff099, #f6a639, #833609); transition: width 0.3s ease; }
 .pk-wait-bar.busy .pk-wait-fill { width: 30%; animation: pk-wait-slide 1.4s ease-in-out infinite; }
 @keyframes pk-wait-slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
-.pk-wait-foot { grid-area: foot; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 22px; font: 500 12px var(--font); color: #fff9; }
-.pk-wait-foot button { padding: 5px 16px; font: 800 12px var(--font); color: #07222a; background: #4fdcff; border: 0; border-radius: 999px; cursor: pointer; }
+.pk-wait-foot { width: min(100%, 1180px); display: flex; align-items: center; gap: 10px; min-height: 30px; font: 600 13px var(--font); color: #e8cfa6; }
+.pk-wait-note { flex: 1; min-width: 0; }
+.pk-wait-foot button { padding: 6px 16px; font: 800 13px var(--font); color: #2b0e02; background: linear-gradient(180deg, #ffe9a4, #f7bd5b 45%, #c67820); border: 1px solid #602709; border-radius: 999px; cursor: pointer; }
+.pk-wait-foot button.quiet { color: #f4d9a6; background: #ffffff0d; border-color: #c6782066; }
+.pk-wait-foot button:hover { filter: brightness(1.12); }
 .pk-wait-foot button[hidden] { display: none; }
 /* 4.15.1: Sing and Piano are small icon buttons until switched on (the top bar was overflowing) */
 .hw-chip.icon-only { padding-left: 9px; padding-right: 9px; gap: 0; }

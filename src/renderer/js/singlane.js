@@ -10,6 +10,7 @@
  * of the song when it has been split, and the guitar isn't scored.
  */
 import { api } from './api.js';
+import { keepTrack, savedTrack } from './piano-saved.js';
 import { state as store, on as onStore } from './store.js';
 import { h, icon, showMenu, toast } from './ui.js';
 import { mic } from './mic.js';
@@ -137,6 +138,25 @@ export function checkWords(c) {
 
 let worker = null;
 let jobs = 0;
+let busy = 0; // readings going on now
+let freeing = 0;
+const IDLE = 20000; // the reader (about 345 MB, on the graphics card) is put away this long after its last song
+/** The singer reader, started when it's needed and put away again when nothing has asked for a while. */
+function reader() {
+  clearTimeout(freeing);
+  busy++;
+  if (!worker) worker = new Worker(new URL('../workers/vocal-pitch-worker.js', import.meta.url), { type: 'module' });
+  return worker;
+}
+function readerDone() {
+  busy = Math.max(0, busy - 1);
+  clearTimeout(freeing);
+  if (!busy) freeing = setTimeout(() => (worker && worker.terminate(), (worker = null)), IDLE);
+}
+/** Nobody is waiting on the screen for it: the reader leaves room between its pieces, so menus stay quick. */
+export function readerCalm(on) {
+  if (worker) worker.postMessage({ calm: !!on });
+}
 /** The singer reader's progress in Activity (it takes about a minute a song, the first time). */
 function readingJob(song, p, phase = 'Listening to the vocals', label = 'Reading the singer’s notes') {
   import('./activity.js').then(({ setJob }) => setJob(`singer:${song.id}`, p === null
@@ -166,14 +186,14 @@ export async function notesFromStem(song, syl, engine, { line: wantLine = false,
   if (had && had.length === syl.length && (!wantLine || hadLine)) return Object.assign(had, { line: hadLine });
   const { loadTrackData } = await import('./audio-engine.js');
   const data = await loadTrackData(f.url, undefined, { rate: engine.sampleRate, frames: engine.frames });
-  if (!worker) worker = new Worker(new URL('../workers/vocal-pitch-worker.js', import.meta.url), { type: 'module' });
-  const active = worker;
+  const active = reader();
   const id = ++jobs;
   const found = await new Promise((resolve, reject) => {
     const cleanup = () => {
       active.removeEventListener('message', on);
       active.removeEventListener('error', failed);
       active.removeEventListener('messageerror', failed);
+      readerDone();
       if (withModel) readingJob(song, null);
     };
     // A failed worker import must release every pending reader so Piano
@@ -202,11 +222,13 @@ export async function notesFromStem(song, syl, engine, { line: wantLine = false,
 
 /**
  * 4.56: the singer's whole line (the singer reader add-on on the vocals stem, or on the song itself when
- * it hasn't been split), for the Melody piano part: { t0, hop, midi, clear, from: 'vocals'|'song' }.
- * null when the add-on isn't there. Kept for the last few songs while the app is open.
+ * it hasn't been split), for the piano parts: { t0, hop, midi, clear, from: 'vocals'|'song' }.
+ * null when the add-on isn't there. Read once: kept on disk (piano-saved.js), and the last three here.
+ * Two asks for the same song share one reading. signal: nobody wants it any more; when that's everybody, the
+ * reading stops after the piece it's on, so the next song doesn't queue behind it. fresh: read it again.
  */
-const tracks = new Map();
-export async function singerTrack(song, engine, { song: useSong = true, onPiece = null } = {}) {
+const tracks = new Map(); // key → { job, pieces, hear, wanted, done, stop }
+export async function singerTrack(song, engine, { song: useSong = true, onPiece = null, signal = null, fresh = false } = {}) {
   if (!api.singer || !(await api.singer.status().catch(() => null) || {}).installed) return null;
   const st = await api.stems.status(song.id).catch(() => null);
   const f = st && st.state === 'ready' && Array.isArray(st.stems) ? st.stems.find((x) => x.name === 'vocals') : null;
@@ -218,49 +240,104 @@ export async function singerTrack(song, engine, { song: useSong = true, onPiece 
     url = info && info.url;
     from = 'song';
   }
-  if (!url) return null;
+  if (!url || (signal && signal.aborted)) return null;
   const key = `${song.id}|${url}`;
-  if (tracks.has(key)) return tracks.get(key);
-  const job = (async () => {
-    // 4.56.1: shown straight away (opening the song and starting the reader took half a minute with nothing showing)
-    readingJob(song, undefined, 'Opening the song', PIANO_JOB);
-    const { loadTrackData } = await import('./audio-engine.js');
-    const data = await loadTrackData(url, undefined, { rate: engine.sampleRate, frames: engine.frames });
-    readingJob(song, undefined, 'Getting ready to listen', PIANO_JOB);
-    if (!worker) worker = new Worker(new URL('../workers/vocal-pitch-worker.js', import.meta.url), { type: 'module' });
-    const active = worker;
-    const id = ++jobs;
-    return new Promise((resolve, reject) => {
-      const cleanup = () => {
-        active.removeEventListener('message', on);
-        active.removeEventListener('error', failed);
-        readingJob(song, null, '', PIANO_JOB);
-      };
-      const failed = (e) => {
-        cleanup();
-        if (worker === active) { active.terminate(); worker = null; }
-        reject(new Error(e.message || 'Singer reader unavailable'));
-      };
-      const on = (e) => {
-        if (e.data.id !== id) return;
-        if (e.data.progress !== undefined) {
-          if (onPiece && e.data.piece) onPiece(e.data.piece);
-          return void readingJob(song, e.data.progress, 'Picking out the tune for your right hand', PIANO_JOB);
-        }
-        if (e.data.warn) return void console.warn(`Singer reader: ${e.data.warn}`);
-        cleanup();
-        e.data.error || !e.data.track ? reject(new Error(e.data.error || 'No singer line')) : resolve({ ...e.data.track, from });
-      };
-      active.addEventListener('message', on);
-      active.addEventListener('error', failed);
-      active.postMessage({ id, buffer: data.buffer, dataOffset: data.wav.dataOffset, frames: data.wav.frames, channels: data.wav.channels, sampleRate: data.wav.sampleRate, syl: [], modelUrl: 'stagehand://model/rmvpe.onnx', wantTrack: true, gpu: useCard(engine) }, [data.buffer]);
-    });
-  })();
-  tracks.set(key, job);
-  job.catch(() => (tracks.delete(key), readingJob(song, null, '', PIANO_JOB)));
-  while (tracks.size > 3) tracks.delete(tracks.keys().next().value);
-  return job;
+  if (fresh && tracks.get(key)?.done) tracks.delete(key);
+  let e = tracks.get(key);
+  if (!e) {
+    tracks.set(key, (e = readTrack(song, engine, url, from, fresh)));
+    const mine = e;
+    e.job.then(() => (mine.done = true), () => tracks.get(key) === mine && tracks.delete(key));
+    for (const [k, x] of tracks) if (tracks.size > 3 && x.done) tracks.delete(k);
+  }
+  e.wanted++;
+  if (onPiece) {
+    e.pieces.forEach(onPiece); // (what was read before we came)
+    e.hear.add(onPiece);
+  }
+  let gone;
+  const left = new Promise((_, no) => {
+    gone = () => no(new Error('Not wanted any more'));
+    if (signal) signal.addEventListener('abort', gone, { once: true });
+  });
+  try {
+    return await (signal ? Promise.race([e.job, left]) : e.job);
+  } finally {
+    if (signal) signal.removeEventListener('abort', gone);
+    e.hear.delete(onPiece);
+    if (--e.wanted === 0 && !e.done) {
+      if (tracks.get(key) === e) tracks.delete(key);
+      e.stop();
+    }
+  }
 }
+
+function readTrack(song, engine, url, from, fresh) {
+  const e = { pieces: [], hear: new Set(), wanted: 0, done: false, stop: () => (e.off = true), off: false };
+  const say = (p, phase) => readingJob(song, p, phase, PIANO_JOB);
+  const stopped = () => {
+    if (e.off) throw new Error('Not wanted any more');
+  };
+  e.job = (async () => {
+    if (!fresh) {
+      const had = await savedTrack(song, url);
+      if (had) return had;
+    }
+    stopped();
+    // 4.56.1: shown straight away (opening the song and starting the reader took half a minute with nothing showing)
+    say(undefined, 'Opening the song');
+    try {
+      const { loadTrackData } = await import('./audio-engine.js');
+      const data = await loadTrackData(url, undefined, { rate: engine.sampleRate, frames: engine.frames });
+      stopped();
+      say(undefined, 'Getting ready to listen');
+      const active = reader();
+      const id = ++jobs;
+      const track = await new Promise((resolve, reject) => {
+        const cleanup = () => {
+          active.removeEventListener('message', on);
+          active.removeEventListener('error', failed);
+          readerDone();
+        };
+        const failed = (ev) => {
+          cleanup();
+          if (worker === active) (active.terminate(), (worker = null));
+          reject(new Error(ev.message || 'Singer reader unavailable'));
+        };
+        const on = (ev) => {
+          if (ev.data.id !== id) return;
+          if (ev.data.progress !== undefined) {
+            if (ev.data.piece) {
+              e.pieces.push(ev.data.piece);
+              e.hear.forEach((f) => f(ev.data.piece));
+            }
+            return void say(ev.data.progress, 'Picking out the tune for your right hand');
+          }
+          if (ev.data.warn) return void console.warn(`Singer reader: ${ev.data.warn}`);
+          cleanup();
+          ev.data.error || !ev.data.track ? reject(new Error(ev.data.error || 'No singer line')) : resolve({ ...ev.data.track, from });
+        };
+        active.addEventListener('message', on);
+        active.addEventListener('error', failed);
+        e.stop = () => {
+          e.off = true;
+          active.postMessage({ stop: id });
+          cleanup();
+          reject(new Error('Not wanted any more'));
+        };
+        active.postMessage({ id, buffer: data.buffer, dataOffset: data.wav.dataOffset, frames: data.wav.frames, channels: data.wav.channels, sampleRate: data.wav.sampleRate, syl: [], modelUrl: 'stagehand://model/rmvpe.onnx', wantTrack: true, gpu: useCard(engine) }, [data.buffer]);
+      });
+      keepTrack(song, url, track);
+      return track;
+    } finally {
+      say(null, '');
+    }
+  })();
+  e.job.catch(() => {});
+  return e;
+}
+/** Tests: forget the songs read while the app has been open. */
+export const forgetTracks = () => tracks.clear();
 
 // 4.50: every note the singer sang (the piano's tune), the last 10 songs
 const LKEY = 'stagehand.singerLine';

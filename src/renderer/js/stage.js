@@ -466,7 +466,11 @@ function seek(t) {
   requestDraw();
 }
 
+let wired = false;
+/** Once: `body` stays when its contents are made again for each song (these used to pile up, four more every song). */
 function wireTimeline() {
+  if (wired) return;
+  wired = true;
   const col = body;
   const onLaneArea = (e) => e.target.closest && e.target.closest('.lane');
   col.addEventListener('mousemove', (e) => {
