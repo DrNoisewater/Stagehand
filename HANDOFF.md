@@ -58,7 +58,7 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 - **Mixer** on the play screen: `mixer.js`, `outputs.js`. The piano has its own speakers and quick path; only when the guitar's sound engine has the speakers to itself does it go through that (late), and the mixer says so and offers sharing.
 - **Quest piano:** set up once by its two end keys, then locked; notes no longer move it. Only Move piano, the room anchor or an announced recentre does. Hits have their own shapes. Back/Home/Resume on every page; one Resume card after the headset comes off. Sideload: `docs/quest-sideload.md` (don't, for now).
 - **Words:** one clock everywhere, a Words timing slider, rough timing in a file said out loud. Notes and scoring at speeds other than 100% use the same corrected clock.
-**Checked:** in Chromium: `ghost-piano`, `ghost-watch`, `mixer`, `piano-cycle` audits, the older sing/piano ones; the node tests for these parts. Not heard, no real headset, piano, Bluetooth or Windows speakers.
+**Checked:** in Chromium: `ghost-piano`, `ghost-watch`, `mixer`, `piano-cycle`, `companion`, sing and piano audits; every test in `npm test` but `wacky-pedals`. Not heard, no real headset, piano, Bluetooth or Windows speakers.
 **Not done / open:** what the scene costs on the user's graphics card; the ghost isn't in the headset.
 **Ask the user:** the playtest list in the report: piano, then Quest 3; 75% speed with guitar (the clock change).
 

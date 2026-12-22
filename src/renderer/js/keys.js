@@ -202,7 +202,7 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
   // 4.61: the piano's volume, low and high notes, always one move away
   const dials = pianoDials();
   dials.el.classList.add('pk-dials');
-  view.append(sheetBox, fallCv, badge, which, now, dials.el, ghostView, wait);
+  view.append(sheetBox, fallCv, badge, which, now, dials.el, wait, ghostView);
   root.append(view);
   const g = fallCv.getContext('2d');
   const sheet = createSheet(sheetCv);

@@ -15,6 +15,8 @@ import { pianoSound } from './pianosound.js';
 import { pieces, playPiece } from './pieces.js';
 import { lyricsLate } from './lyricstage.js';
 
+const r3 = (x) => Math.round((Number(x) || 0) * 1000) / 1000; // to a thousandth: the headset doesn't need more
+
 let clients = 0;
 let timer = 0;
 let sent = null; // what the headset last heard: send again only when it changed (or now and then)
@@ -118,7 +120,6 @@ function flags(n) {
 }
 /** The part the highway shows, made small: what the headset needs to draw it (sent once per song and part). */
 export function chartOf(song, tab, targets, { venue = null, lowTop = true } = {}) {
-  const r3 = (x) => Math.round((Number(x) || 0) * 1000) / 1000;
   return {
     song: song.id,
     part: tab.type === 'combo' ? 'lead' : tab.type,
