@@ -533,6 +533,9 @@ exit 0`;
       // 4.58: the piano's sounds, so the headset can make them itself (only these files)
       base = path.join(this.rendererDir, 'js');
       rel = parts.length === 2 && /^piano(voices|grand|funny)\.js$/.test(parts[1]) ? [parts[1]] : ['..'];
+    } else if (parts.join('/') === 'renderer/js/searchmatch.js' && this.rendererDir) {
+      base = path.join(this.rendererDir, 'js'); // the search box's matching, so the headset finds songs the same way
+      rel = ['searchmatch.js'];
     } else if (parts[0] === 'sounds' && this.rendererDir) {
       base = path.join(this.rendererDir, 'sounds');
       rel = parts.slice(1);

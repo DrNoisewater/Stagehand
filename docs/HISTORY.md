@@ -4,6 +4,21 @@ Everything that used to be in HANDOFF.md below its two newest releases, newest f
 **Search this file for what you need (e.g. "4.19" or a file name); never read it whole: it is very long.**
 The older reference parts near the bottom (Layout, Testing, Packaging from 1.x–3.x) are out of date; CLAUDE.md and the code win.
 
+# 4.62.0 — Saved piano parts, the Ghost Piano, one instrument button, a mixer, notes locked to the real piano (2026-12-22; not tried)
+
+**Asked:** the user's brief “Piano, VR and performance overhaul”: their own Ghost Piano on the wait card, no stutter or repeated work, saved parts, one instrument choice, audio controls while playing, notes locked to the real piano in VR, lyrics on time, a Quest sideload look. Then: watch the ghost's hands play the song.
+**Found:** finished parts were never saved; the old card held play up ~1.2 s; left songs went on being read; the singer's reader (~345 MB) was never put away; mouse handlers piled up per song. In VR the hits moved the piano. The words used a second clock (wrong away from 100%).
+**Changed:**
+- **Saved parts:** `piano-saved.js`, `services/savedparts.js`; Ready / Creating / Needs attention and Regenerate on the song's page. Raise `PART` when an arranger changes.
+- **Ghost Piano:** `vendor/ghostpiano/` (the user's; one number changed so octaves get both fingers), fed by `pianoghost.js`. **Watch the ghost play:** `ghostplayer.js`, from the Watch menu and the finished card.
+- **One selector:** `pick.js` (the choice), `playmodes.js` (its buttons): Songs, the song's page and the play screen. Vocals separate.
+- **Mixer** on the play screen: `mixer.js`, `outputs.js`. The piano has its own speakers and quick path; only when the guitar's sound engine has the speakers to itself does it go through that (late), and the mixer says so and offers sharing.
+- **Quest piano:** set up once by its two end keys, then locked; notes no longer move it. Only Move piano, the room anchor or an announced recentre does. Hits have their own shapes. Back/Home/Resume on every page; one Resume card after the headset comes off. Sideload: `docs/quest-sideload.md` (don't, for now).
+- **Words:** one clock everywhere, a Words timing slider, rough timing in a file said out loud. Notes and scoring at speeds other than 100% use the same corrected clock.
+**Checked:** in Chromium: `ghost-piano`, `ghost-watch`, `mixer`, `piano-cycle`, `companion`, sing and piano audits; every test in `npm test` but `wacky-pedals`. Not heard, no real headset, piano, Bluetooth or Windows speakers.
+**Not done / open:** what the scene costs on the user's graphics card; the ghost isn't in the headset.
+**Ask the user:** the playtest list in the report: piano, then Quest 3; 75% speed with guitar (the clock change).
+
 # 4.61.0 — Sheet music, a pianist on the beat, hits you can see, new lyrics, all of it in the headset (2026-12-22; not tried)
 
 **Asked:** the piano wait screen as “audio tech magic”; the pianist drifts, piles notes up, follows the singer’s bum-bum-bum; CustomsForge at once in searches; a robust way to get piano arrangements and a new piano home, with a preview (“nobody knows these by name”); more GPU; clearer hits on the highway, a ghost menu for the volumes; quick lows/highs; better lyrics; keep the rock satire; the same in VR; the VR piano’s trail much flatter, like PianoVision.

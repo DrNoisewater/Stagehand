@@ -96,6 +96,14 @@ Check (Art-Cache-Gone) 'the downloaded pictures folder is cleared once installed
 
 Shot-Setup 'setup-installed'
 
+# 4.63: Stagehand.exe carries Stagehand's own icon (the same one as the uninstaller), not Electron's
+function Icon-Of([string] $exe) {
+  $b = [System.Drawing.Icon]::ExtractAssociatedIcon($exe).ToBitmap()
+  (0..31 | ForEach-Object { $y = $_; 0..31 | ForEach-Object { $b.GetPixel($_, $y).ToArgb() } }) -join ','
+}
+Check ((Icon-Of (Join-Path $prog 'Stagehand.exe')) -eq (Icon-Of (Join-Path $prog 'Uninstall Stagehand.exe'))) 'Stagehand.exe has its own icon'
+Check (-not (Test-Path (Join-Path $prog 'Stagehand.exe.*'))) 'and nothing is left over from putting it there'
+
 # 2. run it again (an update): nothing to download, quick
 $before = (Get-Item (Join-Path $prog 'Stagehand.exe')).LastWriteTimeUtc
 $env:STAGEHAND_ART_MIRROR = 'http://127.0.0.1:9/nothing-here' # any picture download would fail

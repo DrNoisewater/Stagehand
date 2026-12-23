@@ -47,6 +47,25 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
+### 4.63.0 — Sheet music shows again, the right icon, search and coming back in VR (2026-12-22; not released yet, not tried)
+
+**Asked:** no piano songs load or show; the app has the wrong icon. Then: mockups of a new logo before changing it (“this program does so much more now”), a contest between Opus and Sonnet.
+**Found:** `pieces.js` and `piecelisten.js` kept `window.stagehand` itself, so the list came in its envelope and drawing it stopped at “Opening the sheet music…” (every version since 4.61). The Chromium checks' stand-in never had sheet music in it.
+**Changed:** both ask through `api.js`; `test/bridge.test.js` (in `npm test`) stops any page from skipping it. `main.js`: `setAppDetails` gives the taskbar button Stagehand's icon.
+**Checked:** the real library page with answers in envelopes: stuck before, 49 cards at home and 15 for “concert” after. The icon can only be seen on the user's PC.
+**VR, asked:** not just a list of songs: a robust search and quick ways to play any song; no trouble getting back after taking the headset off or walking away; the user mixed up Enter VR and the Quest's own Resume.
+**VR, changed:**
+- **Search** (`findsong.js`, keys in `menu.js`): songs and sheet music together, the PC's own matching (`searchmatch.js`, served to the headset), 3 ms a picture. Nothing typed: last played. On every page's bottom bar. The headset page's own search box uses it too.
+- **▶ on every song** (`quickPlay`, `quickNow` in `vr.js`): picks it, waits until the PC has it open (and its piano part written), counts three, plays. Surprise me picks one.
+- **Coming back:** always one card, brought to where you stand now (`comeHere`). `leftoff.js` keeps the song, the place and the menu's page through a closed page, a slept headset and a restarted PC. Nothing of ours says “Resume” any more (it's “Keep playing”): that word is the Quest's.
+- **One Enter VR on the page.** When the headset closes VR, or its own menu is over it, the page shows one big Back into VR; pressed while VR is still open it closes that one first, so either button works.
+- A link that died without a word (sleep, Wi-Fi) is noticed after 6 s and made again (`dropLink` in `app.js`).
+- **At the piano:** ▶ waits however long a part takes to write (it gave up after 45 s); setting the piano up comes first even if you closed the panel meanwhile (the two ways in cancelled each other); Not now there still starts the song.
+**VR, checked:** `test/companion-find.test.mjs`; `test/e2e/companion-back.js` in a pretend Quest, all of the above, piano and sheet music too. No real headset.
+**Ask the user:** are the keys easy to hit with a finger; does the Quest's Resume land on the card every time; after a long break too?
+**The program's own icon:** `Stagehand.exe` is Electron's program, renamed, and still had Electron's picture inside (older taskbar pins and the Task Manager show that one). Setup now puts Stagehand's in (`stamp_icon` in `setup.c`): into a copy, read back, then swapped; if a PC won't have it, the program stays as it was. Once per icon (`exe-icon.txt`). Compiled here, not run: GitHub's Windows check runs it (`test-windows.ps1` compares the two icons). The zip install doesn't do it.
+**Logo:** put aside by the user. The favourite, a devil's hand under a holy note, is kept in `docs/logo/` with how it was drawn and what the user said.
+
 ### 4.62.1 — No stutter back at the songs, a ghost that keeps time, a piano you can line up in VR (2026-12-22; not tried)
 
 **Asked:** the song is choppy and the app lags on going back to the song list from the piano; the ghost's hands stand still, then rush (“almost makes me want to scrap it”); a yellow note on the far left key in almost every song. Then: menus in VR should be grabbed, moved and let go. And: VR is hard to use: not lined up with the piano, no quick way to line it up yourself, buttons too far to reach.
@@ -63,18 +82,3 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 **Checked:** a pretend Quest with real hand and controller input (`test/e2e/companion-grab.js`: set-up, handles, moving, reach) and the ghost, piano-trip and companion screens in Chromium. `companion-room`, `companion-vr` and `companion-pianofind` tests (simulated hands and room; no real headset). `test/play.test.mjs` (the hands' pace, the singer's notes going in). `piano-cycle-audit.js` now measures the list with the song playing (it used to pause it first, so it missed this).
 **Not done / open:** through this computer's own speakers the sound doesn't pass through the page, so a stutter you hear there may have another cause: ask where the song was playing. The piano recordings also stay in memory after the piano (286 MB).
 **Ask the user:** in the headset: do the handles grab easily, can every button be reached without stretching, is it still on the keys the next day; is the song smooth back at the list; does the ghost look right now, or scrap it (the plain progress card is still there under it).
-
-### 4.62.0 — Saved piano parts, the Ghost Piano, one instrument button, a mixer, notes locked to the real piano (2026-12-22; not tried)
-
-**Asked:** the user's brief “Piano, VR and performance overhaul”: their own Ghost Piano on the wait card, no stutter or repeated work, saved parts, one instrument choice, audio controls while playing, notes locked to the real piano in VR, lyrics on time, a Quest sideload look. Then: watch the ghost's hands play the song.
-**Found:** finished parts were never saved; the old card held play up ~1.2 s; left songs went on being read; the singer's reader (~345 MB) was never put away; mouse handlers piled up per song. In VR the hits moved the piano. The words used a second clock (wrong away from 100%).
-**Changed:**
-- **Saved parts:** `piano-saved.js`, `services/savedparts.js`; Ready / Creating / Needs attention and Regenerate on the song's page. Raise `PART` when an arranger changes.
-- **Ghost Piano:** `vendor/ghostpiano/` (the user's; one number changed so octaves get both fingers), fed by `pianoghost.js`. **Watch the ghost play:** `ghostplayer.js`, from the Watch menu and the finished card.
-- **One selector:** `pick.js` (the choice), `playmodes.js` (its buttons): Songs, the song's page and the play screen. Vocals separate.
-- **Mixer** on the play screen: `mixer.js`, `outputs.js`. The piano has its own speakers and quick path; only when the guitar's sound engine has the speakers to itself does it go through that (late), and the mixer says so and offers sharing.
-- **Quest piano:** set up once by its two end keys, then locked; notes no longer move it. Only Move piano, the room anchor or an announced recentre does. Hits have their own shapes. Back/Home/Resume on every page; one Resume card after the headset comes off. Sideload: `docs/quest-sideload.md` (don't, for now).
-- **Words:** one clock everywhere, a Words timing slider, rough timing in a file said out loud. Notes and scoring at speeds other than 100% use the same corrected clock.
-**Checked:** in Chromium: `ghost-piano`, `ghost-watch`, `mixer`, `piano-cycle`, `companion`, sing and piano audits; every test in `npm test` but `wacky-pedals`. Not heard, no real headset, piano, Bluetooth or Windows speakers.
-**Not done / open:** what the scene costs on the user's graphics card; the ghost isn't in the headset.
-**Ask the user:** the playtest list in the report: piano, then Quest 3; 75% speed with guitar (the clock change).

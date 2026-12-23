@@ -1152,6 +1152,97 @@ static int write_utf8(const wchar_t *path, const char *text) {
   return fs_write(p8, text, strlen(text));
 }
 
+/* ---- Stagehand's own icon inside Stagehand.exe ------------------------------------------------
+ * 4.63: the program is Electron's, renamed, and still carried Electron's picture: Windows shows that one on older
+ * taskbar pins and in the Task Manager. The icon is put into a copy, the copy is looked at, and only then do the two
+ * trade places, so a PC that won't have it (an antivirus, say) simply keeps the program it had.
+ * exe-icon.txt notes which icon is in there, so it's done once, not with every update. */
+static wchar_t ico_name[128]; /* the icon Windows shows: the first one in the program */
+static LPWSTR ico_id;
+static WORD ico_lang;
+static BOOL CALLBACK ico_first(HMODULE m, LPCWSTR type, LPWSTR name, LONG_PTR arg) {
+  (void)m, (void)type, (void)arg;
+  if (IS_INTRESOURCE(name)) ico_id = name;
+  else if (wcslen(name) < 128) ico_id = wcscpy(ico_name, name);
+  return FALSE;
+}
+static BOOL CALLBACK ico_first_lang(HMODULE m, LPCWSTR type, LPCWSTR name, WORD lang, LONG_PTR arg) {
+  (void)m, (void)type, (void)name, (void)arg;
+  ico_lang = lang;
+  return FALSE;
+}
+static int icon_into(const wchar_t *exe, const unsigned char *b, DWORD n) {
+  enum { BASE = 700, MOST = 16 }; /* numbers Electron doesn't use for its own pictures */
+  const int count = n > 6 ? b[4] | b[5] << 8 : 0;
+  if (count < 1 || count > MOST || n < 6u + 16u * count || b[2] != 1) return 0;
+  const DWORD how = LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE;
+  HMODULE m = LoadLibraryExW(exe, NULL, how);
+  if (!m) return 0;
+  ico_id = MAKEINTRESOURCEW(1);
+  ico_lang = MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US);
+  EnumResourceNamesW(m, (LPCWSTR)RT_GROUP_ICON, ico_first, 0);
+  EnumResourceLanguagesW(m, (LPCWSTR)RT_GROUP_ICON, ico_id, ico_first_lang, 0);
+  FreeLibrary(m);
+
+  unsigned char group[6 + 14 * MOST];
+  memcpy(group, b, 6);
+  HANDLE h = BeginUpdateResourceW(exe, FALSE);
+  if (!h) return 0;
+  int ok = 1;
+  for (int i = 0; ok && i < count; i++) {
+    const unsigned char *e = b + 6 + 16 * i;
+    DWORD len, at;
+    memcpy(&len, e + 8, 4);
+    memcpy(&at, e + 12, 4);
+    if (at > n || len > n - at) { ok = 0; break; }
+    memcpy(group + 6 + 14 * i, e, 12);
+    group[6 + 14 * i + 12] = (BASE + i) & 255;
+    group[6 + 14 * i + 13] = (BASE + i) >> 8;
+    ok = UpdateResourceW(h, (LPCWSTR)RT_ICON, MAKEINTRESOURCEW(BASE + i), ico_lang, (void *)(b + at), len);
+  }
+  ok = ok && UpdateResourceW(h, (LPCWSTR)RT_GROUP_ICON, ico_id, ico_lang, group, 6 + 14 * count);
+  if (!EndUpdateResourceW(h, !ok) || !ok) return 0;
+
+  /* does it read back? */
+  m = LoadLibraryExW(exe, NULL, how);
+  if (!m) return 0;
+  HRSRC r = FindResourceExW(m, (LPCWSTR)RT_GROUP_ICON, ico_id, ico_lang);
+  ok = r && SizeofResource(m, r) >= 6u + 14u * count && !memcmp(LockResource(LoadResource(m, r)), group, 6 + 14 * count);
+  FreeLibrary(m);
+  return ok;
+}
+static void stamp_icon(const wchar_t *dir) {
+  wchar_t ico[MAX_PATH], exe[MAX_PATH], tmp[MAX_PATH], old[MAX_PATH], mark[MAX_PATH];
+  char sha[80] = "", was[80] = "";
+  wjoin(ico, dir, L"resources\\app\\build\\icon.ico");
+  wjoin(exe, dir, L"Stagehand.exe");
+  wjoin(tmp, dir, L"Stagehand.exe.new");
+  wjoin(old, dir, L"Stagehand.exe.old");
+  wjoin(mark, dir, L"exe-icon.txt");
+  /* cut off between the two renames last time: the program goes back first */
+  if (!wexists(exe) && wexists(old)) wrename(old, exe);
+  read_text(mark, was, sizeof was);
+  if (!sha256_file(ico, sha) || !strncmp(was, sha, 64)) return;
+
+  static unsigned char b[1 << 20];
+  DWORD n = 0;
+  HANDLE f = CreateFileW(ico, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+  if (f == INVALID_HANDLE_VALUE) return;
+  if (!ReadFile(f, b, sizeof b, &n, NULL)) n = 0;
+  CloseHandle(f);
+
+  DeleteFileW(old);
+  if (n && CopyFileW(exe, tmp, FALSE) && icon_into(tmp, b, n) && file_size(tmp) > file_size(exe) / 10 * 9 && wrename(exe, old)) {
+    if (wrename(tmp, exe)) {
+      strcat(sha, "\n");
+      write_utf8(mark, sha);
+      SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, NULL, NULL); /* Windows looks at the pictures again */
+    } else wrename(old, exe);
+  }
+  DeleteFileW(tmp);
+  if (wexists(exe)) DeleteFileW(old);
+}
+
 static int make_link(const wchar_t *lnk, const wchar_t *target, const wchar_t *args, const wchar_t *dir, const wchar_t *iconPath, const wchar_t *desc) {
   IShellLinkW *sl = NULL;
   if (FAILED(CoCreateInstance(&CLSID_ShellLink, NULL, CLSCTX_INPROC_SERVER, &IID_IShellLinkW, (void **)&sl))) return 0;
@@ -1574,6 +1665,7 @@ static DWORD WINAPI install_thread(void *arg) {
     return 0;
   }
   wrmtree(path2);
+  stamp_icon(stage); /* (if it can't, everything still works: only the old picture stays) */
 
   /* this program without its payload is the uninstaller */
   wjoin(uninst, stage, L"Uninstall Stagehand.exe");

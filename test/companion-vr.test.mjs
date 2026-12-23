@@ -172,6 +172,7 @@ test('every menu page: buttons big enough for a finger, on the panel, not on top
   const pages = [];
   for (const t of TABS) pages.push([t.id, { ...menuModel(), tab: t.id }]);
   pages.push(['letters', { ...menuModel(), letters: true }]);
+  pages.push(['search', { ...menuModel(), search: true, q: 'one' }, { found: ctx().list }], ['search digits', { ...menuModel(), search: true, digits: true }, { found: [] }], ['with sheet music', menuModel(), { sheets: true }]);
   pages.push(['guitar', { ...menuModel(), tab: 'place', placeWhat: 'guitar' }]);
   // 4.58: with the piano on: its own page, and putting it on yours
   const piano = { piano: true, opts: { level: 'hard', hands: 'both', arranger: 'pianist', wait: false, names: true }, room: { state: 'ok', share: 1 }, trim: { x: 0.002, y: 0, z: -0.004, yaw: 0.01 }, sound: 'headset' };
@@ -207,9 +208,9 @@ test('every menu page: buttons big enough for a finger, on the panel, not on top
       continue;
     }
     // 4.62: so are Back, Home and the way back into the song, always in the same place
-    const bar = ['nav:back', 'nav:home', 'nav:resume'].map((id) => btns.find((b) => b.id === id));
-    assert.ok(bar.every(Boolean), `${name} has Back, Home and Resume`);
-    assert.deepEqual(bar.map((b) => [b.x, b.y]), ['nav:back', 'nav:home', 'nav:resume'].map((id) => layout(menuModel(), ctx()).find((b) => b.id === id)).map((b) => [b.x, b.y]));
+    const bar = ['nav:back', 'nav:home', 'nav:find', 'nav:resume'].map((id) => btns.find((b) => b.id === id));
+    assert.ok(bar.every(Boolean), `${name} has Back, Home, Search and Keep playing`);
+    assert.deepEqual(bar.map((b) => [b.x, b.y]), ['nav:back', 'nav:home', 'nav:find', 'nav:resume'].map((id) => layout(menuModel(), ctx()).find((b) => b.id === id)).map((b) => [b.x, b.y]));
     // tabs and close are on every page
     for (const t of TABS) assert.ok(btns.some((b) => b.id === `tab:${t.id}`), `${name} has ${t.id}`);
     assert.ok(btns.some((b) => b.id === 'close'));

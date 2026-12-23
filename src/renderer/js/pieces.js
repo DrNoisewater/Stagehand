@@ -2,11 +2,11 @@
  * 4.61: sheet music for the piano, for the pages that show it (the Piano tab, the search box): the list, playing a
  * piece, bringing files in, favourites. The files themselves are looked after by src/main/services/pieces.js.
  */
+import { api } from './api.js';
 import { on as busOn, emit } from './store.js';
 import { toast } from './ui.js';
 import * as stage from './stage.js';
 
-const api = window.stagehand;
 export const LEVELS = [null, 'First steps', 'Easy', 'Medium', 'Hard'];
 /** Where players find sheet music on the web: files you download there come in by themselves (Downloads is watched). */
 export const PLACES = [

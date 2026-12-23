@@ -788,6 +788,8 @@ export function hide({ force = false } = {}) {
  * the last release or two, so a fresh install isn't toured through history).
  */
 export const FEATURES = [
+  { id: '4.63-vrfind', acts: ['present'], text: 'In the <em>headset</em>: a proper <em>Search</em>, with real keys. Typos welcome, sheet music included. Then press the <em>▶</em> beside a song and it just plays. No soundcheck, no paperwork.' },
+  { id: '4.63-vrback', acts: ['conduct'], text: 'Take the <em>headset</em> off, walk away, get a sandwich. Come back and there’s one button: <em>Keep playing</em>. Same song, same second. The sandwich is optional.' },
   { id: '4.62-ghost', acts: ['conduct'], text: 'Your piano parts are written by a <em>ghost</em> now, and you can watch him work. Better: open the arrow beside <em>Watch</em> and pick <em>Watch the ghost play</em>. All bones, perfect timing.' },
   { id: '4.62-saved', acts: ['present'], text: 'A piano part is written <em>once</em>. After that it opens straight away, even after a restart. Don’t like it? <em>Regenerate</em>. He’s dead, he’s got time.' },
   { id: '4.62-pick', at: '.pick', acts: ['present'], text: 'One button says what you play: <em>guitar, bass or piano</em>. Vocals have a switch of their own. Pick once and it sticks, everywhere.' },

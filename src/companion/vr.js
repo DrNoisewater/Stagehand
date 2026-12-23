@@ -18,7 +18,9 @@ import { Comeback } from './comeback.js';
 import { PianoHits, Delay } from './pianohits.js';
 import { sizeOf } from './pianomark.js';
 import { roomWindow } from './roomwindow.js';
-import { menuModel, layout as menuLayout, panelHeight, goTo, goBack, goHome, FINDING, PANEL_W, PANEL_H, panelAt, REACH, hit as menuHit, sortSongs, jumpTo, clampTop, ROWS, W as MW, H as MH } from './menu.js';
+import { menuModel, layout as menuLayout, panelHeight, goTo, goBack, goHome, goFind, typeKey, FINDING, PANEL_W, PANEL_H, panelAt, REACH, hit as menuHit, sortSongs, jumpTo, clampTop, ROWS, FOUND, W as MW, H as MH } from './menu.js';
+import { SongFinder } from './findsong.js';
+import { load as loadLeft, save as saveLeft, MENU as LEFT_MENU } from './leftoff.js';
 import { JOINTS as JOINT_NAMES, INDEX_TIP, THUMB_TIP, MIDDLE_TIP, palmToward, pinching, dist as apart } from './handpose.js';
 import { createHandsView, controllerShape } from './hands.js';
 import { createGuitarOutline } from './guitar.js';
@@ -33,6 +35,7 @@ const FRETS = 24;
 const MAX = 640; // notes drawn at once (plenty: a busy part shows ~150)
 const DEG = Math.PI / 180;
 const RECENT = 'stagehand.vr.recent';
+const QUICK = 45000; // ms a song picked with ▶ gets to open on the PC
 const PIANO_AT = 'stagehand.vrpiano'; // 4.58: where your piano is, from the spot the headset holds on to
 const MENU_W = PANEL_W; // the menu panel, metres
 const MENU_H = PANEL_H;
@@ -88,8 +91,8 @@ function digitAtlas() {
   return t;
 }
 
-const PART_GEL = { lead: '#ff6b3d', combo: '#ff6b3d', rhythm: '#ff6b3d', bass: '#8c7bff', vocals: '#33c8e0' }; // the page's own colours
-const PART_TAG = { lead: 'LEAD', combo: 'LEAD', rhythm: 'RHY', bass: 'BASS', vocals: 'VOX' };
+const PART_GEL = { lead: '#ff6b3d', combo: '#ff6b3d', rhythm: '#ff6b3d', bass: '#8c7bff', vocals: '#33c8e0', piece: '#9bdb5a' }; // the page's own colours
+const PART_TAG = { lead: 'LEAD', combo: 'LEAD', rhythm: 'RHY', bass: 'BASS', vocals: 'VOX', piece: 'SHEET' };
 /** Paints the menu's buttons on its picture (only when something on it changed). */
 function paintMenu({ g, c, t }, buttons, hoverId, tall = c.height) {
   const F = 'Archivo, system-ui, sans-serif';
@@ -111,7 +114,36 @@ function paintMenu({ g, c, t }, buttons, hoverId, tall = c.height) {
     const hov = hoverId === b.id && !b.off;
     g.globalAlpha = b.off ? 0.32 : 1;
     g.textBaseline = 'middle';
-    if (b.kind === 'tab') {
+    if (b.field) {
+      // the search box: a glass, what you've typed (or what to type), and how many were found
+      box(b, hov ? '#262c31' : '#0f1113', 16);
+      g.strokeStyle = b.caret || hov ? '#ffb547' : '#59636b';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.roundRect(b.x + 1.5, b.y + 1.5, b.w - 3, b.h - 3, 15);
+      g.stroke();
+      const y = b.y + b.h / 2;
+      g.strokeStyle = '#ffb547';
+      g.lineWidth = 5;
+      g.beginPath();
+      g.arc(b.x + 38, y - 4, 12, 0, Math.PI * 2);
+      g.moveTo(b.x + 47, y + 5);
+      g.lineTo(b.x + 57, y + 15);
+      g.stroke();
+      g.textAlign = 'right';
+      g.fillStyle = '#97a3aa';
+      g.font = `500 26px ${F}`;
+      if (b.sub) g.fillText(b.sub, b.x + b.w - 22, y + 2);
+      g.textAlign = 'left';
+      g.font = `${b.label ? 700 : 500} 36px ${F}`;
+      g.fillStyle = b.label ? '#eceef6' : '#97a3aa';
+      const room = b.w - 100 - (b.sub ? 170 : 0);
+      g.fillText(b.label || b.hint || '', b.x + 78, y + 2, room);
+      if (b.caret) {
+        g.fillStyle = '#ffb547';
+        g.fillRect(b.x + (b.label ? 82 + Math.min(room, g.measureText(b.label).width) : 70), y - 22, 4, 44);
+      }
+    } else if (b.kind === 'tab') {
       box(b, b.on ? '#ffb547' : hov ? '#3a4249' : '#24292d');
       g.fillStyle = b.on ? '#2a1c05' : '#eceef6';
       g.font = `800 36px ${F}`;
@@ -147,26 +179,28 @@ function paintMenu({ g, c, t }, buttons, hoverId, tall = c.height) {
       g.textAlign = 'left';
       g.fillStyle = '#eceef6';
       g.font = `700 36px ${F}`;
-      const chipsW = (b.parts || []).filter((p) => PART_TAG[p]).length * 92;
-      g.fillText(b.label, b.x + 28, b.y + 36, b.w - 56 - chipsW);
+      // the name has the whole line; who it's by shares the next one with the parts
+      const tags = new Set((b.parts || []).map((p) => PART_TAG[p]).filter(Boolean)).size;
+      const low = b.y + b.h * 0.73;
+      g.fillText(b.label, b.x + 28, b.y + b.h * 0.33, b.w - 48);
       g.fillStyle = '#97a3aa';
       g.font = `500 26px ${F}`;
-      g.fillText(b.sub || '', b.x + 28, b.y + 76, b.w - 56 - chipsW);
+      g.fillText(b.sub || '', b.x + 28, low, b.w - 60 - tags * 74);
       let x = b.x + b.w - 20;
       const seen = new Set();
       for (const p of [...(b.parts || [])].reverse()) {
         const tag = PART_TAG[p];
         if (!tag || seen.has(tag)) continue;
         seen.add(tag);
-        x -= 84;
+        x -= 66;
         g.fillStyle = PART_GEL[p];
         g.beginPath();
-        g.roundRect(x, b.y + b.h / 2 - 20, 76, 40, 10);
+        g.roundRect(x, low - 15, 66, 28, 8);
         g.fill();
         g.fillStyle = '#111';
-        g.font = `800 22px ${F}`;
+        g.font = `800 18px ${F}`;
         g.textAlign = 'center';
-        g.fillText(tag, x + 38, b.y + b.h / 2 + 1);
+        g.fillText(tag, x + 33, low, 58);
         g.textAlign = 'left';
         x -= 8;
       }
@@ -212,7 +246,7 @@ function paintMenu({ g, c, t }, buttons, hoverId, tall = c.height) {
   t.needsUpdate = true;
 }
 
-export function createStage({ canvas, getState, getChart, getSongs = () => [], getSheets = () => [], getParts = () => null, arOk = () => false, marks, pcNow, pcOffset = () => 0, setSound = () => {}, send, onExit }) {
+export function createStage({ canvas, getState, getChart, getSongs = () => [], getSheets = () => [], getParts = () => null, arOk = () => false, marks, pcNow, pcOffset = () => 0, setSound = () => {}, send, onExit, onView = () => {} }) {
   const prefs = loadPrefs();
   const savePrefs = () => {
     try {
@@ -637,7 +671,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   const hits = new PianoHits(); // what your keys did, decided here the moment they arrive
   const delay = new Delay(); // from your key to its light, measured
   const back = new Comeback(); // the headset coming off and going back on
-  let goAt = 0; // Resume pressed: when the song starts
+  let goAt = 0; // Keep playing pressed: when the song starts
+  let quick = null; // ▶ pressed on a song: it's opening on the PC, and starts by itself { id, song, pos, at, ready }
   let checkMiss = false; // the last notes couldn't say where the piano is
   let bothAt = 0; // both index fingers on the end keys: when they're read
   const pianoIs = () => pianoRoom.status(!(getChart() && getChart().piano && getChart().piano.keyboard === false));
@@ -662,6 +697,73 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   try {
     recent = JSON.parse(localStorage.getItem(RECENT) || '{}') || {};
   } catch (_) {}
+  // where you were, kept through a closed page or a headset gone to sleep (leftoff.js)
+  let left = loadLeft();
+  Object.assign(mm, left.menu);
+  let leftAt = 0;
+  /** Notes where you are: the song and how far, and the menu's page. in: you're in the headset now. */
+  function noteLeft(inVr = !!session) {
+    const st = getState();
+    const s = st && st.song;
+    leftAt = performance.now();
+    left = { at: Date.now(), inVr, song: s ? { id: s.id, title: s.title, artist: s.artist, len: s.length, pos: rawNow() } : left.song, menu: Object.fromEntries(LEFT_MENU.map((k) => [k, mm[k]])) };
+    saveLeft(left);
+  }
+  const findIn = (id) => (id && (getSongs().find((s) => s.id === id) || getSheets().find((s) => s.id === id))) || null;
+  /** The PC has nothing open (it was started again, say): what you played last here, if it's still there. */
+  function heldSong() {
+    const st = getState();
+    return st && !st.song && left.song && findIn(left.song.id) ? left.song : null;
+  }
+  // the search: it looks a little each picture, so typing never makes the headset stutter
+  const finder = new SongFinder();
+  function played(id) {
+    recent[id] = Date.now();
+    finder.forget();
+    try {
+      localStorage.setItem(RECENT, JSON.stringify(recent));
+    } catch (_) {}
+  }
+  /** ▶: this song, now. It opens on the PC, and after a count of three it plays. */
+  function quickPlay(id, from = null) {
+    const st = getState();
+    const song = findIn(id);
+    if (!song) return;
+    played(id);
+    mm.card = null;
+    if (from == null && st && st.playing && st.song && st.song.id === id) return closeMenu(); // (it's playing already)
+    quick = { id, song, pos: from, at: performance.now(), ready: 0 };
+    // (the one that's open already goes on from where it is, or from the top when it had ended)
+    if (st && st.song && st.song.id === id && from == null && st.song.length && rawNow() > st.song.length - 3) quick.pos = 0;
+    send({ type: 'pick', id });
+    goTo(mm, { tab: 'play', letters: false });
+    menuSig = '';
+  }
+  /** Is the song picked with ▶ open yet? Then it starts. */
+  function quickNow(wall) {
+    const st = getState();
+    const here = st && st.song && st.song.id === quick.id;
+    const ch = getChart();
+    const its = ch && ch.song === quick.id;
+    // its piano part is still being written: however long that takes, the song starts when it's done
+    if (here && !st.playing && st.phase !== 'error' && its && ch.piano && ch.piano.writing) return void (quick.at = wall);
+    if (wall - quick.at > QUICK || (here && (st.playing || (st.phase === 'error' && wall - quick.at > 1500)))) {
+      quick = null;
+      menuSig = '';
+      return;
+    }
+    if (!here || st.phase !== 'ready' || back.quiet || linkGone) return;
+    if (!quick.ready) quick.ready = wall;
+    if (wall - quick.ready < (its ? 300 : 4000)) return;
+    const { pos } = quick;
+    quick = null;
+    if (pos != null) send({ type: 'seek', t: pos });
+    // a piano nobody has set up yet comes first, and then the song
+    if (renderer.xr.isPresenting && pianoOn() && ['look', 'plug', 'hands'].includes(pianoIs().state)) {
+      setUp();
+      mm.after = 'resume';
+    } else resume();
+  }
   let sortedFor = null;
   let sorted = [];
   const songList = () => {
@@ -674,7 +776,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     }
     return sorted;
   };
-  // two buttons that float by the highway (or to your left at the piano) while the song is stopped: Resume and Menu.
+  // two buttons that float by the highway (or to your left at the piano) while the song is stopped: Go on and Menu.
   // While the piano plays there's only Pause, which your finger has to rest on
   const dockTex = textCanvas(512, 96);
   let dockSig = '';
@@ -702,7 +804,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     };
     if (dockIs === 'going') one(0, '#go', 'Pause', (x) => (g.fillRect(x + 2, 32, 10, 34), g.fillRect(x + 20, 32, 10, 34)));
     else {
-      if (dockIs === 'stopped') one(0, '#go', first ? 'Play' : 'Resume', (x) => (g.beginPath(), g.moveTo(x, 30), g.lineTo(x + 30, 48), g.lineTo(x, 66), g.fill()), true);
+      if (dockIs === 'stopped') one(0, '#go', first ? 'Play' : 'Go on', (x) => (g.beginPath(), g.moveTo(x, 30), g.lineTo(x + 30, 48), g.lineTo(x, 66), g.fill()), true);
       one(256, '#menu', 'Menu', (x) => [0, 1, 2].forEach((i) => g.fillRect(x, 32 + i * 14, 34, 6)));
     }
     t.needsUpdate = true;
@@ -757,6 +859,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   };
   /** The one way back into the song, from wherever you are: the panel goes, a count of three, the same place. */
   function resume() {
+    const held = heldSong();
+    if (held) return quickPlay(held.id, held.pos), openPanel();
     closeMenu();
     const st = getState();
     if (!st || !st.song || isPlaying() || isWaiting()) return;
@@ -765,10 +869,18 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   function menuCtx() {
     const st = getState();
     const ch = getChart();
+    const coming = quick && !(st && st.song && st.song.id === quick.id) ? quick.song : null; // (▶ pressed: that one, though the PC still has the last)
+    if (coming) return { ...ctxOf({ ...st, song: { ...coming, length: coming.length || 0 }, pos: 0, playing: false, partId: null }, null, null), pos: 0 };
+    return ctxOf(st, ch, getParts());
+  }
+  function ctxOf(st, ch, parts) {
     const songId = st && st.song ? st.song.id : null;
-    const parts = getParts();
     return {
       list: songList(),
+      found: finder.list,
+      finding: finder.busy,
+      quick: !!quick,
+      held: heldSong(),
       sheets: getSheets().length > 0,
       songId,
       title: st && st.song ? st.song.title : '',
@@ -803,7 +915,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   function drawMenu() {
     const c = menuCtx();
     const left = matchUntil ? Math.ceil((matchUntil - performance.now()) / 1000) : 0;
-    const sig = `${mm.tab}|${mm.sort}|${mm.top}|${mm.letters}|${mm.sheets}|${c.sheets}|${mm.placeWhat}|${hoverId}|${c.songId}|${c.title}|${c.playing}|${Math.floor(c.pos)}|${c.len}|${c.partId}|${c.parts.map((p) => p.id).join(',')}|${c.speed}|${c.phase}|${c.aside}|${JSON.stringify(prefs)}|${c.canPassthrough}|${passthrough}|${c.handsSeen}|${c.list.length}|${left}|${c.piano}|${c.leaving}|${c.sound}|${mm.card}|${mm.after}|${mm.been.length}|${JSON.stringify([c.opts, c.trim, c.room && { ...c.room, share: 0 }, c.locked, c.counting, c.missed, c.waiting, c.linkLost, mm.tab === 'place' && c.locked ? [Math.round(c.report.drift ?? -1), Math.round(c.report.fixed), c.delay && Math.round(c.delay.all)] : 0])}`;
+    const sig = `${mm.search}|${mm.q}|${mm.ftop}|${mm.digits}|${finder.version}|${finder.busy}|${!!quick}|${c.held && c.held.id}|${mm.tab}|${mm.sort}|${mm.top}|${mm.letters}|${mm.sheets}|${c.sheets}|${mm.placeWhat}|${hoverId}|${c.songId}|${c.title}|${c.playing}|${Math.floor(c.pos)}|${c.len}|${c.partId}|${c.parts.map((p) => p.id).join(',')}|${c.speed}|${c.phase}|${c.aside}|${JSON.stringify(prefs)}|${c.canPassthrough}|${passthrough}|${c.handsSeen}|${c.list.length}|${left}|${c.piano}|${c.leaving}|${c.sound}|${mm.card}|${mm.after}|${mm.been.length}|${JSON.stringify([c.opts, c.trim, c.room && { ...c.room, share: 0 }, c.locked, c.counting, c.missed, c.waiting, c.linkLost, mm.tab === 'place' && c.locked ? [Math.round(c.report.drift ?? -1), Math.round(c.report.fixed), c.delay && Math.round(c.delay.all)] : 0])}`;
     if (sig === menuSig) return;
     menuSig = sig;
     buttons = menuLayout(mm, c);
@@ -952,15 +1064,31 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const v = i < 0 ? '' : id.slice(i + 1);
     const pos = st ? songNow() : 0;
     const len = st && st.song ? st.song.length : 0;
+    // (anything but looking round or setting it up means: not that song after all)
+    if (quick && (k === 'play' || id === 'nav:resume')) return; // (it starts by itself, once it's open)
+    if (quick && !/^(part|speed.?|sooner|later|bar|back10|fwd10|up|down|scroll|key|lvl|hnd|arr|wait|names|dial|board|sound)$/.test(k)) quick = null;
     const speedTo = (s) => send({ type: 'speed', to: Math.round(Math.max(0.25, Math.min(1.5, s)) * 100) / 100 });
-    if (k === 'tab') goTo(mm, { tab: v, letters: false, ...(v === 'place' && pianoOn() ? { placeWhat: 'piano' } : {}) });
+    if (k === 'tab') goTo(mm, { tab: v, letters: false, search: false, ...(v === 'place' && pianoOn() ? { placeWhat: 'piano' } : {}) });
     else if (k === 'close') closeMenu();
     else if (id === 'nav:back') goBack(mm) || closeMenu();
     else if (id === 'nav:home') goHome(mm);
     else if (id === 'nav:resume') resume();
+    else if (id === 'nav:find' || id === 'find') mm.tab === 'songs' && mm.search ? typeKey(mm, 'clear') : goFind(mm);
+    else if (id === 'find:off') goHome(mm);
+    else if (k === 'key') typeKey(mm, v);
+    else if (k === 'go') quickPlay(v);
+    else if (k === 'lucky') {
+      const from = songList().filter((s) => s.id !== (st && st.song && st.song.id));
+      if (from.length) quickPlay(from[Math.floor(Math.random() * from.length)].id);
+    } else if (k === 'here') recenter();
     else if (id === 'card:menu') openMenu('play');
     else if (id === 'card:back') pianoRoom.marker && pianoRoom.marker.low ? pianoRoom.marker.back() : ((pianoRoom.marker = null), pianoRoom.cancel(), closeMenu());
-    else if (id === 'card:cancel') pianoRoom.cancel(), closeMenu();
+    else if (id === 'card:cancel') {
+      // (Not now, after ▶: the song you picked still starts)
+      const go = mm.after === 'resume';
+      pianoRoom.cancel();
+      go ? resume() : closeMenu();
+    }
     else if (k === 'setupPiano') pianoRoom.state === 'settle' ? (pianoRoom.move(), showCard('fit')) : setUp();
     else if (k === 'movePiano') stopSong(), pianoRoom.move(), showCard('fit');
     else if (k === 'byHand') byHand();
@@ -987,9 +1115,11 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       mm.sort = v;
       mm.top = 0;
       mm.letters = false;
-    } else if (k === 'up') mm.top = clampTop(mm.top - ROWS, songList().length);
-    else if (k === 'down') mm.top = clampTop(mm.top + ROWS, songList().length);
-    else if (k === 'scroll') mm.top = clampTop(mm.top + Number(v), songList().length);
+    } else if (k === 'up' || k === 'down' || k === 'scroll') {
+      const by = k === 'scroll' ? Number(v) : k === 'up' ? -1 : 1;
+      if (mm.search) mm.ftop = clampTop(mm.ftop + by * (k === 'scroll' ? 1 : FOUND), finder.list.length, FOUND);
+      else mm.top = clampTop(mm.top + by * (k === 'scroll' ? 1 : ROWS), songList().length);
+    }
     else if (k === 'sheets') goTo(mm, { sheets: v === 'on', sort: v === 'on' ? 'recent' : 'artist', top: 0, letters: false });
     else if (k === 'letters') mm.letters ? goBack(mm) : goTo(mm, { letters: true });
     else if (k === 'letter') {
@@ -998,10 +1128,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       if (at >= 0) mm.top = clampTop(at, songList().length);
     } else if (k === 'song') {
       send({ type: 'pick', id: v });
-      recent[v] = Date.now();
-      try {
-        localStorage.setItem(RECENT, JSON.stringify(recent));
-      } catch (_) {}
+      played(v);
       goTo(mm, { tab: 'play' }); // next: the part, then Play (Back is the list, just as it was)
     } else if (k === 'play') {
       const was = !!(st && st.playing);
@@ -1086,13 +1213,17 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     reopen = menuOpen;
   }
   let reopen = false;
-  /** Recenter view: the highway in front of where you're facing. Your piano isn't touched by this. */
-  function recenter() {
+  /** The highway in front of where you're facing now. */
+  function faceMe() {
     const cam = viewCam();
     cam.getWorldPosition(headP);
     cam.getWorldDirection(fwd);
     base.position.copy(headP);
     base.rotation.set(0, Math.atan2(-fwd.x, -fwd.z), 0);
+  }
+  /** Recenter view: the highway in front of where you're facing. Your piano isn't touched by this. */
+  function recenter() {
+    faceMe();
     // the menus you've put somewhere come back too: the way to find one again
     prefs.put = { menu: {}, dock: {} };
     dockSpot = null;
@@ -1403,7 +1534,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const x = (tv.x / MENU_W + 0.5) * MW;
     const y = (0.5 - tv.y / MENU_H) * MH;
     const b = menuHit(buttons, x, y);
-    if (tv.z > 0.035 || tv.z < -0.06) p.poked = false;
+    // (typing takes a smaller lift between presses)
+    if (tv.z > (mm.search && !mm.card && mm.tab === 'songs' ? 0.02 : 0.035) || tv.z < -0.06) p.poked = false;
     else if (tv.z < 0.012 && !p.poked) {
       p.poked = true;
       if (b) act(b.id, (x - b.x) / b.w);
@@ -1710,7 +1842,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     // six notes landed on their keys: locked, nothing to press
     if (lining() && pianoRoom.locked) lockPiano();
     // last time's spot didn't come back (or it was never set up): that comes first, once
-    const now = p && inVr && !openSoon && !asked && !menuOpen && !back.quiet && !isPlaying() && !goAt && !p.writing ? pianoIs().state : '';
+    const now = p && inVr && !openSoon && !quick && !asked && !menuOpen && !back.quiet && !isPlaying() && !goAt && !p.writing ? pianoIs().state : '';
     if (now === 'look' || now === 'hands') setUp();
     if (reopen) (reopen = false), menuOpen && openPanel();
     // coming back to the song, or the piano in doubt: one card, never two
@@ -1718,6 +1850,9 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       const seen = !blindAt && (!pianoRoom.at || wall - spot.heard < 300);
       const what = back.tick(wall, { playing: isPlaying(), ready: seen });
       if (what === 'pause') stopSong();
+      if (what === 'card' || what === 'back') comeHere();
+      // nothing was playing: whatever you had open is in front of you again, or else the way to go on
+      if (what === 'back' && !(p && pianoRoom.unsure) && !isPlaying() && !openSoon) menuOpen ? ((moved = false), openPanel()) : (getState() || {}).song ? showCard('back', 'resume') : openMenu();
       if (what === 'card' && !(p && pianoRoom.unsure)) showCard('back', 'resume');
       else if (what === 'card') doubted = null;
       if (!p || !pianoRoom.unsure) doubted = null;
@@ -1737,6 +1872,19 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     if (goAt && wall >= goAt) {
       goAt = 0;
       send({ type: 'play' });
+    }
+  }
+  /** You've come back somewhere else in the room, or turned round: the highway and the menus come to you. */
+  function comeHere() {
+    const cam = viewCam();
+    cam.getWorldPosition(headP);
+    cam.getWorldDirection(fwd);
+    const ahead = -fwd.x * Math.sin(base.rotation.y) - fwd.z * Math.cos(base.rotation.y);
+    const flat = Math.hypot(fwd.x, fwd.z) || 1;
+    if (Math.hypot(headP.x - base.position.x, headP.z - base.position.z) > 0.6 || Math.abs(headP.y - base.position.y) > 0.35 || ahead / flat < 0.7) {
+      faceMe();
+      moved = false;
+      reopen = menuOpen;
     }
   }
 
@@ -2069,6 +2217,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     if (openSoon && renderer.xr.isPresenting && --openSoon.frames <= 0) {
       // a piano nobody has set up yet comes first; then the usual page
       if (pianoOn() && ['look', 'plug', 'hands'].includes(pianoIs().state)) setUp();
+      else if (openSoon.card) showCard('back', 'resume');
       else openMenu(openSoon.tab);
       openSoon = null;
     }
@@ -2076,6 +2225,9 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     pulling(dt, playing);
     roomNow(onPiano ? ch.piano : null, dt, wall, xr);
     drawPiano(onPiano ? ch.piano : null, st, now, dt, wall, xr, ch && ch.lyrics);
+    if (menuOpen && mm.search && !mm.card) finder.ask(mm.q, getSongs(), getSheets(), recent), finder.step(3);
+    if (quick) quickNow(wall);
+    if (session && wall - leftAt > 3000) noteLeft();
     if (menuOpen) drawMenu();
     // nothing of ours over the headset's own menu, nor in the first moment back
     menuMesh.visible = menuOpen && !back.quiet;
@@ -2112,6 +2264,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   let sessionMode = null;
   let wasPlaying = false;
   let leaving = false; // Leave VR was pressed
+  let endNow = null; // what's to be done when this time in the headset ends
+  let replaced = false; // it ends only because a new one begins
   let openSoon = null;
   const fog = scene.fog;
   /** The camera you see through: the headset's, or the flat preview's. */
@@ -2234,9 +2388,25 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     get handsOpacity() {
       return handsView.opacity;
     },
+    /** For tests: the song picked with ▶, while it's opening. */
+    get quick() {
+      return quick;
+    },
     /** 'vr' (the venue around you) or 'ar' (your room); resolves once the headset shows it. */
     async enter(mode = 'vr') {
       if (!navigator.xr) throw new Error('This browser has no VR');
+      // still in there (the headset's own menu was over it): that one is closed first, so this button always works too
+      if (session) {
+        const old = session;
+        const done = endNow;
+        replaced = true;
+        try {
+          await old.end();
+        } catch (_) {}
+        if (done) done();
+        replaced = false;
+        await new Promise((r) => setTimeout(r, 60));
+      }
       // a passthrough-capable session when the browser has one, so your room can be switched on and off
       // from the menu without leaving; the venue covers it while it's off
       const want = mode === 'ar' || (mode === 'vr' && arOk()) ? 'immersive-ar' : 'immersive-vr';
@@ -2258,14 +2428,21 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       const see = () => {
         const view = session === s ? s.visibilityState : 'hidden';
         if (view !== 'visible') space.away();
-        if (view === 'hidden') goAt = 0;
+        if (view === 'hidden') (goAt = 0), (quick = null), noteLeft();
         if (back.see(view, performance.now(), isPlaying()) === 'pause') stopSong();
+        if (session === s) onView(view);
       };
       session.addEventListener('visibilitychange', see);
       leaving = false;
-      session.addEventListener('end', () => {
+      const over = () => {
+        if (session !== s) return;
+        endNow = null;
         // ended by the headset, not by Leave VR: you've put it down
-        if (!leaving) stopSong();
+        const cut = !leaving;
+        if (cut) stopSong();
+        noteLeft(cut);
+        quick = null;
+        openSoon = null;
         send({ type: 'vr', on: false });
         back.clear();
         space.away();
@@ -2283,8 +2460,10 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
         base.rotation.set(0, 0, 0);
         look();
         resize();
-        if (onExit) onExit();
-      });
+        if (onExit && !replaced) onExit({ cut });
+      };
+      endNow = over;
+      session.addEventListener('end', over);
       await renderer.xr.setSession(session);
       // 4.58: last time's spot in the room, if the headset still knows it; and a recentre moves everything drawn
       // in the room, so your piano is moved back by the same (headspace.js)
@@ -2307,7 +2486,10 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
         });
       // the menu, ready, unless the song is already playing (opened on the first frames, once the headset knows where you look)
       const st = getState();
-      if (!(st && st.playing)) openSoon = { tab: st && st.song ? 'play' : 'songs', frames: 3 };
+      // (part of the way through a song: the one card that takes you back into it)
+      const midway = heldSong() || (st && st.song && st.pos > 0.5);
+      if (!(st && st.playing)) openSoon = { tab: st && st.song ? 'play' : 'songs', card: !!midway, frames: 3 };
+      noteLeft();
       // the smoothest the headset can do (Quest 3: 90 or 120 frames a second)
       try {
         const rates = session.supportedFrameRates ? [...session.supportedFrameRates] : [];
@@ -2318,7 +2500,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     exit() {
       leaving = true;
       if (session) session.end().catch(() => {});
-      else if (onExit) onExit();
+      else if (onExit) onExit({ cut: false });
     },
     start() {
       renderer.setAnimationLoop(frame);

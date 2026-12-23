@@ -106,7 +106,10 @@ Play along in a Meta Quest headset: the highway in front of you and the venue al
 1. On the PC: **Settings › Quest headset**, switch it on. It shows an address and a 4-digit code.
 2. In the headset: open the **Browser** and type that address. The first time it says the connection isn't private: tap **Advanced**, then **Proceed** (Stagehand made its own certificate for your home network).
 3. Type the code. Bookmark the page: next time it connects by itself.
-4. Pick a song in the headset (or on the PC; both follow), then **Enter VR** or **Passthrough** (your room, with the highway floating in front of you).
+4. Press **Enter VR** or **Passthrough** (your room, with the highway floating in front of you).
+5. In there, press **Search** and type a few letters, then **▶** beside a song: it opens on the PC and plays.
+
+**Taking the headset off:** the song stops by itself. When you're back, press **Keep playing**. The Quest's own Resume button and Stagehand's **Back into VR** both bring you to the same place.
 
 **Piano in the headset:** plug your piano into the PC by USB, put the controllers down and play a few notes, low and high. The falling notes settle onto your real keys and stay there as you play.
 
@@ -192,6 +195,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 
 ## What's new
 
+- **4.63.0:** In the Quest headset there’s a real search with its own keys, for songs and sheet music, and a ▶ beside every song that opens and plays it. Take the headset off or walk away, and one card brings you back to the same second of the song. The Piano page shows its sheet music again, and Stagehand has its own icon on the taskbar.
 - **4.62.1:** Going back to your songs from the piano no longer makes the song stutter, and the song list stays smooth while a song plays. The ghost plays your song at its real speed the whole time a part is being written. The yellow bar over the lowest piano key, which looked like a note, is gone. In the headset you can pull the drawn keyboard onto your real one by its glowing handles, one press puts it back when it’s off, and every button is within easy reach. Menus go where you want them: pinch the bar under one, move it, let go.
 - **4.62.0:** Piano parts are saved, so a song you’ve opened before is ready almost at once, and a ghost shows each new part being written; you can watch its hands play it too. One button picks your instrument everywhere, with vocals separate. A mixer while you play sets the song and your piano, each on its own speakers. In the Quest headset the notes stay locked to your real piano, and lyrics stay in time at every speed.
 - **4.61.0:** The Piano page is a music library: 601 free pieces with sheet music, a Listen button on each, and your own MIDI or MusicXML files. The pianist keeps time with the band. Notes you hit light up where you’re looking, lyrics fill as they’re sung, and the volumes slide out when the mouse nears the right edge. The headset gets all of it, and its piano notes come in on a low slope.

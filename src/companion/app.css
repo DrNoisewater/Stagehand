@@ -106,6 +106,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .ask-vr-box { display: grid; gap: 18px; justify-items: center; text-align: center; }
 .ask-vr-k { margin: 0; font-size: 20px; font-weight: 700; color: var(--tungsten); letter-spacing: .02em; }
 .ask-vr-go { height: 96px; padding: 0 64px; font-size: 32px; border-radius: 48px; box-shadow: 0 0 0 8px rgba(255, 181, 71, .2), 0 0 60px rgba(255, 181, 71, .55); animation: askVrPulse 1.6s ease-in-out infinite; }
+.ask-vr-song { margin: -8px 0 4px; font-size: 26px; font-weight: 800; max-width: min(760px, 90vw); }
+.ask-vr-fine { margin: 4px 0 0; font-size: 16px; color: var(--ink-2, #bac3c7); max-width: 520px; line-height: 1.45; }
 .ask-vr-no { background: none; border: 0; color: var(--ink-3, #9aa3b5); font-size: 16px; padding: 8px 16px; }
 @keyframes askVrPulse { 50% { box-shadow: 0 0 0 16px rgba(255, 181, 71, .08), 0 0 90px rgba(255, 181, 71, .75); } }
 @media (prefers-reduced-motion: reduce) { .ask-vr-go { animation: none; } }
