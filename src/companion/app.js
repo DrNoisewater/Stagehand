@@ -6,6 +6,8 @@
 import { PcClock, songPos } from './clock.js';
 import { prepChart, Marks } from './chart.js';
 import { HeadAudio } from './headaudio.js';
+import { findSongs, readSheets } from './findsong.js';
+import { load as loadLeft, save as saveLeft } from './leftoff.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'stagehand.companion';
@@ -56,7 +58,22 @@ function send(m) {
   if (sock && sock.readyState === 1) sock.send(JSON.stringify(m));
 }
 
+// a link can die without a word (the headset slept, the Wi-Fi dropped): nothing heard for a while means it has, and a
+// new one is made at once instead of whenever the browser notices
+const DEAF = 6000;
+let heardAt = 0;
+function dropLink() {
+  const s = sock;
+  if (!s) return;
+  retry = 200;
+  if (s.onclose) s.onclose();
+  s.onmessage = null;
+  s.close();
+}
+setInterval(() => sock && performance.now() - heardAt > DEAF && dropLink(), 1000);
+
 function connect() {
+  heardAt = performance.now();
   const s = new WebSocket(`wss://${location.host}/ws`);
   s.binaryType = 'arraybuffer';
   sock = s;
@@ -66,6 +83,7 @@ function connect() {
     ping(true);
   };
   s.onmessage = (e) => {
+    heardAt = performance.now();
     if (typeof e.data !== 'string') return headAudio.onSong(e.data);
     let m;
     try {
@@ -137,6 +155,9 @@ function onMessage(m) {
     if (stage) stage.link(true);
     headAudio.relink();
     showHome();
+    // the page was closed under you while you were in there (a long break): straight back in
+    if (!greeted && !stage && loadLeft().inVr) offerVr('cut');
+    greeted = true;
     return;
   }
   if (m.type === 'forgotten') {
@@ -145,7 +166,7 @@ function onMessage(m) {
     return;
   }
   if (m.type === 'sheets') {
-    sheets = m.list || [];
+    sheets = readSheets(m.list);
     drawList();
     return;
   }
@@ -162,8 +183,7 @@ function onMessage(m) {
   }
   if (m.type === 'ask-vr') {
     // 4.48: the PC's Enter VR: a big button fills the page; one tap and the song is in the headset
-    $('askArGo').hidden = !arOk;
-    $('askVr').hidden = false;
+    offerVr('pc');
     return;
   }
   if (m.type === 'state') {
@@ -255,10 +275,8 @@ let drawnFor = '';
 function drawList() {
   const top = $('list').scrollTop; // (a new list from the PC leaves you where you were)
   const q = $('search').value.trim().toLowerCase();
-  const words = q.split(/\s+/).filter(Boolean);
-  const hits = words.length ? songs.filter((s) => words.every((w) => `${s.title} ${s.artist} ${s.album}`.toLowerCase().includes(w))) : songs.slice();
-  // searching finds sheet music too, by its name, who wrote it, or what it's known for
-  if (words.length) hits.push(...sheets.filter((s) => words.every((w) => `${s.title} ${s.artist} ${s.know} sheet music`.toLowerCase().includes(w))));
+  // searching finds sheet music too, by its name, who wrote it, or what it's known for: best first, typos forgiven
+  const hits = q ? findSongs(q, songs, sheets, {}) : songs.slice();
   $('count').textContent = `${hits.length} song${hits.length === 1 ? '' : 's'}`;
   const list = $('list');
   list.innerHTML = '';
@@ -432,7 +450,16 @@ async function getStage() {
     send,
     setSound,
     pcOffset: () => clock.offset || 0,
-    onExit: () => closeStage(),
+    onExit: ({ cut } = {}) => {
+      closeStage();
+      if (cut) offerVr('cut');
+      else $('topVr').textContent = 'Enter VR';
+    },
+    // the headset's own menu is up, or it's off your head: if this page shows meanwhile, it has one thing to press
+    onView: (view) => {
+      if (view === 'hidden') offerVr('held');
+      else if (view === 'visible' && offered === 'held') $('askVr').hidden = true;
+    },
   });
   return stage;
 }
@@ -449,6 +476,7 @@ async function enter(mode) {
     const s = await getStage();
     openStage();
     s.start();
+    if (mode === 'back') mode = arOk && s.prefs.passthrough ? 'ar' : 'vr'; // (as you had it)
     if (mode !== 'preview') await s.enter(mode);
   } catch (err) {
     closeStage();
@@ -456,11 +484,39 @@ async function enter(mode) {
   }
 }
 $('preview').onclick = () => enter('preview');
-$('askVrGo').onclick = () => (($('askVr').hidden = true), enter('vr'));
+
+// ---- one big button over everything: into VR, or back into it
+let greeted = false;
+let offered = '';
+const OFFER = {
+  pc: ['The PC says: into VR', 'Enter VR', ''],
+  cut: ['Welcome back', 'Back into VR', 'You land right where you stopped. Nothing plays until you say so.'],
+  held: ['Stagehand is still open in VR', 'Back into VR', 'This button and the Quest’s own Resume do the same: both take you back to where you were.'],
+};
+function offerVr(kind) {
+  offered = kind;
+  const [k, go, fine] = OFFER[kind];
+  const left = loadLeft().song;
+  const s = (state && state.song) || left;
+  const at = state && state.song ? songPos(state, clock.pcNow()) : left ? left.pos : 0;
+  $('askVrK').textContent = k;
+  $('askVrGo').textContent = go;
+  $('askVrFine').textContent = fine;
+  $('askVrFine').hidden = !fine;
+  $('askVrSong').textContent = s ? `${s.title}${at > 0.5 ? ` · ${fmt(at)}` : ''}` : '';
+  $('askVrSong').hidden = kind === 'pc' || !s;
+  $('askArGo').hidden = kind !== 'pc' || !arOk;
+  if (kind !== 'pc') $('topVr').textContent = 'Back into VR';
+  $('askVr').hidden = false;
+}
+$('askVrGo').onclick = () => (($('askVr').hidden = true), enter(offered === 'pc' ? 'vr' : 'back'));
 $('askArGo').onclick = () => (($('askVr').hidden = true), enter('ar'));
-$('askVrNo').onclick = () => ($('askVr').hidden = true);
-$('enterVr').onclick = $('topVr').onclick = () => enter('vr');
-$('enterAr').onclick = $('topAr').onclick = () => enter('ar');
+$('askVrNo').onclick = () => {
+  $('askVr').hidden = true;
+  if (!stage || !stage.inVr) saveLeft({ ...loadLeft(), inVr: false }); // (not asked again next time)
+};
+$('topVr').onclick = () => enter($('topVr').textContent === 'Enter VR' ? 'vr' : 'back');
+$('topAr').onclick = () => enter('ar');
 // 4.44: straight into the headset from the highway preview too (the stage is already running)
 $('stageVr').onclick = () => enter('vr');
 $('stageAr').onclick = () => enter('ar');
@@ -473,10 +529,10 @@ setInterval(() => {
   if (stage && !$('stageWrap').hidden) $('stageInfo').textContent = `${stage.stats.fps} fps · ${stage.stats.drawn} notes`;
 }, 1000);
 if (navigator.xr) {
-  navigator.xr.isSessionSupported('immersive-vr').then((ok) => { for (const id of ['enterVr', 'topVr', 'stageVr']) $(id).hidden = !ok; }).catch(() => {});
+  navigator.xr.isSessionSupported('immersive-vr').then((ok) => { for (const id of ['topVr', 'stageVr']) $(id).hidden = !ok; }).catch(() => {});
   navigator.xr.isSessionSupported('immersive-ar').then((ok) => {
     arOk = !!ok;
-    for (const id of ['enterAr', 'topAr', 'stageAr']) $(id).hidden = !ok;
+    for (const id of ['topAr', 'stageAr']) $(id).hidden = !ok;
   }).catch(() => {});
 }
 function drawVrNote() {

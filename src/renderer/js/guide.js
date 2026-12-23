@@ -648,7 +648,7 @@ const PAGES = [
         steps(
           ['Switch it on', 'Settings › Quest headset. It shows an address and a 4-digit code.'],
           ['In the headset', 'Open the Browser, type the address, then the code. Nothing to install.'],
-          ['Play', 'Pick a song in the headset or on the PC, then Enter VR, or Passthrough to see your room.']
+          ['Play', 'Enter VR, or Passthrough to see your room. In there: Search, then ▶ beside a song. Took the headset off? Keep playing takes you back to the same spot.']
         ),
         h('div.gs-actions', null, btn('Open Settings › Quest headset', { iconName: 'globe', onClick: () => (close(), openSettings('quest')) })),
         h('p.fine', { text: 'The headset must be on the same home network as the PC.' })

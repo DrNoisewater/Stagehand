@@ -7,9 +7,10 @@
 import { SIZES } from './pianomark.js';
 
 export const W = 1024; // the panel's picture, in pixels
-export const H = 872; // the page, and under it a bar that's always there: Back, Home, Resume
+export const H = 872; // the page, and under it a bar that's always there: Back, Home, Search, Keep playing
 const PAGE = 768; // where the page ends
 export const ROWS = 5; // songs on one page
+export const FOUND = 3; // and over the keys you type on
 export const TABS = [
   { id: 'songs', label: 'Songs' },
   { id: 'play', label: 'Playing' },
@@ -74,15 +75,16 @@ const PART_ORDER = { lead: 0, combo: 1, rhythm: 2, bass: 3 };
 
 /** The menu's own state (which page, which order, how far down the list). */
 export function menuModel() {
-  return { tab: 'songs', sort: 'artist', top: 0, letters: false, placeWhat: 'highway', sheets: false, card: null, been: [] };
+  return { tab: 'songs', sort: 'artist', top: 0, letters: false, search: false, q: '', ftop: 0, digits: false, placeWhat: 'highway', sheets: false, card: null, been: [] };
 }
-const PLACE = ['tab', 'sort', 'top', 'letters', 'placeWhat', 'sheets'];
+const PLACE = ['tab', 'sort', 'top', 'letters', 'placeWhat', 'sheets', 'search', 'q', 'ftop'];
+const SAME = ['top', 'q', 'ftop']; // (these alone make no new page)
 const spot = (m) => Object.fromEntries(PLACE.map((k) => [k, m[k]]));
 /** Goes to another page; Back comes back to this one, the list where it was. */
 export function goTo(m, to) {
   const was = spot(m);
   Object.assign(m, to);
-  if (PLACE.every((k) => k === 'top' || was[k] === m[k])) return;
+  if (PLACE.every((k) => SAME.includes(k) || was[k] === m[k])) return;
   m.been.push(was);
   if (m.been.length > 30) m.been.shift();
 }
@@ -94,7 +96,18 @@ export function goBack(m) {
   return true;
 }
 /** The songs, where you left the list. */
-export const goHome = (m) => goTo(m, { tab: 'songs', letters: false });
+export const goHome = (m) => goTo(m, { tab: 'songs', letters: false, search: false });
+/** The search, with nothing typed yet. */
+export const goFind = (m) => goTo(m, { tab: 'songs', letters: false, search: true, q: '', ftop: 0 });
+const LONGEST = 40;
+/** A key of the search's keyboard: a letter or digit, 'space', 'del', 'clear' or '123' (digits for letters and back). */
+export function typeKey(m, k) {
+  if (k === '123') return void (m.digits = !m.digits);
+  if (k === 'del') m.q = m.q.slice(0, -1);
+  else if (k === 'clear') m.q = '';
+  else if (m.q.length < LONGEST) m.q = k === 'space' ? (m.q && !m.q.endsWith(' ') ? `${m.q} ` : m.q) : m.q + k.toLowerCase();
+  m.ftop = 0;
+}
 /** How much of the panel is used now. */
 export const panelHeight = (m) => (m.card && CARDS[m.card]) || H;
 
@@ -123,8 +136,8 @@ export function jumpTo(list, sort, letter) {
   return list.findIndex((s) => letterOf(s, sort) === letter);
 }
 /** Keeps the list's top row on the list. */
-export function clampTop(top, count) {
-  return Math.max(0, Math.min(Math.max(0, count - ROWS), Math.floor(top) || 0));
+export function clampTop(top, count, rows = ROWS) {
+  return Math.max(0, Math.min(Math.max(0, count - rows), Math.floor(top) || 0));
 }
 /** The parts in a sensible order: lead, rhythm, bass, then bonus ones. */
 export function orderParts(list) {
@@ -150,8 +163,8 @@ const fmt = (t) => {
 const pctOf = (s) => `${Math.round((s || 1) * 100)}%`;
 
 /**
- * What's on the panel now. ctx: { list (sorted songs), songId, title, artist, playing, pos, len,
- * parts, partId, speed, prefs, canPassthrough, handsSeen, aside, phase, sound, piano, opts (the piano's choices), room
+ * What's on the panel now. ctx: { list (sorted songs), found (what the search found), finding (it's still looking), songId, title, artist, playing, pos, len,
+ * quick (one is opening and starts by itself), held (what you played last time, when the PC has nothing open: { title, pos }), parts, partId, speed, prefs, canPassthrough, handsSeen, aside, phase, sound, piano, opts (the piano's choices), room
  * (pianoroom.js status()), trim, locked, report (mm since it was locked), delay (ms from key to light) }.
  * m.card: 'mark', 'fit', 'steps', 'back' or 'check': that alone is on the panel.
  * → buttons [{ id, x, y, w, h, kind, label, sub, on, off }]; kind: tab, btn, primary, row, label, bar, value.
@@ -163,14 +176,18 @@ export function layout(m, c) {
   if (m.card) return card(m, c, b, out);
   // always there, under every page
   const song = !!c.songId;
-  b('nav:back', 16, PAGE + 4, 280, 88, 'btn', '← Back', { off: !(m.been && m.been.length) && !song });
-  b('nav:home', 308, PAGE + 4, 280, 88, 'btn', 'Home', { on: m.tab === 'songs', sub: 'your songs' });
-  b('nav:resume', 600, PAGE + 4, 408, 88, 'primary', c.playing ? 'Back to the song' : c.pos > 0.5 ? 'Resume' : 'Play', { off: !song });
+  // (never “Resume”: that's the headset's own button, for coming back into VR)
+  const finds = m.tab === 'songs' && m.search;
+  b('nav:back', 16, PAGE + 4, 200, 88, 'btn', '← Back', { off: !(m.been && m.been.length) && !song });
+  b('nav:home', 228, PAGE + 4, 200, 88, 'btn', 'Home', { on: m.tab === 'songs' && !finds, sub: 'your songs' });
+  b('nav:find', 440, PAGE + 4, 200, 88, 'btn', 'Search', { on: finds, sub: 'type a name' });
+  b('nav:resume', 652, PAGE + 4, 356, 88, 'primary', c.quick ? 'Opening…' : c.playing ? 'Back to the song' : c.held || c.pos > 0.5 ? 'Keep playing' : 'Play', { off: c.quick || (!song && !c.held), sub: c.held ? c.held.title : '' });
   const tabs = c.piano ? PIANO_TABS : TABS;
   const tw = Math.floor((916 - tabs.length * 12) / tabs.length);
   tabs.forEach((t, i) => b(`tab:${t.id}`, 16 + i * (tw + 12), 16, tw, 84, 'tab', t.label, { on: m.tab === t.id }));
   b('close', 932, 16, 76, 84, 'btn', '✕', { sub: '' });
   const p = c.prefs || {};
+  const more = !!c.sheets; // there's sheet music to pick from too
   /** A line of choices: its name on the left, the buttons beside it. */
   const pick = (id, y, h, label, sub, list, more = {}) => {
     b(`${id}Label`, 16, y, 236, h, 'label', label, { sub });
@@ -205,40 +222,65 @@ export function layout(m, c) {
     pick('sound', y[4], 116, 'Music from', '', sounds);
     return out;
   }
+  /** One song: press it to open it (its part, its speed), or its ▶ to play it straight away. */
+  const songRow = (s, y, h, tag) => {
+    b(`song:${s.id}`, 16, y, 700, h, 'row', s.title || 'Untitled', { sub: [s.artist, s.year || s.know].filter(Boolean).join(' · '), on: s.id === c.songId, parts: tag && /^piece:/.test(s.id) ? ['piece'] : s.parts || [] });
+    b(`go:${s.id}`, 724, y, 136, h, 'primary', '▶');
+  };
+  if (finds) {
+    const list = c.found || [];
+    const q = m.q.trim();
+    const top = clampTop(m.ftop, list.length, FOUND);
+    b('query', 16, 112, 844, 72, 'label', m.q, { field: true, caret: true, hint: 'A song, an artist or a piece', sub: q && !c.finding ? `${list.length} found` : '' });
+    b('find:off', 872, 112, 136, 72, 'btn', 'List');
+    if (!list.length && !c.finding) b('none', 16, 194, 844, 170, 'label', q ? `Nothing called “${q}”` : 'No songs yet', { sub: q ? 'try fewer letters, or just the artist' : '', big: true });
+    for (let i = 0; i < FOUND && top + i < list.length; i++) songRow(list[top + i], 194 + i * 88, 82, true);
+    b('up', 872, 194, 136, 124, 'btn', '▲', { off: top <= 0 });
+    b('down', 872, 328, 136, 124, 'btn', '▼', { off: top >= Math.max(0, list.length - FOUND) });
+    // the keys: 4.5 cm wide each
+    const at = (i) => Math.round(16 + i * 99.4);
+    const keys = (line, y, from) => [...line].forEach((ch, i) => b(`key:${ch}`, at(from + i), y, 93, 69, 'btn', ch));
+    keys(m.digits ? '1234567890' : 'QWERTYUIOP', 464, 0);
+    keys('ASDFGHJKL', 539, 0.5);
+    keys('ZXCVBNM', 614, 1);
+    b('key:del', at(8), 614, 197, 69, 'btn', 'Delete', { off: !m.q });
+    b('key:123', 16, 689, 192, 69, 'btn', m.digits ? 'ABC' : '123');
+    b('key:space', at(2), 689, 590, 69, 'btn', 'Space');
+    b('key:clear', at(8), 689, 197, 69, 'btn', 'Clear', { off: !m.q });
+    return out;
+  }
   if (m.tab === 'songs') {
     const list = c.list || [];
-    SORTS.forEach((s, i) => b(`sort:${s.id}`, 16 + i * 150, 116, 142, 64, 'btn', m.sheets && s.id === 'recent' ? 'Hits' : s.label, { on: m.sort === s.id }));
+    b('find', 16, 112, 684, 72, 'btn', '', { field: true, hint: more ? 'Search songs and sheet music' : 'Search your songs' });
+    b('lucky', 712, 112, 296, 72, 'btn', 'Surprise me', { off: !list.length });
+    SORTS.forEach((s, i) => b(`sort:${s.id}`, 16 + i * 150, 192, 142, 60, 'btn', m.sheets && s.id === 'recent' ? 'Hits' : s.label, { on: m.sort === s.id }));
     // 4.61: your songs, or the sheet music for the piano
-    const more = !!c.sheets;
-    if (more) b(`sheets:${m.sheets ? 'off' : 'on'}`, 466, 116, 236, 64, 'btn', 'Sheet music', { on: !!m.sheets });
+    if (more) b(`sheets:${m.sheets ? 'off' : 'on'}`, 466, 192, 236, 60, 'btn', 'Sheet music', { on: !!m.sheets });
     const [ix, iw] = more ? [714, 294] : [466, 542];
     if (m.letters) {
       const have = new Set(list.map((s) => letterOf(s, m.sort)));
-      b('info', ix, 116, iw, 64, 'label', 'Jump to a letter');
+      b('info', ix, 192, iw, 60, 'label', 'Jump to a letter');
       LETTERS.forEach((L, i) => {
         const col = i % 7;
         const row = Math.floor(i / 7);
-        b(`letter:${L}`, 16 + col * 122, 196 + row * 140, 114, 132, 'btn', L, { off: !have.has(L) });
+        b(`letter:${L}`, 16 + col * 122, 262 + row * 125, 114, 117, 'btn', L, { off: !have.has(L) });
       });
     } else {
       const top = clampTop(m.top, list.length);
-      b('info', ix, 116, iw, 64, 'label', list.length ? `${top + 1}–${Math.min(list.length, top + ROWS)} of ${list.length}` : 'No songs yet');
-      for (let i = 0; i < ROWS && top + i < list.length; i++) {
-        const s = list[top + i];
-        b(`song:${s.id}`, 16, 196 + i * 112, 840, 104, 'row', s.title || 'Untitled', { sub: [s.artist, s.year || s.know].filter(Boolean).join(' · '), on: s.id === c.songId, parts: s.parts || [] });
-      }
+      b('info', ix, 192, iw, 60, 'label', list.length ? `${top + 1}–${Math.min(list.length, top + ROWS)} of ${list.length}` : 'No songs yet');
+      for (let i = 0; i < ROWS && top + i < list.length; i++) songRow(list[top + i], 262 + i * 100, 93);
     }
-    b('up', 872, 196, 136, 176, 'btn', '▲', { off: m.letters || clampTop(m.top, list.length) <= 0 });
-    b('letters', 872, 384, 136, 180, 'btn', m.letters ? 'Back' : 'A–Z', { on: m.letters });
-    b('down', 872, 576, 136, 172, 'btn', '▼', { off: m.letters || clampTop(m.top, list.length) >= Math.max(0, list.length - ROWS) });
+    b('up', 872, 262, 136, 158, 'btn', '▲', { off: m.letters || clampTop(m.top, list.length) <= 0 });
+    b('letters', 872, 430, 136, 156, 'btn', m.letters ? 'Back' : 'A–Z', { on: m.letters });
+    b('down', 872, 596, 136, 159, 'btn', '▼', { off: m.letters || clampTop(m.top, list.length) >= Math.max(0, list.length - ROWS) });
   } else if (m.tab === 'play') {
     const has = !!c.songId;
-    b('info', 16, 116, 700, 90, 'label', has ? c.title || '' : 'No song yet', { sub: has ? c.artist || '' : 'Pick one on the Songs page', big: true });
-    b('time', 724, 116, 284, 90, 'label', has ? `${fmt(c.pos)} / ${fmt(c.len)}` : '', { right: true, sub: c.phase === 'loading' ? 'Opening on the PC…' : c.phase === 'error' ? 'Didn’t open on the PC' : '' });
+    b('info', 16, 116, 700, 90, 'label', has ? c.title || '' : 'No song yet', { sub: has ? c.artist || '' : c.held ? `Last time: ${c.held.title}` : 'Pick one on the Songs page', big: true });
+    b('time', 724, 116, 284, 90, 'label', has ? `${fmt(c.pos)} / ${fmt(c.len)}` : '', { right: true, sub: c.quick || c.phase === 'loading' ? 'Opening on the PC…' : c.phase === 'error' ? 'Didn’t open on the PC' : '' });
     b('bar', 16, 214, 992, 60, 'bar', '', { value: c.len ? Math.min(1, Math.max(0, c.pos / c.len)) : 0, off: !has });
     b('restart', 16, 290, 220, 120, 'btn', 'Start over', { off: !has });
     b('back10', 248, 290, 200, 120, 'btn', '−10 s', { off: !has });
-    b('play', 460, 290, 300, 120, 'primary', c.playing ? 'Pause' : 'Play', { off: !has });
+    b('play', 460, 290, 300, 120, 'primary', c.quick ? 'Opening…' : c.playing ? 'Pause' : 'Play', { off: !has, sub: c.quick ? 'starts by itself' : '' });
     b('fwd10', 772, 290, 236, 120, 'btn', '+10 s', { off: !has });
     b('partLabel', 16, 430, 116, 100, 'label', 'Part');
     const parts = orderParts(c.parts).slice(0, 5);
@@ -334,7 +376,8 @@ const deg = (r) => `${Math.abs((r * 180) / Math.PI).toFixed(1)}°`;
 /** One thing at a time, over everything else: setting the piano up, or coming back to the song. */
 function card(m, c, b, out) {
   const say = (y, title, sub, big = true) => b(`say${y}`, 24, y, 976, 100, 'label', title, { sub, big });
-  const at = c.title ? `${c.title} · ${fmt(c.pos)}` : '';
+  const on = c.songId ? c : c.held || c;
+  const at = on.title ? `${on.title} · ${fmt(on.pos)}` : '';
   if (m.card === 'mark') {
     const r = c.room || {};
     const low = r.step !== 'high';
@@ -383,7 +426,7 @@ function card(m, c, b, out) {
   if (m.card === 'check') {
     const why = { room: 'The headset lost the room for a moment.', fingers: 'Your fingers land beside the keys drawn here.' }[(c.room || {}).why] || '';
     say(20, 'Is the outline on your keys?', [why, resumes ? at : ''].filter(Boolean).join('  '));
-    b('checkYes', 24, 136, 976, 128, 'primary', resumes ? 'Yes, resume' : 'Yes, it is', { sub: resumes ? 'after a count of three' : '' });
+    b('checkYes', 24, 136, 976, 128, 'primary', resumes ? 'Yes, keep playing' : 'Yes, it is', { sub: resumes ? 'after a count of three' : '' });
     b('checkFix', 24, 280, 976, 104, 'btn', 'No, put it back on my keys', { sub: c.missed ? 'the last notes weren’t clear enough: play a few more, or mark the two ends' : 'from the last notes you played' });
     b('byHand', 24, 400, 480, 100, 'btn', 'Line it up by hand', { sub: 'pull it onto your keys' });
     b('markAgain', 520, 400, 480, 100, 'btn', 'Mark the two ends', { sub: 'a few seconds' });
@@ -391,8 +434,9 @@ function card(m, c, b, out) {
   }
   // 'back': one way to go on
   say(20, c.linkLost ? 'The computer is back' : 'Welcome back', at ? `Paused: ${at}` : '');
-  b('nav:resume', 24, 136, 976, 140, 'primary', c.waiting ? 'Go on' : 'Resume', { sub: c.waiting ? 'the song waits for the lit keys' : 'from the same place, after a count of three' });
-  b('card:menu', 24, 292, 976, 88, 'btn', 'Menu');
+  b('nav:resume', 24, 136, 976, 140, 'primary', c.waiting ? 'Go on' : 'Keep playing', { sub: c.waiting ? 'the song waits for the lit keys' : 'from the same place, after a count of three' });
+  b('card:menu', 24, 292, 480, 88, 'btn', 'Menu', { sub: 'pick something else' });
+  b('here', 520, 292, 480, 88, 'btn', 'Bring it here', { sub: 'all of it, in front of you now' });
   return out;
 }
 

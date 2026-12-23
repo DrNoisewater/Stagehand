@@ -106,7 +106,10 @@ Play along in a Meta Quest headset: the highway in front of you and the venue al
 1. On the PC: **Settings › Quest headset**, switch it on. It shows an address and a 4-digit code.
 2. In the headset: open the **Browser** and type that address. The first time it says the connection isn't private: tap **Advanced**, then **Proceed** (Stagehand made its own certificate for your home network).
 3. Type the code. Bookmark the page: next time it connects by itself.
-4. Pick a song in the headset (or on the PC; both follow), then **Enter VR** or **Passthrough** (your room, with the highway floating in front of you).
+4. Press **Enter VR** or **Passthrough** (your room, with the highway floating in front of you).
+5. In there, press **Search** and type a few letters, then **▶** beside a song: it opens on the PC and plays.
+
+**Taking the headset off:** the song stops by itself. When you're back, press **Keep playing**. The Quest's own Resume button and Stagehand's **Back into VR** both bring you to the same place.
 
 **Piano in the headset:** plug your piano into the PC by USB, put the controllers down and play a few notes, low and high. The falling notes settle onto your real keys and stay there as you play.
 

@@ -51,9 +51,7 @@
     </div>
     <div class="parts-pick" id="parts" role="group" aria-label="Part"></div>
     <div class="vr-row">
-      <button id="enterVr" class="vr-btn primary" hidden>Enter VR</button>
-      <button id="enterAr" class="vr-btn" hidden>Passthrough</button>
-      <button id="preview" class="vr-btn">Preview the highway</button>
+      <button id="preview" class="vr-btn">Look at the highway here</button>
     </div>
     <p class="vr-note" id="vrNote"></p>
     <div class="parts-pick sound-pick" role="group" aria-label="Play the music through">
@@ -64,12 +62,15 @@
     <p class="fine" id="soundNote">You hear the song on the computer.</p>
   </section>
 </main>
-<!-- 4.48: the PC's highway pressed Enter VR: one big button here (the headset needs this one tap) -->
+<!-- 4.48: the PC's highway pressed Enter VR: one big button here (the headset needs this one tap). The same one takes
+     you back in when the headset came off, or its own menu is over the song -->
 <div id="askVr" class="ask-vr" hidden>
   <div class="ask-vr-box">
-    <p class="ask-vr-k">The PC says: into VR</p>
+    <p class="ask-vr-k" id="askVrK">The PC says: into VR</p>
+    <p class="ask-vr-song" id="askVrSong" hidden></p>
     <button id="askVrGo" class="vr-btn primary ask-vr-go">Enter VR</button>
     <button id="askArGo" class="vr-btn" hidden>Passthrough</button>
+    <p class="ask-vr-fine" id="askVrFine" hidden></p>
     <button id="askVrNo" class="ask-vr-no">Not now</button>
   </div>
 </div>
