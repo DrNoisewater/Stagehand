@@ -3354,63 +3354,10 @@ ol.how-steps li b {
   border-radius: 50%;
 }
 .tab-parts .sub,
-.tab-toggle .sub {
-  color: var(--ink-3);
-  font-weight: 400;
-}
 .tab-parts .chip[aria-pressed='true'] .sub {
   color: #d9a35a;
 }
 
-.tab-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 28px;
-  padding: 0 12px 0 8px;
-  border-radius: 999px;
-  border: 1px solid var(--rule);
-  background: transparent;
-  color: var(--ink-2);
-  font-size: 12px;
-  font-weight: 550;
-}
-.tab-toggle .sw {
-  position: relative;
-  width: 26px;
-  height: 15px;
-  border-radius: 999px;
-  background: var(--riser-2);
-}
-.tab-toggle .sw i {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  background: var(--ink-2);
-  transition: transform 0.18s var(--ease);
-}
-.tab-toggle[aria-pressed='true'] {
-  border-color: var(--tungsten-line);
-  background: var(--tungsten-soft);
-  color: var(--tungsten-hi);
-}
-.tab-toggle[aria-pressed='true'] .sw {
-  background: var(--tungsten);
-}
-.tab-toggle[aria-pressed='true'] .sw i {
-  transform: translateX(11px);
-  background: var(--tungsten-ink);
-}
-.tab-toggle[aria-pressed='true'] .sub {
-  color: #d9a35a;
-}
-.tab-toggle:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
 .rig-btn {
   gap: 6px;
 }
@@ -4009,7 +3956,6 @@ ol.how-steps li b {
 .hw-st-box.bad { border-color: #ff5d5d66; }
 .hw-st-acts { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; justify-content: center; }
 .hw-st-bar { width: 260px; height: 6px; border-radius: 3px; background: #ffffff14; overflow: hidden; }
-.hw-st-bar.hw-mix-bar { width: 100%; margin: 6px 0 10px; }
 .hw-st-bar > i { display: block; height: 100%; background: linear-gradient(90deg, #33c8e0, #ffb547); transition: width 0.4s; }
 .hw-st-spin { width: 22px; height: 22px; border-radius: 50%; border: 3px solid #33c8e033; border-top-color: #33c8e0; animation: hw-spin 0.9s linear infinite; }
 @keyframes hw-spin { to { transform: rotate(360deg); } }
@@ -4045,24 +3991,6 @@ ol.how-steps li b {
   transition: transform 0.28s var(--ease);
 }
 .hw-dock.collapsed { transform: translateX(380px); }
-.hw-dock-tab {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  margin-top: 12px;
-  padding: 12px 6px;
-  border: 1px solid var(--rule);
-  border-right: 0;
-  border-radius: 10px 0 0 10px;
-  background: rgba(14, 18, 30, 0.94);
-  color: var(--ink-2);
-  font: 700 12px var(--font);
-  cursor: pointer;
-}
-.hw-dock-tab:hover { color: var(--tungsten-hi); }
-.hw-dock-tab span { writing-mode: vertical-rl; letter-spacing: 0.08em; text-transform: uppercase; }
-.hw-dock-tab svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; }
 .hw-mix {
   width: 380px;
   max-height: calc(100vh - 200px);
@@ -4077,60 +4005,6 @@ ol.how-steps li b {
   flex-direction: column;
   gap: 8px;
 }
-.hw-mix-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 4px; }
-.hw-mix-head b { font-size: 15px; }
-.hw-mix-head span, .hw-mix-note { font-size: 12.5px; color: var(--ink-3); margin: 0; }
-.hw-mix-row {
-  --gel: var(--ink-2);
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  height: 38px;
-  padding: 0 8px;
-  border-radius: 8px;
-  background: rgba(36, 44, 68, 0.6);
-}
-.hw-mix-row.off .name, .hw-mix-row.off .hw-mix-fader { opacity: 0.45; }
-.hw-mix-row .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--gel); flex: none; }
-.hw-mix-row .name { font-weight: 650; font-size: 13.5px; width: 62px; }
-.hw-mix-row .you { padding: 1px 6px; border-radius: 999px; background: var(--tungsten-soft); color: var(--tungsten-hi); font-size: 10.5px; font-weight: 650; }
-.hw-mix-fader { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.hw-mix-fader .meter { height: 3px; border-radius: 2px; background: var(--riser); overflow: hidden; }
-.hw-mix-fader .meter i { display: block; height: 100%; width: 0; background: var(--gel); }
-.hw-mix-on {
-  position: relative;
-  width: 34px;
-  height: 20px;
-  flex: none;
-  border-radius: 10px;
-  border: 0;
-  background: var(--riser-2);
-  cursor: pointer;
-}
-.hw-mix-on::after {
-  content: '';
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--ink-3);
-  transition: left 0.15s var(--ease), background 0.15s;
-}
-.hw-mix-on[aria-checked='true'] { background: var(--gel); }
-.hw-mix-on[aria-checked='true']::after { left: 17px; background: #fff; }
-.hw-mix-solo {
-  height: 24px;
-  padding: 0 8px;
-  border-radius: 6px;
-  border: 1px solid var(--rule);
-  background: transparent;
-  color: var(--ink-3);
-  font: 700 11px var(--font);
-  cursor: pointer;
-}
-.hw-mix-solo[aria-pressed='true'] { background: var(--tungsten); border-color: var(--tungsten); color: var(--tungsten-ink); }
 
 /* ---------------------------------------------------- Noisewater Labs logo -- */
 .nw-logo-btn {

@@ -122,18 +122,26 @@ function quads(THREE, max, { radius, top = 99, names = null }) {
     },
     end() {
       geo.instanceCount = n;
-      for (const k in at) at[k].needsUpdate = true;
+      mesh.visible = n > 0;
+      // (4.65: only what's in use goes to the graphics chip; it was all 900 of them, every picture)
+      if (n)
+        for (const k in at) {
+          at[k].clearUpdateRanges();
+          at[k].addUpdateRange(0, n * at[k].itemSize);
+          at[k].needsUpdate = true;
+        }
     },
   };
 }
 
-function canvasTexture(THREE, w, h) {
+function canvasTexture(THREE, w, h, moves = false) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
+  if (moves) (t.generateMipmaps = false), (t.minFilter = THREE.LinearFilter); // (drawn again as you play: no smaller copies made each time)
   return { c, g: c.getContext('2d'), t };
 }
 
@@ -212,18 +220,19 @@ export function createPianoView(THREE) {
   board.add(beams.mesh);
 
   // the sign over the board: the chord, the words, the score; or what the headset is waiting for
-  const sign = canvasTexture(THREE, 1280, 220);
+  const sign = canvasTexture(THREE, 1280, 220, true);
   const signMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.11), new THREE.MeshBasicMaterial({ map: sign.t, transparent: true, depthWrite: false, fog: false, toneMapped: false }));
   signMesh.renderOrder = 6;
   root.add(signMesh);
   let signSig = '';
   // 4.61: the words over the sign, as big as they should be, filling with light as they're sung
-  const lyric = canvasTexture(THREE, 1400, 330);
+  const lyric = canvasTexture(THREE, 1400, 330, true);
   const lyricMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.165), new THREE.MeshBasicMaterial({ map: lyric.t, transparent: true, depthWrite: false, fog: false, toneMapped: false }));
   lyricMesh.renderOrder = 6;
   lyricMesh.visible = false;
   root.add(lyricMesh);
   const lyricPane = createLyricPane(lyric);
+  lyricPane.dress(lyricMesh.material);
   /** The words at t (lines from the PC), or none. */
   function words(lines, t) {
     lyricMesh.visible = !!(lines && lines.length) && lyricPane.update(lines, t);
@@ -287,18 +296,18 @@ export function createPianoView(THREE) {
     const { g, c, t } = lanes;
     const px = c.width / lay.width;
     g.clearRect(0, 0, c.width, c.height);
-    g.fillStyle = 'rgba(17,19,29,.74)';
+    g.fillStyle = 'rgba(7,8,13,.93)'; // (4.65, the user: darker, so the notes stand out)
     g.fillRect(0, 0, c.width, c.height);
     for (const k of lay.keys) {
       const x = (k.x - k.w / 2) * px;
       if (k.black) {
-        g.fillStyle = 'rgba(2,3,7,.88)';
+        g.fillStyle = 'rgba(0,0,2,.96)';
         g.fillRect(x, 0, k.w * px, c.height);
-        g.fillStyle = 'rgba(140,152,190,.34)';
+        g.fillStyle = 'rgba(140,152,190,.22)';
         g.fillRect(x - 1, 0, 2, c.height);
         g.fillRect(x + k.w * px - 1, 0, 2, c.height);
       } else if (k.midi % 12 === 0 || k.midi % 12 === 5) {
-        g.fillStyle = k.midi % 12 === 0 ? 'rgba(205,214,240,.62)' : 'rgba(150,162,200,.34)';
+        g.fillStyle = k.midi % 12 === 0 ? 'rgba(205,214,240,.45)' : 'rgba(150,162,200,.22)';
         g.fillRect(x - 1.5, 0, 3, c.height);
       }
     }
@@ -337,7 +346,7 @@ export function createPianoView(THREE) {
     // (flat enough that your head stays outside it when you lean in, or the whole place would go)
     view.scale.set(((lay.width + 0.3) / 1.72) * (o.found ? 1 : 1.25), o.found ? 0.8 : 1, o.found ? 1 : 1.7);
     keyMat.opacity = body.material.opacity = o.ghost ? 0.55 : 1;
-    boardMat.uniforms.dim.value = o.clear ? 0.72 : 1;
+    boardMat.uniforms.dim.value = o.clear ? 0.9 : 1;
     const { lean, long, tall, sign: big } = o.lean;
     const SPEED = o.fall || FALLS.normal;
     const AHEAD = long / SPEED; // seconds of notes shown
@@ -500,9 +509,17 @@ export function createPianoView(THREE) {
    * The sign: o = { look: null or { title, sub, share (0–1, or null: no lights) } while the piano is being found, chord, next, words
    * [said, now, coming], score ('92%'), streak, note (a small line) }.
    */
+  let signAt = 0;
+  let signIs = '';
   function say(o) {
     const sig = JSON.stringify(o);
     if (sig === signSig) return;
+    // (the score moves with every note you hit: a few times a second is enough for that; the rest shows at once)
+    const is = JSON.stringify([o.look, o.chord, o.next, o.words, o.note]);
+    const t0 = performance.now();
+    if (is === signIs && t0 - signAt < 400) return;
+    signIs = is;
+    signAt = t0;
     signSig = sig;
     const { g, c, t } = sign;
     g.clearRect(0, 0, c.width, c.height);

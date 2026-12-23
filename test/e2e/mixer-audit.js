@@ -101,8 +101,9 @@ module.exports = async ({ page, out }) => {
   await page.waitForFunction(() => { const h = document.querySelector('.highway'); return h && h.__hw.keys.state.arr && !h.__hw.keys.state.loading; }, null, { timeout: 15000 });
   await page.evaluate(async () => { const st = await import('./js/stage.js'); if (!st.engine.playing) st.toggle(); });
   await page.click('.hw-mixer-chip');
+  await page.click('.hw-mixer .mx-speakers .mx-fold'); // (the pickers are folded away)
   await wait(400);
-  const mx = () => page.evaluate(() => { const q = (x) => document.querySelector(`.hw-mixer ${x}`); const t = (x) => (q(x) && q(x).offsetParent !== null ? q(x).textContent.trim() : ''); return { song: t('.mx-song .mx-out'), songNote: t('.mx-song .mx-note'), you: t('.mx-you .mx-out'), youNote: t('.mx-you .mx-note'), keys: t('.mx-keys'), head: t('.mx-you .mx-head b'), level: !!t('.mx-you .mx-num'), bal: t('.mx-balance') }; });
+  const mx = () => page.evaluate(() => { const q = (x) => document.querySelector(`.hw-mixer ${x}`); const t = (x) => (q(x) && q(x).offsetParent !== null ? q(x).textContent.trim() : ''); return { song: t('.mx-song-out .mx-out'), songNote: t('.mx-speakers > .mx-note'), you: t('.mx-you-out .mx-out'), youNote: t('.mx-you .mx-note'), keys: t('.mx-keys'), head: t('.mx-you .mx-head b'), level: !!t('.mx-you .mx-num'), bal: t('.mx-balance') }; });
   // the guitar's cable is in too: its sound engine has the speakers to itself, or shares them
   let m = await mx();
   ok(m.song === 'Test speakers', 'the song goes out with the guitar’s sound engine: its speakers’ name', m);
@@ -130,11 +131,11 @@ module.exports = async ({ page, out }) => {
   m = await mx();
   ok(/Roland FP-30X.*C4/.test(m.keys), 'the keys coming in by USB, told apart from the sound', m);
   const sinks = () => page.evaluate(async () => { const { pianoSound } = await import('./js/pianosound.js'); const { engine } = await import('./js/stage.js'); return { piano: pianoSound.paths.live && pianoSound.paths.live.ctx.__sink, song: engine.ctx.__sink, songWant: engine.sinkId }; });
-  await choose('.mx-song .mx-out', 'Your piano’s speakers');
+  await choose('.mx-song-out .mx-out', 'Your piano’s speakers');
   let k = await sinks();
   m = await mx();
   ok(k.song === 'pno' && k.piano === 'pno', 'the song on the piano’s speakers, the piano follows', k);
-  await choose('.mx-you .mx-out', 'WH-1000XM4');
+  await choose('.mx-you-out .mx-out', 'WH-1000XM4');
   await wait(200);
   k = await sinks();
   m = await mx();
@@ -155,7 +156,7 @@ module.exports = async ({ page, out }) => {
   await choose('.hw-inst', 'Lead');
   await wait(300);
   m = await mx();
-  ok(m.head === 'Your guitar', 'on the guitar the same mixer has the guitar', m);
+  ok(m.head === 'Your guitar', 'on the guitar the same panel has the guitar', m);
   await page.click('.hw-mixer .mx-x');
   ok(await page.locator('.hw-mixer').isHidden(), 'closed again');
   }

@@ -152,6 +152,13 @@ function reader() {
   }
   return worker;
 }
+const MODEL = 'stagehand://model/rmvpe.onnx';
+/** The reader is about to be needed: its model loads now, beside whatever else is going on (the last of the split, the song being opened). */
+export async function warmReader(engine) {
+  if (!api.singer || !(await api.singer.status().catch(() => null) || {}).installed) return;
+  reader().postMessage({ warm: MODEL, gpu: useCard(engine) });
+  readerDone();
+}
 function readerDone() {
   busy = Math.max(0, busy - 1);
   clearTimeout(freeing);
@@ -226,7 +233,7 @@ export async function notesFromStem(song, syl, engine, { line: wantLine = false,
     active.addEventListener('message', on);
     active.addEventListener('error', failed);
     active.addEventListener('messageerror', failed);
-    active.postMessage({ id, buffer: data.buffer, dataOffset: data.wav.dataOffset, frames: data.wav.frames, channels: data.wav.channels, sampleRate: data.wav.sampleRate, syl: syl.map((s) => ({ t: s.t, d: s.d })), modelUrl: withModel ? 'stagehand://model/rmvpe.onnx' : null, gpu: useCard(engine) }, [data.buffer]);
+    active.postMessage({ id, buffer: data.buffer, dataOffset: data.wav.dataOffset, frames: data.wav.frames, channels: data.wav.channels, sampleRate: data.wav.sampleRate, syl: syl.map((s) => ({ t: s.t, d: s.d })), modelUrl: withModel ? MODEL : null, stem: true, gpu: useCard(engine) }, [data.buffer]);
   });
   keepNotes(key, found);
   if (found.line) keepLine(key, found.line);
@@ -305,6 +312,7 @@ function readTrack(song, engine, url, from, fresh) {
     // 4.56.1: shown straight away (opening the song and starting the reader took half a minute with nothing showing)
     say(undefined, 'Opening the song');
     try {
+      warmReader(engine).catch(() => {});
       const { loadTrackData } = await import('./audio-engine.js');
       const data = await loadTrackData(url, undefined, { rate: engine.sampleRate, frames: engine.frames });
       stopped();
@@ -343,7 +351,7 @@ function readTrack(song, engine, url, from, fresh) {
           cleanup();
           reject(new Error('Not wanted any more'));
         };
-        active.postMessage({ id, buffer: data.buffer, dataOffset: data.wav.dataOffset, frames: data.wav.frames, channels: data.wav.channels, sampleRate: data.wav.sampleRate, syl: [], modelUrl: 'stagehand://model/rmvpe.onnx', wantTrack: true, gpu: useCard(engine) }, [data.buffer]);
+        active.postMessage({ id, buffer: data.buffer, dataOffset: data.wav.dataOffset, frames: data.wav.frames, channels: data.wav.channels, sampleRate: data.wav.sampleRate, syl: [], modelUrl: MODEL, wantTrack: true, stem: from === 'vocals', gpu: useCard(engine) }, [data.buffer]);
       });
       keepTrack(song, url, track);
       return track;

@@ -12,6 +12,7 @@ import { pianoSound } from './pianosound.js';
 import { keyboard } from './midi.js';
 import { api } from './api.js';
 import { state } from './store.js';
+import { h, showMenu, toast } from './ui.js';
 
 const KEY = 'stagehand.outNames'; // names of outputs you picked, for when one isn't there to ask
 const names = () => {
@@ -110,6 +111,38 @@ export async function pianoOuts() {
 export async function setPianoOut(id) {
   if (id && id !== 'default') keepName(id, ((await outputs()).find((d) => d.id === id) || {}).label);
   pianoSound.setSink(id);
+}
+
+/** The one speaker picker: a menu under btn. get: songOuts or pianoOuts, set: setSongOut or setPianoOut. */
+export async function speakerMenu(btn, get, set, done = () => {}) {
+  const list = await get();
+  const r = btn.getBoundingClientRect();
+  showMenu(r.left, r.bottom + 4, [
+    { heading: true, label: 'Play it on' },
+    ...list.map((o) => ({
+      label: o.off ? `${o.label} (${o.off})` : o.label,
+      hint: o.on ? '✓' : '',
+      disabled: !!o.off,
+      onClick: async () => {
+        try {
+          await set(o.id);
+        } catch (_) {
+          toast({ title: 'Couldn’t use those speakers', message: 'Something else may have them to itself. The sound stays where it was.', kind: 'err' });
+        }
+        done();
+      },
+    })),
+  ]);
+}
+
+/** A Settings row's control: the speakers in use now, and Change (the same picker as the Sound panel). */
+export function speakerLink(done = () => {}) {
+  const name = h('span', { text: 'Speakers: …' });
+  const btn = h('button.btn.small.soft', { type: 'button', text: 'Change', 'aria-haspopup': 'menu' });
+  const paint = async () => (name.textContent = `Speakers: ${(await songOut()).name}`);
+  btn.onclick = () => speakerMenu(btn, songOuts, setSongOut, () => (paint(), done()));
+  paint();
+  return h('span.spk-link', null, name, btn);
 }
 
 /** A soft three-note chime on the song's own way out, at the song's volume. */

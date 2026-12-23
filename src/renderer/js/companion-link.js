@@ -15,6 +15,9 @@ import { pianoSound } from './pianosound.js';
 import { songSync } from './songsync.js';
 import { pieces, playPiece } from './pieces.js';
 import { lyricsLate } from './lyricstage.js';
+import { prepOf } from './prep.js';
+import { stemsLeft } from './ui.js';
+import { splitFirst } from './store.js';
 
 const r3 = (x) => Math.round((Number(x) || 0) * 1000) / 1000; // to a thousandth: the headset doesn't need more
 
@@ -86,6 +89,26 @@ function pianoLag(engine) {
   return Math.round(lagNow * 1000) / 1000;
 }
 
+/** 4.65: what the song still waits for (opening, splitting, its piano part), for the headset's card. undefined: nothing. */
+function prepNow() {
+  const info = stage.loadInfo ? stage.loadInfo() : null;
+  const k = HW() && HW().keys;
+  if (!info || training()) return undefined;
+  const st = info.waiting;
+  return prepOf(info, k && k.prep && info.song && k.songId === info.song.id ? k.prep() : null, st ? { left: stemsLeft(st).replace(/ left$/, ''), first: st.state === 'queued' ? splitFirst() : '' } : {}) || undefined;
+}
+/** The card's buttons: Cancel, Play now (without the stems), Try again. */
+function prepDo(what) {
+  const k = HW() && HW().keys;
+  if (what === 'cancel') {
+    clearTimeout(waitPlay);
+    waitPlay = 0;
+    return k && k.active ? k.cancel() : stage.cancelWait();
+  }
+  if (what === 'now') return stage.playNow();
+  if (what === 'retry') return stage.retry({ autoplay: false, prep: true });
+}
+
 function snapshot() {
   const song = stage.current();
   const engine = stage.engine;
@@ -96,12 +119,13 @@ function snapshot() {
     playing: !!(engine && engine.playing),
     speed: (engine && engine.speed) || 1,
     lyricMs: lyricsLate() || undefined, // the Words timing slider
-    phase: info.phase || null,
+    phase: info.cancelled ? 'stopped' : info.phase || null, // (Cancel, pressed here: a headset waiting to start it gives up too)
     part: stage.partLabel ? stage.partLabel() || null : null,
     notice: notice(),
     partId: song ? partNow() : null,
     sound: headSound.want ? 'headset' : 'pc',
     pscore: pianoScore(),
+    prep: prepNow(),
     mix: mixNow(),
     lag: pianoLag(engine),
     at: now(),
@@ -261,7 +285,7 @@ function tick() {
   const p = sent;
   // while paused, only when something changed (a seek, a new song) or once a second
   const moved = p && p.playing && s.playing ? Math.abs(s.pos - (p.pos + ((s.at - p.at) / 1000) * p.speed)) > 0.002 : true;
-  const changed = !p || s.playing || p.playing !== s.playing || (p.song && p.song.id) !== (s.song && s.song.id) || Math.abs(p.pos - s.pos) > 0.01 || p.phase !== s.phase || p.part !== s.part || p.partId !== s.partId || !!s.parts || p.notice !== s.notice || p.speed !== s.speed || p.sound !== s.sound || JSON.stringify(p.mix) !== JSON.stringify(s.mix) || (p.pscore || {}).streak !== (s.pscore || {}).streak || (p.pscore || {}).waiting !== (s.pscore || {}).waiting || s.at - p.at > 1000;
+  const changed = !p || s.playing || p.playing !== s.playing || (p.song && p.song.id) !== (s.song && s.song.id) || Math.abs(p.pos - s.pos) > 0.01 || p.phase !== s.phase || p.part !== s.part || p.partId !== s.partId || !!s.parts || p.notice !== s.notice || p.speed !== s.speed || p.sound !== s.sound || JSON.stringify(p.mix) !== JSON.stringify(s.mix) || JSON.stringify(p.prep) !== JSON.stringify(s.prep) || (p.pscore || {}).streak !== (s.pscore || {}).streak || (p.pscore || {}).waiting !== (s.pscore || {}).waiting || s.at - p.at > 1000;
   if (changed || moved || heard.length || (jn && ((jn.ev && jn.ev.length) || jn.reset || jn.off || !p || !p.judge || p.judge.streak !== jn.streak))) {
     sent = s;
     try {
@@ -334,13 +358,15 @@ async function command(c) {
       const p = (await pieces()).find((x) => `piece:${x.id}` === c.id);
       return p ? playPiece(p, { autoplay: false }) : undefined; // (Play in the headset starts it, like a song)
     }
-    return actions.playAlong(c.id, { autoplay: false });
+    // 4.65: it's split, and its piano part written, before anything plays; the headset shows how far that is
+    return actions.playAlong(c.id, { autoplay: false, prep: true });
   }
+  if (c.type === 'prep') return prepDo(c.do);
   // 4.48: the headset's Play on piano: the song opens in piano mode (falling notes onto your keys)
   if (c.type === 'mode' && c.mode === 'piano') {
     clearTimeout(waitPlay);
     waitPlay = 0;
-    return (await import('./playmodes.js')).runMode(c.id, 'piano');
+    return (await import('./playmodes.js')).runMode(c.id, 'piano', { autoplay: false, prep: true });
   }
   const wantPlay = c.type === 'play' || (c.type === 'toggle' && !(engine && engine.playing) && !waitPlay);
   if (wantPlay) {

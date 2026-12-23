@@ -47,6 +47,19 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
+### 4.65.0 — One wait before a song, a flick list, a dark and lighter headset, one Sound panel (2026-12-23; not tried)
+
+**Asked:** no sign in VR that a part is being made (progress, wait or cancel); scroll with a flick, pick by touching; no song that starts after the split and stops again for the piano part; VR darker, and “extremely laggy”; faster arrangements, or say more; far fewer, never conflicting volume controls.
+**Found:** the song started at “stems ready” and `keys.js` paused it again; the part was begun from the unsplit song and thrown away. A song picked in the headset never waited for its split. About 7 s of silent sums came before the bar moved, and only then the 345 MB singer reader loaded.
+**Changed:**
+- **One gate** for every start (`setGate`, `go`, `cancelWait` in `stage.js`; the piano's side is `holds()` in `keys.js`). `prep.js` (pure) puts the split and the part into one list of steps; the PC's card and the headset's (`prepCard` in `menu.js`) both show it. Cancel, Play now, Try again work from either.
+- **Faster:** the singer reader's own sums 6.8 s → 0.7 s for 4 minutes (measured here), the same results; quiet stretches of a vocals stem are skipped (`heard` in `rmvpe.js`); the model loads while the split ends.
+- **Headset list:** `flick.js` (pure) + a pool of rows in `vr.js`; ▲▼ gone.
+- **Headset picture:** stage lights down, View › Around you: Dark, Stage, Your room (dimmed; your piano and guitar aren't). The words were painted 40 times a second, now once a line (`dress` in `lyricpane.js`); only what's in use goes to the graphics chip; the guitar highway isn't worked out at the piano; 90 a second, not 120, then softer edges and 72 if it can't keep up (`keepUp` in `vr.js`).
+- **Sound panel** (`mixer.js`, shared levels in `soundlevels.js`): Song, You, Song parts, Speakers, In time, the same on the play screen and in Now playing. Gone: the piano's second volume and balance buttons on the PC, the drawer's sliders, the tab's Play along switch (it did nothing since 3.0). At the piano, note timing in VR is only on the waist bar.
+**Checked:** `rmvpe`, `prep`, `companion-vr`, `-flick`, `-toolbar`, `-playing` tests; the headset page opened flat for a few seconds without errors. **Not run:** the check scripts in `test/e2e` that were changed for the new controls (`highway`, `ui3-chromium`, `stems-audit`, `mixer-audit`, `tab`, `companion-audit`, `companion-vr-shot`), the pretend Quest, a real one.
+**Ask the user:** is it smooth now, and is Stage dark enough or Dark better; does a flick feel right and never pick a song; does a song with no stems and no part wait once and start once; is any volume missing.
+
 ### 4.64.0 — An app for the Quest 3 (2026-12-23; not tried on a headset)
 
 **Asked:** an app to sideload, to stop walking to the computer: it should work whenever Stagehand is open, say “open Stagehand on your computer” when it isn't, and connect by itself. Wirelessly (they don't keep the Quest plugged in).
@@ -58,18 +71,3 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 - **GitHub builds it** (`quest/build.sh`, `quest.yml`) and adds `Stagehand-Quest.apk` to each release about 15 min after it's out. Signed with a key made for that build: putting a newer one on takes the old one off first, and the piano's place with it.
 **Checked:** `test/companion-app.test.mjs`, `test/questapp.test.mjs`; `test/e2e/quest-app.js` (the app in a pretend Quest: closed, opened, code, song, closed mid-song, opened again), `companion-back.js`, `companion-grab.js`. **Never run:** the build itself, and the app on a real Quest.
 **Ask the user:** does it open and stay smooth; do hands and passthrough work; how is the sound in the headset; is the lettering right.
-
-### 4.63.1 — VR piano: it lets you play, nearly flat notes, a tool bar at your waist; sheet music never waits (2026-12-23; not tried)
-
-**Asked:** do the 600 pieces need splitting; the headset asks every few seconds whether the keys are off (“NO, let me play!”); the notes lower, almost flat, as PianoVision has them, and slower; Pause didn't respond; a tool bar at the waist by the piano to move things quickly, and a button to recalibrate.
-**Found:** sheet music (and riffs) joined “wait for the stems”, but nothing could ever split them, so the card waited for good. Fingertips landing beside the keys paused the song and opened a card, again and again. Pause needed a finger resting on it for 0.35 s: a tap did nothing.
-**Changed:**
-- **Stems:** `stage.js` `noStems`; and no song waits unless it really joined the line. The Split buttons are gone for pieces and riffs.
-- **No questions over a song** (`roomNow` in `vr.js`): your fingers never raise one. The only one left is the headset's own doubt about the room, once, when you come in or come back, never while a song plays. The Place page offers “Put it on my keys” when your fingers say it's off.
-- **The notes** (`LEANS`, `FALLS` in `pianovr.js`): 8° up from the keys (was 20°) and longer; the old slope is “Sloped”. 0.18 m/s (was 0.28); new line “Coming at you”: Slow, Normal, Fast. Short notes squeeze their name to fit.
-- **Tool bar** (`toolbar.js`): Pause, Menu, Move, Handles, Recalibrate, under the front of the keys. A tap or a pinch presses; a hand going past doesn't. Move: 3 mm steps, held to repeat, while the song plays, still locked (`tweak` in `pianoroom.js`). Pinch the line under it to put it elsewhere (kept in `put.dock.bar`).
-- **Then asked:** music out of the piano's own speakers was out of step with their playing, and no way to make the piano a little louder over it. **Not found for certain:** their piano is on a **cable**, which is hardly ever late (Match keeps 0 when it's under 40 ms). Next suspects: Stagehand making the piano's sound (each key heard late, or twice), more so while the guitar's cable is in with its engine alone on the speakers (about 100 ms). With the piano making its own sound nothing offered could change the balance.
-- **Late speakers** (`songsync.js`, pure part `songlag.js`): kept per speaker (`engine.lag`), the notes wait for the music on the PC and in the headset. **Match**: beats out of the song's speakers, any key pressed with each, six that agree set it. By hand in 10 ms steps.
-- **Piano louder / Song louder**: one press, always does something (a piano with its own sound: the song comes down). Mixer on the PC, new **Sound** on the headset's tool bar.
-**Checked:** `test/songlag.test.mjs`, `test/companion-toolbar.test.mjs`, `companion-room`, `-vr`, `-find`, `-playing`. **After the merge, before any release:** the pretend Quest (`companion-grab.js`, all 33 pass) found that drawing the bar stopped the headset's picture (`drawBelt` in `vr.js`); fixed, and it now taps every kind of button on the bar. Run it after any change to `vr.js` or `toolbar.js`: the unit tests can't see this.
-**Ask the user:** with the song paused, is one key heard once, at once; is the guitar's cable in too; is it in step after Match; is the bar where a hand finds it; flat and slow enough; does Pause take every tap.

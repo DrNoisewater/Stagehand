@@ -81,10 +81,10 @@ async function more(page, c, chart, outDir) {
     s.look();
     s.menu.open('songs');
   });
-  for (const [tab, target] of [['songs', 'song:x3'], ['play', 'part:p-bass'], ['place', 'h:height-'], ['view', 'hands:dim']]) {
+  for (const [tab, target] of [['songs', 'row'], ['play', 'part:p-bass'], ['place', 'h:height-'], ['view', 'hands:dim']]) {
     await page.evaluate((tab) => window.__companion.stage.press(`tab:${tab}`), tab);
     // on the songs page: the second song in the list
-    const id = target === 'song:x3' ? await page.evaluate(() => window.__companion.stage.menu.buttons().filter((b) => b.id.startsWith('song:'))[1]?.id) : target;
+    const id = target === 'row' ? await page.evaluate(() => window.__companion.stage.menu.buttons().filter((b) => b.list)[1]?.id) : target;
     const p = await page.evaluate((id) => window.__companion.stage.menu.pointOf(id), id);
     if (!p) throw new Error(`no ${id} on the ${tab} page`);
     // the index fingertip 3 cm in front of the button (hovering, not pressing)

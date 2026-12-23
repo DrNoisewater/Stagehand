@@ -1122,9 +1122,12 @@ class FakePortMain extends EventEmitter {
   check(!over.length, `the highway's top bar fits (${over.join(', ') || 'all in'})`);
   await page.locator('.hw-set-btn').click();
   await page.waitForTimeout(600);
-  check((await page.locator('.hw-level').count()) === 2, 'highway mix shows Your guitar and Whole song above the stems');
+  await page.locator('.hw-mix button:has-text("Sound…")').click();
+  await page.waitForTimeout(400);
+  const lv = await page.locator('.hw-mixer .mx-strip .mx-head b').allTextContents();
+  check(lv.length === 2 && lv[0] === 'Song' && /^Your /.test(lv[1]), `Settings’ Sound… row opens the panel: the song and you (${lv.join(', ')})`);
   await shot('6f-highway-mix');
-  await page.locator('.hw-set-btn').click();
+  await page.locator('.hw-mixer .mx-x').click();
   await page.waitForTimeout(300);
   await page.keyboard.press('d');
   await page.waitForTimeout(500);

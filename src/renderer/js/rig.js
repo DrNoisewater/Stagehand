@@ -1310,6 +1310,19 @@ export class Rig extends EventTarget {
     this.knobs[name] = Math.max(0, Math.min(1, Number(v)));
     this._param(name);
     if (this.mode === 'preset' || name === 'input' || name === 'volume') this._saveSoon();
+    if (name === 'volume') this._levelSoon();
+  }
+
+  /** Tells the other volume sliders, once a frame at most (not 'change': that redraws whole pages). */
+  _levelSoon() {
+    if (this._levelDue) return;
+    this._levelDue = true;
+    const go = () => {
+      this._levelDue = false;
+      this.dispatchEvent(new Event('level'));
+    };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(go);
+    else setTimeout(go, 16);
   }
 
   /** Back to the tone's own value. */

@@ -22,6 +22,8 @@ import { getRealAmp, modelLabel } from './realamps.js';
 import { paintSpeedChip, openSpeedPopover } from './speedpop.js';
 import { Analyzer, OnsetTracker, Judge, targetsFromTab, tuneShift } from './detect.js';
 import { marksBody } from './showing.js';
+import { createMixer } from './mixer.js';
+import * as levels from './soundlevels.js';
 
 const STRING = ['#ff4b55', '#ffcf3a', '#3da5ff', '#ff9a3c', '#45d07c', '#b67dff'];
 const STRING_DARK = ['#7a1d27', '#7a5e12', '#164e80', '#7a4515', '#1c6a3c', '#55307f'];
@@ -104,20 +106,13 @@ export function createClassicHighway(stage) {
   const titleBox = h('div.hw-title');
   const parts = h('div.hw-parts');
   const playAlong = h('button.hw-chip', { type: 'button' });
-  // Stagehand 3: the whole song plays; take your part out in the Mix panel instead.
+  // Stagehand 3: the whole song plays; take your part out in the Sound panel instead.
   playAlong.style.display = 'none';
   // your guitar: one pill, a mute button and the tone (with REAL when a real amp plays)
   const guitarBtn = h('button.hw-rig-mute', { type: 'button' });
   const toneBtn = h('button.hw-chip.hw-rig-tone', { type: 'button', title: 'Tone for your guitar' });
   const rigBox = h('div.hw-rig', null, guitarBtn, toneBtn);
-  const mixBtn = h('button.hw-chip', { type: 'button', title: 'Song mix: stem volumes, on and off', html: `${icon('sliders')}<span>Mix</span>` });
-  // The song mix docks on the right edge and collapses to a small tab.
-  const mixPanel = h('div.hw-mix');
-  const mixTab = h('button.hw-dock-tab', { type: 'button', title: 'Show or hide the song mix', 'aria-label': 'Song mix' });
-  const dock = h('div.hw-dock', null, mixTab, mixPanel);
-  let mixOpen = !!prefs.mixOpen;
   const optBtn = h('button.hw-icon', { type: 'button', title: 'Highway options', 'aria-label': 'Highway options', html: icon('sliders') });
-  // the Mix button doubled the tab on the right edge: the tab opens the mix now
   const score = h('div.hw-score');
   // the score sits up top (as in the game), leaving the fret numbers under the neck clear
   top.append(back, titleBox, h('span.grow'), score, h('span.grow'), parts, playAlong, rigBox, optBtn);
@@ -129,7 +124,11 @@ export function createClassicHighway(stage) {
   speed.onclick = () => openSpeedPopover(speed, { engine: stage.engine, repeat: stage.repeat || null, above: true });
   bottom.append(playBtn, time, h('span.grow'), speed);
   const msg = h('div.hw-msg', { hidden: true });
-  root.append(canvas, top, sections, bottom, msg, dock);
+  root.append(canvas, top, sections, bottom, msg);
+  // every level, the song's parts and the speakers: the same Sound panel as everywhere (mixer.js)
+  levels.setPlaying(() => (H.open ? (instrument() === 'bass' ? 'bass' : 'guitar') : null));
+  const mixer = createMixer(root);
+  rigBox.after(mixer.chip);
   document.body.append(root);
   marksBody(root);
   root.__hw = H; // for tests
@@ -274,99 +273,6 @@ export function createClassicHighway(stage) {
     showMenu(r.right, r.bottom + 6, items, { align: 'right' });
   };
 
-  // --------------------------------------------------------------- mix --
-  function setMixOpen(on) {
-    mixOpen = on;
-    prefs.mixOpen = on;
-    save();
-    dock.classList.toggle('collapsed', !on);
-    mixBtn.setAttribute('aria-pressed', String(on));
-    mixTab.setAttribute('aria-expanded', String(on));
-    mixTab.innerHTML = `${icon(on ? 'chevronRight' : 'chevronLeft')}<span>Mix</span>`;
-    renderMix();
-  }
-  mixBtn.onclick = () => setMixOpen(!mixOpen);
-  mixTab.onclick = () => setMixOpen(!mixOpen);
-  setTimeout(() => setMixOpen(mixOpen));
-  const mixMeters = new Map();
-  function renderMix() {
-    if (!mixOpen) return;
-    // Don't rebuild under a volume slider that's being dragged.
-    if (document.activeElement && document.activeElement.classList.contains('stem-vol') && mixPanel.contains(document.activeElement)) return;
-    mixPanel.innerHTML = '';
-    mixMeters.clear();
-    const stems = stage.stems();
-    // Two big levels first: your guitar (live, through your tone) and the whole song.
-    const level = (cls, label, sub, value, color, onInput) => {
-      const inp = h('input.stem-vol', { type: 'range', min: '0', max: '1', step: '0.01', value: String(value), 'aria-label': label });
-      inp.oninput = () => onInput(Number(inp.value));
-      const meter = h('i');
-      mixMeters.set(cls, meter);
-      const row = h(`div.hw-level.${cls}`, null, h('div.hw-level-top', null, h('b', { text: label }), h('span', { text: sub })), h('span.hw-mix-fader', null, inp, h('span.meter', null, meter)));
-      row.style.setProperty('--gel', color);
-      return row;
-    };
-    mixPanel.append(
-      h('div.hw-mix-head', null, h('b', { text: 'Mix' })),
-      level('you', 'Your guitar', 'what you play, live', rig.knobs.volume ?? 0.7, '#ff6b3d', (v) => stage.setYou(v)),
-      level('master', 'Whole song', 'the band, all together', stage.songLevel(), '#ffb547', (v) => stage.setSongLevel(v)),
-      h('div.hw-mix-head.sub', null, h('b', { text: 'Song stems' }), h('span', { text: stems.length ? 'Each instrument in the recording' : '' }))
-    );
-    if (!stems.length) {
-      const st = stage.stemStatus ? stage.stemStatus() : null;
-      const busy = st && (st.state === 'queued' || st.state === 'running');
-      mixPanel.append(h('p.hw-mix-note', { text: busy ? `Splitting stems… ${st.progress ? Math.round(st.progress * 100) + '%' : ''}` : 'Split this song into stems to set the drums, bass, vocals and guitar separately.' }));
-      if (!busy && stage.requestStems) {
-        const b = h('button.hw-chip', { type: 'button', html: `${icon('split')}<span>Split stems</span>` });
-        b.onclick = () => {
-          stage.requestStems();
-          setTimeout(renderMix, 300);
-        };
-        mixPanel.append(b);
-      }
-      return;
-    }
-    const inst = instrument();
-    for (const name of stems) {
-      const t = stage.engine.tracks[stage.trackIndex(name)] || {};
-      const mine = name === inst && !!H.tab;
-      const on = !t.muted;
-      const row = h(`div.hw-mix-row${on ? '' : '.off'}`);
-      row.style.setProperty('--gel', stage.gel(name));
-      const tog = h('button.hw-mix-on', { type: 'button', role: 'switch', 'aria-checked': String(on), title: on ? `Turn the ${stage.label(name).toLowerCase()} in the song off` : `Turn the ${stage.label(name).toLowerCase()} in the song on` });
-      tog.onclick = () => {
-        stage.setStem(name, { muted: !t.muted });
-        renderMix();
-      };
-      const vol = h('input.stem-vol', { type: 'range', min: '0', max: '1', step: '0.01', value: String(t.volume ?? 0.8), 'aria-label': `${stage.label(name)} in the song`, title: 'Double-click to reset' });
-      vol.oninput = () => stage.setStem(name, { volume: Number(vol.value) });
-      vol.ondblclick = () => {
-        vol.value = '0.8';
-        stage.setStem(name, { volume: 0.8 });
-      };
-      const solo = h('button.hw-mix-solo', { type: 'button', text: 'Solo', 'aria-pressed': String(!!t.solo) });
-      solo.onclick = () => {
-        stage.setStem(name, { solo: !t.solo });
-        renderMix();
-      };
-      const meter = h('i');
-      mixMeters.set(name, meter);
-      row.append(...[tog, h('span.dot'), h('span.name', { text: stage.label(name) }), mine ? h('span.you', { text: 'your part', title: 'The recorded part you’re playing. Turn it down or off to fill it in yourself.' }) : null, h('span.hw-mix-fader', null, vol, h('span.meter', null, meter)), solo].filter(Boolean));
-      mixPanel.append(row);
-    }
-  }
-  function updateMixLevels() {
-    if (!mixOpen) return;
-    for (const [name, el] of mixMeters) {
-      let v;
-      if (name === 'you') v = rig.on ? Math.sqrt((rig.levels() || {}).output || 0) * 1.5 : 0;
-      else if (name === 'master') v = Math.sqrt(stage.engine.masterLevel ? stage.engine.masterLevel() : 0) * 1.4;
-      else v = stage.engine.level(stage.trackIndex(name)) * 2.6;
-      const w = Math.round(Math.min(100, v * 100) * 2) / 2; // (only when it moved: no style work for a still meter)
-      if (el._w !== w) el.style.width = `${(el._w = w)}%`;
-    }
-  }
-
   function setPref(k, v) {
     prefs[k] = v;
     save();
@@ -393,6 +299,7 @@ export function createClassicHighway(stage) {
 
   function close() {
     H.open = false;
+    mixer.setOpen(false);
     root.hidden = true;
     cancelAnimationFrame(H.raf);
     H.raf = 0;
@@ -570,10 +477,9 @@ export function createClassicHighway(stage) {
       // (four times a second is plenty: looking through the page every picture slowed it)
       if (now - (H.quietAt || 0) > 250) {
         H.quietAt = now;
-        root.classList.toggle('hw-quiet', eng.playing && now - lastInteraction > 2500 && !mixOpen && !document.querySelector('.menu[role="menu"]') && !root.querySelector(':focus-visible'));
+        root.classList.toggle('hw-quiet', eng.playing && now - lastInteraction > 2500 && !mixer.open && !document.querySelector('.menu[role="menu"]') && !root.querySelector(':focus-visible'));
       }
       updateHud(H.clock);
-      updateMixLevels();
       H.raf = requestAnimationFrame(step);
     };
     H.raf = requestAnimationFrame(step);
@@ -1898,7 +1804,6 @@ export function createClassicHighway(stage) {
     toneBtn.innerHTML = `${icon('amp')}<span>${esc(toneName)}</span>${rig.capture ? '<span class="real-badge sm" title="A real amp is playing">REAL</span>' : ''}${icon('chevron')}`;
     toneBtn.hidden = !rig.on;
     rigBox.classList.toggle('real', !!rig.capture);
-    renderMix();
     paintSpeedChip(speed, stage.engine.speed || 1);
     // section strip
     sections.innerHTML = '';
@@ -1934,7 +1839,7 @@ export function createClassicHighway(stage) {
       // a menu that's open handles its own keys (arrows, Enter, Escape)
       if (document.querySelector('.menu[role="menu"]')) return;
       if (e.key === 'Escape') {
-        if (mixOpen) setMixOpen(false);
+        if (mixer.open) mixer.setOpen(false);
         else close();
         e.preventDefault();
         e.stopPropagation();

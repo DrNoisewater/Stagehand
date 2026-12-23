@@ -25,7 +25,7 @@ export async function playSong(id, opts = {}) {
  * Play along: straight into the note highway. If the song is already the one
  * playing, nothing restarts; you jump in wherever it is.
  */
-export async function playAlong(id, { autoplay = true } = {}) {
+export async function playAlong(id, { autoplay = true, prep = false } = {}) {
   const song = state.songs.get(id);
   if (!song || !stageApi) return;
   // 4.0.2: a file with no song audio inside used to open the highway over an error you
@@ -36,12 +36,12 @@ export async function playAlong(id, { autoplay = true } = {}) {
   if (!song.piece && state.karaokeNext !== id && !(state.modeNext && state.modeNext.id === id)) state.modeNext = modeOf(song);
   const cur = stageApi.current && stageApi.current();
   // the same song carries on, unless it failed to open: then picking it again tries again
-  const phase = stageApi.loadInfo ? stageApi.loadInfo().phase : 'ready';
-  const same = cur && cur.id === id && phase !== 'error';
+  const info = stageApi.loadInfo ? stageApi.loadInfo() : { phase: 'ready' };
+  const same = cur && cur.id === id && info.phase !== 'error' && !info.cancelled; // (cancelled while it was made ready: from the start)
   // a new song starts loading (it becomes the current song straight away);
   // the same song just carries on from where it is
   // 4.16: a song picked in the headset opens paused (you're picking up the guitar)
-  const loading = same ? null : stageApi.load(song, { autoplay });
+  const loading = same ? null : stageApi.load(song, { autoplay, prep }); // prep: 4.65, everything made ready, then the headset counts you in
   if (same && autoplay && !stageApi.engine.playing) stageApi.toggle();
   // the highway first, so you never see the Tab view flash by
   if (stageApi.openHighway) stageApi.openHighway();

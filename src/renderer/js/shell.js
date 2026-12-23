@@ -10,6 +10,7 @@ import { rig } from './rig.js';
 import { guitarCardHost } from './sidebar.js';
 import { overview, drawBars, fmtTime } from './wave.js';
 import * as stage from './stage.js';
+import { sound, you, setYou, muteYou, song as songLevel, setSong, muteSong } from './soundlevels.js';
 
 const app = document.getElementById('app');
 const PAGES = ['play', 'songs', 'discover', 'tones', 'gear', 'progress', 'coach', 'now', 'greenroom', 'piano'];
@@ -62,30 +63,25 @@ const openBtn = h('button.btn.soft', { type: 'button', text: 'Open song' });
 const sVolIcon = h('button.icon-btn', { type: 'button', title: 'Song volume', 'aria-label': 'Mute or unmute the song', html: icon('volume') });
 const sVol = h('input.glow-range.nb-vol', { type: 'range', min: '0', max: '1', step: '0.01', value: '0.85', 'aria-label': 'Song volume', title: 'Song volume' });
 const sVolBox = h('div.nb-volbox', null, sVolIcon, sVol);
-let sPre = null;
 sVol.oninput = () => {
-  sPre = null;
-  stage.setSongLevel(Number(sVol.value));
+  setSong(Number(sVol.value));
   paintVol();
 };
 sVolIcon.onclick = () => {
-  if (stage.songLevel() > 0.01) {
-    sPre = stage.songLevel();
-    stage.setSongLevel(0);
-  } else stage.setSongLevel(sPre || 0.85);
-  sVol.value = String(stage.songLevel());
+  muteSong(!songLevel().muted);
   paintVol();
 };
+sound.addEventListener('change', () => (paintVol(), paintCardVol()));
 function paintVol() {
   const v = stage.songLevel();
-  if (document.activeElement !== sVol && sVol.value !== String(v)) sVol.value = String(v);
+  if (sVol.value !== String(v)) sVol.value = String(v);
   // (asked for with every picture while a song plays: nothing is touched unless it changed)
   if (N.shownVol === v) return;
   N.shownVol = v;
   sVol.style.setProperty('--p', `${Math.round(v * 100)}%`);
-  sVolIcon.innerHTML = icon(v > 0.01 ? 'volume' : 'volumeOff');
-  sVolBox.classList.toggle('silent', v <= 0.01);
-  sVolBox.title = v <= 0.01 ? 'The song is turned all the way down' : `Song volume ${Math.round(v * 100)}%`;
+  sVolIcon.innerHTML = icon(v > 0.005 ? 'volume' : 'volumeOff');
+  sVolBox.classList.toggle('silent', v <= 0.005);
+  sVolBox.title = v <= 0.005 ? 'The song is turned all the way down' : `Song volume ${Math.round(v * 100)}%`;
 }
 const empty = h('div.nb-empty', { text: 'Nothing playing. Pick a song in Songs, or just play: your guitar is live.' });
 bar.append(art, text, playBtn, prog, sVolBox, openBtn, empty);
@@ -172,7 +168,7 @@ function warnGuitar() {
   const v = rig.knobs.volume ?? 0.7;
   if (rig.on && !rig.muted && v <= 0.02 && !warned.you) {
     warned.you = true;
-    toast({ title: 'Guitar volume is at 0', kind: 'info', timeout: 7000, actions: [{ label: 'Turn it up', onClick: () => stage.setYou(0.7) }] });
+    toast({ title: 'Guitar volume is at 0', kind: 'info', timeout: 7000, actions: [{ label: 'Turn it up', onClick: () => setYou(0.7, 'guitar') }] });
   }
   if (v > 0.02) warned.you = false;
 }
@@ -252,7 +248,21 @@ function renderChip(s) {
   chipHead.title = `${s.title}${s.line ? ` · ${s.line.replace(/<[^>]+>/g, '')}` : ''}`;
   chipTuner.hidden = !rig.on;
 }
-const G = { meter: null, raf: 0 };
+const G = { meter: null, raf: 0, vol: null, mute: null };
+
+/** The card's volume and mute follow the level wherever it's changed. */
+function paintCardVol() {
+  if (!G.vol) return;
+  const x = you('guitar');
+  if (G.vol.value !== String(x.level)) G.vol.value = String(x.level);
+  G.vol.style.setProperty('--p', `${Math.round(x.level * 100)}%`);
+  G.vol.parentElement.classList.toggle('silent', x.muted);
+  G.vol.previousElementSibling.innerHTML = icon(x.muted ? 'volumeOff' : 'volume');
+  if (!G.mute) return;
+  G.mute.title = x.muted ? 'Unmute your guitar' : 'Mute your guitar';
+  G.mute.setAttribute('aria-pressed', String(x.muted));
+  G.mute.innerHTML = icon(x.muted ? 'volumeOff' : 'volume');
+}
 
 export function guitarStatus() {
   if (rig.on) {
@@ -272,7 +282,8 @@ function renderCard() {
   card.className = `guitar-card${s.cls ? ` ${s.cls}` : ''}`;
   card.innerHTML = '';
   const mute = h('button.icon-btn', { type: 'button', title: rig.muted ? 'Unmute your guitar' : 'Mute your guitar', 'aria-label': 'Mute guitar', 'aria-pressed': String(!!rig.muted), html: icon(rig.muted ? 'volumeOff' : 'volume') });
-  mute.onclick = () => rig.setMuted(!rig.muted);
+  mute.onclick = () => muteYou(!you('guitar').muted, 'guitar');
+  G.mute = rig.on ? mute : null;
   const top = h('div.gc-top', null, h(`span.dot${rig.on && !rig.muted ? '.glow' : ''}`), h('span', { text: s.title }));
   if (rig.on) top.append(mute);
   card.append(top);
@@ -285,25 +296,21 @@ function renderCard() {
     tb.onclick = async () => (await import('./tuner.js')).openTuner();
     card.append(tb);
   }
-  G.meter = null;
+  G.meter = G.vol = null;
   if (rig.on) {
     const m = h('div.meter-bar', null, h('i'));
     G.meter = m;
     card.append(m);
     // your guitar's level, always one slide away
-    const v = rig.knobs.volume ?? 0.7;
-    const vol = h('input.glow-range.gc-vol', { type: 'range', min: '0', max: '1', step: '0.01', value: String(v), 'aria-label': 'Your guitar volume', title: 'Your guitar volume', style: { '--g': '#ff6b3d', '--p': `${Math.round(v * 100)}%` } });
-    vol.oninput = () => {
-      stage.setYou(Number(vol.value));
-      vol.style.setProperty('--p', `${Math.round(Number(vol.value) * 100)}%`);
-    };
+    const vol = h('input.glow-range.gc-vol', { type: 'range', min: '0', max: '1', step: '0.01', 'aria-label': 'Your guitar volume', title: 'Your guitar volume', style: { '--g': '#ff6b3d' } });
+    vol.oninput = () => setYou(Number(vol.value), 'guitar');
     vol.onchange = () => {
       vol.blur();
       renderCard();
     };
-    const row = h('label.gc-vol-row', { title: 'Your guitar volume' }, h('span.gc-vol-ic', { html: icon(v > 0.02 ? 'volume' : 'volumeOff') }), vol);
-    row.classList.toggle('silent', v <= 0.02);
-    card.append(row);
+    G.vol = vol;
+    card.append(h('label.gc-vol-row', { title: 'Your guitar volume' }, h('span.gc-vol-ic'), vol));
+    paintCardVol();
     meterLoop();
     warnGuitar();
   }

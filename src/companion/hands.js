@@ -65,8 +65,10 @@ export function createHandsView(scene) {
     }
     balls.count = bi;
     bones.count = ki;
-    balls.instanceMatrix.needsUpdate = true;
-    bones.instanceMatrix.needsUpdate = true;
+    balls.visible = bi > 0;
+    bones.visible = ki > 0;
+    balls.instanceMatrix.needsUpdate = bi > 0;
+    bones.instanceMatrix.needsUpdate = ki > 0;
   }
   return { update, get opacity() { return opacity; }, mat };
 }

@@ -55,12 +55,24 @@ const between = (run, id, piano) => {
   };
 };
 
+/**
+ * Loads the model ahead of being needed (the biggest wait before the first note is heard: a big file, then the card
+ * getting ready for it), so it goes on while the song itself is being opened.
+ */
+const warm = async (url, gpu) => {
+  try {
+    await singerModel(url, gpu && (await gpuThere()) ? 'gpu' : 'cpu');
+  } catch (_) {
+    /* the reading itself says what's wrong */
+  }
+};
+
 /** The singer's line with the model: on the card if it's there and free, else (or if that fails) on the processor. */
-async function trackSinger(url, audio, gpu, onPiece, id, piano) {
+async function trackSinger(url, audio, gpu, onPiece, id, piano, stem) {
   if (gpu && (await gpuThere())) {
     try {
       const run = await singerModel(url, 'gpu');
-      return await trackWithModel(audio, between(run, id, piano), onPiece);
+      return await trackWithModel(audio, between(run, id, piano), onPiece, { stem });
     } catch (err) {
       if (stopped.has(id)) throw err;
       gpuFine = false;
@@ -68,13 +80,14 @@ async function trackSinger(url, audio, gpu, onPiece, id, piano) {
       console.warn(`The singer reader is back on the processor: ${(err && err.message) || err}`);
     }
   }
-  return trackWithModel(audio, between(await singerModel(url, 'cpu'), id, piano), onPiece);
+  return trackWithModel(audio, between(await singerModel(url, 'cpu'), id, piano), onPiece, { stem });
 }
 
 self.onmessage = async (e) => {
   if (e.data.stop) return void stopped.add(e.data.stop);
   if (e.data.pace) return void (pace = e.data.pace);
-  const { id, dataOffset, channels, sampleRate, syl, modelUrl, wantTrack, gpu } = e.data;
+  if (e.data.warm) return void warm(e.data.warm, e.data.gpu !== false);
+  const { id, dataOffset, channels, sampleRate, syl, modelUrl, wantTrack, gpu, stem } = e.data;
   let { buffer, frames } = e.data;
   try {
     if (dataOffset % 2) buffer = buffer.slice(dataOffset);
@@ -84,7 +97,7 @@ self.onmessage = async (e) => {
     const read = pcmReader(pcm, channels, frames);
     if (modelUrl) {
       try {
-        const track = await trackSinger(modelUrl, resample(read, sampleRate, frames), gpu !== false, (p, piece) => self.postMessage({ id, progress: p, piece: wantTrack ? piece : undefined }), id, !!wantTrack);
+        const track = await trackSinger(modelUrl, resample(read, sampleRate, frames), gpu !== false, (p, piece) => self.postMessage({ id, progress: p, piece: wantTrack ? piece : undefined }), id, !!wantTrack, !!stem);
         // 4.56: the whole line, for the Melody piano part to read its own notes from
         if (wantTrack) {
           self.postMessage({ id, notes: [], line: null, track, by: 'model' }, [track.midi.buffer, track.clear.buffer]);

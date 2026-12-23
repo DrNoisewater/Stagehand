@@ -5,7 +5,7 @@
  */
 import { did } from './rewards.js';
 import './api.js';
-import { state, on, emit, setPage, splitFirst } from './store.js';
+import { state, on, emit, setPage } from './store.js';
 import { h, icon, esc, toast } from './ui.js';
 import { rig } from './rig.js';
 import * as stage from './stage.js';
@@ -21,13 +21,15 @@ import './rigui.js';
 import { guitarStatus } from './shell.js';
 import { paintSpeedChip, openSpeedPopover } from './speedpop.js';
 import { createTuner } from './tuner.js';
+import { soundPanel } from './mixer.js';
+import { who } from './soundlevels.js';
 import { recBar, chunkLevel } from './recbar.js';
 
 
-const { panel, partChips, guitarPill, scoreLine, recBtn, speedSeg, modeSeg, vol, volIcon } = stage.hosts;
+const { panel, partChips, guitarPill, scoreLine, recBtn, speedSeg } = stage.hosts;
 const engine = stage.engine;
 const PART_GEL = { lead: 'var(--gel-guitar)', combo: 'var(--gel-guitar)', rhythm: 'var(--tungsten)', bass: 'var(--gel-bass)' };
-const N = { tab: localStorage.getItem('stagehand.nowTab') || 'mix', raf: 0, toneKey: null, meters: [], back: 'mix' };
+const N = { tab: localStorage.getItem('stagehand.nowTab') || 'mix', raf: 0, toneKey: null, back: 'mix' };
 // 4.2: the tuner is a tab in this panel, so it never sits over the tab itself.
 // It only listens while its tab is showing; it isn't remembered for next time.
 const npTuner = createTuner();
@@ -36,6 +38,8 @@ if (N.tab === 'tuner') N.tab = 'mix';
 const R = { on: false, sec: -1, trainer: true, start: 0.6, step: 0.05, goal: 1, thresh: 0.9, countIn: true, passes: [] };
 
 const shown = () => state.page === 'now' && !document.getElementById('app').classList.contains('under-highway');
+// the Mix tab is the same Sound panel as on the play screen (mixer.js), with the part showing as yours
+const soundTab = soundPanel({ who: () => (['guitar', 'bass'].includes(who()) && practice.tab ? yourStem() : who()), check: () => stage.openTimingCheck(), shown });
 const song = () => stage.current();
 
 // ------------------------------------------------------------ header bits --
@@ -195,7 +199,7 @@ function renderScore() {
 // ---------------------------------------------------------------- panel --
 function tabsEl() {
   const t = h('div.np-tabs', { role: 'tablist' });
-  for (const [id, label] of [['mix', 'Mix'], ['riff', 'Riff repeater'], ['tone', 'Tone'], ['tuner', 'Tuner']]) {
+  for (const [id, label] of [['mix', 'Sound'], ['riff', 'Riff repeater'], ['tone', 'Tone'], ['tuner', 'Tuner']]) {
     const b = h('button', { type: 'button', role: 'tab', 'aria-selected': String(N.tab === id), text: label, title: id === 'tuner' ? 'Tuner (U)' : undefined });
     b.onclick = () => setTab(id);
     t.append(b);
@@ -205,95 +209,6 @@ function tabsEl() {
 
 function yourStem() {
   return practice.kind === 'bass' ? 'bass' : 'guitar';
-}
-
-function renderMix(box) {
-  const s = song();
-  N.meters = [];
-  const you = h('div.lvl-card', { style: { '--gel': 'var(--gel-guitar)' } });
-  const youV = rig.knobs.volume ?? 0.7;
-  const youIn = h('input.glow-range', { type: 'range', min: '0', max: '1', step: '0.01', value: String(youV), 'aria-label': 'Your guitar level', style: { '--g': '#ff6b3d', '--p': `${Math.round(youV * 100)}%` } });
-  const youDb = h('b', { text: `${Math.round(youV * 10)}` });
-  youIn.oninput = () => {
-    stage.setYou(Number(youIn.value));
-    youIn.style.setProperty('--p', `${Math.round(Number(youIn.value) * 100)}%`);
-    youDb.textContent = `${Math.round(Number(youIn.value) * 10)}`;
-  };
-  const youM = h('div.meter-bar.solo', null, h('i'));
-  N.meters.push(['you', youM.firstChild]);
-  you.append(h('div.lc-top', null, h('span', { text: 'Your guitar' }), youDb), youM, youIn);
-  const sng = h('div.lvl-card', { style: { '--gel': 'var(--tungsten)' } });
-  const songDb = h('b', { text: `${Math.round(engine.master * 10)}` });
-  N.songDb = songDb;
-  const sM = h('div.meter-bar.solo', null, h('i'));
-  N.meters.push(['song', sM.firstChild]);
-  sng.append(h('div.lc-top', null, h('span', { text: 'Whole song' }), songDb), sM, h('div.lc-row', null, volIcon, vol));
-  box.append(h('div.lvl-grid', null, you, sng));
-
-  if (s && (s.piece || s.riff)) return; // (sheet music and riffs: nothing to split)
-  const names = stage.stemNames();
-  const loaded = stage.stems();
-  const st = stage.stemStatus() || {};
-  const head = h('div.sec-head', null, h('span', { text: 'Song stems' }), h('span.np-fine', { text: 'each instrument in the recording', style: { margin: '0 0 0 8px' } }), h('span.grow'));
-  if (loaded.length) {
-    const mine = yourStem();
-    const out = stage.stemVolume(mine).muted;
-    const take = h('button.btn.small.soft', { type: 'button', text: out ? 'Put my part back' : 'Take my part out', title: `Turn the ${mine} stem ${out ? 'back on' : 'off'} so you can play it yourself` });
-    take.onclick = () => stage.setStem(mine, { muted: !out });
-    head.append(take);
-  }
-  box.append(head);
-  if (!loaded.length) {
-    const busy = st.state === 'running' || st.state === 'queued';
-    const pct = Math.round((st.progress || 0) * 100);
-    const note = h('div.np-callout');
-    if (busy) {
-      note.dataset.split = st.state;
-      note.append(h('b', { text: splitHead(st) }), h('div.meter-bar', null, h('i', { style: { transform: `scaleX(${(st.progress || 0).toFixed(3)})` } })), h('span', { text: splitSub(st) }));
-    }
-    else {
-      note.append(h('b', { text: 'Split this song into instruments' }), h('span', { text: 'Then you can turn any instrument up, down or off, and take your part out to play it yourself.' }));
-      const go = h('button.btn.glow-primary', { type: 'button', html: `${icon('split')}<span>Split stems</span>` });
-      go.onclick = () => stage.requestStemsNow();
-      note.append(go);
-    }
-    box.append(note);
-  } else {
-    if (state.settings && engine.mode !== 'stems') box.append(h('div.np-hint', { text: 'You’re hearing the original mix. Switch to Stems to use these.' }));
-    const list = h('div.stem-list');
-    names.forEach((name, i) => {
-      if (!loaded.includes(name)) return;
-      const v = stage.stemVolume(name);
-      const gel = stage.GEL[name][1];
-      const off = v.muted;
-      const row = h(`div.stem-row${off ? '.off' : ''}`, { style: { '--gel': off ? '#4a5068' : gel } });
-      const bar = h('span.gelbar');
-      N.meters.push([name, bar]);
-      const fader = h('input.glow-range', { type: 'range', min: '0', max: '1', step: '0.001', value: String(v.volume), 'aria-label': `${stage.STEM_LABEL[name]} level`, style: { '--g': off ? '#4a5068' : gel, '--p': `${Math.round(v.volume * 100)}%` } });
-      fader.oninput = () => {
-        stage.setStem(name, { volume: Number(fader.value) });
-        fader.style.setProperty('--p', `${Math.round(Number(fader.value) * 100)}%`);
-      };
-      fader.ondblclick = () => {
-        fader.value = '0.8';
-        fader.dispatchEvent(new Event('input'));
-      };
-      const sw = h('button.switch', { type: 'button', 'aria-pressed': String(!off), 'aria-label': `${stage.STEM_LABEL[name]} on or off`, title: `Shift+${i + 1}` });
-      sw.onclick = () => stage.setStem(name, { muted: !off });
-      const solo = h('button.solo-btn', { type: 'button', text: 'S', 'aria-pressed': String(v.solo), title: `Solo ${stage.STEM_LABEL[name]}` });
-      solo.onclick = () => stage.setStem(name, { solo: !v.solo });
-      row.append(bar, h('span.sn', null, h('b', { text: stage.STEM_LABEL[name] }), name === yourStem() ? h('span.tag', { text: 'recorded part', title: 'The recorded part you play. Your live guitar is the “Your guitar” level above.' }) : null), fader, solo, sw);
-      list.append(row);
-    });
-    box.append(list);
-  }
-  box.append(h('div.sec-head', null, h('span', { text: 'Hear' }), h('span.grow'), modeSeg));
-  if (s) {
-    const lbl = h('label.check', null, h('input', { type: 'checkbox', checked: stage.remembersMix(s.id) ? true : null }), `Remember this mix for ${s.title}`);
-    lbl.firstChild.onchange = (e) => stage.setRemembersMix(s.id, e.target.checked);
-    box.append(lbl);
-  }
-  box.append(h('p.np-fine', { text: 'The whole song plays and your guitar sits on top. Turn your part down or off if you want to fill it in yourself.' }));
 }
 
 function sections() {
@@ -475,14 +390,17 @@ function setTab(id) {
 
 function renderPanel() {
   if (!shown()) return npTuner.hide();
+  // (already showing: brought up to date in place, so a slider isn't pulled from under you)
+  if (N.tab === 'mix' && soundTab.el.isConnected) return soundTab.paint();
   panel.innerHTML = '';
   panel.append(tabsEl());
   const box = h('div.np-pane');
   if (N.tab === 'riff') renderRiff(box);
   else if (N.tab === 'tone') renderTonePane(box);
   else if (N.tab === 'tuner') box.append(npTuner.el);
-  else renderMix(box);
+  else box.append(soundTab.el);
   panel.append(box);
+  if (N.tab === 'mix') soundTab.paint();
   if (N.tab === 'tuner') npTuner.show();
   else npTuner.hide();
 }
@@ -531,22 +449,12 @@ function tick() {
   if (!shown()) return;
   const l = rig.levels();
   if (N.pillMeter) N.pillMeter.style.transform = `scaleX(${Math.min(1, Math.sqrt(smooth('in', l.input || 0)) * 1.6).toFixed(3)})`;
-  for (const [k, el] of N.meters) {
-    let v;
-    if (k === 'you') v = smooth('you', Math.sqrt(l.output || 0) * 1.5);
-    else if (k === 'song') v = smooth('song', Math.sqrt(engine.masterLevel()) * 1.4);
-    else v = smooth(k, engine.level(stage.trackIndex(k)) * 3.2);
-    if (k === 'you' || k === 'song') el.style.transform = `scaleX(${Math.min(1, v).toFixed(3)})`;
-    else el.style.setProperty('--glow', Math.min(0.9, v).toFixed(3));
-  }
   if (!N.lastScore || performance.now() - N.lastScore > 200) {
     N.lastScore = performance.now();
     renderScore();
   }
 }
 N.raf = requestAnimationFrame(tick);
-
-vol.addEventListener('input', () => N.songDb && (N.songDb.textContent = `${Math.round(Number(vol.value) * 10)}`));
 
 // ------------------------------------------------------------- wiring --
 function renderAll() {
@@ -585,30 +493,6 @@ on('stage-song', () => {
   R.passes = [];
   if (shown()) renderAll();
 });
-// 4.12: a split's progress only changes the words and the bar (the whole panel was rebuilt
-// on every update of any song's split, which flickered)
-function splitHead(st) {
-  return st.state === 'queued' ? 'Waiting to split this song' : `Splitting instruments, ${Math.round((st.progress || 0) * 100)}%`;
-}
-function splitSub(st) {
-  return st.state === 'queued' ? `${splitFirst()}. This one is next.` : 'The whole song keeps playing meanwhile.';
-}
-function splitMoved() {
-  if (!shown() || N.tab !== 'mix' || stage.stems().length) return;
-  const note = panel.querySelector('.np-callout[data-split]');
-  const st = stage.stemStatus() || {};
-  if (!note || note.dataset.split !== st.state) return renderPanel();
-  note.querySelector('b').textContent = splitHead(st);
-  note.querySelector('.meter-bar > i').style.transform = `scaleX(${(st.progress || 0).toFixed(3)})`;
-  note.lastChild.textContent = splitSub(st);
-}
-on('stems', (u) => {
-  if (!shown() || N.tab !== 'mix') return;
-  const open = stage.loadInfo().song;
-  if (!u || (open && u.songId === open.id)) renderPanel();
-  else splitMoved(); // another song's split: only the "being split first" words change
-});
-on('stems-progress', splitMoved);
 on('tones', () => shown() && N.tab === 'tone' && renderPanel());
 on('stage-loop', (l) => {
   if (!l && R.on) {
@@ -616,11 +500,6 @@ on('stage-loop', (l) => {
     practice.stopPasses();
     if (shown() && N.tab === 'riff') renderPanel();
   }
-});
-engine.addEventListener('mix', () => {
-  if (!shown() || N.tab !== 'mix') return;
-  if (document.activeElement && document.activeElement.matches('.np-panel input[type=range]')) return;
-  renderPanel();
 });
 rig.addEventListener('change', () => {
   // picking a tone yourself while a song is up keeps it for that song
@@ -634,6 +513,6 @@ rig.addEventListener('change', () => {
   if (!shown()) return;
   renderGuitar();
   updateSubtitle();
-  if (N.tab !== 'mix' || !document.activeElement || !document.activeElement.matches('.np-panel input[type=range]')) renderPanel();
+  if (N.tab !== 'mix') renderPanel();
 });
 on('library', updateSubtitle);

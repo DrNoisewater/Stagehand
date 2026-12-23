@@ -297,22 +297,8 @@ const PANES = {
     };
     el.append(setting('Strings on the highway', 'Which string sits at the top of the highway.', strings));
 
-    const dev = h('select.input', { 'aria-label': 'Output device' });
-    dev.append(h('option', { value: '', text: 'System default' }));
-    try {
-      const devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput' && d.deviceId !== 'default');
-      for (const d of devices) dev.append(h('option', { value: d.deviceId, text: d.label || 'Output device', selected: s.ui.sinkId === d.deviceId ? true : null }));
-    } catch (_) {}
-    dev.onchange = async () => {
-      await saveSettings({ ui: { sinkId: dev.value } });
-      try {
-        const stage = await import('./stage.js');
-        await stage.setSink(dev.value);
-      } catch (err) {
-        toast({ title: 'Could not switch output', message: err.message, kind: 'err' });
-      }
-    };
-    el.append(setting('Output device', 'Where Stagehand plays audio. Pick your audio interface or headphones.', dev));
+    const { speakerLink } = await import('./outputs.js');
+    el.append(setting('Output device', 'Where Stagehand plays audio. Pick your audio interface or headphones.', speakerLink()));
   },
 
   async stems(el) {

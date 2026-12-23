@@ -103,6 +103,22 @@ function songRow(s) {
 }
 
 /** The parts of the song on the PC (lead, rhythm, bass, bonus ones), made safe to pass on. */
+/** What's being made ready (renderer/js/prep.js), as the headset gets it. */
+function prepMsg(p) {
+  const say = (x, n) => String(x || '').slice(0, n);
+  const share = (x) => (Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : null);
+  return {
+    song: say(p.song, 200),
+    title: say(p.title, 200),
+    artist: say(p.artist, 200),
+    steps: (Array.isArray(p.steps) ? p.steps : []).slice(0, 4).map((x) => ({ id: say(x.id, 12), name: say(x.name, 60), state: /^(done|now)$/.test(x.state) ? x.state : 'next', pct: share(x.pct) })),
+    doing: say(p.doing, 160),
+    pct: share(p.pct),
+    left: say(p.left, 40),
+    failed: say(p.failed, 240),
+    play: !!p.play,
+  };
+}
 function partList(p) {
   if (!p || typeof p !== 'object' || !p.song || !Array.isArray(p.list)) return null;
   const list = p.list
@@ -368,6 +384,7 @@ class Companion extends EventEmitter {
       const q = mx.match;
       s.mix = { song: Number(mx.song) || 0, piano: Number(mx.piano) || 0, own: !!mx.own, ms: Number(mx.ms) || 0, match: q && /^(tap|done|fail)$/.test(q.step) ? { step: q.step, n: Number(q.n) || 0, of: Number(q.of) || 0 } : null };
     }
+    if (st.prep && typeof st.prep === 'object') s.prep = prepMsg(st.prep); // 4.65: what the song still waits for, for the headset's card
     // 4.19: the song's parts (sent when they change; kept for a headset joining late)
     if (st.parts) {
       const pl = partList(st.parts);
@@ -793,6 +810,7 @@ exit 0`;
     if (m.type === 'sound-late') return this.emit('cmd', { type: 'sound-late' });
     if (m.type === 'balance' || m.type === 'song-late') return this.emit('cmd', { type: m.type, dir: Number(m.dir) < 0 ? -1 : 1 }); // 4.63.1
     if (m.type === 'match') return this.emit('cmd', { type: 'match' });
+    if (m.type === 'prep' && /^(cancel|now|retry)$/.test(m.do)) return this.emit('cmd', { type: 'prep', do: m.do }); // 4.65
     if (m.type === 'piano-set' && /^(level|hands|arranger|wait|names|size)$/.test(m.k) && /^[\w-]{1,16}$/.test(String(m.v))) return this.emit('cmd', { type: 'piano-set', k: m.k, v: m.v });
     if (m.type === 'piano-set' && /^(volume|lows|highs)$/.test(m.k) && Number.isFinite(Number(m.v))) return this.emit('cmd', { type: 'piano-set', k: m.k, v: Math.max(-1, Math.min(1, Number(m.v))) }); // 4.61
     if (m.type === 'library') {

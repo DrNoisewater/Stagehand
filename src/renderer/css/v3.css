@@ -285,16 +285,7 @@ input[type='range'].glow-range:disabled { opacity: 0.4; }
 .np-tabs button { flex: 1; height: 46px; border: 0; background: transparent; color: var(--ink-2); font-size: 13.5px; }
 .np-tabs button[aria-selected='true'] { color: #ffdca6; font-weight: 650; box-shadow: inset 0 -2px 0 var(--tungsten), inset 0 -14px 18px -14px rgba(255, 181, 71, 0.5); }
 .np-pane { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
-.lvl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.lvl-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 14px; background: linear-gradient(180deg, color-mix(in srgb, var(--gel) 15%, transparent), color-mix(in srgb, var(--gel) 2%, transparent)), var(--card); border: 1px solid color-mix(in srgb, var(--gel) 40%, transparent); }
-.lvl-card .lc-top { display: flex; align-items: baseline; justify-content: space-between; font-size: 12px; color: color-mix(in srgb, var(--gel) 60%, #fff); }
-.lvl-card .lc-top b { font-size: 20px; color: var(--ink); }
-.lvl-card .lc-row { display: flex; align-items: center; gap: 4px; }
-.lvl-card .lc-row input { flex: 1; min-width: 0; }
-.lvl-card .lc-row .icon-btn { width: 26px; height: 26px; }
 .meter-bar.solo i { background: var(--gel); box-shadow: 0 0 6px color-mix(in srgb, var(--gel) 60%, transparent); }
-.lvl-card .meter-bar { height: 4px; }
-.lvl-card input { width: 100%; }
 .sec-head { display: flex; align-items: center; gap: 8px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #a3afb5; font-weight: 650; }
 .sec-head .btn, .sec-head .gseg { text-transform: none; letter-spacing: 0; }
 .stem-list { display: flex; flex-direction: column; gap: 7px; }
@@ -532,14 +523,6 @@ input[type='range'].glow-range:disabled { opacity: 0.4; }
 ::-webkit-scrollbar-track { background: transparent; }
 button svg { pointer-events: none; }
 
-/* highway mix: your guitar and the whole song above the stems */
-.hw-level { --gel: var(--tungsten); padding: 10px 12px; margin: 6px 0; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--gel) 35%, transparent); background: color-mix(in srgb, var(--gel) 9%, transparent); }
-.hw-level-top { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
-.hw-level-top b { font-size: 13.5px; color: #fff; }
-.hw-level-top span { font-size: 11.5px; color: var(--ink-3, #7d86a6); }
-.hw-level .meter i { background: var(--gel); box-shadow: 0 0 8px var(--gel); }
-.hw-mix-head.sub { margin-top: 12px; padding-top: 10px; border-top: 1px solid #222a40; }
-.hw-mix-head.sub b { font-size: 13px; }
 
 /* always-there volumes: song in the bottom bar, your guitar on the card */
 .nowbar .nb-volbox { display: flex; align-items: center; gap: 6px; width: 150px; flex: none; border-radius: 10px; padding: 2px 6px; }
@@ -2266,6 +2249,8 @@ body.hw-showing.hw-showing :is(.hw-opts, .hw-card, .speed-pop, .rep-bar, .modal-
 .pk-wait-bar { position: relative; width: 100%; height: 8px; border-radius: 999px; background: #ffe9a41c; box-shadow: inset 0 0 0 1px #8a4a1f88; overflow: hidden; }
 .pk-wait-bar[hidden] { display: none; }
 .pk-wait-fill { height: 100%; width: 0; border-radius: inherit; background: linear-gradient(180deg, #fff099, #f6a639, #833609); transition: width 0.3s ease; }
+.pk-wait-bar.going::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, #fff6, transparent); background-size: 35% 100%; background-repeat: no-repeat; animation: pk-wait-light 1.6s linear infinite; }
+@keyframes pk-wait-light { from { background-position: -60% 0; } to { background-position: 160% 0; } }
 .pk-wait-bar.busy .pk-wait-fill { width: 30%; animation: pk-wait-slide 1.4s ease-in-out infinite; }
 @keyframes pk-wait-slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 .pk-wait-foot { width: min(100%, 1180px); display: flex; align-items: center; gap: 10px; min-height: 30px; font: 600 13px var(--font); color: #e8cfa6; }
@@ -2525,7 +2510,7 @@ html[data-calm='true'] .pick-state > i { animation: none; }
 /* on every row, the one you last picked is lit */
 html[data-pick='lead'] .pm-lead:not(.none), html[data-pick='rhythm'] .pm-rhythm:not(.none), html[data-pick='bass'] .pm-bass:not(.none), html[data-pick='piano'] .pm-piano:not(.none), html[data-pick='voice'] .pm-voice:not(.none) { background: color-mix(in srgb, currentColor 20%, #211d18); border-color: currentColor; }
 
-/* the mixer on the play screen: the song and what you play (mixer.js) */
+/* Sound: every level, the speakers and whether the notes are in time (mixer.js) */
 .hw-mixer { position: absolute; z-index: 6; width: 344px; padding: 14px 16px 12px; border-radius: 8px; background: linear-gradient(180deg, #2b2621f7, #191613f7); border: 1px solid #6d5d44; box-shadow: 0 18px 44px #000c; color: var(--ink); font-size: 12.5px; }
 .hw-mixer[hidden] { display: none; }
 .mx-x { position: absolute; right: 8px; top: 8px; width: 26px; height: 26px; border: 0; border-radius: 6px; background: none; color: var(--ink-3); display: grid; place-items: center; cursor: pointer; }
@@ -2534,7 +2519,7 @@ html[data-pick='lead'] .pm-lead:not(.none), html[data-pick='rhythm'] .pm-rhythm:
 .mx-strip { display: grid; gap: 8px; padding-bottom: 12px; --gel: var(--tungsten, #ffb547); }
 .mx-strip + .mx-strip { padding-top: 12px; border-top: 1px solid #ffffff14; }
 .mx-you { --gel: #b98cff; }
-.mx-strip [hidden], .mx-strip[hidden], .mx-balance[hidden] { display: none; }
+.snd [hidden] { display: none !important; }
 .mx-head { display: flex; align-items: baseline; gap: 10px; padding-right: 24px; }
 .mx-head b { font-size: 14px; }
 .mx-keys { margin-left: auto; font-size: 11.5px; color: var(--ink-3); max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2563,13 +2548,6 @@ html[data-pick='lead'] .pm-lead:not(.none), html[data-pick='rhythm'] .pm-rhythm:
 .mx-note.warn { color: #ffc76b; }
 .mx-balance { padding-top: 10px; border-top: 1px solid #ffffff14; color: var(--ink-2); }
 /* with a piano: which is louder, and the notes in step with the song */
-.mx-louder { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 0 8px; border-top: 1px solid #ffffff14; }
-.mx-louder[hidden] { display: none; }
-.mx-louder .btn { display: flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; }
-.mx-louder svg { width: 15px; height: 15px; flex: none; }
-.mx-louder button:first-child svg { color: #b98cff; }
-.mx-louder button:last-child svg { color: var(--tungsten, #ffb547); }
-.mx-louder:not([hidden]) + .mx-balance { padding-top: 0; border-top: 0; }
 .mx-sync { min-height: 30px; }
 .mx-nudge { display: flex; align-items: center; gap: 6px; }
 .mx-nudge > .mx-on { margin-right: 4px; }
@@ -2587,6 +2565,28 @@ html[data-pick='lead'] .pm-lead:not(.none), html[data-pick='rhythm'] .pm-rhythm:
 .mx-result svg { width: 15px; height: 15px; flex: none; }
 .mx-match { flex: none; margin-left: auto; }
 @media (max-width: 1760px) { .hw-mixer-chip > span { display: none; } }
+.hw-mixer { max-height: calc(100vh - 110px); overflow-y: auto; }
+.snd { display: flex; flex-direction: column; font-size: 12.5px; }
+.mx-strip.silent .mx-mute { color: var(--danger, #ff5d6c); border-color: color-mix(in srgb, var(--danger, #ff5d6c) 60%, transparent); animation: sh-silent 1.6s ease-in-out infinite; }
+.mx-parts { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-top: 1px solid #ffffff14; }
+.mx-sec { border-top: 1px solid #ffffff14; }
+.mx-fold { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 0; border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer; text-align: left; }
+.mx-fold b { flex: none; font-size: 14px; }
+.mx-now { flex: 1; min-width: 0; text-align: right; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mx-now.on { color: var(--tungsten, #ffb547); font-weight: 700; }
+.mx-fold i { display: grid; }
+.mx-fold svg { width: 11px; height: 11px; }
+.mx-fold[aria-expanded='true'] i { transform: rotate(180deg); }
+.mx-body { display: grid; gap: 8px; padding-bottom: 10px; }
+.mx-sec > .mx-note { padding-bottom: 10px; }
+.mx-sync { flex-wrap: wrap; }
+.snd-off { display: none; flex: none; color: var(--danger, #ff5d6c); }
+.snd-off svg { width: 14px; height: 14px; display: block; }
+.stem-row.zero .snd-off { display: block; animation: sh-silent 1.6s ease-in-out infinite; }
+.stem-row.zero .sn { width: 48px; }
+.snd .stem-row { gap: 8px; }
+.spk-link { display: flex; align-items: center; gap: 10px; }
+@media (prefers-reduced-motion: reduce) { .mx-strip.silent .mx-mute, .stem-row.zero .snd-off { animation: none; } }
 /* both on: Watch and VR keep their icons, so nothing runs off the end */
 @media (max-width: 1760px) { .hw-top:has(.hw-voices .hw-more:not([hidden])) :is(.hw-watch, .hw-vr) > span { display: none; } }
 /* what you play, above the song list */
