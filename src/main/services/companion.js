@@ -329,6 +329,11 @@ class Companion extends EventEmitter {
     if (Number.isFinite(st.lag) && st.lag) s.lag = Math.max(-0.5, Math.min(0.5, st.lag)); // 4.62: how far the time the PC scores the piano in is from the song's (s)
     const ps = st.pscore; // 4.58: how the piano is going
     if (ps && typeof ps === 'object') s.pscore = { acc: Number(ps.acc) || 0, streak: Number(ps.streak) || 0, judged: Number(ps.judged) || 0, waiting: !!ps.waiting };
+    const mx = st.mix; // 4.63.1: the song's and the piano's level, and how late the song is
+    if (mx && typeof mx === 'object') {
+      const q = mx.match;
+      s.mix = { song: Number(mx.song) || 0, piano: Number(mx.piano) || 0, own: !!mx.own, ms: Number(mx.ms) || 0, match: q && /^(tap|done|fail)$/.test(q.step) ? { step: q.step, n: Number(q.n) || 0, of: Number(q.of) || 0 } : null };
+    }
     // 4.19: the song's parts (sent when they change; kept for a headset joining late)
     if (st.parts) {
       const pl = partList(st.parts);
@@ -692,6 +697,8 @@ exit 0`;
     }
     if (m.type === 'sound') return this.emit('cmd', { type: 'sound', to: m.to === 'headset' ? 'headset' : 'pc' });
     if (m.type === 'sound-late') return this.emit('cmd', { type: 'sound-late' });
+    if (m.type === 'balance' || m.type === 'song-late') return this.emit('cmd', { type: m.type, dir: Number(m.dir) < 0 ? -1 : 1 }); // 4.63.1
+    if (m.type === 'match') return this.emit('cmd', { type: 'match' });
     if (m.type === 'piano-set' && /^(level|hands|arranger|wait|names|size)$/.test(m.k) && /^[\w-]{1,16}$/.test(String(m.v))) return this.emit('cmd', { type: 'piano-set', k: m.k, v: m.v });
     if (m.type === 'piano-set' && /^(volume|lows|highs)$/.test(m.k) && Number.isFinite(Number(m.v))) return this.emit('cmd', { type: 'piano-set', k: m.k, v: Math.max(-1, Math.min(1, Number(m.v))) }); // 4.61
     if (m.type === 'library') {

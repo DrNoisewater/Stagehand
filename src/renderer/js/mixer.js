@@ -13,6 +13,7 @@ import { headSound } from './headsound.js';
 import { keyboard } from './midi.js';
 import { songOut, songOuts, setSongOut, pianoOut, pianoOuts, setPianoOut, songTest, outputs, isPiano } from './outputs.js';
 import { lateKind } from './lateout.js';
+import { songSync } from './songsync.js';
 
 const dB = (x) => 20 * Math.log10(Math.max(1e-6, x));
 
@@ -50,7 +51,29 @@ export function createMixer(root, { who }) {
   const keysIn = h('span.mx-keys');
   you.head.append(keysIn);
   const shut = h('button.mx-x', { type: 'button', title: 'Close', 'aria-label': 'Close the mixer', html: icon('x') });
-  const pop = h('div.hw-mixer', { role: 'dialog', 'aria-label': 'Mixer', hidden: true }, shut, song.el, you.el, balance);
+  // with a piano: one press towards whichever should be louder
+  const louder = h('div.mx-louder', { role: 'group', 'aria-label': 'Which is louder', hidden: true });
+  for (const [dir, ic, label] of [[1, 'piano', 'Piano louder'], [-1, 'music', 'Song louder']]) {
+    const b = h('button.btn.small', { type: 'button', html: `${icon(ic)}<span>${label}</span>` });
+    b.onclick = () => songSync.balance(dir);
+    louder.append(b);
+  }
+  // and the notes in step with the song, on speakers that play it late
+  const step = (dir, ic, title) => {
+    const b = h('button.btn.small.mx-step', { type: 'button', title, 'aria-label': title, html: icon(ic) });
+    b.onclick = () => songSync.nudge(dir);
+    return b;
+  };
+  const ms = h('span.mx-ms', { role: 'status' });
+  const nudge = h('div.mx-nudge', null, h('span.mx-on', { text: 'In time' }), step(-1, 'minus', 'Notes sooner'), ms, step(1, 'plus', 'Notes later'));
+  const dots = h('span.mx-beats', { 'aria-hidden': 'true' });
+  const tap = h('div.mx-tap', null, h('b', { text: 'Press any key with each beat' }), dots);
+  const result = h('p.mx-result', { role: 'status' });
+  const match = h('button.btn.small.mx-match', { type: 'button' });
+  match.onclick = () => songSync.start();
+  const sync = h('div.mx-row.mx-sync', { hidden: true }, nudge, tap, result, match);
+  song.el.append(sync);
+  const pop = h('div.hw-mixer', { role: 'dialog', 'aria-label': 'Mixer', hidden: true }, shut, song.el, you.el, louder, balance);
   root.append(pop);
 
   const say = (s, text, warn = false) => {
@@ -137,6 +160,34 @@ export function createMixer(root, { who }) {
     else if (w) setLevel(you, rig.knobs.volume ?? 0.7, !rig.on || !!rig.muted);
   }
 
+  /** The timing row: the steps, or how the match is going. The same buttons stay, so a press is never lost. */
+  function timing() {
+    const on = who() === 'piano';
+    louder.hidden = sync.hidden = !on;
+    if (!on) return;
+    const m = songSync.match;
+    const at = m ? m.step : '';
+    nudge.hidden = !!m;
+    tap.hidden = at !== 'tap';
+    result.hidden = at !== 'done' && at !== 'fail';
+    const v = songSync.ms;
+    ms.textContent = v ? `${v > 0 ? '+' : '−'}${Math.abs(v)} ms` : 'in step';
+    ms.classList.toggle('on', !!v);
+    if (at === 'tap') {
+      while (dots.children.length < m.of) dots.append(h('i'));
+      [...dots.children].forEach((d, i) => d.classList.toggle('on', i < m.n));
+    }
+    if (!result.hidden) {
+      result.classList.toggle('warn', at === 'fail');
+      const how = `${Math.abs(m.ms)} ms ${m.ms > 0 ? 'late' : 'early'}`;
+      result.innerHTML = icon(at === 'done' ? 'check' : 'alert');
+      result.append(h('span', { text: at === 'done' ? (m.ms ? `Matched, ${how}` : pianoSound.on ? 'On time. Keys still late? Pick “The piano itself” below.' : 'On time: these speakers aren’t late.') : 'Couldn’t tell. One key, right with each beat.' }));
+    }
+    const label = at === 'tap' ? 'Stop' : 'Match';
+    if (match.textContent !== label) match.textContent = label;
+    match.title = at === 'tap' ? 'Never mind' : 'Set this by pressing a key with each beat';
+  }
+
   const late = (ms, name) => {
     const kind = lateKind(name);
     if (kind === 'bluetooth') return 'That’s Bluetooth, so what you play is heard late. A cable is quicker.';
@@ -158,6 +209,7 @@ export function createMixer(root, { who }) {
     if (pop.hidden) return;
     const token = ++asked;
     levels();
+    timing();
     const w = who();
     const s = await songOut();
     const p = w === 'piano' ? await pianoOut() : null;
@@ -167,7 +219,7 @@ export function createMixer(root, { who }) {
     song.out.title = s.name;
     say(
       song,
-      s.lost ? `${s.lost} isn’t there now, so the song plays here. It goes back by itself when it’s there again.` : s.how === 'engine' && w !== 'piano' ? 'Your guitar plays through the same speakers.' : '',
+      s.lost ? `${s.lost} isn’t there now, so the song plays here. It goes back by itself when it’s there again.` : s.how === 'engine' && w !== 'piano' ? 'Your guitar plays through the same speakers.' : w === 'piano' && !songSync.ms && (isPiano(s.name) || lateKind(s.name)) ? 'Out of step with you here? Press Match once: these speakers can play late, and the notes then wait for them.' : '',
       !!s.lost,
     );
     you.el.hidden = !w;
@@ -192,7 +244,7 @@ export function createMixer(root, { who }) {
     you.out.replaceChildren(h('span', { text: p.how === 'song' || p.how === 'headset' ? `The same as the song (${p.name})` : p.name }), h('i', { html: icon('chevron') }));
     you.out.title = p.name;
     const usb = all.find((d) => isPiano(d.label));
-    if (own) say(you, `Your piano makes the sound itself. Its own volume knob sets how loud it is: Stagehand can’t change that.${usb ? ' It takes sound by USB too: pick it under Song to hear both from the piano.' : ''}`);
+    if (own) say(you, `Your piano makes the sound itself, so “Piano louder” turns the song down. ${isPiano(s.name) ? 'For both together, use the piano’s own volume knob.' : 'The piano’s own volume knob turns it up too.'}${usb && !isPiano(s.name) ? ' It takes sound by USB too: pick it under Song to hear both from the piano.' : ''}`);
     else if (p.lost) say(you, `${p.lost} isn’t there now, so your piano plays on ${p.name}. It goes back by itself.`, true);
     else if (p.how === 'song' && engine.native && engine.alone) {
       say(you, `Your guitar’s cable is plugged in too, and it has these speakers to itself. Your piano goes through it, so you hear it about ${pianoSound.delayMs || 100} ms late. Pick other speakers for the piano, or `, true);
@@ -248,6 +300,8 @@ export function createMixer(root, { who }) {
     chip.setAttribute('aria-pressed', String(on));
     cancelAnimationFrame(raf);
     heard.song = heard.you = 0;
+    // closed with the beats going: that's a “never mind” too
+    if (!on && songSync.match && songSync.match.step === 'tap') songSync.stop();
     if (!on) return;
     const r = chip.getBoundingClientRect();
     const R = root.getBoundingClientRect();
@@ -259,6 +313,11 @@ export function createMixer(root, { who }) {
   chip.onclick = () => setOpen(pop.hidden);
   shut.onclick = () => (setOpen(false), chip.focus());
   pop.addEventListener('keydown', (e) => e.key === 'Escape' && (e.stopPropagation(), setOpen(false)));
+  songSync.addEventListener('change', () => {
+    if (pop.hidden) return;
+    levels();
+    timing();
+  });
   // told when anything here changes somewhere else
   const again = () => !pop.hidden && paint();
   for (const x of [pianoSound, headSound, keyboard, rig]) x.addEventListener('change', again);

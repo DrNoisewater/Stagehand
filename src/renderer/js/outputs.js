@@ -49,16 +49,16 @@ export function isPiano(label) {
 }
 const say = (label) => (isPiano(label) ? `Your piano’s speakers (${label})` : label);
 
-/** Where the song plays: { id, name, how: 'windows' | 'engine' | 'headset', lost: the picked one that isn't there }. */
+/** Where the song plays: { id, name, key (always the same for the same speakers), how: 'windows' | 'engine' | 'headset', lost: the picked one that isn't there }. */
 export async function songOut() {
-  if (engine.headset) return { id: 'headset', name: 'Quest headset', how: 'headset', lost: '' };
-  if (engine.native) return { id: rig.outputId || '', name: say((rig.info && rig.info.outName) || 'your speakers'), how: 'engine', lost: headSound.want ? 'Quest headset' : '' };
+  if (engine.headset) return { id: 'headset', name: 'Quest headset', key: 'headset', how: 'headset', lost: '' };
+  if (engine.native) return { id: rig.outputId || '', name: say((rig.info && rig.info.outName) || 'your speakers'), key: (rig.info && rig.info.outName) || 'engine', how: 'engine', lost: headSound.want ? 'Quest headset' : '' };
   const list = await outputs();
   const id = engine.sinkId || '';
   const d = list.find((x) => x.id === id);
   if (d) keepName(d.id, d.label);
   const lost = headSound.want ? 'Quest headset' : id && !d ? names()[id] || 'The output you picked' : '';
-  return { id: d ? id : '', name: say(d ? d.label : list.def), how: 'windows', lost };
+  return { id: d ? id : '', name: say(d ? d.label : list.def), key: d ? d.label : list.def, how: 'windows', lost };
 }
 /** What the song can play on: [{ id, label, on, off (why it can't now) }]. */
 export async function songOuts() {

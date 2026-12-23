@@ -19,6 +19,7 @@ export const DEFAULTS = Object.freeze({
   hands: 'dim', // your hands while a song plays: bright, dim or faint
   passthrough: false,
   board: 'lean', // 4.58: how far the piano's falling notes lean back: up, steep, lean (a low slope) or flat
+  fall: 'normal', // 4.63.1: how fast they come at you: slow, normal or fast
   guitar: Object.freeze({ on: true, x: -0.34, y: -0.5, z: -0.24, angle: 55 }),
   // 4.43: the piano's keyboard (its middle), turned by yaw (radians), sized by scale (your piano's keys)
   piano: Object.freeze({ x: 0, y: -0.5, z: -0.45, yaw: 0, scale: 1 }),
@@ -34,17 +35,18 @@ export const PLIMITS = { x: [-1, 1], y: [-1.2, 0.2], z: [-1.2, 0], yaw: [-Math.P
 export const PSTEP = { x: 0.02, y: 0.01, z: 0.02 };
 const HANDS = ['bright', 'dim', 'faint'];
 const BOARDS = ['up', 'steep', 'lean', 'flat'];
+const FALL = ['slow', 'normal', 'fast'];
 
 const clamp = (v, [lo, hi]) => Math.max(lo, Math.min(hi, v));
 const round = (v, d = 1000) => Math.round(v * d) / d;
 const num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
 
 /** The saved placement (the text kept in the headset's browser), with 4.16's left-over spot moved down once. */
-/** 4.62.1: where you've put the menu and the floating buttons yourself: { menu, dock }, each { piano, room } → { x, y, z } or none. */
+/** 4.62.1: where you've put the menu and the floating buttons yourself: { menu: { piano, room }, dock: { bar, room } } → { x, y, z } or none each (bar: the piano's tool bar). */
 function putOf(o) {
   const out = { menu: {}, dock: {} };
-  for (const what of ['menu', 'dock'])
-    for (const where of ['piano', 'room']) {
+  for (const [what, places] of [['menu', ['piano', 'room']], ['dock', ['bar', 'room']]])
+    for (const where of places) {
       const p = o && o[what] && o[what][where];
       if (p && ['x', 'y', 'z'].every((k) => Number.isFinite(p[k]) && Math.abs(p[k]) < 4)) out[what][where] = { x: p.x, y: p.y, z: p.z };
     }
@@ -75,6 +77,7 @@ export function loadPlace(text) {
     if (HANDS.includes(o.hands)) p.hands = o.hands;
     p.passthrough = !!o.passthrough;
     if (BOARDS.includes(o.board)) p.board = o.board;
+    if (FALL.includes(o.fall)) p.fall = o.fall;
     const g = o.guitar && typeof o.guitar === 'object' ? o.guitar : {};
     p.guitar.on = g.on !== false;
     for (const k of ['x', 'y', 'z', 'angle']) p.guitar[k] = clamp(num(g[k], DEFAULTS.guitar[k]), GLIMITS[k]);

@@ -1554,8 +1554,9 @@ export function createHighway(stage) {
       h('div.hw-master-sec', { text: 'Mix' }),
       level('you', 'Your guitar', 'what you play, live', rig.knobs.volume ?? 0.7, '#ff6b3d', (v) => stage.setYou(v)),
       level('master', 'Whole song', 'the band, all together', stage.songLevel(), '#ffb547', (v) => stage.setSongLevel(v)),
-      h('div.hw-mix-head.sub', null, h('b', { text: 'Song stems' }), h('span', { text: stems.length ? 'Each instrument in the recording' : '' }))
+      H.song && (H.song.piece || H.song.riff) ? '' : h('div.hw-mix-head.sub', null, h('b', { text: 'Song stems' }), h('span', { text: stems.length ? 'Each instrument in the recording' : '' }))
     );
+    if (H.song && (H.song.piece || H.song.riff)) return; // (sheet music and riffs: nothing to split)
     if (!stems.length) {
       const st = splitNow();
       const busy = st.state === 'queued' || st.state === 'running';

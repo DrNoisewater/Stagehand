@@ -2538,6 +2538,30 @@ html[data-pick='lead'] .pm-lead:not(.none), html[data-pick='rhythm'] .pm-rhythm:
 .mx-note, .mx-balance { margin: 0; line-height: 1.45; color: var(--ink-3); font-size: 12px; }
 .mx-note.warn { color: #ffc76b; }
 .mx-balance { padding-top: 10px; border-top: 1px solid #ffffff14; color: var(--ink-2); }
+/* with a piano: which is louder, and the notes in step with the song */
+.mx-louder { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 0 8px; border-top: 1px solid #ffffff14; }
+.mx-louder[hidden] { display: none; }
+.mx-louder .btn { display: flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; }
+.mx-louder svg { width: 15px; height: 15px; flex: none; }
+.mx-louder button:first-child svg { color: #b98cff; }
+.mx-louder button:last-child svg { color: var(--tungsten, #ffb547); }
+.mx-louder:not([hidden]) + .mx-balance { padding-top: 0; border-top: 0; }
+.mx-sync { min-height: 30px; }
+.mx-nudge { display: flex; align-items: center; gap: 6px; }
+.mx-nudge > .mx-on { margin-right: 4px; }
+.btn.small.mx-step { flex: none; width: 30px; padding: 0; display: grid; place-items: center; }
+.mx-step svg { width: 13px; height: 13px; }
+.mx-ms { width: 64px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-3); }
+.mx-ms.on { color: var(--tungsten, #ffb547); }
+.mx-tap { min-width: 0; display: grid; gap: 6px; }
+.mx-tap b { font-size: 12px; }
+.mx-beats { display: flex; gap: 6px; }
+.mx-beats i { width: 9px; height: 9px; border-radius: 50%; background: #ffffff1f; }
+.mx-beats i.on { background: var(--tungsten, #ffb547); box-shadow: 0 0 8px var(--tungsten, #ffb547); }
+.mx-result { min-width: 0; margin: 0; display: flex; align-items: center; gap: 7px; line-height: 1.35; color: #45d07c; }
+.mx-result.warn { color: #ffc76b; }
+.mx-result svg { width: 15px; height: 15px; flex: none; }
+.mx-match { flex: none; margin-left: auto; }
 @media (max-width: 1760px) { .hw-mixer-chip > span { display: none; } }
 /* both on: Watch and VR keep their icons, so nothing runs off the end */
 @media (max-width: 1760px) { .hw-top:has(.hw-voices .hw-more:not([hidden])) :is(.hw-watch, .hw-vr) > span { display: none; } }

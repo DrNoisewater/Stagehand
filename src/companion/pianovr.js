@@ -17,7 +17,8 @@ import { roomWindow } from './roomwindow.js';
 import { createLyricPane } from './lyricpane.js';
 
 const HAND = ['#a47bff', '#ffc83a']; // left, right (the PC's own two unless it says otherwise)
-const SPEED = 0.28; // metres a second, falling
+/** How fast the notes come at you (metres a second); the song's own speed is another thing. 4.63.1: it was 'fast' (the user: too quickly). */
+export const FALLS = { slow: 0.13, normal: 0.18, fast: 0.28 };
 const MAXN = 900; // (each note is a bar and its foot)
 const GAP = 0.004; // metres between two notes on one key
 const WHITE_NOTE = 0.0185; // a white key's note: the same width everywhere, clear of the lines between lanes
@@ -25,14 +26,14 @@ const DEG = Math.PI / 180;
 /**
  * How the notes come to you: lean = degrees the board leans away from upright, long = metres of notes shown, tall = how
  * much taller the names are drawn (so they still read on a low slope), sign = how much bigger the sign is (it's further
- * off). 4.61 (the user: way flatter, not flat, as PianoVision has it): 'lean' is a low slope, 20° up from the keys, and
- * it's the usual one; what it was before is 'steep'.
+ * off). 'lean' is the usual one. 4.63.1 (the user: lower, almost flat, as PianoVision has it): 8° up from the keys and
+ * longer; the 20° it was is 'steep' now, and 'flat' lies all but level.
  */
 export const LEANS = {
   up: { lean: 8, long: 0.78, tall: 1, sign: 1 },
-  steep: { lean: 32, long: 0.78, tall: 1, sign: 1 },
-  lean: { lean: 70, long: 1.15, tall: 1.7, sign: 1.45 },
-  flat: { lean: 81, long: 1.25, tall: 2.3, sign: 1.5 },
+  steep: { lean: 70, long: 1.15, tall: 1.7, sign: 1.45 },
+  lean: { lean: 82, long: 1.35, tall: 2.3, sign: 1.7 },
+  flat: { lean: 87, long: 1.45, tall: 2.6, sign: 1.8 },
 };
 const F = 'Archivo, system-ui, sans-serif';
 const SHARP = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
@@ -90,7 +91,8 @@ function quads(THREE, max, { radius, top = 99, names = null }) {
         vec3 c = mix(vC * (0.82 + 0.18 * smoothstep(-vH.x, vH.x, -vP.x)), min(vC * 1.15 + 0.35, 1.0), max(edge * 0.8, vF.z * 0.35 * body));
         float a = max(max(body * vF.x, edge * vF.y), halo * 0.55);
         if (vF.w >= 0.0) {
-          vec2 t = (vP - vec2(0.0, -vH.y + 0.0095 * tall)) / vec2(0.0165, 0.0165 * tall) + 0.5;
+          float tl = clamp(vH.y / 0.0095, 0.6, tall); // (a short note's name is squeezed to fit it, never cut)
+          vec2 t = (vP - vec2(0.0, -vH.y + 0.0095 * tl)) / vec2(0.0165, 0.0165 * tl) + 0.5;
           if (t.x > 0.0 && t.x < 1.0 && t.y > 0.0 && t.y < 1.0) {
             vec4 n = texture2D(names, vec2((vF.w + t.x) / 12.0, t.y));
             c = mix(c, vec3(0.05, 0.05, 0.08), n.a * 0.92);
@@ -316,7 +318,7 @@ export function createPianoView(THREE) {
   /**
    * p: the part from the PC (keys.js part()); now: the song's time; o: { dt, real (your own piano is there to see),
    * found (it's known where), ghost (a drawn one, not on yours yet), quiet (nothing to show yet: leave your piano
-   * clear), lean (degrees), names, wall (ms), hits (pianohits.js: what your keys did), outline ([lowest, highest] while
+   * clear), lean (one of LEANS), fall (one of FALLS), names, wall (ms), hits (pianohits.js: what your keys did), outline ([lowest, highest] while
    * it's being lined up: every key's edge, with its ends and its Cs named) }.
    */
   function update(p, now, o) {
@@ -337,6 +339,7 @@ export function createPianoView(THREE) {
     keyMat.opacity = body.material.opacity = o.ghost ? 0.55 : 1;
     boardMat.uniforms.dim.value = o.clear ? 0.72 : 1;
     const { lean, long, tall, sign: big } = o.lean;
+    const SPEED = o.fall || FALLS.normal;
     const AHEAD = long / SPEED; // seconds of notes shown
     board.rotation.x = -lean * DEG;
     glass.scale.set(lay.width, long, 1);
@@ -347,7 +350,7 @@ export function createPianoView(THREE) {
     const s = Math.sin(lean * DEG);
     const c = Math.cos(lean * DEG);
     const far = long * (lean > 50 ? 0.92 : 0.8);
-    signMesh.position.set(0, board.position.y + far * c + (lean > 50 ? 0.09 : 0.03), board.position.z - far * s);
+    signMesh.position.set(0, board.position.y + far * c + (lean > 50 ? 0.01 + 0.055 * big : 0.03), board.position.z - far * s);
     signMesh.rotation.x = -0.12;
     signMesh.scale.setScalar(big);
 

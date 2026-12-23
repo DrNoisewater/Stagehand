@@ -10,11 +10,12 @@
 import * as THREE from '/three/three.module.min.js';
 import { nearTargets, anchorAt, beatsBetween, level, sectionAt, FLAG } from './chart.js';
 import { inSight, reel, KEY, loadPlace, nudge, nudgeGuitar, nudgePiano, resetHighway, resetGuitar, resetPiano, highwayPoint } from './place.js';
-import { createPianoView, LEANS } from './pianovr.js';
+import { createPianoView, LEANS, FALLS } from './pianovr.js';
 import { PianoRoom, compose, relative } from './pianoroom.js';
 import { RoomAnchor } from './roomanchor.js';
 import { HeadSpace } from './headspace.js';
 import { Comeback } from './comeback.js';
+import { layout as barLayout, at as barButton, draw as drawBarOn, Tap, W as BAR_W, ROW as BAR_ROW, WIDE as BAR_WIDE, TALL as BAR_TALL, SPOT as BAR_SPOT, IDLE as BAR_IDLE } from './toolbar.js';
 import { PianoHits, Delay } from './pianohits.js';
 import { sizeOf } from './pianomark.js';
 import { roomWindow } from './roomwindow.js';
@@ -776,8 +777,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     }
     return sorted;
   };
-  // two buttons that float by the highway (or to your left at the piano) while the song is stopped: Go on and Menu.
-  // While the piano plays there's only Pause, which your finger has to rest on
+  // two buttons that float by the highway while the song is stopped: Go on and Menu
   const dockTex = textCanvas(512, 96);
   let dockSig = '';
   let dockIs = 'none'; // 'none' (no song yet: only Menu), 'stopped', or 'going' (playing, counting in, or waiting for you)
@@ -809,7 +809,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     }
     t.needsUpdate = true;
   }
-  if (document.fonts) document.fonts.load('800 38px Archivo').then(() => (dockSig = '')).catch(() => {});
+  if (document.fonts) document.fonts.load('800 38px Archivo').then(() => (dockSig = beltSig = '')).catch(() => {});
   const DOCK_W = 0.3;
   const DOCK_H = (DOCK_W * 96) / 512;
   const pill = new THREE.Mesh(new THREE.PlaneGeometry(DOCK_W, DOCK_H), new THREE.MeshBasicMaterial({ map: dockTex.t, transparent: true, depthTest: false, depthWrite: false, fog: false }));
@@ -818,6 +818,74 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   /** Which of its buttons a place along it is (0–1), or null. */
   const dockAt = (u) => (u < 0.49 ? (dockIs === 'none' ? null : '#go') : u > 0.51 && dockIs !== 'going' ? '#menu' : null);
   const pressDock = (id) => (id === '#menu' || (!isPlaying() && isWaiting()) ? toggleMenu() : dockIs === 'going' ? stopSong() : resume());
+  // 4.63.1: at the piano: the tool bar at your waist, in front of the keys (toolbar.js). Its second row is there while Sound or Move is on
+  const barTex = textCanvas(BAR_W, BAR_ROW * 2);
+  const barShape = (rows) => {
+    const geo = new THREE.PlaneGeometry(BAR_WIDE, BAR_TALL * rows).translate(0, (-BAR_TALL * (rows - 1)) / 2, 0); // (the first row stays where it is)
+    if (rows === 1) for (let i = 0; i < 4; i++) if (geo.attributes.uv.getY(i) < 0.5) geo.attributes.uv.setY(i, 0.5);
+    return geo;
+  };
+  const barShapes = [barShape(1), barShape(2)];
+  const belt = new THREE.Mesh(barShapes[0], new THREE.MeshBasicMaterial({ map: barTex.t, transparent: true, depthTest: false, depthWrite: false, fog: false }));
+  belt.renderOrder = 19;
+  belt.visible = false;
+  belt.rotation.order = 'YXZ';
+  base.add(belt);
+  let beltButtons = [];
+  let beltSig = '';
+  let beltHit = null; // { id, at }: the button just pressed, lit for a moment
+  let beltAt = 0;
+  let moving = 0; // Sound's or Move's row is there, and when it was last used
+  let row2 = 'move'; // which of the two
+  function drawBelt(first, wall) {
+    const mix = st && st.mix;
+    const po = mix && getChart()?.piano?.opts;
+    if (po) po.volume = mix.piano; // (the Piano page's own dial follows)
+    if (mix && mix.match && moving && row2 === 'sound') moving = wall; // (it stays while you press along)
+    if (moving && wall - moving > BAR_IDLE) moving = 0;
+    if (beltHit && wall - beltHit.at > 160) beltHit = null;
+    const o = { going: dockIs === 'going', first, open: moving ? row2 : '', mix: mix || undefined };
+    const sig = `${o.going}|${first}|${o.open}|${hoverId}|${beltHit && beltHit.id}|${o.open === 'sound' ? JSON.stringify(mix) : ''}`;
+    if (sig === beltSig) return;
+    beltSig = sig;
+    beltButtons = barLayout(o);
+    belt.geometry = barShapes[o.open ? 1 : 0];
+    drawBarOn(barTex.g, beltButtons, { hover: hoverId, hit: beltHit && beltHit.id });
+    barTex.t.needsUpdate = true;
+  }
+  function pressBelt(id) {
+    const t = performance.now();
+    if (id === '#s:info') return;
+    if (!/^#(n|s):/.test(id) && t - beltAt < 350) return; // (one tap, one press: Pause must never be Pause and Go on)
+    beltAt = t;
+    beltHit = { id, at: t };
+    const go = isPlaying() || isWaiting() || !!goAt; // (then the song goes on once the piano is set)
+    if (id === '#go' || id === '#menu') pressDock(id);
+    else if (id === '#sound') (moving = moving && row2 === 'sound' ? 0 : t), (row2 = 'sound');
+    else if (id === '#s:match') send({ type: 'match' }), (moving = t);
+    else if (id.startsWith('#s:')) send({ type: id.startsWith('#s:bal') ? 'balance' : 'song-late', dir: id.endsWith('+') ? 1 : -1 }), (moving = t);
+    else if (id === '#move' && pianoRoom.pose) (moving = moving && row2 === 'move' ? 0 : t), (row2 = 'move');
+    else if (id === '#hands' || id === '#move') byHand(), (mm.after = go ? 'resume' : null);
+    else if (id === '#set') setUp(), (mm.after = go ? 'resume' : null);
+    else if (id.startsWith('#n:')) pianoRoom.tweak(id.slice(3, -1), id.endsWith('+') ? 1 : -1), (moving = performance.now());
+  }
+  /** The floating buttons there are now: the bar at the piano, else the two by the highway. */
+  let dock = pill;
+  function useDock(m) {
+    if (m === dock) return;
+    dock = m;
+    m.add(bars.dock.seen);
+    if (carry && carry.what === 'dock') carry = null;
+  }
+  const dockSize = () => (dock === belt ? [BAR_WIDE, BAR_TALL / 2, BAR_TALL / 2 - BAR_TALL * (moving ? 2 : 1)] : [DOCK_W, DOCK_H / 2, -DOCK_H / 2]); // [width, its top, its foot]
+  /** The button of the floating ones at a point of the room, or null. */
+  function dockButton(x, y, z) {
+    dock.worldToLocal(tv.set(x, y, z));
+    if (dock !== belt) return dockAt(tv.x / DOCK_W + 0.5);
+    const b = barButton(beltButtons, tv.x, tv.y);
+    return b && b.id;
+  }
+  const pressFloat = (id) => (dock === belt ? pressBelt(id) : pressDock(id));
   // the same, small, over your wrist when you turn your palm to look at it
   const wristBtn = new THREE.Mesh(new THREE.CircleGeometry(0.024, 32), new THREE.MeshBasicMaterial({ map: (() => {
     const { g, t } = textCanvas(128, 128);
@@ -955,7 +1023,6 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     return { seen, hit, wide };
   };
   const bars = { menu: barOf(menuMesh, 0.13), dock: barOf(pill, 0.08) };
-  bars.dock.seen.position.y = -DOCK_H / 2 - 0.02;
   const usedH = () => (panelHeight(mm) / MH) * MENU_H;
   /** Stands it on its foot, turned to your eyes. */
   function stand() {
@@ -1066,7 +1133,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const len = st && st.song ? st.song.length : 0;
     // (anything but looking round or setting it up means: not that song after all)
     if (quick && (k === 'play' || id === 'nav:resume')) return; // (it starts by itself, once it's open)
-    if (quick && !/^(part|speed.?|sooner|later|bar|back10|fwd10|up|down|scroll|key|lvl|hnd|arr|wait|names|dial|board|sound)$/.test(k)) quick = null;
+    if (quick && !/^(part|speed.?|sooner|later|bar|back10|fwd10|up|down|scroll|key|lvl|hnd|arr|wait|names|dial|board|fall|sound)$/.test(k)) quick = null;
     const speedTo = (s) => send({ type: 'speed', to: Math.round(Math.max(0.25, Math.min(1.5, s)) * 100) / 100 });
     if (k === 'tab') goTo(mm, { tab: v, letters: false, search: false, ...(v === 'place' && pianoOn() ? { placeWhat: 'piano' } : {}) });
     else if (k === 'close') closeMenu();
@@ -1106,10 +1173,11 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       pianoRoom.fine();
       go ? resume() : closeMenu();
     } else if (k === 'checkFix') {
-      const after = mm.after;
+      const after = mm.card ? mm.after : null;
       if (pianoRoom.putBack()) return after === 'resume' ? resume() : closeMenu();
       checkMiss = !pianoRoom.refind();
       if (!checkMiss) showCard('fit', after);
+      else if (mm.card !== 'check') (mm.after = null), byHand(); // (pressed on the Place page: its handles, then)
     }
     else if (k === 'sort') {
       mm.sort = v;
@@ -1173,6 +1241,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     } else if (k === 'resetGuitar') resetGuitar(prefs);
     else if (k === 'resetPiano') resetPiano(prefs), pianoRoom.forget();
     else if (k === 'board') prefs.board = v;
+    else if (k === 'fall') prefs.fall = v;
     else if (k === 'sound') setSound(v);
     else if (PIANO_SET[k]) {
       const ch = getChart();
@@ -1287,7 +1356,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     ball.position.set(0, 0, -0.03);
     ball.visible = false;
     ctrl.add(ball);
-    const p = { i, ctrl, grip, hand, line, dot, ball, shape, source: null, isHand: false, side: 'none', aim: null, buttons: [false, false], stickAt: 0, poked: false, pinch: false, closed: false, gap: 1, opening: false, held: null, rest: 0, rested: false };
+    const p = { i, ctrl, grip, hand, line, dot, ball, shape, source: null, isHand: false, side: 'none', aim: null, buttons: [false, false], stickAt: 0, poked: false, pinch: false, closed: false, gap: 1, opening: false, held: null, rest: 0, rested: false, tap: new Tap() };
     ctrl.addEventListener('connected', (e) => {
       p.source = e.data;
       p.isHand = !!(e.data && e.data.hand);
@@ -1382,7 +1451,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       return Math.abs(tv.x) < w / 2 + 0.035 && tv.y < top + 0.035 && tv.y > foot - 0.06 && tv.z > -0.05 && tv.z < 0.06;
     };
     if (menuMesh.visible && on(menuMesh, MENU_W, MENU_H / 2, MENU_H / 2 - usedH())) return 'menu';
-    if (pill.visible && on(pill, DOCK_W, DOCK_H / 2, -DOCK_H / 2)) return 'dock';
+    if (dock.visible && on(dock, ...dockSize())) return 'dock';
     return null;
   }
   const armOf = (p) => tv2.setFromMatrixPosition(p.ctrl.matrixWorld).distanceTo(headP);
@@ -1391,23 +1460,27 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const what = a ? a.what : nearPanel(p);
     if (!what) return;
     if (carry) putDown();
-    carry = { p, what, at: a ? a.point.toArray() : holdAt(p), far: a ? { d: a.dist, arm: armOf(p) } : null };
+    const at = a ? a.point.toArray() : holdAt(p);
+    // (a pinch on one of the bar's buttons that lets go again right there presses it: see putDown)
+    carry = { p, what, at, far: a ? { d: a.dist, arm: armOf(p) } : null, tap: !a && what === 'dock' && dock === belt && !p.tap.done ? { id: dockButton(...at), from: [...at], t: performance.now() } : null };
   }
   /** Let go: it stays there, and opens there from now on. */
   function putDown() {
-    const { p, what } = carry;
+    const { p, what, tap, at } = carry;
     carry = null;
     // (the finger that let go is still at the panel: it presses nothing until it has been away)
     p.poked = p.rested = true;
     p.rest = performance.now();
+    p.tap.spent();
+    if (tap && tap.id && p.rest - tap.t < 450 && Math.hypot(at[0] - tap.from[0], at[1] - tap.from[1], at[2] - tap.from[2]) < 0.025) return pressBelt(tap.id);
     if (what === 'menu') {
       const [from, there] = placeFrom();
       const { x, y, z } = relative(there, { x: menuFoot.x, y: menuFoot.y, z: menuFoot.z, yaw: 0 });
       prefs.put.menu[from] = { x, y, z };
     } else if (pianoOn()) {
-      pill.getWorldPosition(tv);
+      belt.getWorldPosition(tv);
       const { x, y, z } = relative({ ...pianoAt, scale: 1 }, { x: tv.x, y: tv.y, z: tv.z, yaw: 0 });
-      prefs.put.dock.piano = dockSpot = { x, y, z };
+      prefs.put.dock.bar = dockSpot = { x, y, z };
     } else prefs.put.dock.room = { x: pill.position.x, y: pill.position.y, z: pill.position.z };
     savePrefs();
   }
@@ -1422,7 +1495,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
         tv.set(0, 0, -1).applyMatrix4(tmpM).multiplyScalar(reel(far.d, far.arm, armOf(p)));
         to = tv.add(tv2.setFromMatrixPosition(p.ctrl.matrixWorld)).toArray();
       }
-      const there = what === 'menu' ? menuMesh.visible : pill.visible;
+      const there = what === 'menu' ? menuMesh.visible : dock.visible;
       if (!to || !there) putDown();
       else if (!far && p.opening) carry.at = to;
       else {
@@ -1433,14 +1506,15 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
           if (tv.copy(menuFoot).add(by).distanceTo(headP) > 0.2) menuFoot.copy(tv); // (never into your face)
           stand();
         } else {
-          pill.getWorldPosition(tv).add(by);
-          if (tv.distanceTo(headP) > 0.2) pill.position.copy(base.worldToLocal(tv));
-          pill.lookAt(headP);
+          dock.getWorldPosition(tv).add(by);
+          if (tv.distanceTo(headP) > 0.2) dock.position.copy(base.worldToLocal(tv));
+          dock.lookAt(headP);
         }
       }
     }
     // the bars: light up when you can take them, white while you hold them
     bars.dock.seen.visible = !playing;
+    bars.dock.seen.position.y = dockSize()[2] - 0.02;
     for (const what of ['menu', 'dock']) {
       const held = !!carry && carry.what === what;
       const near = !held && (hoverId === `#move:${what}` || pointers.some((p) => handData[p.i].on && nearPanel(p) === what));
@@ -1456,7 +1530,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       const d = handData[p.i];
       if (d.on) {
         // (while a song plays with the menu away, a pinch is a pick being held)
-        const pin = (!!at || menuOpen || !playing) && !back.quiet && pinching(d.pts, p.closed);
+        // (the piano's tool bar is out of the way of anything you play: a pinch there counts then, too)
+        const pin = (!!at || menuOpen || !playing || (carry && carry.p === p) || (dock === belt && nearPanel(p) === 'dock')) && !back.quiet && pinching(d.pts, p.closed);
         if (pin && !p.closed) take(p), p.held || (carry && carry.p === p) || lift(p);
         else if (!pin) letGo(p), carry && carry.p === p && !carry.far && putDown();
         p.closed = pin;
@@ -1491,8 +1566,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   function aimRay() {
     targets.length = 0;
     if (menuMesh.visible) targets.push(menuMesh, bars.menu.hit);
-    if (pill.visible) targets.push(pill);
-    if (pill.visible && bars.dock.seen.visible) targets.push(bars.dock.hit);
+    if (dock.visible) targets.push(dock);
+    if (dock.visible && bars.dock.seen.visible) targets.push(bars.dock.hit);
     if (wristBtn.visible) targets.push(wristBtn);
     if (!targets.length) return null;
     // (under a card the rest of the panel is empty: it isn't there)
@@ -1500,7 +1575,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     if (!h) return null;
     hitRes.point.copy(h.point);
     hitRes.dist = h.distance;
-    hitRes.what = h.object === pill || h.object === bars.dock.hit ? 'dock' : h.object === wristBtn ? null : 'menu';
+    hitRes.what = h.object === dock || h.object === bars.dock.hit ? 'dock' : h.object === wristBtn ? null : 'menu';
     hitRes.move = h.object === bars.menu.hit || h.object === bars.dock.hit;
     hitRes.blank = false;
     if (hitRes.move) {
@@ -1512,10 +1587,10 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       hitRes.blank = !b;
       const fx = b ? (h.uv.x * MW - b.x) / b.w : 0;
       hitRes.press = b ? () => act(b.id, fx) : () => {};
-    } else if (h.object === pill) {
-      const id = dockAt(h.uv.x);
+    } else if (h.object === dock) {
+      const id = dockButton(h.point.x, h.point.y, h.point.z);
       hitRes.id = id;
-      hitRes.press = id ? () => pressDock(id) : () => {};
+      hitRes.press = id ? () => pressFloat(id) : () => {};
     } else {
       hitRes.id = '#menu';
       hitRes.press = toggleMenu;
@@ -1544,7 +1619,14 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   }
   /** A fingertip on the floating buttons: it has to rest there, longer while a song plays (a low note is close by). */
   function pokeDock(p, tip, wall, playing) {
-    if (!pill.visible) return (p.rest = 0), null;
+    if (!dock.visible) return (p.rest = 0), p.tap.clear(), null;
+    if (dock === belt) {
+      // a tap is enough here: nothing you play comes near it
+      belt.worldToLocal(tv.set(tip[0], tip[1], tip[2]));
+      const b = barButton(beltButtons, tv.x, tv.y);
+      if (p.tap.step(b, tv.x, tv.y, tv.z, wall)) pressBelt(b.id);
+      return b && tv.z < 0.07 && tv.z > -0.05 ? b.id : null;
+    }
     tv.set(tip[0], tip[1], tip[2]);
     pill.worldToLocal(tv);
     const id = Math.abs(tv.x) < DOCK_W / 2 && Math.abs(tv.y) < DOCK_H / 2 && Math.abs(tv.z) < 0.025 ? dockAt(tv.x / DOCK_W + 0.5) : null;
@@ -1686,7 +1768,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       // the controller drawn when there's no hand
       p.shape.visible = !!(live && !p.isHand);
       let a = null;
-      if (live && !back.quiet && (menuOpen || !playing || !p.isHand)) a = aim(p);
+      if (live && !back.quiet && (menuOpen || !playing || !p.isHand || dock === belt)) a = aim(p);
       const d = handData[p.i];
       let poked = null;
       // (thumb and finger together take hold of a panel; a finger alone presses)
@@ -1701,7 +1783,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
         tip[0] = d.pts[INDEX_TIP * 3];
         tip[1] = d.pts[INDEX_TIP * 3 + 1];
         tip[2] = d.pts[INDEX_TIP * 3 + 2];
-        poked = holding && !playing ? null : pokeDock(p, tip, wall, playing);
+        // (at the bar a curled finger may well touch the thumb: it still presses, unless that hand holds something)
+        poked = (dock === belt ? p.held || p.closed : holding && !playing) ? null : pokeDock(p, tip, wall, playing);
       }
       p.ball.visible = !!(live && !p.isHand && (mm.card === 'mark' || lining()));
       if (poked) hov = poked;
@@ -1816,7 +1899,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
    */
   let sure = false; // the headset has known where it is, this session
   let blindAt = 0; // since when it doesn't
-  let doubted = null;
+  let doubted = false; // it has been said, since you came in (or came back)
   function roomNow(p, dt, wall, xr) {
     const inVr = renderer.xr.isPresenting;
     const ref = inVr ? renderer.xr.getReferenceSpace() : null;
@@ -1852,16 +1935,19 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       if (what === 'pause') stopSong();
       if (what === 'card' || what === 'back') comeHere();
       // nothing was playing: whatever you had open is in front of you again, or else the way to go on
-      if (what === 'back' && !(p && pianoRoom.unsure) && !isPlaying() && !openSoon) menuOpen ? ((moved = false), openPanel()) : (getState() || {}).song ? showCard('back', 'resume') : openMenu();
-      if (what === 'card' && !(p && pianoRoom.unsure)) showCard('back', 'resume');
-      else if (what === 'card') doubted = null;
-      if (!p || !pianoRoom.unsure) doubted = null;
-      else if (!back.quiet && doubted !== pianoRoom.unsure && mm.card !== 'mark' && !lining()) {
-        doubted = pianoRoom.unsure;
-        const go = isPlaying() || !!goAt || what === 'card';
-        stopSong();
+      if (what === 'card' || what === 'back') doubted = false;
+      // 4.63.1 (the user: “it asks me every few seconds… NO, let me play!”): your fingers landing beside the keys raise no
+      // question, and nothing is ever asked over a song you're in. The one question left is the headset's own doubt about
+      // the room, when you've just come in or come back; the tool bar puts the rest right
+      const going = isPlaying() || isWaiting() || !!goAt;
+      const ask = !!p && pianoRoom.unsure === 'room' && !doubted && !going;
+      if (going && pianoRoom.unsure) doubted = true;
+      if (what === 'back' && !ask && !isPlaying() && !openSoon) menuOpen ? ((moved = false), openPanel()) : (getState() || {}).song ? showCard('back', 'resume') : openMenu();
+      if (what === 'card' && !ask) showCard('back', 'resume');
+      if (ask && !back.quiet && mm.card !== 'mark' && !lining()) {
+        doubted = true;
         checkMiss = false;
-        showCard('check', go ? 'resume' : null);
+        showCard('check', what === 'card' || (menuOpen && mm.card === 'back' && mm.after === 'resume') ? 'resume' : null);
       }
     }
     if (linkAt && wall >= linkAt) {
@@ -1908,7 +1994,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     pianoReal = passthrough || sessionMode === 'immersive-ar';
     piano.view.visible = pianoReal && !passthrough;
     const o = p.opts || {};
-    const setting = ['mark', 'fit', 'check'].includes(is.state);
+    // (in doubt, the outline shows only beside its question or on the Place page: never over a song you're playing)
+    const setting = ['mark', 'fit'].includes(is.state) || (!!moving && row2 === 'move' && !menuOpen) || (is.state === 'check' && menuOpen && (mm.card === 'check' || (!mm.card && mm.tab === 'place')));
     piano.update(p, now, {
       dt,
       wall,
@@ -1919,6 +2006,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       quiet: (pianoReal && !found && !(st && st.playing)) || is.state === 'mark',
       clear: passthrough,
       lean: LEANS[prefs.board] || LEANS.lean,
+      fall: FALLS[prefs.fall] || FALLS.normal,
       names: o.names !== false,
       outline: found && setting ? pianoRoom.keys || [p.lo, p.hi] : null,
     });
@@ -1951,24 +2039,26 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     piano.words(say.look !== undefined ? null : lines, now - wordsLate(st));
     // the floating buttons
     if (!menuOpen) {
-      // 4.62.1: by you, not off the piano's far end: an arm's bend away to your left, just under your eyes, clear of your
-      // hands and of the notes. It only comes along when you've really moved
+      // 4.63.1: the tool bar, at your waist: along the front of the keys and under it, turned up to your eyes. It only
+      // comes along when you've really moved
       const me = relative({ ...at, scale: 1 }, { x: headP.x, y: headP.y, z: headP.z, yaw: 0 });
-      const want = { x: me.x - 0.33, y: Math.max(0.28, me.y - 0.04), z: me.z - 0.33 };
-      const put = prefs.put.dock.piano;
+      const want = { x: Math.max(-BAR_SPOT.side, Math.min(BAR_SPOT.side, me.x)), y: BAR_SPOT.y, z: BAR_SPOT.z };
+      const put = prefs.put.dock.bar;
       if (put && Math.hypot(put.x - me.x, put.y - me.y, put.z - me.z) < 1.2) dockSpot = put; // (where you put them)
       else if (!dockSpot || Math.hypot(want.x - dockSpot.x, want.y - dockSpot.y, want.z - dockSpot.z) > 0.2) dockSpot = want;
       const m = compose({ ...at, scale: 1 }, { ...dockSpot, yaw: 0 });
       base.worldToLocal(tv.set(m.x, m.y, m.z));
-      if (carry && carry.what === 'dock') pillMoved = true; // (in your hand)
-      else pillMoved ? pill.position.lerp(tv, 1 - Math.exp(-dt / 0.2)) : pill.position.copy(tv);
-      pill.scale.setScalar(0.72);
-      pill.lookAt(headP);
-      pillMoved = true;
+      if (!(carry && carry.what === 'dock')) {
+        beltPut ? belt.position.lerp(tv, 1 - Math.exp(-dt / 0.2)) : belt.position.copy(tv);
+        const up = Math.atan2(me.y - dockSpot.y, Math.max(0.05, me.z - dockSpot.z));
+        if (dockSpot === put) belt.lookAt(headP);
+        else belt.rotation.set(-Math.max(0.4, Math.min(1.25, up)), at.yaw - base.rotation.y, 0);
+      }
+      beltPut = true;
     }
   }
-  let pillMoved = false;
-  let dockSpot = null; // where they float, from the piano
+  let beltPut = false; // it stands somewhere already: from there it glides
+  let dockSpot = null; // where it stands, from the piano
 
   function frame(_, xr) {
     const wall = performance.now();
@@ -1985,7 +2075,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const sung = show && !!(ch.lyrics && ch.lyrics.length);
     if (sung !== hasWords) (hasWords = sung), place();
     lyricMesh.visible = sung && lyricPane.update(ch.lyrics, now - wordsLate(st));
-    if (!onPiano && pillMoved) (pillMoved = false), place();
+    useDock(onPiano ? belt : pill);
+    if (!onPiano) (beltPut = false), (moving = 0);
     setVenue((ch && ch.venue) || 'warehouse');
     venue.visible = !passthrough;
     // follow the hand along the neck, smoothly
@@ -2232,8 +2323,10 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     // nothing of ours over the headset's own menu, nor in the first moment back
     menuMesh.visible = menuOpen && !back.quiet;
     dockIs = !(st && st.song) ? 'none' : playing || goAt || isWaiting() ? 'going' : 'stopped';
-    pill.visible = !menuOpen && !back.quiet && (onPiano || dockIs !== 'going' || !!goAt);
+    pill.visible = !menuOpen && !back.quiet && !onPiano && (dockIs !== 'going' || !!goAt);
+    belt.visible = !menuOpen && !back.quiet && onPiano;
     if (pill.visible) drawDock(!(st && st.pos > 0.5));
+    if (belt.visible) drawBelt(!(st && st.pos > 0.5), wall);
     const bright = menuOpen || !playing || matchUntil;
     // (at the piano it's your real hands you see, in front of everything)
     handsView.update(handData, bright ? 0.9 : HAND_LEVEL[prefs.hands] || 0.38, dt, pianoReal);
@@ -2446,8 +2539,9 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
         send({ type: 'vr', on: false });
         back.clear();
         space.away();
-        asked = false;
+        asked = doubted = false;
         dockSpot = null;
+        moving = 0;
         sure = false;
         blindAt = goAt = 0;
         session = null;
