@@ -159,7 +159,7 @@ export function draw(g, buttons, { hover = null, hit = null } = {}) {
     }
     g.fillStyle = warm ? '#21170a' : '#eceef6';
     g.font = `800 ${b.again ? 25 : 31}px Archivo, system-ui, sans-serif`;
-    g.fillText(b.label, cx, b.y + 100, b.w - 18);
+    g.fillText(b.label, cx, b.y + 100, b.w - 30);
   }
 }
 /** A dot for every press it needs, lit as they come. */
@@ -195,7 +195,7 @@ function icon(g, name, x, y, ink) {
   if (name === 'pause') g.fillRect(-18, -24, 13, 48), g.fillRect(5, -24, 13, 48);
   else if (name === 'play') g.beginPath(), g.moveTo(-17, -26), g.lineTo(26, 0), g.lineTo(-17, 26), g.closePath(), g.fill();
   else if (name === 'menu') for (const k of [-20, -3, 14]) g.fillRect(-25, k, 50, 8);
-  else if (name === 'move') for (const r of [0, 1, 2, 3]) arrow(Math.cos((r * Math.PI) / 2) * 15, Math.sin((r * Math.PI) / 2) * 15, 14, (r * Math.PI) / 2);
+  else if (name === 'move') for (const [a, b] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) path([0, 0], [a * 31, b * 31]), path([a * 22 - b * 9, b * 22 + a * 9], [a * 31, b * 31], [a * 22 + b * 9, b * 22 - a * 9]);
   else if (name === 'hands') {
     // two balls on a bar: the handles over the piano's ends
     path([-32, 0], [32, 0]);

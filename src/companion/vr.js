@@ -838,7 +838,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   let moving = 0; // Sound's or Move's row is there, and when it was last used
   let row2 = 'move'; // which of the two
   function drawBelt(first, wall) {
-    const mix = st && st.mix;
+    const mix = (getState() || {}).mix;
     const po = mix && getChart()?.piano?.opts;
     if (po) po.volume = mix.piano; // (the Piano page's own dial follows)
     if (mix && mix.match && moving && row2 === 'sound') moving = wall; // (it stays while you press along)
@@ -2406,6 +2406,17 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       barAt: (what) => bars[what].seen.getWorldPosition(new THREE.Vector3()).toArray(),
       get held() {
         return carry && carry.what;
+      },
+      /** The tool bar's buttons, and where one is in the room (its middle), for tests. */
+      get tools() {
+        return belt.visible ? beltButtons.map((b) => b.id) : [];
+      },
+      toolAt(id) {
+        const b = beltButtons.find((x) => x.id === id);
+        if (!b || !belt.visible) return null;
+        belt.updateWorldMatrix(true, false);
+        const p = belt.localToWorld(new THREE.Vector3((b.x + b.w / 2 - BAR_W / 2) * (BAR_WIDE / BAR_W), BAR_TALL / 2 - (b.y + b.h / 2) * (BAR_WIDE / BAR_W), 0));
+        return { at: p.toArray(), facing: new THREE.Vector3(0, 0, 1).transformDirection(belt.matrixWorld).toArray() };
       },
       /** Where a button is in the room (its middle), for tests. */
       pointOf(id) {
