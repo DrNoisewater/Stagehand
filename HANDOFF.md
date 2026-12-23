@@ -56,8 +56,11 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 - **No questions over a song** (`roomNow` in `vr.js`): your fingers never raise one. The only one left is the headset's own doubt about the room, once, when you come in or come back, never while a song plays. The Place page offers “Put it on my keys” when your fingers say it's off.
 - **The notes** (`LEANS`, `FALLS` in `pianovr.js`): 8° up from the keys (was 20°) and longer; the old slope is “Sloped”. 0.18 m/s (was 0.28); new line “Coming at you”: Slow, Normal, Fast. Short notes squeeze their name to fit.
 - **Tool bar** (`toolbar.js`): Pause, Menu, Move, Handles, Recalibrate, under the front of the keys. A tap or a pinch presses; a hand going past doesn't. Move: 3 mm steps, held to repeat, while the song plays, still locked (`tweak` in `pianoroom.js`). Pinch the line under it to put it elsewhere (kept in `put.dock.bar`).
-**Checked:** `test/companion-toolbar.test.mjs`, `companion-room`, `-vr`, `-find`, `-playing`. **Not run:** the pretend Quest (`companion-grab.js`, changed for the bar, ~30 s): the bar has never been drawn yet.
-**Ask the user:** is the bar where a hand finds it; flat and slow enough; does Pause take every tap.
+- **Then asked:** music out of the piano's own speakers was out of step with their playing, and no way to make the piano a little louder over it. **Found:** speakers can be late without telling Windows (Bluetooth above all), and with the piano making its own sound nothing offered was able to change the balance.
+- **Late speakers** (`songsync.js`, pure part `songlag.js`): kept per speaker (`engine.lag`), the notes wait for the music on the PC and in the headset. **Match**: beats out of the song's speakers, any key pressed with each, six that agree set it. By hand in 10 ms steps.
+- **Piano louder / Song louder**: one press, always does something (a piano with its own sound: the song comes down). Mixer on the PC, new **Sound** on the headset's tool bar.
+**Checked:** `test/songlag.test.mjs`, `test/companion-toolbar.test.mjs`, `companion-room`, `-vr`, `-find`, `-playing`. **Not run:** the pretend Quest (`companion-grab.js`, changed for the bar, ~30 s): the bar has never been drawn yet.
+**Ask the user:** how the music gets to the piano (Bluetooth, USB, cable), and is it in step after Match; is the bar where a hand finds it; flat and slow enough; does Pause take every tap.
 
 ### 4.63.0 — Sheet music shows again, the right icon, search and coming back in VR (2026-12-22)
 

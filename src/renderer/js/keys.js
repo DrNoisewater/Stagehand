@@ -18,6 +18,7 @@ import { want } from './pick.js';
 import { h, icon, showMenu, stemsLeft, toast } from './ui.js';
 import { keyboard } from './midi.js';
 import { pianoSound, SOUNDS, FUNNY, SOUND_GROUPS } from './pianosound.js';
+import { songSync } from './songsync.js';
 import { pianoDials } from './pianotone.js';
 import { hasPitch } from './sing.js';
 import { bassFromStem } from './piano-bass.js';
@@ -1205,7 +1206,7 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
 
   // ------------------------------------------------------- your keys --
   keyboard.addEventListener('note', (e) => {
-    if (!live() || !S.judge) return;
+    if (!live() || !S.judge || songSync.tapping) return;
     // when the key went down, in song time (on the clock the notes are drawn by)
     // 4.18: counted from the moment the key moved, not from the last picture drawn (a busy PC draws
     // late, and a press between two pictures was timed as if it came with the first)

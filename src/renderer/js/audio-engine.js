@@ -117,6 +117,7 @@ export class AudioEngine extends EventTarget {
     this.nativeName = '';
     // 4.58: the song in the Quest headset's speakers instead: { onSong(samples, time), delay (s) }, or null
     this.headset = null;
+    this.lag = 0; // 4.63.1: seconds the speakers themselves are late, that nothing tells us (songsync.js)
     this.tap = null;
     this.relayPort = null;
     this.relayMode = (() => {
@@ -145,9 +146,9 @@ export class AudioEngine extends EventTarget {
     this.dispatchEvent(new Event('sink'));
   }
 
-  /** How much later than usual everything is heard: on its way through the native engine, or to the headset. */
+  /** How much later than usual everything is heard: on its way through the native engine, or to the headset; and late speakers. */
   get extraLatency() {
-    return this.headset ? this.headset.delay : this._nativeLag;
+    return (this.headset ? this.headset.delay : this._nativeLag) + this.lag;
   }
   set extraLatency(sec) {
     this._nativeLag = sec;
@@ -160,12 +161,12 @@ export class AudioEngine extends EventTarget {
     if (was !== !!to) await this._applyRoute();
     this.dispatchEvent(new Event('route'));
   }
-  /** When a piece of the song made at `time` (the player's clock) is due to be heard: ms on performance.now()'s clock. */
+  /** When a piece of the song made at `time` (the player's clock) is due at the speakers: ms on performance.now()'s clock (theirs may be later still: lag). */
   heardAt(time) {
     const ts = this.ctx.getOutputTimestamp ? this.ctx.getOutputTimestamp() : null;
     const now = performance.now();
     const at = ts && ts.contextTime > 0 && ts.performanceTime > 0 ? ts.performanceTime + (time - ts.contextTime) * 1000 : now + (time - this.ctx.currentTime) * 1000;
-    return at + this.extraLatency * 1000;
+    return at + (this.extraLatency - this.lag) * 1000;
   }
 
   async _applyRoute() {

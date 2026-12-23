@@ -12,6 +12,7 @@ import { clampSpeed } from './speed.js';
 import { keyboard } from './midi.js';
 import { headSound } from './headsound.js';
 import { pianoSound } from './pianosound.js';
+import { songSync } from './songsync.js';
 import { pieces, playPiece } from './pieces.js';
 import { lyricsLate } from './lyricstage.js';
 
@@ -67,6 +68,14 @@ const pianoScore = () => {
   return { ...(k.score() || { acc: 0, streak: 0, judged: 0 }), waiting: k.waiting() };
 };
 
+/** 4.63.1: how loud the song and the piano are, how late the song is, and how Match is going (the bar at the waist). */
+const mixNow = () => {
+  const k = HW() && HW().keys;
+  if (!k || !k.active) return undefined;
+  const m = songSync.match;
+  return { ...songSync.levels(), ms: songSync.ms, match: m ? { step: m.step, n: m.n, of: m.of } : null };
+};
+
 /** 4.62: the time the PC scores the piano in runs a little apart from the song's (its picture's): by how much, in s. */
 let lagNow = 0;
 function pianoLag(engine) {
@@ -93,6 +102,7 @@ function snapshot() {
     partId: song ? partNow() : null,
     sound: headSound.want ? 'headset' : 'pc',
     pscore: pianoScore(),
+    mix: mixNow(),
     lag: pianoLag(engine),
     at: now(),
   };
@@ -251,7 +261,7 @@ function tick() {
   const p = sent;
   // while paused, only when something changed (a seek, a new song) or once a second
   const moved = p && p.playing && s.playing ? Math.abs(s.pos - (p.pos + ((s.at - p.at) / 1000) * p.speed)) > 0.002 : true;
-  const changed = !p || s.playing || p.playing !== s.playing || (p.song && p.song.id) !== (s.song && s.song.id) || Math.abs(p.pos - s.pos) > 0.01 || p.phase !== s.phase || p.part !== s.part || p.partId !== s.partId || !!s.parts || p.notice !== s.notice || p.speed !== s.speed || p.sound !== s.sound || (p.pscore || {}).streak !== (s.pscore || {}).streak || (p.pscore || {}).waiting !== (s.pscore || {}).waiting || s.at - p.at > 1000;
+  const changed = !p || s.playing || p.playing !== s.playing || (p.song && p.song.id) !== (s.song && s.song.id) || Math.abs(p.pos - s.pos) > 0.01 || p.phase !== s.phase || p.part !== s.part || p.partId !== s.partId || !!s.parts || p.notice !== s.notice || p.speed !== s.speed || p.sound !== s.sound || JSON.stringify(p.mix) !== JSON.stringify(s.mix) || (p.pscore || {}).streak !== (s.pscore || {}).streak || (p.pscore || {}).waiting !== (s.pscore || {}).waiting || s.at - p.at > 1000;
   if (changed || moved || heard.length || (jn && ((jn.ev && jn.ev.length) || jn.reset || jn.off || !p || !p.judge || p.judge.streak !== jn.streak))) {
     sent = s;
     try {
@@ -358,6 +368,9 @@ async function command(c) {
   if (c.type === 'part') return switchPart(c.id);
   if (c.type === 'sound') return headSound.set(c.to);
   if (c.type === 'sound-late') return headSound.late();
+  if (c.type === 'balance') return songSync.balance(c.dir);
+  if (c.type === 'song-late') return songSync.nudge(c.dir);
+  if (c.type === 'match') return songSync.start();
   if (c.type === 'piano-set' && c.k === 'volume') return pianoSound.setVolume(Math.max(0, Math.min(1, Number(c.v) || 0)));
   if (c.type === 'piano-set' && (c.k === 'lows' || c.k === 'highs')) return pianoSound.setTone({ [c.k]: Math.max(-1, Math.min(1, Number(c.v) || 0)) });
   if (c.type === 'piano-set' && HW() && HW().keys) return HW().keys.control(c.k, c.v);

@@ -20,10 +20,10 @@ function go(tap, buttons, path, ms, t0 = 0) {
 }
 
 test('every button is big enough for a finger, on the bar, clear of the others, and hit in its middle', () => {
-  for (const o of [{}, { going: true }, { open: true }, { going: true, open: true }]) {
+  for (const o of [{}, { going: true }, { open: 'move' }, { going: true, open: 'move' }, { open: 'sound' }, { open: 'sound', mix: { song: 0.8, piano: 0.5, ms: 180 } }, { open: 'sound', mix: { match: { step: 'tap', n: 2, of: 6 } } }]) {
     const list = layout(o);
-    assert.deepEqual(list.slice(0, 5).map((b) => b.id), ['#go', '#menu', '#move', '#hands', '#set']);
-    assert.equal(list.length, o.open ? 5 + STEPS.length : 5);
+    assert.deepEqual(list.slice(0, 6).map((b) => b.id), ['#go', '#menu', '#sound', '#move', '#hands', '#set']);
+    assert.equal(list.length, 6 + (o.open === 'move' ? STEPS.length : !o.open ? 0 : o.mix && o.mix.match ? 2 : 5));
     for (const b of list) {
       assert.ok(Math.min(b.w, b.h) * PX > 0.045, `${b.id} ${(b.w * PX * 100).toFixed(1)} cm`);
       assert.ok(b.x >= 0 && b.x + b.w <= W + 1e-6 && b.y >= 0 && b.y + b.h <= ROW * 2);
@@ -44,7 +44,7 @@ test('Pause: a quick tap presses it, once, and again once the finger has been aw
 });
 
 test('a hand going past to your lap presses nothing; one that comes to rest there does', () => {
-  const list = layout({ going: true, open: true });
+  const list = layout({ going: true, open: 'move' });
   for (const b of list) {
     const [x] = mid(b);
     assert.deepEqual(go(new Tap(), list, [[x, 0.12, 0.05], [x, -0.2, -0.03]], 350), [], b.id);
@@ -57,7 +57,7 @@ test('a hand going past to your lap presses nothing; one that comes to rest ther
 });
 
 test('a step held repeats; a finger that held something presses nothing until it has been away', () => {
-  const list = layout({ open: true });
+  const list = layout({ open: 'move' });
   const b = list.find((k) => k.id === '#n:x+');
   const [x, y] = mid(b);
   const got = go(new Tap(), list, [[x, y, 0.06], [x, y, 0], [x, y, 0], [x, y, 0], [x, y, 0]], 2000);

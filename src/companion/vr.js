@@ -818,7 +818,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   /** Which of its buttons a place along it is (0–1), or null. */
   const dockAt = (u) => (u < 0.49 ? (dockIs === 'none' ? null : '#go') : u > 0.51 && dockIs !== 'going' ? '#menu' : null);
   const pressDock = (id) => (id === '#menu' || (!isPlaying() && isWaiting()) ? toggleMenu() : dockIs === 'going' ? stopSong() : resume());
-  // 4.63.1: at the piano: the tool bar at your waist, in front of the keys (toolbar.js). Its second row is there while Move is on
+  // 4.63.1: at the piano: the tool bar at your waist, in front of the keys (toolbar.js). Its second row is there while Sound or Move is on
   const barTex = textCanvas(BAR_W, BAR_ROW * 2);
   const barShape = (rows) => {
     const geo = new THREE.PlaneGeometry(BAR_WIDE, BAR_TALL * rows).translate(0, (-BAR_TALL * (rows - 1)) / 2, 0); // (the first row stays where it is)
@@ -835,12 +835,17 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   let beltSig = '';
   let beltHit = null; // { id, at }: the button just pressed, lit for a moment
   let beltAt = 0;
-  let moving = 0; // Move is on, and when it was last used
+  let moving = 0; // Sound's or Move's row is there, and when it was last used
+  let row2 = 'move'; // which of the two
   function drawBelt(first, wall) {
+    const mix = st && st.mix;
+    const po = mix && getChart()?.piano?.opts;
+    if (po) po.volume = mix.piano; // (the Piano page's own dial follows)
+    if (mix && mix.match && moving && row2 === 'sound') moving = wall; // (it stays while you press along)
     if (moving && wall - moving > BAR_IDLE) moving = 0;
     if (beltHit && wall - beltHit.at > 160) beltHit = null;
-    const o = { going: dockIs === 'going', first, open: !!moving };
-    const sig = `${o.going}|${first}|${o.open}|${hoverId}|${beltHit && beltHit.id}`;
+    const o = { going: dockIs === 'going', first, open: moving ? row2 : '', mix: mix || undefined };
+    const sig = `${o.going}|${first}|${o.open}|${hoverId}|${beltHit && beltHit.id}|${o.open === 'sound' ? JSON.stringify(mix) : ''}`;
     if (sig === beltSig) return;
     beltSig = sig;
     beltButtons = barLayout(o);
@@ -850,12 +855,16 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   }
   function pressBelt(id) {
     const t = performance.now();
-    if (!id.startsWith('#n:') && t - beltAt < 350) return; // (one tap, one press: Pause must never be Pause and Go on)
+    if (id === '#s:info') return;
+    if (!/^#(n|s):/.test(id) && t - beltAt < 350) return; // (one tap, one press: Pause must never be Pause and Go on)
     beltAt = t;
     beltHit = { id, at: t };
     const go = isPlaying() || isWaiting() || !!goAt; // (then the song goes on once the piano is set)
     if (id === '#go' || id === '#menu') pressDock(id);
-    else if (id === '#move' && pianoRoom.pose) moving = moving ? 0 : performance.now();
+    else if (id === '#sound') (moving = moving && row2 === 'sound' ? 0 : t), (row2 = 'sound');
+    else if (id === '#s:match') send({ type: 'match' }), (moving = t);
+    else if (id.startsWith('#s:')) send({ type: id.startsWith('#s:bal') ? 'balance' : 'song-late', dir: id.endsWith('+') ? 1 : -1 }), (moving = t);
+    else if (id === '#move' && pianoRoom.pose) (moving = moving && row2 === 'move' ? 0 : t), (row2 = 'move');
     else if (id === '#hands' || id === '#move') byHand(), (mm.after = go ? 'resume' : null);
     else if (id === '#set') setUp(), (mm.after = go ? 'resume' : null);
     else if (id.startsWith('#n:')) pianoRoom.tweak(id.slice(3, -1), id.endsWith('+') ? 1 : -1), (moving = performance.now());
@@ -1986,7 +1995,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     piano.view.visible = pianoReal && !passthrough;
     const o = p.opts || {};
     // (in doubt, the outline shows only beside its question or on the Place page: never over a song you're playing)
-    const setting = ['mark', 'fit'].includes(is.state) || (!!moving && !menuOpen) || (is.state === 'check' && menuOpen && (mm.card === 'check' || (!mm.card && mm.tab === 'place')));
+    const setting = ['mark', 'fit'].includes(is.state) || (!!moving && row2 === 'move' && !menuOpen) || (is.state === 'check' && menuOpen && (mm.card === 'check' || (!mm.card && mm.tab === 'place')));
     piano.update(p, now, {
       dt,
       wall,
