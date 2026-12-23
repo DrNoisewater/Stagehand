@@ -743,6 +743,10 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   function quickNow(wall) {
     const st = getState();
     const here = st && st.song && st.song.id === quick.id;
+    const ch = getChart();
+    const its = ch && ch.song === quick.id;
+    // its piano part is still being written: however long that takes, the song starts when it's done
+    if (here && !st.playing && st.phase !== 'error' && its && ch.piano && ch.piano.writing) return void (quick.at = wall);
     if (wall - quick.at > QUICK || (here && (st.playing || (st.phase === 'error' && wall - quick.at > 1500)))) {
       quick = null;
       menuSig = '';
@@ -750,9 +754,6 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     }
     if (!here || st.phase !== 'ready' || back.quiet || linkGone) return;
     if (!quick.ready) quick.ready = wall;
-    const ch = getChart();
-    const its = ch && ch.song === quick.id;
-    if (its && ch.piano && ch.piano.writing) return; // (its piano part is still being written)
     if (wall - quick.ready < (its ? 300 : 4000)) return;
     const { pos } = quick;
     quick = null;
@@ -1082,7 +1083,12 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     } else if (k === 'here') recenter();
     else if (id === 'card:menu') openMenu('play');
     else if (id === 'card:back') pianoRoom.marker && pianoRoom.marker.low ? pianoRoom.marker.back() : ((pianoRoom.marker = null), pianoRoom.cancel(), closeMenu());
-    else if (id === 'card:cancel') pianoRoom.cancel(), closeMenu();
+    else if (id === 'card:cancel') {
+      // (Not now, after ▶: the song you picked still starts)
+      const go = mm.after === 'resume';
+      pianoRoom.cancel();
+      go ? resume() : closeMenu();
+    }
     else if (k === 'setupPiano') pianoRoom.state === 'settle' ? (pianoRoom.move(), showCard('fit')) : setUp();
     else if (k === 'movePiano') stopSong(), pianoRoom.move(), showCard('fit');
     else if (k === 'byHand') byHand();
@@ -1836,7 +1842,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     // six notes landed on their keys: locked, nothing to press
     if (lining() && pianoRoom.locked) lockPiano();
     // last time's spot didn't come back (or it was never set up): that comes first, once
-    const now = p && inVr && !openSoon && !asked && !menuOpen && !back.quiet && !isPlaying() && !goAt && !p.writing ? pianoIs().state : '';
+    const now = p && inVr && !openSoon && !quick && !asked && !menuOpen && !back.quiet && !isPlaying() && !goAt && !p.writing ? pianoIs().state : '';
     if (now === 'look' || now === 'hands') setUp();
     if (reopen) (reopen = false), menuOpen && openPanel();
     // coming back to the song, or the piano in doubt: one card, never two

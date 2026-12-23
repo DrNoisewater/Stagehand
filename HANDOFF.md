@@ -47,7 +47,7 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
-### Not released yet (after 4.62.1) — Sheet music shows again, the right taskbar icon, search and coming back in VR (2026-12-22; not tried)
+### 4.63.0 — Sheet music shows again, the right icon, search and coming back in VR (2026-12-22; not released yet, not tried)
 
 **Asked:** no piano songs load or show; the app has the wrong icon. Then: mockups of a new logo before changing it (“this program does so much more now”), a contest between Opus and Sonnet.
 **Found:** `pieces.js` and `piecelisten.js` kept `window.stagehand` itself, so the list came in its envelope and drawing it stopped at “Opening the sheet music…” (every version since 4.61). The Chromium checks' stand-in never had sheet music in it.
@@ -60,9 +60,11 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 - **Coming back:** always one card, brought to where you stand now (`comeHere`). `leftoff.js` keeps the song, the place and the menu's page through a closed page, a slept headset and a restarted PC. Nothing of ours says “Resume” any more (it's “Keep playing”): that word is the Quest's.
 - **One Enter VR on the page.** When the headset closes VR, or its own menu is over it, the page shows one big Back into VR; pressed while VR is still open it closes that one first, so either button works.
 - A link that died without a word (sleep, Wi-Fi) is noticed after 6 s and made again (`dropLink` in `app.js`).
-**VR, checked:** `test/companion-find.test.mjs`; `test/e2e/companion-back.js` in a pretend Quest, all of the above but the piano. No real headset.
+- **At the piano:** ▶ waits however long a part takes to write (it gave up after 45 s); setting the piano up comes first even if you closed the panel meanwhile (the two ways in cancelled each other); Not now there still starts the song.
+**VR, checked:** `test/companion-find.test.mjs`; `test/e2e/companion-back.js` in a pretend Quest, all of the above, piano and sheet music too. No real headset.
 **Ask the user:** are the keys easy to hit with a finger; does the Quest's Resume land on the card every time; after a long break too?
-**Logo:** first round (12) “too silly”. Second round on the same board: no mascots, about playing music many ways, on neutral charcoal because the app's look can be changed. The user picks a letter (A–F). Then: `build/icon.*` and the mark in `index.html`; give the .ico a new file name (Windows remembers the old picture by its path); let Setup put the icon into `Stagehand.exe` itself (it still carries the runtime's own, so old taskbar pins show that): installer change, ask before testing.
+**The program's own icon:** `Stagehand.exe` is Electron's program, renamed, and still had Electron's picture inside (older taskbar pins and the Task Manager show that one). Setup now puts Stagehand's in (`stamp_icon` in `setup.c`): into a copy, read back, then swapped; if a PC won't have it, the program stays as it was. Once per icon (`exe-icon.txt`). Compiled here, not run: GitHub's Windows check runs it (`test-windows.ps1` compares the two icons). The zip install doesn't do it.
+**Logo:** put aside by the user. The favourite, a devil's hand under a holy note, is kept in `docs/logo/` with how it was drawn and what the user said.
 
 ### 4.62.1 — No stutter back at the songs, a ghost that keeps time, a piano you can line up in VR (2026-12-22; not tried)
 

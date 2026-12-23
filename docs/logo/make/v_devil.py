@@ -1,0 +1,16 @@
+# a devil's hand under a holy note
+ground('#4a1a1c','#12080b',.5,.36); rays('#fff3c4',ncx,ncy,.12,.66,24,.62,3,'#ff9a30'); halo_glow('#ffe7a0',ncx,ncy,.20,.62)
+layer(note_n,note_a,['#b07a22','#e6b84e','#fbe6a2','#fffbe8','#ffffff'],ink='#4a2a08',edge=8,hatch=.6,per=10,spec=1,bias=.02,tint=lambda c:c*(1-np.clip((Y/S-ncy)/.32,0,1)[...,None]*np.array([.0,.10,.34],np.float32)))
+hn,ha=load('halo'); halo_glow('#ffd25a',np.nonzero(ha>.5)[1].mean()/S,np.nonzero(ha>.5)[0].mean()/S,.10,.35)
+layer(hn,ha,['#8a4e08','#d08e18','#ffcb48','#ffefae','#ffffff'],ink='#4a2a08',edge=7,hatch=.45,per=9,spec=1)
+R=['#170206','#5a0911','#a81719','#e03c26','#ff9f68']
+an,aa=load('arm'); sk,sa_=load('skin'); sc=noise(30,seed=5,oct=2); vein=1-np.abs(noise(8,seed=9,oct=2))
+layer(bump(an,sc,.08),aa,R,ink='#120104',edge=9,per=12,bias=-.06,spec=.4,speccol='#ffd0a0')
+sk=bump(bump(sk,sc,.08),ss(.6,1.,vein),.10)
+layer(sk,sa_,R,ink='#120104',edge=9,per=12,bias=-.05,fold=3,spec=.7,speccol='#ffe0b0',rim='#fff0b8',rimdir=(-.1,.75))
+palmlines(sa_,.7,'#2a0308')
+cn,ca=load('claws'); under(ca,'#2a0206',4,8,7,.6,sa_); layer(cn,ca,['#050406','#18131b','#3a323e','#8f8286','#fbeedd'],edge=7,per=9,spec=1)
+bn,ba=load('band'); under(ba,'#1a0205',16,4,12,.7,sa_); layer(bn,ba,['#050506','#131216','#26242b','#45404a','#857d8c'],edge=8,per=9,spec=.4,bias=-.08)
+sn,sa=load('studs')
+if not small: layer(sn,sa,['#1a1b20','#5d626e','#aab0bb','#e8ebf0','#ffffff'],edge=6,per=8,hatch=.55)
+add(rgb('#ffe9a8')*np.ones_like(C),.24*(sa_>.5)*np.exp(-(((X-ncx*S)/430)**2+((Y-.60*S)/140)**2)))

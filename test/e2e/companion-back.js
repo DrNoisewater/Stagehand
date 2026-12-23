@@ -1,4 +1,5 @@
 /** Search, one-press play and coming back, in a pretend Quest 3 (IWER, as in companion-grab.js; set up the same way). ~40 s.
+ * With the piano too: a part still being written, a piano not set up yet, sheet music.
  *   IWER=<somewhere>/node_modules/iwer/build/iwer.min.js node test/e2e/companion-back.js <outDir>
  * Writes songs, find, opening, back, offer .png.
  */
@@ -28,12 +29,15 @@ const NAMES = [['Enter Sandman', 'Metallica'], ['Back in Black', 'AC/DC'], ['One
   const cmds = [];
   const st = { song: null, pos: 0, playing: false, phase: null };
   const push = (more = {}) => c.pushState({ ...Object.assign(st, more), speed: 1, at: nowMs(), partId: 'p' });
-  const chart = (id) => c.pushChart({ song: id, part: 'lead', name: 'Lead', strings: 6, tuning: [0, 0, 0, 0, 0, 0], lowTop: true, venue: 'warehouse', length: 200, beats: [], sections: [], anchors: [], targets: [] });
+  const notes = Array.from({ length: 60 }, (_, k) => [1 + k * 0.5, 0.4, 48 + ((k * 5) % 30), k % 2, 80]);
+  const pianoPart = (writing) => ({ key: writing ? 'w' : 'k', lo: 21, hi: 108, level: 'hard', opts: { level: 'hard', hands: 'both', arranger: 'pianist', wait: false, names: true, size: '88', volume: 0.8, lows: 0, highs: 0 }, writing, notes: writing ? [] : notes, keyboard: true, bars: [], chords: [], words: [], pedals: [], colours: { L: '#4aa3ff', R: '#ff9a3c', rainbow: false }, name: 'D major' });
+  let atPiano = null; // the PC's in piano mode: the part it sends along
+  const chart = (id) => c.pushChart({ ...(atPiano && { piano: atPiano }), song: id, part: 'lead', name: 'Lead', strings: 6, tuning: [0, 0, 0, 0, 0, 0], lowTop: true, venue: 'warehouse', length: 200, beats: [], sections: [], anchors: [], targets: [] });
   // a pretend PC: it opens what's picked after a moment, and plays, pauses and jumps when told
   c.on('cmd', (m) => {
     cmds.push({ ...m, t: Date.now() });
     if (m.type === 'pick' && !(st.song && st.song.id === m.id)) {
-      const s = songs.find((x) => x.id === m.id);
+      const s = songs.find((x) => x.id === m.id) || { id: m.id, title: 'Moonlight Sonata', artist: 'Beethoven' };
       push({ song: { id: s.id, title: s.title, artist: s.artist, length: 200 }, pos: 0, playing: false, phase: 'loading' });
       setTimeout(() => (push({ phase: 'ready' }), chart(m.id)), 900);
     } else if (m.type === 'play') push({ playing: true });
@@ -148,6 +152,40 @@ const NAMES = [['Enter Sandman', 'Metallica'], ['Back in Black', 'AC/DC'], ['One
   await press('nav:resume');
   await until(() => st.playing);
   check(got('pick') === picks + 1 && st.song && st.song.id === 's2' && st.pos >= 40 && st.playing, `it opens again and goes on at ${st.pos.toFixed(0)} s`);
+
+  // at the piano: ▶ on a song whose part still has to be written, then on a piece of sheet music
+  atPiano = pianoPart(true);
+  let before = got('play');
+  const closed = () => until(async () => !(await look()).shown); // (the song started and the menu stepped aside)
+  await closed();
+  await S(() => window.__companion.stage.menu.open('songs'));
+  await press('go:s1');
+  await until(() => st.song && st.song.id === 's1' && st.phase === 'ready');
+  await page.waitForTimeout(400);
+  await S(() => window.__companion.stage.menu.close()); // (the panel closed meanwhile)
+  await S(() => (window.__companion.stage.quick.at -= 60000)); // (a minute goes by)
+  await page.waitForTimeout(700);
+  s = await look();
+  check(s.quick === 's1' && got('play') === before, 'its piano part takes a minute to write: ▶ still waits for it');
+  atPiano = pianoPart(false);
+  chart('s1');
+  check(await card('mark'), 'written: no piano set up yet, so that comes first');
+  await press('card:cancel');
+  await until(() => got('play') > before);
+  check(got('play') === before + 1 && st.playing && st.song.id === 's1', 'Not now: the song starts all the same');
+  before = got('play');
+  await closed();
+  await page.waitForTimeout(300);
+  await S(() => window.__companion.stage.menu.open('songs'));
+  await until(() => !st.playing);
+  await press('nav:find');
+  for (const k of 'MOON') await press(`key:${k}`);
+  check(await until(async () => (await look()).ids.includes('go:piece:moon')), 'the search finds the sheet music');
+  await press('go:piece:moon');
+  await page.screenshot({ path: out + '/piece.png' });
+  if (await until(async () => got('play') > before || (await look()).m.card === 'mark')) if (got('play') === before) await press('card:cancel');
+  await until(() => got('play') > before);
+  check(st.playing && st.song.id === 'piece:moon', '▶ on sheet music plays it');
 
   // left on purpose: nothing nags
   await press('exit', 'now');
