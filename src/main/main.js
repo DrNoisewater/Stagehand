@@ -62,6 +62,7 @@ const RENDERER = path.join(__dirname, '..', 'renderer');
 const P2P_SCRIPT = path.join(ROOT, 'engine', 'stagehand_pop2piano.py').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
 const ENGINE_SCRIPT = path.join(ROOT, 'engine', 'stagehand_stems.py').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
 const ICON = path.join(ROOT, 'build', IS_WIN ? 'icon.ico' : 'icon.png');
+const APP_ID = 'app.stagehand.desktop'; // how Windows knows the app on the taskbar
 
 if (process.env.STAGEHAND_HOME) {
   // Isolated profile for tests and portable use.
@@ -453,6 +454,9 @@ function createWindow() {
   display = new Display({ screen, settings, getWin: () => win, send });
   Object.assign(opts, display.windowOptions(st.bounds));
   win = new BrowserWindow(opts);
+  // the taskbar button (and a pin made from it) shows Stagehand's icon, not the one inside the app runtime's own program file
+  if (IS_WIN && opts.icon && /^stagehand\.exe$/i.test(path.basename(process.execPath)))
+    win.setAppDetails({ appId: APP_ID, appIconPath: ICON, appIconIndex: 0, relaunchCommand: `"${process.execPath}"`, relaunchDisplayName: 'Stagehand' });
   win.webContents.on('did-finish-load', () => display.apply());
   // 4.48: the window always shows: when the page is ready, or after 6 s whatever the page is doing
   // (the user once heard the app start but never saw it)
@@ -1401,7 +1405,7 @@ if (FLICKER_FIX === 'layers') {
 
 app.whenReady().then(async () => {
   if (!gotLock) return; // a second copy never starts the sound engine (it would end the first one's)
-  if (IS_WIN) app.setAppUserModelId('app.stagehand.desktop');
+  if (IS_WIN) app.setAppUserModelId(APP_ID);
   Menu.setApplicationMenu(null);
   D = makeDirs();
   for (const d of Object.values(D)) await fsp.mkdir(d, { recursive: true });

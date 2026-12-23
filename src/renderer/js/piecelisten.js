@@ -3,11 +3,11 @@
  * notes running by; a strip along the bottom shows the whole piece, and a click there jumps. One plays at a time, and
  * the keys on the Piano page light up along with it (onKey). Used by pianolibrary.js.
  */
+import { api } from './api.js';
 import { engine } from './stage.js';
 import { pianoSound } from './pianosound.js';
 import { h, toast } from './ui.js';
 
-const api = window.stagehand;
 const AHEAD = 0.45; // seconds of notes handed to the sound path at a time
 const SPAN = 7; // seconds of notes on the card
 let cur = null; // { id, notes, secs, t0 (the audio clock where the piece starts), i, live, down }
