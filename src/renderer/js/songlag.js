@@ -26,6 +26,9 @@ export function lagOf(lates) {
   return near.length >= NEED ? Math.round(near.reduce((s, x) => s + x, 0) / near.length / 5) * 5 : null;
 }
 
+/** What Match keeps. People press a little ahead of a beat, and nobody hears 40 ms: that close, the speakers are on time (a cable). */
+export const settle = (ms) => (ms > -80 && ms < 40 ? 0 : ms);
+
 export const keep = (ms) => Math.max(LIMITS[0], Math.min(LIMITS[1], Math.round(Number(ms) || 0)));
 
 /**

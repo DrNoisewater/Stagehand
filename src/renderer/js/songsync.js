@@ -9,7 +9,7 @@ import { songOut } from './outputs.js';
 import { keyboard } from './midi.js';
 import { pianoSound } from './pianosound.js';
 import { headSound } from './headsound.js';
-import { GAP, NEED, beatOf, lagOf, keep, balanceStep } from './songlag.js';
+import { GAP, NEED, beatOf, lagOf, settle, keep, balanceStep } from './songlag.js';
 
 const KEY = 'stagehand.songLag'; // { a speaker's name: ms }
 const BEATS = 16;
@@ -122,7 +122,7 @@ class SongSync extends EventTarget {
       run.last = b.i;
       run.lates.push(b.late);
       const ms = lagOf(run.lates);
-      if (ms != null) return this._finish('done', ms);
+      if (ms != null) return this._finish('done', settle(ms));
       this.match = { ...this.match, n: Math.min(NEED - 1, run.lates.length) };
       this._say();
     };
@@ -143,7 +143,7 @@ class SongSync extends EventTarget {
     if (ms != null) this.set(ms);
     this.match = { step, n: step === 'done' ? NEED : 0, of: NEED, ms: this.ms };
     this._say();
-    this._end = setTimeout(() => this.stop(), step === 'done' ? 1800 : 3500);
+    this._end = setTimeout(() => this.stop(), step === 'done' && this.ms ? 1800 : 3500);
   }
   /** Away with it; the song goes on if it was playing. */
   stop() {

@@ -32,7 +32,7 @@ export const STEPS = [
  */
 function soundRow({ song = 0, piano = 0, own = false, ms = 0, match = null } = {}) {
   if (match) {
-    const say = { tap: 'Press any key with each beat', done: 'Matched', fail: 'Couldn’t tell. One key, right with each beat' }[match.step];
+    const say = { tap: 'Press any key with each beat', done: ms ? 'Matched' : 'On time: these speakers aren’t late', fail: 'Couldn’t tell. One key, right with each beat' }[match.step];
     const info = { id: '#s:info', icon: match.step === 'tap' ? 'dots' : match.step === 'done' ? 'ok' : 'beat', label: say, n: match.n, of: match.of, wide: 4, lit: match.step === 'done' };
     return [info, { id: '#s:match', icon: match.step === 'tap' ? 'stop' : 'beat', label: match.step === 'tap' ? 'Stop' : 'Again' }];
   }

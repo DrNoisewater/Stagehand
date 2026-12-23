@@ -1,7 +1,7 @@
 // 4.63.1: how late the song is, from keys pressed with its beats; and the louder/quieter steps. node --test test/songlag.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { beatOf, lagOf, balanceStep, GAP, NEED } from '../src/renderer/js/songlag.js';
+import { beatOf, lagOf, settle, balanceStep, GAP, NEED } from '../src/renderer/js/songlag.js';
 
 const due = Array.from({ length: 16 }, (_, i) => 1000 + i * GAP * 1000);
 /** Presses with each beat as it's heard, off by up to `loose` ms. */
@@ -28,6 +28,10 @@ test('reads how late the speakers are, from 0 to half a second, pressed as uneve
     assert.ok(r && Math.abs(r.ms - late) <= 20, `${late}: ${JSON.stringify(r)}`);
     assert.ok(r.presses <= NEED + 2);
   }
+});
+test('through a cable: pressing a little ahead of the beat changes nothing; really late speakers still count', () => {
+  for (const ahead of [-60, -30, 0, 25]) assert.equal(settle(play(ahead, 20).ms), 0, `${ahead}`);
+  assert.equal(settle(180), 180);
 });
 test('a few missed beats and one bad press don’t matter; pressing anyhow says nothing', () => {
   assert.ok(Math.abs(play(180, 25, { skip: [0, 1, 5], stray: [3] }).ms - 180) <= 25);

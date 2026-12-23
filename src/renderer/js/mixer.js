@@ -179,9 +179,9 @@ export function createMixer(root, { who }) {
     }
     if (!result.hidden) {
       result.classList.toggle('warn', at === 'fail');
-      const how = m.ms ? `${Math.abs(m.ms)} ms ${m.ms > 0 ? 'late' : 'early'}` : 'in step';
+      const how = `${Math.abs(m.ms)} ms ${m.ms > 0 ? 'late' : 'early'}`;
       result.innerHTML = icon(at === 'done' ? 'check' : 'alert');
-      result.append(h('span', { text: at === 'done' ? `Matched, ${how}` : 'Couldn’t tell. One key, right with each beat.' }));
+      result.append(h('span', { text: at === 'done' ? (m.ms ? `Matched, ${how}` : pianoSound.on ? 'On time. Keys still late? Pick “The piano itself” below.' : 'On time: these speakers aren’t late.') : 'Couldn’t tell. One key, right with each beat.' }));
     }
     const label = at === 'tap' ? 'Stop' : 'Match';
     if (match.textContent !== label) match.textContent = label;
