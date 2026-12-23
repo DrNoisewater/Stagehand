@@ -39,6 +39,16 @@ test('hits, wrong keys, misses, held and let go early', () => {
   for (const k in LASTS) assert.ok(LASTS[k] <= 0.45, 'short');
 });
 
+test('a hit says whether it was early, on time or late', () => {
+  const h = new PianoHits();
+  h.part(N);
+  const way = (midi, t, o) => (h.press(midi, t, t * 1000, o), h.fx.at(-1).way);
+  assert.equal(way(60, 0.9), -1);
+  assert.equal(way(64, 1.03), 0);
+  assert.equal(way(67, 1.12), 1);
+  assert.equal(way(72, 3.92, { speed: 2 }), 0, 'the same stretch at twice the speed');
+});
+
 test('just listening: notes going by aren’t misses; a stopped song asks for nothing', () => {
   const h = new PianoHits();
   h.part(N);

@@ -2638,6 +2638,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       fall: FALLS[prefs.fall] || FALLS.normal,
       names: o.names !== false,
       outline: found && setting ? pianoRoom.keys || [p.lo, p.hi] : null,
+      waiting: isWaiting(),
+      streak: (st && st.pscore && st.pscore.streak) || 0,
     });
     if (inVr) delay.shown((xr && xr.predictedDisplayTime) || wall + 15);
     // the sign
@@ -2897,7 +2899,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   function quietHighway() {
     guitar.root.visible = realGuitar.visible = false;
     marks.flashes.length = marks.misses.length = flashes.length = rings.length = 0;
-    screenMat.color.setScalar(LIGHTS_DOWN);
+    screenMat.color.setScalar(LIGHTS_DOWN / 2); // (the piano's notes are smaller: darker still behind them)
     sky.material.uniforms.pulse.value = 0;
   }
 
@@ -2922,6 +2924,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     setVenue((ch && ch.venue) || 'warehouse');
     venue.visible = !passthrough && prefs.scene !== 'dark';
     dusk.visible = passthrough && !waits;
+    // (your own room goes darker still while you play the piano, and comes back up when you stop)
+    dusk.material.opacity += ((onPiano && st && st.playing ? 0.78 : 0.55) - dusk.material.opacity) * Math.min(1, dt * 2);
     if (waits) hw.visible = hudMesh.visible = lyricMesh.visible = piano.root.visible = false; // (only the card, in your room)
     const gi = onPiano || waits ? 0 : drawHighway(ch, st, now, dt, wall, show);
     if (onPiano || waits) quietHighway();

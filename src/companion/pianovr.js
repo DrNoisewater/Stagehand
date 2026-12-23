@@ -10,6 +10,9 @@
  *   wrong: a red cross that shakes, for as long as the key is down;
  *   missed: the note goes hollow and grey, and an empty grey frame sinks off the front of the key;
  *   let go early: the rest of the note goes hollow in its own colour.
+ *
+ * 4.65, made to be read at a glance: a dark, quiet board; what to play next is the brightest thing on it, with a strip
+ * of light down to its key; its keys stay lit, a frame closing in on each until it's due. Later notes are calmer.
  */
 import { keyLayout, nearNotes, WHITE_L, BLACK_L } from './pianolay.js';
 import { chordsOf, LASTS } from './pianohits.js';
@@ -21,7 +24,11 @@ const HAND = ['#a47bff', '#ffc83a']; // left, right (the PC's own two unless it 
 export const FALLS = { slow: 0.13, normal: 0.18, fast: 0.28 };
 const MAXN = 900; // (each note is a bar and its foot)
 const GAP = 0.004; // metres between two notes on one key
-const WHITE_NOTE = 0.0185; // a white key's note: the same width everywhere, clear of the lines between lanes
+const WHITE_NOTE = 0.0205; // a white key's note: the same width everywhere
+const TOGETHER = 0.05; // seconds: notes starting this close are played as one (4.65)
+const CALM = 0.45; // how bright a note far behind the next one is
+const CLOSING = 0.7; // seconds the frame on a key takes to close in
+const RUNS = [[10, 0.3], [25, 0.55], [50, 0.8], [100, 1]]; // notes in a row → how gold the line is
 const DEG = Math.PI / 180;
 /**
  * How the notes come to you: lean = degrees the board leans away from upright, long = metres of notes shown, tall = how
@@ -69,7 +76,7 @@ function quads(THREE, max, { radius, top = 99, names = null }) {
     depthWrite: false,
     side: THREE.DoubleSide,
     fog: false,
-    uniforms: { rad: { value: radius }, top: { value: top }, names: { value: names }, tall: { value: 1 } },
+    uniforms: { rad: { value: radius }, top: { value: top }, names: { value: names }, tall: { value: 1 }, size: { value: 1 } },
     vertexShader: `attribute vec3 iPos; attribute vec2 iSize; attribute vec3 iCol; attribute vec4 iFx; attribute float iTurn;
       varying vec2 vP; varying vec2 vH; varying vec3 vC; varying vec4 vF; varying float vY;
       void main() {
@@ -78,7 +85,9 @@ function quads(THREE, max, { radius, top = 99, names = null }) {
         float c = cos(iTurn), n = sin(iTurn);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(iPos + vec3(c * vP.x - n * vP.y, n * vP.x + c * vP.y, 0.0), 1.0);
       }`,
-    fragmentShader: `uniform float rad; uniform float top; uniform float tall; uniform sampler2D names;
+    // (4.65: fill below 0 is a strip of light, strongest at its foot; edge below 0 a black key's: dark, rimmed in its
+    // colour, with a white name; glow past 1 lights it from inside)
+    fragmentShader: `uniform float rad; uniform float top; uniform float tall; uniform float size; uniform sampler2D names;
       varying vec2 vP; varying vec2 vH; varying vec3 vC; varying vec4 vF; varying float vY;
       void main() {
         float r = min(rad, min(vH.x, vH.y));
@@ -86,20 +95,33 @@ function quads(THREE, max, { radius, top = 99, names = null }) {
         float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
         float aa = max(fwidth(d), 0.0001);
         float body = 1.0 - smoothstep(-aa, aa, d);
-        float edge = body * smoothstep(-0.0016 - aa, -0.0008, d);
-        float halo = (1.0 - body) * exp(-max(d, 0.0) / 0.0022) * vF.z;
-        vec3 c = mix(vC * (0.82 + 0.18 * smoothstep(-vH.x, vH.x, -vP.x)), min(vC * 1.15 + 0.35, 1.0), max(edge * 0.8, vF.z * 0.35 * body));
-        float a = max(max(body * vF.x, edge * vF.y), halo * 0.55);
+        float fade = 1.0 - smoothstep(top * 0.72, top, vY);
+        if (vF.x < 0.0) {
+          gl_FragColor = vec4(vC, -vF.x * body * fade * (1.0 - 0.85 * clamp(vP.y / (2.0 * vH.y) + 0.5, 0.0, 1.0)));
+          return;
+        }
+        float dark = step(vF.y, -0.001);
+        float edge = body * smoothstep(-0.0016 - 0.0007 * dark - aa, -0.0008, d);
+        float core = clamp(vF.z - 1.0, 0.0, 1.0);
+        float out1 = clamp(1.0 - d / 0.007, 0.0, 1.0);
+        float halo = (1.0 - body) * out1 * out1 * vF.z;
+        float mid = 1.0 - min(abs(vP.x) / vH.x, 1.0);
+        vec3 c = vC * mix(0.82 + 0.18 * smoothstep(-vH.x, vH.x, -vP.x), 0.34 + 0.36 * core, dark);
+        vec3 lift = min(vC * mix(1.15, 1.3, dark) + mix(0.35, 0.04 + 0.2 * core, dark) * max(vC.r, max(vC.g, vC.b)), 1.0); // (a black key's rim keeps its colour: white and hollow would look missed)
+        c = mix(c, lift, max(edge * mix(0.8, 1.0, dark), min(vF.z, 1.0) * 0.3 * body * (1.0 - dark)));
+        c = mix(c, vec3(1.0), core * (1.0 - dark) * mid * 0.5 * body);
+        c = mix(vC, c, body);
+        float a = max(max(body * vF.x, edge * abs(vF.y)), halo * 0.55);
         if (vF.w >= 0.0) {
-          float tl = clamp(vH.y / 0.0095, 0.6, tall); // (a short note's name is squeezed to fit it, never cut)
-          vec2 t = (vP - vec2(0.0, -vH.y + 0.0095 * tl)) / vec2(0.0165, 0.0165 * tl) + 0.5;
+          float tl = clamp(vH.y / (0.0095 * size), 0.6, tall); // (a short note's name is squeezed to fit it, never cut)
+          vec2 t = (vP - vec2(0.0, -vH.y + 0.0095 * tl * size)) / (size * vec2(0.0165, 0.0165 * tl)) + 0.5;
           if (t.x > 0.0 && t.x < 1.0 && t.y > 0.0 && t.y < 1.0) {
             vec4 n = texture2D(names, vec2((vF.w + t.x) / 12.0, t.y));
-            c = mix(c, vec3(0.05, 0.05, 0.08), n.a * 0.92);
+            c = mix(c, mix(vec3(0.03, 0.03, 0.06), vec3(1.0), dark * (0.55 + 0.45 * clamp((-vF.y - 0.86) / 0.14, 0.0, 1.0))), n.a * 0.96);
             a = max(a, n.a * body);
           }
         }
-        a *= 1.0 - smoothstep(top * 0.72, top, vY);
+        a *= fade;
         if (a < 0.004) discard;
         gl_FragColor = vec4(c, a);
       }`,
@@ -209,13 +231,13 @@ export function createPianoView(THREE) {
   pads.mesh.renderOrder = 4;
   pads.mesh.rotation.x = -Math.PI / 2; // (up on it is away from you)
   root.add(pads.mesh);
-  // the names of the C keys and the two ends, on the keys themselves, while the piano is being lined up
-  const tags = quads(THREE, 24, { radius: 0.002, names: nameTex.t });
+  // names on the keys themselves: the next ones to play (4.65); the Cs and the two ends while the piano is being lined up
+  const tags = quads(THREE, 40, { radius: 0.004, names: nameTex.t });
   tags.mesh.renderOrder = 5;
   tags.mesh.rotation.x = -Math.PI / 2;
   root.add(tags.mesh);
-  // the light that runs up a lane when you hit its note
-  const beams = quads(THREE, 40, { radius: 0.003 });
+  // what flies off a key you hit: light up its lane, a ripple along the line, sparks (4.65)
+  const beams = quads(THREE, 120, { radius: 0.003 });
   beams.mesh.renderOrder = 5;
   board.add(beams.mesh);
 
@@ -266,6 +288,44 @@ export function createPianoView(THREE) {
 
   const colourOf = (midi, h) => (rain ? rainbow(midi) : colours[h ? 1 : 0]);
 
+  // 4.65: what to play next, and the one after. The "focus" glides to each new group, so nothing flickers
+  const next = new Map(); // midi → its note
+  const then = new Map();
+  let focus = 0;
+  let focus2 = 0;
+  let warm = 0; // the line, gold as your run grows
+  const glide = (from, to, dt) => (to < from - 0.3 || to > from + 3 ? to : from + (to - from) * Math.min(1, (dt || 0.016) * 25));
+  /** How much of being next a note d seconds after the focus has. */
+  const lit = (d) => Math.max(0, Math.min(1, 1 - (d - TOGETHER) / 0.12));
+  const scratch = [0, 0, 0];
+  /** c at k of its brightness (one list reused: the shapes copy it). */
+  const shade = (c, k) => ((scratch[0] = c[0] * k), (scratch[1] = c[1] * k), (scratch[2] = c[2] * k), scratch);
+  /** From a towards b by k. */
+  const blend = (a, b, k) => {
+    for (let i = 0; i < 3; i++) scratch[i] = a[i] + (b[i] - a[i]) * k;
+    return scratch;
+  };
+  const gold = [1, 0.86, 0.45];
+  const cool = [0.86, 0.93, 1];
+  const goldLine = [1, 0.74, 0.22];
+  function ahead(list, now, hits) {
+    next.clear();
+    then.clear();
+    let t0 = null;
+    let t1 = null;
+    for (const n of list) {
+      if (n[0] < now - 0.16 || hits.did.has(n) || !idx.has(n[2])) continue;
+      if (t0 == null) t0 = n[0];
+      if (n[0] - t0 <= TOGETHER) next.set(n[2], n);
+      else {
+        if (t1 == null) t1 = n[0];
+        if (n[0] - t1 > TOGETHER) break;
+        then.set(n[2], n);
+      }
+    }
+    return [t0, t1];
+  }
+
   function build(lo, hi) {
     if (lay && lay.lo0 === lo && lay.hi0 === hi) return;
     for (const m of [whites, blacks]) if (m) (keysG.remove(m), m.dispose());
@@ -291,25 +351,25 @@ export function createPianoView(THREE) {
     }
     body.scale.set(lay.width + 0.03, 0.05, 0.05);
     body.position.set(0, -0.012, -WHITE_L / 2 - 0.028);
-    // the lanes: one for every key, as wide as the key. Black keys' are dark strips with an edge each side; a thin line
-    // between two white ones where no black key parts them (E and F, B and C), a brighter one at every C
+    // 4.65: near-black glass, quiet: black keys' lanes a shade darker, a soft line at each C (a fainter one at F)
     const { g, c, t } = lanes;
     const px = c.width / lay.width;
     g.clearRect(0, 0, c.width, c.height);
-    g.fillStyle = 'rgba(7,8,13,.93)'; // (4.65, the user: darker, so the notes stand out)
+    g.fillStyle = 'rgba(10,12,19,.94)';
     g.fillRect(0, 0, c.width, c.height);
     for (const k of lay.keys) {
       const x = (k.x - k.w / 2) * px;
       if (k.black) {
-        g.fillStyle = 'rgba(0,0,2,.96)';
+        g.clearRect(x, 0, k.w * px, c.height);
+        g.fillStyle = 'rgba(4,5,9,.95)';
         g.fillRect(x, 0, k.w * px, c.height);
-        g.fillStyle = 'rgba(140,152,190,.22)';
-        g.fillRect(x - 1, 0, 2, c.height);
-        g.fillRect(x + k.w * px - 1, 0, 2, c.height);
-      } else if (k.midi % 12 === 0 || k.midi % 12 === 5) {
-        g.fillStyle = k.midi % 12 === 0 ? 'rgba(205,214,240,.45)' : 'rgba(150,162,200,.22)';
-        g.fillRect(x - 1.5, 0, 3, c.height);
       }
+    }
+    for (const k of lay.keys) {
+      const m = k.midi % 12;
+      if (k.black || (m !== 0 && m !== 5)) continue;
+      g.fillStyle = m === 0 ? 'rgba(160,178,230,.3)' : 'rgba(150,165,210,.12)';
+      g.fillRect((k.x - k.w / 2) * px - 1.5, 0, 3, c.height);
     }
     t.needsUpdate = true;
   }
@@ -327,7 +387,7 @@ export function createPianoView(THREE) {
   /**
    * p: the part from the PC (keys.js part()); now: the song's time; o: { dt, real (your own piano is there to see),
    * found (it's known where), ghost (a drawn one, not on yours yet), quiet (nothing to show yet: leave your piano
-   * clear), lean (one of LEANS), fall (one of FALLS), names, wall (ms), hits (pianohits.js: what your keys did), outline ([lowest, highest] while
+   * clear), lean (one of LEANS), fall (one of FALLS), names, waiting (the song waits for you), streak, wall (ms), hits (pianohits.js: what your keys did), outline ([lowest, highest] while
    * it's being lined up: every key's edge, with its ends and its Cs named) }.
    */
   function update(p, now, o) {
@@ -364,12 +424,16 @@ export function createPianoView(THREE) {
     signMesh.scale.setScalar(big);
 
     const { hits, wall } = o;
-    // what each key is doing: how near its next note is, or sounding
-    const near = new Map(); // midi → { k (0–1 closeness, 2 sounding), h, end }
+    // what each key is doing: sounding now
+    const near = new Map(); // midi → { h, end }
     const list = nearNotes(p.notes, now, AHEAD);
+    const [t0, t1] = ahead(list, now, hits);
+    if (t0 != null) focus = glide(focus, t0, o.dt);
+    if (t1 != null) focus2 = glide(focus2, t1, o.dt);
     // the next note on the same key: a gap is kept before it, so two in a row are always two
     const after = new Map();
     notes.begin();
+    lines.begin();
     for (let i = list.length - 1; i >= 0; i--) {
       const n = list[i];
       const [t, d, midi, h] = n;
@@ -377,57 +441,76 @@ export function createPianoView(THREE) {
       if (!e) continue;
       const did = hits.of(n);
       let end = t + Math.max(d, 0.08);
-      const next = after.get(midi);
+      const later = after.get(midi);
       after.set(midi, t);
-      if (next != null) end = Math.min(end, Math.max(t + 0.04, next - GAP / SPEED));
+      if (later != null) end = Math.min(end, Math.max(t + 0.04, later - GAP / SPEED));
       const gone = did === 'miss' || did === 'let';
-      const k = t <= now ? (gone ? 0 : 2) : Math.max(0, 1 - (t - now) / 0.8);
-      const was = near.get(midi);
-      if (k > 0 && (!was || k > was.k)) near.set(midi, { k, h, end });
+      if (t <= now && !gone) near.set(midi, { h, end });
       // the bar: its foot on the line when it sounds, going into it as it plays
       const y0 = Math.max(0, (t - now) * SPEED);
       const y1 = (end - now) * SPEED;
       if (y1 <= y0 + 0.001) continue;
       const cc = colourOf(midi, h);
-      const dim = e.black ? 0.72 : 1;
-      const w = e.black ? e.w * 0.94 : WHITE_NOTE;
+      const w = e.black ? e.w * 0.98 : WHITE_NOTE;
       const z = 0.001 + (e.black ? 0.001 : 0);
-      const tall0 = Math.max(0.008, y1 - y0);
+      const tall0 = Math.max(0.016, y1 - y0);
       if (gone) {
         // missed: hollow and grey; let go: the rest of it hollow, in its own colour
         notes.add(e.x, y0 + tall0 / 2, z, w, tall0, did === 'miss' ? grey : cc, 0.1, 0.6, 0);
         continue;
       }
       const mine = t <= now && did === 'hit';
-      notes.add(e.x, y0 + tall0 / 2, z, w, tall0, [cc[0] * dim, cc[1] * dim, cc[2] * dim], 0.95, 1, mine ? 0.9 + 0.1 * Math.sin(wall / 60) : t <= now ? 0.45 : 0.08, o.names && t > now - 0.05 ? midi % 12 : -1);
-      // its foot, brighter: where it starts is where you press
-      if (t > now) notes.add(e.x, y0 + 0.0014, z + 0.0004, w * 0.9, 0.0028, [Math.min(1, cc[0] + 0.45), Math.min(1, cc[1] + 0.45), Math.min(1, cc[2] + 0.45)], 0.95, 0, 0);
+      // 4.65: how bright: full up to the next to play, then calmer the further behind it
+      const u = Math.max(0, Math.min(1, (t - focus - 0.03) / 1.57));
+      const bright = 1 - (1 - CALM) * u * u * (3 - 2 * u);
+      const open = !did && t >= now - 0.16;
+      const first = open ? lit(t - focus) : 0; // being next
+      const second = open ? lit(Math.abs(t - focus2)) * (1 - first) : 0;
+      const guide = first + 0.33 * second;
+      // the strip of light from its foot down to its key
+      if (guide > 0.01 && y0 > 0.004) lines.add(e.x, y0 / 2, -0.001, e.black ? e.w : e.w * 0.94, y0, cc, -0.85 * guide, 0, 0);
+      const glow = mine ? 1.5 + 0.2 * Math.sin(wall / 60) : did === 'hit' ? 0.6 : first > 0 ? 0.08 + 1.92 * first : t <= now ? 0.7 : 0.06 * bright;
+      const name = o.names && t > now - 0.05 ? midi % 12 : -1;
+      notes.add(e.x, y0 + tall0 / 2, z, w, tall0, shade(cc, mine ? 1 : bright), 0.96, (e.black ? -1 : 1) * (0.75 + 0.25 * bright), glow, name);
+      // its foot: where it starts is where you press; white-hot when it's next
+      if (first > 0.01) notes.add(e.x, y0 + 0.0028, z + 0.0006, w * 0.94, 0.0056, blend(cc, hot, 0.5 + 0.5 * first), first, 0, first);
+      else if (t > now) notes.add(e.x, y0 + 0.0014, z + 0.0004, w * 0.9, 0.0028, blend(shade(cc, bright), hot, 0.3 * bright), 0.9, 0, 0);
     }
     notes.end();
 
     // the bars, the ties between the keys of a chord, and the line the notes land on
-    lines.begin();
     for (const b of p.bars || []) {
       if (b > now + AHEAD) break;
-      if (b >= now) lines.add(0, (b - now) * SPEED, 0, lay.width, 0.0014, [0.75, 0.8, 0.95], 0.34);
+      if (b >= now) lines.add(0, (b - now) * SPEED, -0.0005, lay.width, 0.0018, cool, 0.24);
     }
     for (const ch of chordsOf(list)) {
       if (ch.t < now) continue;
       const a = idx.get(ch.lo);
       const z = idx.get(ch.hi);
-      if (a && z) lines.add((a.x + z.x) / 2, (ch.t - now) * SPEED + 0.0016, 0.0004, z.x - a.x, 0.0022, rain ? hot : colours[ch.hand], 0.75);
+      if (a && z) lines.add((a.x + z.x) / 2, (ch.t - now) * SPEED + 0.0016, 0.0004, z.x - a.x, 0.0022, rain ? hot : colours[ch.hand], 0.2 + 0.7 * lit(ch.t - focus));
     }
+    // 4.65: the line warms from white to gold as your run grows
+    let run = 0;
+    for (const [at, k] of RUNS) if ((o.streak || 0) >= at) run = k;
+    warm += (run - warm) * Math.min(1, (o.dt || 0.016) * 3);
     lines.add(0, -0.0028, 0.0008, lay.width + 0.006, 0.0075, [0.01, 0.01, 0.02], 0.9);
-    lines.add(0, 0, 0.0014, lay.width + 0.006, 0.0018, hot, 1, 0, 0.6);
+    lines.add(0, 0, 0.0014, lay.width + 0.006, 0.0018 + 0.0008 * warm, blend(cool, goldLine, warm), 1, 0, 0.6 + 0.6 * warm);
     lines.end();
 
     // the light on the keys
     const fx = new Map(hits.fx.map((f) => [f.midi, f]));
     const mine = hits.held;
+    const breath = o.waiting ? 0.5 + 0.5 * Math.sin(wall / 320) : 1; // (waiting for you: the next keys breathe)
+    // the keys a wrong one was meant to be, kept with its mark
+    let wanted = null;
+    for (const f of hits.fx) if (f.kind === 'wrong') wanted = f.want || (f.want = [...next.keys()]);
     pads.begin();
+    tags.begin();
     for (const [midi, e] of idx) {
       const n = near.get(midi);
       const me = mine.get(midi);
+      const due = o.outline ? null : next.get(midi);
+      const soon = o.outline || due ? null : then.get(midi);
       const deep = e.black ? BLACK_L : WHITE_L;
       const z = e.black ? (WHITE_L - BLACK_L) / 2 : 0; // (up on the pads is away from you)
       const up = e.black ? 0.0185 : 0.0015;
@@ -440,11 +523,11 @@ export function createPianoView(THREE) {
         if (o.outline) {
           // lining it up: every key's edge, plainly; the two ends in gold
           if (midi >= o.outline[0] && midi <= o.outline[1]) pads.add(e.x, z, up, e.w * 0.98, deep, ends ? amber : e.black ? [0.55, 0.75, 1] : [0.75, 0.92, 1], ends ? 0.22 : 0.03, e.black ? 0.75 : 0.85);
-        } else if (!n && !me) pads.add(e.x, z, up, e.w * 0.95, deep * 0.98, e.black ? [0.62, 0.75, 1] : [0.8, 0.88, 1], 0, e.black ? 0.2 : 0.13);
+        } else if (!n && !me && !due && !soon) pads.add(e.x, z, up, e.w * 0.95, deep * 0.98, e.black ? [0.62, 0.75, 1] : [0.8, 0.88, 1], 0, e.black ? 0.2 : 0.13);
       } else {
-        dip(e, me || (n && n.k === 2) ? 1 : 0);
+        dip(e, me || n ? 1 : 0);
         col.copy(e.base);
-        const c = me ? (me.kind === 'wrong' ? red : me.kind === 'hit' ? hot : calm) : n && n.k === 2 ? colourOf(midi, n.h) : null;
+        const c = me ? (me.kind === 'wrong' ? red : me.kind === 'hit' ? hot : calm) : n && !due ? colourOf(midi, n.h) : null;
         if (c) col.lerp(tint.setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace), 0.75);
         e.mesh.setColorAt(e.i, col);
       }
@@ -464,19 +547,27 @@ export function createPianoView(THREE) {
         pads.add(e.x + sway, pz, up + 0.0004, w, ph, red, 0.3, 1, 0.3);
         for (const a of [Math.PI / 4, -Math.PI / 4]) pads.add(e.x + sway, pz, up + 0.001, w * 0.2, long, hot, 0.95, 0, 0, -1, a);
       } else if (me) pads.add(e.x, pz, up + 0.0006, w, ph, calm, 0.8, 1, 0.5);
-      else if (n && !o.outline) {
-        // coming: it fills up as the note falls; sounding: full
-        const k = n.k === 2 ? 0.85 : n.k * n.k * 0.7;
-        const h2 = n.k === 2 ? ph : ph * (0.25 + 0.75 * n.k);
-        pads.add(e.x, pz, up + 0.0004, w, ph, colourOf(midi, n.h), 0, 0.35 + 0.5 * Math.min(1, n.k), 0);
-        pads.add(e.x, pz - (ph - h2) / 2, up + 0.0006, w, h2, colourOf(midi, n.h), k, 0, n.k === 2 ? 0.6 : k * 0.3);
+      else if (due) {
+        // 4.65: the next key: lit all the while, a frame closing in on it until it's due
+        const cc = colourOf(midi, due[3]);
+        pads.add(e.x, pz, up + 0.0004, w, ph, cc, 0.72 + 0.23 * breath, 1, 0.5 + 0.7 * breath);
+        const away = Math.max(0, Math.min(1, (due[0] - now) / CLOSING));
+        if (due[0] - now < CLOSING) pads.add(e.x, pz, up + 0.0012, w * (1 + 1.1 * away), ph * (1 + 0.7 * away), blend(cc, hot, 0.65), 0, 1 - 0.45 * away, 0.5 * (1 - away));
+        if (o.names) tags.add(e.x, e.black ? z - 0.012 : -WHITE_L / 2 + 0.021, up + 0.0022, e.black ? 0.019 : 0.022, 0.031, e.black ? cc : blend(cc, hot, 0.35), 0.98, e.black ? -1 : 1, 0.2, midi % 12);
+      } else if (soon && !n) pads.add(e.x, pz, up + 0.0004, w * 0.9, ph * 0.92, colourOf(midi, soon[3]), 0, 0.5, 0);
+      else if (n) pads.add(e.x, pz, up + 0.0004, w, ph, colourOf(midi, n.h), 0.6, 0.85, 0.6); // (sounding)
+      // the key(s) you meant, pulsing by the wrong one
+      if (wanted && wanted.includes(midi) && !me) {
+        const k = 0.5 + 0.5 * Math.cos((wall % 180) / 28.6);
+        pads.add(e.x, pz, up + 0.0016, w * (1.1 + 0.25 * k), ph * (1.05 + 0.15 * k), blend(colourOf(midi, (next.get(midi) || [0, 0, 0, 0])[3]), hot, 0.4), 0.3 * k, 1, 0.8 + k);
       }
       if (!f || age >= 1) continue;
       const fade = 1 - age;
       if (f.kind === 'hit') {
-        // a frame springing open off the key
-        const grow = 1 + 0.9 * (1 - fade * fade * fade);
-        pads.add(e.x, pz, up + 0.0014, w * grow + 0.002, ph * (0.7 + 0.45 * grow), hot, 0, fade * 0.95, fade * 0.5);
+        // a frame springing open off the key: white-gold on time, smaller and in the hand's colour early or late
+        const grow = 1 + (f.way ? 0.45 : 1) * (1 - fade * fade * fade);
+        const cc = f.way ? colourOf(midi, f.note[3]) : gold;
+        pads.add(e.x, pz, up + 0.0018, w * grow + 0.002, ph * (0.7 + 0.45 * grow), cc, f.way ? 0 : 0.35 * fade, fade * 0.95, fade * (f.way ? 0.5 : 1.3));
       } else if (f.kind === 'miss') {
         // an empty frame sinking off the front of the key
         pads.add(e.x, pz - 0.022 * age, up + 0.001 - 0.004 * age, w * (1 - 0.25 * age), ph * (0.8 - 0.3 * age), grey, 0, fade * 0.8, 0);
@@ -485,18 +576,44 @@ export function createPianoView(THREE) {
     pads.end();
     if (!o.real) for (const m of [whites, blacks]) if (m.instanceColor) m.instanceColor.needsUpdate = true;
 
-    // a hit's light up its lane: narrow and short, so it never hides the next note
+    // a hit's marks: all of them low by the line and gone in a quarter second, so the next notes stay clear
     beams.begin();
     for (const f of hits.fx) {
-      const e = f.kind === 'hit' && idx.get(f.midi);
+      const e = idx.get(f.midi);
       if (!e) continue;
-      const age = Math.min(1, (wall - f.born) / 1000 / LASTS.hit);
-      const y = 0.012 + 0.055 * (1 - (1 - age) * (1 - age));
-      beams.add(e.x, y, 0.004, e.w * 0.5 * (1 - 0.5 * age), 0.02 * (1 - age) + 0.003, colourOf(f.midi, f.note[3]), (1 - age) * 0.55, (1 - age) * 0.9, 0.6 * (1 - age));
+      const age = Math.min(1, (wall - f.born) / 1000 / LASTS[f.kind]);
+      const fade = 1 - age;
+      const go = 1 - fade * fade;
+      if (f.kind === 'wrong') {
+        // a thin line from the wrong key to the nearest wanted one, red turning to its colour
+        let to = null;
+        for (const m of f.want || []) if (Math.abs(m - f.midi) <= 12 && (to == null || Math.abs(m - f.midi) < Math.abs(to - f.midi))) to = m;
+        const goal = to != null && idx.get(to);
+        if (!goal) continue;
+        const theirs = colourOf(to, (next.get(to) || [0, 0, 0, 1])[3]);
+        const step = (goal.x - e.x) / 5;
+        for (let i = 0; i < 5; i++) beams.add(e.x + step * (i + 0.5), 0.0045, 0.008, Math.abs(step) * 1.1, 0.0026, blend(red, theirs, i / 4), fade, 0, fade);
+        continue;
+      }
+      if (f.kind !== 'hit') continue;
+      const cc = colourOf(f.midi, f.note[3]);
+      if (f.way) {
+        // early: a short bar just above the line; late: just below it
+        beams.add(e.x, f.way < 0 ? 0.015 : -0.012, 0.009, 0.03, 0.0055, blend(cc, hot, 0.35), Math.min(1, fade * 1.6), 0, fade);
+        beams.add(e.x, 0.018 + 0.012 * go, 0.004, e.w * 0.4, 0.022 * fade + 0.003, cc, fade * 0.45, 0, 0.5 * fade);
+        continue;
+      }
+      // on time: light up the lane, a ripple each way along the line, a few sparks
+      beams.add(e.x, 0.012 + 0.06 * go, 0.004, e.w * 0.7 * (1 - 0.5 * age), 0.034 * fade + 0.003, gold, fade * 0.7, fade * 0.9, 1.4 * fade);
+      for (let side = -1; side <= 1; side += 2) beams.add(e.x + side * (0.012 + 0.05 * go), 0, 0.006, 0.018 * fade + 0.004, 0.005 * fade + 0.0015, gold, fade, 0, 1.6 * fade);
+      for (let i = 0; i < 5; i++) {
+        const side = (i - 2) * (0.011 + 0.004 * (i & 1));
+        beams.add(e.x + side * (0.4 + go * 1.4), 0.006 + (0.026 + 0.009 * ((i * 3) % 4)) * go, 0.009, 0.0036 * fade + 0.0012, 0.0036 * fade + 0.0012, i & 1 ? hot : gold, fade, 0, fade);
+      }
     }
     beams.end();
 
-    tags.begin();
+    tags.mesh.material.uniforms.size.value = o.outline ? 1 : 1.3;
     if (o.outline && o.found)
       for (const [midi, e] of idx) {
         const ends = midi === o.outline[0] || midi === o.outline[1];
