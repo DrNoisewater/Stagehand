@@ -23,6 +23,7 @@ const { SavedParts } = require('./services/savedparts');
 const { vocalDifficulty } = require('./core/vocaldiff');
 const { ArtService } = require('./services/art');
 const { Companion } = require('./services/companion'); // 4.16: the Quest companion (off until switched on)
+const { QuestApp } = require('./services/questapp'); // puts the Quest app on a headset over USB
 const { Organizer } = require('./services/organize');
 const { RsProfiles } = require('./services/rsprofiles');
 const { MusicBrainz } = require('./services/musicbrainz');
@@ -86,6 +87,7 @@ let pianoCover;
 let savedParts; // finished piano parts, kept so each is written once
 let art;
 let companion = null; // 4.16: the Quest companion
+let questApp = null;
 let organizer;
 let rsprofiles;
 let rigAudio;
@@ -1139,6 +1141,9 @@ function registerIpc() {
   handle('companion:newCode', () => companion.newCode());
   handle('companion:askVr', () => companion.askVr());
   handle('companion:allowFirewall', () => companion.allowFirewall()); // 4.18: asks Windows (one prompt) to let the headset in
+  handle('questapp:status', () => questApp.status());
+  handle('questapp:install', () => questApp.install());
+  handle('questapp:cancel', () => questApp.cancel());
   ipcMain.on('companion:state', (_e, st) => companion && companion.pushState(st));
   ipcMain.on('companion:chart', (_e, ch) => companion && companion.pushChart(ch));
   ipcMain.on('companion:audio', (_e, a) => companion && companion.pushAudio(a));
@@ -1606,6 +1611,8 @@ app.whenReady().then(async () => {
   companion.on('status', (st) => send('companion:status', st));
   companion.on('cmd', (c) => send('companion:cmd', c));
   companion.startup();
+  questApp = new QuestApp({ dir: path.join(D.tools, 'quest-app'), companion, version: app.getVersion(), log, fetchImpl: (url, opts) => net.fetch(url, opts) });
+  questApp.on('status', (st) => send('questapp:status', st));
   registerIpc();
   createWindow();
   library.watch();
@@ -1629,13 +1636,14 @@ app.on('before-quit', async (e) => {
     library.close();
     const helperGone = rigAudio ? rigAudio.quit() : null;
     if (companion) companion.stop().catch(() => {});
+    const questGone = questApp ? questApp.quit() : null;
     importer.stop();
     if (pieces) pieces.stop();
     discover.cancelGaps();
     stems.stopAll();
     killTracked();
     // every save gets to finish even if one fails (one failing used to let the app close on the others)
-    const ends = await Promise.allSettled([helperGone, room ? room.close() : null, library.save(), settings.save(), discover.save(), importer.save(), toneStore.flush(), multiFxStore ? multiFxStore.flush() : null, stats.flush(), pieces ? pieces.saving : null, toneIndex ? toneIndex.flush() : null]);
+    const ends = await Promise.allSettled([helperGone, questGone, room ? room.close() : null, library.save(), settings.save(), discover.save(), importer.save(), toneStore.flush(), multiFxStore ? multiFxStore.flush() : null, stats.flush(), pieces ? pieces.saving : null, toneIndex ? toneIndex.flush() : null]);
     for (const e of ends) if (e.status === 'rejected') log(`Saving on quit: ${e.reason && e.reason.message}`);
   } catch (_) {}
   clearTimeout(hard);

@@ -94,8 +94,79 @@ function digitAtlas() {
 
 const PART_GEL = { lead: '#ff6b3d', combo: '#ff6b3d', rhythm: '#ff6b3d', bass: '#8c7bff', vocals: '#33c8e0', piece: '#9bdb5a' }; // the page's own colours
 const PART_TAG = { lead: 'LEAD', combo: 'LEAD', rhythm: 'RHY', bass: 'BASS', vocals: 'VOX', piece: 'SHEET' };
+const DOTS = 7; // between the computer and the headset, while the app looks for Stagehand
+/** The computer, the headset, and a light running between them; or the four boxes of the code. */
+function paintPic(g, b, F, step) {
+  const y = b.y + b.h / 2;
+  g.lineJoin = g.lineCap = 'round';
+  if (b.pic === 'digits') {
+    for (let i = 0; i < 4; i++) {
+      const x = b.x + i * 146;
+      const here = i === b.typed.length;
+      g.fillStyle = '#0f1113';
+      g.strokeStyle = here ? '#ffb547' : '#59636b';
+      g.lineWidth = here ? 5 : 3;
+      g.beginPath();
+      g.roundRect(x + 3, b.y + 3, 116, b.h - 6, 18);
+      g.fill();
+      g.stroke();
+      g.fillStyle = '#eceef6';
+      g.font = `800 72px ${F}`;
+      g.textAlign = 'center';
+      if (b.typed[i]) g.fillText(b.typed[i], x + 61, y + 4);
+    }
+    return;
+  }
+  const s = b.h / 250;
+  g.lineWidth = 8;
+  // the computer: a screen on its foot, dark, with Stagehand's light waiting on it
+  const cx = b.x + b.w * 0.2;
+  g.fillStyle = '#0f1113';
+  g.strokeStyle = '#eceef6';
+  g.beginPath();
+  g.roundRect(cx - 105 * s, y - 88 * s, 210 * s, 132 * s, 14 * s);
+  g.fill();
+  g.stroke();
+  g.beginPath();
+  g.moveTo(cx, y + 44 * s);
+  g.lineTo(cx, y + 80 * s);
+  g.moveTo(cx - 52 * s, y + 82 * s);
+  g.lineTo(cx + 52 * s, y + 82 * s);
+  g.stroke();
+  g.fillStyle = '#ffb547';
+  g.beginPath();
+  g.moveTo(cx - 20 * s, y - 50 * s);
+  g.lineTo(cx + 32 * s, y - 22 * s);
+  g.lineTo(cx - 20 * s, y + 6 * s);
+  g.closePath();
+  g.fill();
+  // the headset: its strap, its front, and the three dark eyes on it
+  const hx = b.x + b.w * 0.8;
+  g.beginPath();
+  g.ellipse(hx, y - 18 * s, 118 * s, 74 * s, 0, Math.PI * 1.02, Math.PI * 1.98);
+  g.stroke();
+  g.fillStyle = '#eceef6';
+  g.beginPath();
+  g.roundRect(hx - 112 * s, y - 36 * s, 224 * s, 104 * s, 46 * s);
+  g.fill();
+  g.fillStyle = '#17191c';
+  for (const at of [-56, 0, 56]) {
+    g.beginPath();
+    g.roundRect(hx + (at - 11) * s, y - 14 * s, 22 * s, 58 * s, 11 * s);
+    g.fill();
+  }
+  const from = cx + 145 * s;
+  const to = hx - 150 * s;
+  for (let i = 0; i < DOTS; i++) {
+    const near = (step - i + DOTS * 40) % (DOTS + 2);
+    g.fillStyle = near === 0 ? '#ffb547' : near === 1 ? '#a9803f' : '#3a4249';
+    g.beginPath();
+    g.arc(from + ((to - from) * i) / (DOTS - 1), y, near === 0 ? 12 : 9, 0, Math.PI * 2);
+    g.fill();
+  }
+}
 /** Paints the menu's buttons on its picture (only when something on it changed). */
-function paintMenu({ g, c, t }, buttons, hoverId, tall = c.height) {
+function paintMenu({ g, c, t }, buttons, hoverId, tall = c.height, step = 0) {
   const F = 'Archivo, system-ui, sans-serif';
   g.clearRect(0, 0, c.width, c.height);
   g.fillStyle = 'rgba(17,19,22,.95)';
@@ -115,7 +186,8 @@ function paintMenu({ g, c, t }, buttons, hoverId, tall = c.height) {
     const hov = hoverId === b.id && !b.off;
     g.globalAlpha = b.off ? 0.32 : 1;
     g.textBaseline = 'middle';
-    if (b.field) {
+    if (b.kind === 'pic') paintPic(g, b, F, step);
+    else if (b.field) {
       // the search box: a glass, what you've typed (or what to type), and how many were found
       box(b, hov ? '#262c31' : '#0f1113', 16);
       g.strokeStyle = b.caret || hov ? '#ffb547' : '#59636b';
@@ -247,7 +319,7 @@ function paintMenu({ g, c, t }, buttons, hoverId, tall = c.height) {
   t.needsUpdate = true;
 }
 
-export function createStage({ canvas, getState, getChart, getSongs = () => [], getSheets = () => [], getParts = () => null, arOk = () => false, marks, pcNow, pcOffset = () => 0, setSound = () => {}, send, onExit, onView = () => {} }) {
+export function createStage({ canvas, getState, getChart, getSongs = () => [], getSheets = () => [], getParts = () => null, arOk = () => false, marks, pcNow, pcOffset = () => 0, setSound = () => {}, send, onExit, onView = () => {}, app = false, waiting = () => null, onWaiting = () => {} }) {
   const prefs = loadPrefs();
   const savePrefs = () => {
     try {
@@ -931,7 +1003,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     if (held) return quickPlay(held.id, held.pos), openPanel();
     closeMenu();
     const st = getState();
-    if (!st || !st.song || isPlaying() || isWaiting()) return;
+    if (waits || !st || !st.song || isPlaying() || isWaiting()) return;
     goAt = performance.now() + COUNT;
   }
   function menuCtx() {
@@ -971,6 +1043,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       missed: checkMiss,
       waiting: isWaiting(),
       linkLost: linkWas,
+      pc: waits,
+      app,
       counting: bothAt ? Math.max(1, Math.ceil((bothAt - performance.now()) / 1000)) : 0,
       sound: st && st.sound,
       prefs,
@@ -983,7 +1057,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   function drawMenu() {
     const c = menuCtx();
     const left = matchUntil ? Math.ceil((matchUntil - performance.now()) / 1000) : 0;
-    const sig = `${mm.search}|${mm.q}|${mm.ftop}|${mm.digits}|${finder.version}|${finder.busy}|${!!quick}|${c.held && c.held.id}|${mm.tab}|${mm.sort}|${mm.top}|${mm.letters}|${mm.sheets}|${c.sheets}|${mm.placeWhat}|${hoverId}|${c.songId}|${c.title}|${c.playing}|${Math.floor(c.pos)}|${c.len}|${c.partId}|${c.parts.map((p) => p.id).join(',')}|${c.speed}|${c.phase}|${c.aside}|${JSON.stringify(prefs)}|${c.canPassthrough}|${passthrough}|${c.handsSeen}|${c.list.length}|${left}|${c.piano}|${c.leaving}|${c.sound}|${mm.card}|${mm.after}|${mm.been.length}|${JSON.stringify([c.opts, c.trim, c.room && { ...c.room, share: 0 }, c.locked, c.counting, c.missed, c.waiting, c.linkLost, mm.tab === 'place' && c.locked ? [Math.round(c.report.drift ?? -1), Math.round(c.report.fixed), c.delay && Math.round(c.delay.all)] : 0])}`;
+    const step = waits && waits.kind !== 'code' ? Math.floor(performance.now() / 220) : 0; // (the light on its way to the computer)
+    const sig = `${step}|${waits ? JSON.stringify(waits) : ''}|${mm.search}|${mm.q}|${mm.ftop}|${mm.digits}|${finder.version}|${finder.busy}|${!!quick}|${c.held && c.held.id}|${mm.tab}|${mm.sort}|${mm.top}|${mm.letters}|${mm.sheets}|${c.sheets}|${mm.placeWhat}|${hoverId}|${c.songId}|${c.title}|${c.playing}|${Math.floor(c.pos)}|${c.len}|${c.partId}|${c.parts.map((p) => p.id).join(',')}|${c.speed}|${c.phase}|${c.aside}|${JSON.stringify(prefs)}|${c.canPassthrough}|${passthrough}|${c.handsSeen}|${c.list.length}|${left}|${c.piano}|${c.leaving}|${c.sound}|${mm.card}|${mm.after}|${mm.been.length}|${JSON.stringify([c.opts, c.trim, c.room && { ...c.room, share: 0 }, c.locked, c.counting, c.missed, c.waiting, c.linkLost, mm.tab === 'place' && c.locked ? [Math.round(c.report.drift ?? -1), Math.round(c.report.fixed), c.delay && Math.round(c.delay.all)] : 0])}`;
     if (sig === menuSig) return;
     menuSig = sig;
     buttons = menuLayout(mm, c);
@@ -991,7 +1066,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       const b = buttons.find((x) => x.id === 'match');
       if (b) Object.assign(b, { label: `Hold still… ${left}`, sub: 'fretting hand on the 5th fret', off: false });
     }
-    paintMenu(menuTex, buttons, hoverId, panelHeight(mm));
+    paintMenu(menuTex, buttons, hoverId, panelHeight(mm), step);
   }
   function openMenu(tab) {
     mm.card = null;
@@ -1082,11 +1157,50 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     linkWas = false;
     hoverId = null;
   }
+  // 4.64, the Quest app: Stagehand isn't open on the computer (or wants its code first). One card says so, over your own
+  // room, and nothing else shows; the moment it answers you're in your songs, or back where you were in one
+  let waits = null;
+  let faceAt = 0;
+  function waitNow(wall) {
+    const is = waiting();
+    if (is && !waits) {
+      linkWas = linkWas || isPlaying();
+      quick = null;
+      goAt = 0;
+      if (mm.card === 'mark' || lining()) pianoRoom.cancel();
+    } else if (!is && waits) {
+      const mid = linkWas;
+      closeMenu();
+      linkWas = mid;
+      passthrough = !!prefs.passthrough && sessionMode === 'immersive-ar';
+      look();
+      openSoon = { tab: 'songs', frames: 40, late: true }; // (a moment for the computer to say what it has open)
+    }
+    waits = is;
+    if (!is) return;
+    if (sessionMode === 'immersive-ar' && !passthrough) (passthrough = true), look();
+    const card = is.kind === 'code' ? 'code' : 'pc';
+    if (openSoon && !openSoon.late) {
+      if (!renderer.xr.isPresenting || --openSoon.frames > 0) return;
+      moved = false;
+      showCard(card);
+    } else if (mm.card !== card || !menuOpen) showCard(card);
+    openSoon = null;
+    // (you turned right round while it waited, or the headset was still finding its feet: the card comes along)
+    const cam = viewCam();
+    cam.getWorldPosition(headP);
+    cam.getWorldDirection(fwd);
+    if (renderer.xr.isPresenting && up.copy(menuFoot).sub(headP).normalize().dot(fwd) < 0.35) {
+      faceAt = faceAt || wall;
+      if (wall - faceAt > 1200) (moved = false), openPanel(), (faceAt = 0);
+    } else faceAt = 0;
+  }
   let toggledAt = 0;
   function toggleMenu() {
     const t = performance.now();
     if (t - toggledAt < 400 || back.quiet) return; // one gesture, one toggle
     toggledAt = t;
+    if (waits) return void ((moved = false), openPanel()); // (the card comes to you, but there's nothing else to open)
     if (mm.card === 'mark' || lining()) return; // (setting the piano up ends with its own buttons)
     if (menuOpen && !mm.card) closeMenu();
     else openMenu();
@@ -1135,7 +1249,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     if (quick && (k === 'play' || id === 'nav:resume')) return; // (it starts by itself, once it's open)
     if (quick && !/^(part|speed.?|sooner|later|bar|back10|fwd10|up|down|scroll|key|lvl|hnd|arr|wait|names|dial|board|fall|sound)$/.test(k)) quick = null;
     const speedTo = (s) => send({ type: 'speed', to: Math.round(Math.max(0.25, Math.min(1.5, s)) * 100) / 100 });
-    if (k === 'tab') goTo(mm, { tab: v, letters: false, search: false, ...(v === 'place' && pianoOn() ? { placeWhat: 'piano' } : {}) });
+    if (k === 'pc') onWaiting(v);
+    else if (k === 'tab') goTo(mm, { tab: v, letters: false, search: false, ...(v === 'place' && pianoOn() ? { placeWhat: 'piano' } : {}) });
     else if (k === 'close') closeMenu();
     else if (id === 'nav:back') goBack(mm) || closeMenu();
     else if (id === 'nav:home') goHome(mm);
@@ -1940,10 +2055,10 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       // question, and nothing is ever asked over a song you're in. The one question left is the headset's own doubt about
       // the room, when you've just come in or come back; the tool bar puts the rest right
       const going = isPlaying() || isWaiting() || !!goAt;
-      const ask = !!p && pianoRoom.unsure === 'room' && !doubted && !going;
+      const ask = !!p && !waits && pianoRoom.unsure === 'room' && !doubted && !going;
       if (going && pianoRoom.unsure) doubted = true;
-      if (what === 'back' && !ask && !isPlaying() && !openSoon) menuOpen ? ((moved = false), openPanel()) : (getState() || {}).song ? showCard('back', 'resume') : openMenu();
-      if (what === 'card' && !ask) showCard('back', 'resume');
+      if (what === 'back' && !ask && (waits || !isPlaying()) && !openSoon) menuOpen ? ((moved = false), openPanel()) : (getState() || {}).song ? showCard('back', 'resume') : openMenu();
+      if (what === 'card' && !ask) waits ? ((moved = false), openPanel()) : showCard('back', 'resume');
       if (ask && !back.quiet && mm.card !== 'mark' && !lining()) {
         doubted = true;
         checkMiss = false;
@@ -2079,6 +2194,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     if (!onPiano) (beltPut = false), (moving = 0);
     setVenue((ch && ch.venue) || 'warehouse');
     venue.visible = !passthrough;
+    if (waits) hw.visible = hudMesh.visible = lyricMesh.visible = piano.root.visible = false; // (only the card, in your room)
     // follow the hand along the neck, smoothly
     const a = show ? anchorAt(ch, now + 0.4) : { fret: 1, width: 4 };
     const want = -(fretX(a.fret) + ((a.width - 1) * FRET_W) / 2);
@@ -2276,7 +2392,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     sparks.instanceMatrix.needsUpdate = true;
     if (sparks.instanceColor) sparks.instanceColor.needsUpdate = true;
     // the guitar outline (full VR only: in passthrough you see your own guitar)
-    guitar.root.visible = !passthrough && prefs.guitar.on && !onPiano;
+    guitar.root.visible = !waits && !passthrough && prefs.guitar.on && !onPiano;
     realGuitar.visible = !passthrough && sessionMode === 'immersive-ar' && !onPiano;
     if (guitar.root.visible) {
       let k = 0;
@@ -2305,10 +2421,13 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       goAt = 0;
     }
     wasPlaying = playing;
-    if (openSoon && renderer.xr.isPresenting && --openSoon.frames <= 0) {
+    waitNow(wall);
+    if (openSoon && !waits && renderer.xr.isPresenting && --openSoon.frames <= 0) {
+      const mid = openSoon.card || (openSoon.late && (heldSong() || (st && st.song && st.pos > 0.5)));
+      if (openSoon.late && playing) linkWas = false; // (it plays: nothing in its way)
       // a piano nobody has set up yet comes first; then the usual page
-      if (pianoOn() && ['look', 'plug', 'hands'].includes(pianoIs().state)) setUp();
-      else if (openSoon.card) showCard('back', 'resume');
+      else if (pianoOn() && ['look', 'plug', 'hands'].includes(pianoIs().state)) setUp();
+      else if (mid) showCard('back', 'resume');
       else openMenu(openSoon.tab);
       openSoon = null;
     }

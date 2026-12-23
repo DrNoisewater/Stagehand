@@ -1,0 +1,13 @@
+{
+  "app": {
+    "name": "Stagehand",
+    "package": "app.stagehand.quest",
+    "icon": "../build/icon.png",
+    "splash": "../build/icon.png"
+  },
+  "web": { "dist": "build/www", "origin": "https://app.local", "canvasText": true },
+  "js": { "intl": true },
+  "storage": { "cache": true },
+  "network": { "allow": ["*"], "webrtc": true },
+  "xr": { "autoEnter": false, "preferredRate": 90 }
+}

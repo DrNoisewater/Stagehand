@@ -162,3 +162,25 @@ jobs:
 
           EOF
           gh release create "v$VERSION" "$RUNNER_TEMP/out/Stagehand-Setup-$VERSION.exe" --verify-tag --title "$APP_NAME v$VERSION" --notes-file "$RUNNER_TEMP/notes.md" --generate-notes
+
+  # The Quest app, added to the release once it's built (about a quarter of an hour later). If it can't be, the release
+  # is out all the same: the app people have keeps working, as Stagehand hands it its newer files.
+  quest:
+    needs: setup
+    uses: ./.github/workflows/quest.yml
+    permissions:
+      contents: read
+
+  quest-asset:
+    needs: quest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Stagehand-Quest
+
+      - name: Add Stagehand-Quest.apk to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "v$VERSION" Stagehand-Quest.apk

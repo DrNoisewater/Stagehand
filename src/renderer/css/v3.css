@@ -2295,6 +2295,30 @@ body.hw-showing.hw-showing :is(.hw-opts, .hw-card, .speed-pop, .rep-bar, .modal-
 .quest-devices { display: grid; gap: 6px; margin-top: 6px; }
 .quest-dev { display: grid; grid-template-columns: auto 1fr auto auto; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--rule-soft); }
 .quest-dev-name { color: var(--ink); font-size: 13px; }
+/* the Quest app card: headset, cable, computer light up as it goes */
+.qapp-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.qapp-row { display: flex; align-items: center; gap: 4px; }
+.qapp-pic { display: grid; place-items: center; width: 46px; height: 34px; border-radius: 10px; color: var(--ink-3); border: 1px solid transparent; transition: color .3s, border-color .3s, background .3s; }
+.qapp-pic .i { width: 26px; height: 26px; }
+.qapp-pic.lit { color: var(--tungsten); }
+.qapp-pic.now { color: var(--tungsten); border-color: var(--tungsten); animation: qapp-beat 1.2s ease-in-out infinite; }
+.qapp-stage { display: grid; gap: 10px; justify-items: start; }
+.qapp-go { height: 40px; padding: 0 20px; font-size: 14px; }
+.qapp-bar { width: 100%; height: 8px; border-radius: 99px; background: var(--riser); overflow: hidden; }
+.qapp-fill { height: 100%; border-radius: 99px; background: var(--tungsten); transition: width .2s; }
+.qapp-fill.loose { width: 30%; animation: qapp-run 1.3s ease-in-out infinite; }
+.qapp-hint { display: grid; grid-template-columns: 24px 26px 1fr; gap: 10px; align-items: start; }
+.qapp-hint .i { width: 24px; height: 24px; color: var(--ink-2); }
+.qapp-hint summary { cursor: pointer; }
+.qapp-big { display: flex; align-items: center; gap: 14px; color: var(--ink); font-size: 17px; font-weight: 650; }
+.qapp-big .i { width: 40px; height: 40px; color: var(--tungsten); }
+.qapp-big.ok .i { color: var(--ok); }
+.qapp-pulse { display: grid; animation: qapp-beat 1.2s ease-in-out infinite; }
+.qapp-bad { display: flex; align-items: center; gap: 8px; margin: 0; }
+.qapp-bad .i { width: 18px; height: 18px; flex: none; }
+.qapp-or { margin: 18px 0 6px; font-size: 12.5px; font-weight: 600; color: var(--ink-3); }
+@keyframes qapp-beat { 50% { transform: scale(1.1); } }
+@keyframes qapp-run { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 
 /* 4.18 menus that stay put: no pop-in, no row lit before you touch one, side menus beside their row */
 .menu { animation: none; border-radius: 10px; padding: 6px; }

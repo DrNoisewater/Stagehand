@@ -46,7 +46,7 @@ export const MISS = {
   order: 'That key is lower than the first one. Press your highest key.',
 };
 /** The things that take over the panel, one at a time, and how tall each is. */
-export const CARDS = { mark: 560, fit: 468, steps: 872, back: 400, check: 520 };
+export const CARDS = { mark: 560, fit: 468, steps: 872, back: 400, check: 520, pc: 616, code: 872 };
 /** 4.62.1: how wide the panel is in the room, metres: small enough to stand close to you, its buttons still a thumb wide. */
 export const PANEL_W = 0.5;
 export const PANEL_H = (PANEL_W * H) / W;
@@ -373,7 +373,7 @@ export function layout(m, c) {
     if (c.piano && c.canPassthrough) b('handsReal', 16, 356, 992, 104, 'label', 'Your hands and piano', { sub: 'your own real ones, whether the rest of your room is shown or hidden' });
     else opts('hands', 356, 'Your hands', 'while a song plays', [['bright', 'Bright', p.hands === 'bright'], ['dim', 'Dim', p.hands === 'dim'], ['faint', 'Faint', p.hands === 'faint']]);
     opts('sound', 476, 'Music from', 'your guitar stays on the computer', sounds);
-    b('exit', 16, 600, 992, 140, 'primary', c.leaving ? 'Press again to leave' : 'Leave VR', { sub: c.leaving ? 'or wait and nothing happens' : 'back to the page', warn: true });
+    b('exit', 16, 600, 992, 140, 'primary', c.leaving ? 'Press again to leave' : c.app ? 'Quit Stagehand' : 'Leave VR', { sub: c.leaving ? 'or wait and nothing happens' : c.app ? 'on the headset. It stays open on the computer' : 'back to the page', warn: true });
   }
   return out;
 }
@@ -382,6 +382,7 @@ const deg = (r) => `${Math.abs((r * 180) / Math.PI).toFixed(1)}°`;
 /** One thing at a time, over everything else: setting the piano up, or coming back to the song. */
 function card(m, c, b, out) {
   const say = (y, title, sub, big = true) => b(`say${y}`, 24, y, 976, 100, 'label', title, { sub, big });
+  if (m.card === 'pc' || m.card === 'code') return pcCard(m, c, b, out, say);
   const on = c.songId ? c : c.held || c;
   const at = on.title ? `${on.title} · ${fmt(on.pos)}` : '';
   if (m.card === 'mark') {
@@ -446,11 +447,32 @@ function card(m, c, b, out) {
   return out;
 }
 
+/** 4.64, the Quest app: what stands between you and your songs. c.pc: { kind: 'open' | 'first', long } or { kind: 'code', typed, wrong, pc }. */
+function pcCard(m, c, b, out, say) {
+  const w = c.pc || {};
+  if (m.card === 'code') {
+    say(20, 'Type the code your computer shows', w.wrong || 'in Stagehand’s Settings, under Quest headset. Only this once');
+    b('digits', 232, 136, 560, 124, 'pic', '', { pic: 'digits', typed: w.typed || '' });
+    '123456789'.split('').forEach((d, i) => b(`pc:${d}`, 24 + (i % 3) * 330, 280 + Math.floor(i / 3) * 116, 316, 104, 'btn', d));
+    b('pc:quit', 24, 628, 316, 104, 'btn', 'Quit');
+    b('pc:0', 354, 628, 316, 104, 'btn', '0');
+    b('pc:del', 684, 628, 316, 104, 'btn', 'Delete', { off: !w.typed });
+    b('pcNote', 24, 748, 976, 100, 'label', w.pc || '', { sub: w.pc ? 'the computer that’s asking' : '' });
+    return out;
+  }
+  const more = !!w.long || w.kind === 'first';
+  b('pcPic', 24, 24, 976, more ? 250 : 340, 'pic', '', { pic: 'looking' });
+  say(more ? 280 : 378, 'Open Stagehand on your computer', 'This connects by itself as soon as it’s open');
+  if (more) say(388, w.long ? 'Is it open already?' : 'The first time', 'switch on Quest headset in its Settings, with both on the same Wi-Fi', false);
+  b('pc:quit', 24, 500, 976, 92, 'btn', 'Quit');
+  return out;
+}
+
 /** The button under a point on the panel (pixels), or null. Dimmed ones and words don't count. */
 export function hit(buttons, x, y) {
   for (let i = buttons.length - 1; i >= 0; i--) {
     const k = buttons[i];
-    if (k.off || k.kind === 'label' || k.kind === 'value') continue;
+    if (k.off || k.kind === 'label' || k.kind === 'value' || k.kind === 'pic') continue;
     if (x >= k.x && x <= k.x + k.w && y >= k.y && y <= k.y + k.h) return k;
   }
   return null;

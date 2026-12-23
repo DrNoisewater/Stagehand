@@ -40,6 +40,7 @@ const EVENTS = new Set(['nav:back', 'win:state', 'display:changed', 'audio:searc
   'finder:event',
   'companion:status',
   'companion:cmd',
+  'questapp:status',
 ]);
 
 contextBridge.exposeInMainWorld('stagehand', {
@@ -263,6 +264,12 @@ contextBridge.exposeInMainWorld('stagehand', {
   tools: {
     vgmstream: () => call('tools:vgmstream'),
     installVgmstream: () => call('tools:installVgmstream'),
+  },
+  // the Quest app, put on the headset over USB
+  questapp: {
+    status: () => call('questapp:status'),
+    install: () => call('questapp:install'),
+    cancel: () => call('questapp:cancel'),
   },
   // 4.16: the Quest companion
   companion: {

@@ -1,6 +1,6 @@
 /** Settings › Quest (4.16): the Quest companion switch, the address and code, the headsets it knows. */
 import { api } from './api.js';
-import { h, toast } from './ui.js';
+import { h, icon, toast } from './ui.js';
 import { soundChoice } from './headsound.js';
 
 const ago = (t) => {
@@ -12,6 +12,108 @@ const ago = (t) => {
   return new Date(t).toLocaleDateString();
 };
 
+const svg = (d) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const PICS = {
+  headset: svg('<path d="M4 8h16a1.5 1.5 0 0 1 1.5 1.5v6A1.5 1.5 0 0 1 20 17h-4.5l-2-2.5h-3L8.5 17H4a1.5 1.5 0 0 1-1.5-1.5v-6A1.5 1.5 0 0 1 4 8z"/>'),
+  cable: svg('<path d="M2 12h4M18 12h4"/><rect x="6" y="9" width="4" height="6" rx="1"/><rect x="14" y="9" width="4" height="6" rx="1"/><path d="M10 12h4"/>'),
+  computer: svg('<rect x="3" y="4.5" width="18" height="12" rx="1.5"/><path d="M9 20h6M12 16.5V20"/>'),
+};
+const BUSY = { tools: 'Getting ready…', app: 'Getting the app…', copy: 'Copying to your Quest…', start: 'Opening it…' };
+// how far along the picture is at each step: computer, then cable, then headset
+const LIT = { tools: 0, app: 0, plug: 1, allow: 2, copy: 2, start: 3, done: 4 };
+const DRIVER = 'https://developers.meta.com/horizon/downloads/package/oculus-adb-drivers/';
+
+/** The card that puts Stagehand's Quest app on the headset. It updates in place, so nothing moves under the pointer. */
+async function appCard() {
+  const pics = ['headset', 'cable', 'computer'].map((k) => h('span.qapp-pic', { html: PICS[k] }));
+  const stage = h('div.qapp-stage');
+  const card = h('div.quest-card.qapp', null, h('div.qapp-head', null, h('div.quest-k', { text: 'The Stagehand app for your Quest' }), h('div.qapp-row', null, ...pics)), stage);
+  let shown = null;
+  let bar = null;
+  let late = null;
+
+  const button = (text, cls, run, ico) => {
+    const b = h(`button.btn${cls}`, { type: 'button', html: `${ico ? icon(ico) : ''}<span></span>` });
+    b.querySelector('span').textContent = text;
+    b.onclick = run;
+    return b;
+  };
+  const start = () => api.questapp.install().then(draw, (e) => toast({ title: 'That didn’t work', message: e.message, kind: 'err' }));
+  const hint = (n, ico, ...what) => h('div.qapp-hint', null, h('span.quest-n', { text: String(n) }), h('span', { html: ico }), h('div', null, ...what));
+
+  const build = (st) => {
+    const step = st.step;
+    const cancel = () => button('Cancel', '.small.ghost', () => api.questapp.cancel().then(draw), 'x');
+    bar = null;
+    if (BUSY[step]) {
+      bar = h('div.qapp-fill');
+      return [h('div.quest-k', { text: BUSY[step] }), h('div.qapp-bar', null, bar), cancel()];
+    }
+    if (step === 'plug') {
+      const driver = h('a', { href: '#', text: 'Meta’s USB driver' });
+      driver.onclick = (e) => (e.preventDefault(), api.shell.openExternal(DRIVER));
+      const stuck = h('div.quest-d.qapp-stuck', null, 'Still nothing? Some computers need ', driver, ' first.');
+      stuck.hidden = true;
+      late = setTimeout(() => (stuck.hidden = false), 25000);
+      const how = h('details', null, h('summary.quest-d', { text: 'How?' }), h('div.quest-d', { text: 'Make a free developer account at developers.meta.com, then in the Meta Horizon phone app: Devices › your headset › Headset settings › Developer mode.' }));
+      return [
+        hint(1, icon('person'), h('div.quest-k', { text: 'Developer mode is on' }), how),
+        hint(2, PICS.cable, h('div.quest-k', { text: 'Plug the headset into this computer' })),
+        hint(3, PICS.headset, h('div.quest-k', { text: 'Put it on and press Allow' })),
+        stuck,
+        cancel(),
+      ];
+    }
+    if (step === 'allow') {
+      return [h('div.qapp-big', null, h('span.qapp-pulse', { html: PICS.headset }), h('div', null, h('div', { text: 'Put the headset on and press Allow' }), h('div.quest-d', { text: 'Tick “Always allow from this computer”.' }))), cancel()];
+    }
+    if (step === 'done') {
+      return [
+        h('div.qapp-big.ok', null, h('span', { html: icon('check') }), h('div', { text: 'It’s on your Quest. Look for Stagehand in your apps, under Unknown sources.' })),
+        h('div.quest-d', { text: 'From now on just open it: it finds this computer by itself. You can unplug the cable.' }),
+        st.fresh ? h('div.quest-d', { text: 'It’s a fresh copy, so show it where your piano is once more.' }) : null,
+        button('Put it on again', '.small.ghost', start, 'refresh'),
+      ];
+    }
+    return [
+      step === 'error' ? h('div.quest-note.bad.qapp-bad', null, h('span', { html: icon('alert') }), h('span', { text: st.error })) : null,
+      button(step === 'error' ? 'Try again' : 'Put it on my Quest', '.primary.qapp-go', start, step === 'error' ? 'refresh' : 'download'),
+      h('div.quest-d', { text: 'One USB cable, one time. After that it’s all over Wi-Fi.' }),
+    ];
+  };
+
+  const draw = (st) => {
+    if (!st || !st.step) return;
+    const key = `${st.step}|${st.error}|${st.fresh}`;
+    if (key !== shown) {
+      shown = key;
+      clearTimeout(late);
+      stage.replaceChildren(...build(st).filter(Boolean));
+      const lit = LIT[st.step];
+      // computer is pics[2], cable pics[1], headset pics[0]
+      pics.forEach((p, i) => {
+        const at = 2 - i;
+        p.classList.toggle('lit', lit !== undefined && (lit > at || lit === 4));
+        p.classList.toggle('now', lit === at);
+      });
+    }
+    if (bar) {
+      const known = st.step === 'tools' || st.step === 'app';
+      bar.classList.toggle('loose', !known || !st.pct);
+      bar.style.width = known && st.pct ? `${st.pct}%` : '';
+    }
+  };
+
+  draw(await api.questapp.status().catch(() => ({ step: 'idle' })));
+  let on = false;
+  const off = api.on('questapp:status', (st) => {
+    if (on && !card.isConnected) return off && off();
+    on = on || card.isConnected;
+    draw(st);
+  });
+  return card;
+}
+
 export async function pane(el, setting) {
   let st = await api.companion.status().catch(() => null);
   if (!st) st = { on: false, wanted: false, devices: [] };
@@ -19,6 +121,7 @@ export async function pane(el, setting) {
   const sw = h('input.toggle', { type: 'checkbox', 'aria-label': 'Quest companion' });
   sw.checked = !!st.on;
   const body = h('div.quest-body');
+  if (api.questapp) el.append(await appCard());
   el.append(
     setting(
       'Quest companion',
@@ -49,6 +152,7 @@ export async function pane(el, setting) {
     }
     const url = st.url || (st.port ? `https://<this PC>:${st.port}` : '');
     const addr = url.replace(/^https:\/\//, '');
+    body.append(h('h3.qapp-or', { text: 'Or use the headset’s browser' }));
     const card = h(
       'div.quest-card',
       null,

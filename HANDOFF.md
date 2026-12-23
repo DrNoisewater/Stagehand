@@ -47,6 +47,18 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
+### 4.64.0 — An app for the Quest 3 (2026-12-23; not tried on a headset)
+
+**Asked:** an app to sideload, to stop walking to the computer: it should work whenever Stagehand is open, say “open Stagehand on your computer” when it isn't, and connect by itself. Wirelessly (they don't keep the Quest plugged in).
+**Changed:**
+- **The app** (`quest/`): our same VR code, run without a browser by webxr-to-native (MIT, one pinned commit). `quest.js` starts it; `findpc.js` finds the PC (the cable, where it was last, then the home network); `link.js` is the link, now shared with the browser page; `handshake.js` proves both sides without sending the key. Card `pc`/`code` in `menu.js`, `waitNow` in `vr.js`.
+- **Always up to date:** the PC sends the app its newer VR code over Wi-Fi, signed (`vrcode.js`, `_sendCode`); `quest/www/boot.js` keeps it and goes back to its own copy if one doesn't start. So the app is only put on again when `quest/` itself changes.
+- **Settings › Quest headset › Put it on my Quest** (`questapp.js`): gets Google's adb and the app, waits for the headset on the cable, puts it on, opens it; the first one in by cable needs no code. Cleans up after itself.
+- **No worklets in the app**, so the song in the headset's speakers is laid out 0.1 s ahead (`Ahead` in `headaudio.js`) and sent that much sooner (`early`).
+- **GitHub builds it** (`quest/build.sh`, `quest.yml`) and adds `Stagehand-Quest.apk` to each release about 15 min after it's out. Signed with a key made for that build: putting a newer one on takes the old one off first, and the piano's place with it.
+**Checked:** `test/companion-app.test.mjs`, `test/questapp.test.mjs`; `test/e2e/quest-app.js` (the app in a pretend Quest: closed, opened, code, song, closed mid-song, opened again), `companion-back.js`, `companion-grab.js`. **Never run:** the build itself, and the app on a real Quest.
+**Ask the user:** does it open and stay smooth; do hands and passthrough work; how is the sound in the headset; is the lettering right.
+
 ### 4.63.1 — VR piano: it lets you play, nearly flat notes, a tool bar at your waist; sheet music never waits (2026-12-23; not tried)
 
 **Asked:** do the 600 pieces need splitting; the headset asks every few seconds whether the keys are off (“NO, let me play!”); the notes lower, almost flat, as PianoVision has them, and slower; Pause didn't respond; a tool bar at the waist by the piano to move things quickly, and a button to recalibrate.
@@ -61,22 +73,3 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 - **Piano louder / Song louder**: one press, always does something (a piano with its own sound: the song comes down). Mixer on the PC, new **Sound** on the headset's tool bar.
 **Checked:** `test/songlag.test.mjs`, `test/companion-toolbar.test.mjs`, `companion-room`, `-vr`, `-find`, `-playing`. **After the merge, before any release:** the pretend Quest (`companion-grab.js`, all 33 pass) found that drawing the bar stopped the headset's picture (`drawBelt` in `vr.js`); fixed, and it now taps every kind of button on the bar. Run it after any change to `vr.js` or `toolbar.js`: the unit tests can't see this.
 **Ask the user:** with the song paused, is one key heard once, at once; is the guitar's cable in too; is it in step after Match; is the bar where a hand finds it; flat and slow enough; does Pause take every tap.
-
-### 4.63.0 — Sheet music shows again, the right icon, search and coming back in VR (2026-12-22)
-
-**Asked:** no piano songs load or show; the app has the wrong icon. Then: mockups of a new logo before changing it (“this program does so much more now”), a contest between Opus and Sonnet.
-**Found:** `pieces.js` and `piecelisten.js` kept `window.stagehand` itself, so the list came in its envelope and drawing it stopped at “Opening the sheet music…” (every version since 4.61). The Chromium checks' stand-in never had sheet music in it.
-**Changed:** both ask through `api.js`; `test/bridge.test.js` (in `npm test`) stops any page from skipping it. `main.js`: `setAppDetails` gives the taskbar button Stagehand's icon.
-**Checked:** the real library page with answers in envelopes: stuck before, 49 cards at home and 15 for “concert” after. The icon can only be seen on the user's PC.
-**VR, asked:** not just a list of songs: a robust search and quick ways to play any song; no trouble getting back after taking the headset off or walking away; the user mixed up Enter VR and the Quest's own Resume.
-**VR, changed:**
-- **Search** (`findsong.js`, keys in `menu.js`): songs and sheet music together, the PC's own matching (`searchmatch.js`, served to the headset), 3 ms a picture. Nothing typed: last played. On every page's bottom bar. The headset page's own search box uses it too.
-- **▶ on every song** (`quickPlay`, `quickNow` in `vr.js`): picks it, waits until the PC has it open (and its piano part written), counts three, plays. Surprise me picks one.
-- **Coming back:** always one card, brought to where you stand now (`comeHere`). `leftoff.js` keeps the song, the place and the menu's page through a closed page, a slept headset and a restarted PC. Nothing of ours says “Resume” any more (it's “Keep playing”): that word is the Quest's.
-- **One Enter VR on the page.** When the headset closes VR, or its own menu is over it, the page shows one big Back into VR; pressed while VR is still open it closes that one first, so either button works.
-- A link that died without a word (sleep, Wi-Fi) is noticed after 6 s and made again (`dropLink` in `app.js`).
-- **At the piano:** ▶ waits however long a part takes to write (it gave up after 45 s); setting the piano up comes first even if you closed the panel meanwhile (the two ways in cancelled each other); Not now there still starts the song.
-**VR, checked:** `test/companion-find.test.mjs`; `test/e2e/companion-back.js` in a pretend Quest, all of the above, piano and sheet music too. No real headset.
-**Ask the user:** are the keys easy to hit with a finger; does the Quest's Resume land on the card every time; after a long break too?
-**The program's own icon:** `Stagehand.exe` is Electron's program, renamed, and still had Electron's picture inside (older taskbar pins and the Task Manager show that one). Setup now puts Stagehand's in (`stamp_icon` in `setup.c`): into a copy, read back, then swapped; if a PC won't have it, the program stays as it was. Once per icon (`exe-icon.txt`). Compiled here, not run: GitHub's Windows check runs it (`test-windows.ps1` compares the two icons). The zip install doesn't do it.
-**Logo:** put aside by the user. The favourite, a devil's hand under a holy note, is kept in `docs/logo/` with how it was drawn and what the user said.

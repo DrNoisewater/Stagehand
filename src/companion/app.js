@@ -3,10 +3,10 @@
  * library, and follows the PC's song: pick a song or play/pause/seek on either screen.
  * 4.58: the song plays on the PC's speakers, or in the headset (headaudio.js): picked on either screen.
  */
-import { PcClock, songPos } from './clock.js';
-import { prepChart, Marks } from './chart.js';
+import { songPos } from './clock.js';
+import { PcLink } from './link.js';
 import { HeadAudio } from './headaudio.js';
-import { findSongs, readSheets } from './findsong.js';
+import { findSongs } from './findsong.js';
 import { load as loadLeft, save as saveLeft } from './leftoff.js';
 
 const $ = (id) => document.getElementById(id);
@@ -31,9 +31,7 @@ const deviceName = (() => {
   return 'Browser';
 })();
 
-const clock = new PcClock({ keep: 40 }); // (at the piano it asks ten times a second: four seconds' worth)
-const headAudio = new HeadAudio({ clock, send: (m) => send(m), onChange: () => drawSound() });
-let sock = null;
+// what the computer last said (link.js keeps it; these are for reading here)
 let paired = false;
 let pcName = '';
 let songs = [];
@@ -42,11 +40,18 @@ let state = null;
 let chart = null; // the notes the PC's highway shows (step 2)
 let parts = null; // 4.19: the song's parts, as the PC lists them { song, list }
 let arOk = false; // the browser can show your room (passthrough)
-const marks = new Marks();
-let retry = 600;
-let pingTimer = 0;
-let pingId = 0;
-const pings = new Map();
+const link = new PcLink({
+  open: () => new WebSocket(`wss://${location.host}/ws`),
+  hello: (l) => l.send({ type: 'hello', token: saved.token || null, name: deviceName }),
+  atPiano: () => !!(stage && stage.atPiano),
+  on: (what, m) => {
+    ({ paired, pcName, songs, sheets, state, chart, parts } = link);
+    heard(what, m);
+  },
+});
+const { clock, marks } = link;
+const send = (m) => link.send(m);
+const headAudio = new HeadAudio({ clock, send, onChange: () => drawSound() });
 
 // -------------------------------------------------------------- the link --
 function setLink(kind, text) {
@@ -54,99 +59,27 @@ function setLink(kind, text) {
   $('linkText').textContent = text;
 }
 
-function send(m) {
-  if (sock && sock.readyState === 1) sock.send(JSON.stringify(m));
-}
-
-// a link can die without a word (the headset slept, the Wi-Fi dropped): nothing heard for a while means it has, and a
-// new one is made at once instead of whenever the browser notices
-const DEAF = 6000;
-let heardAt = 0;
-function dropLink() {
-  const s = sock;
-  if (!s) return;
-  retry = 200;
-  if (s.onclose) s.onclose();
-  s.onmessage = null;
-  s.close();
-}
-setInterval(() => sock && performance.now() - heardAt > DEAF && dropLink(), 1000);
-
-function connect() {
-  heardAt = performance.now();
-  const s = new WebSocket(`wss://${location.host}/ws`);
-  s.binaryType = 'arraybuffer';
-  sock = s;
-  s.onopen = () => {
-    retry = 600;
-    send({ type: 'hello', token: saved.token || null, name: deviceName });
-    ping(true);
-  };
-  s.onmessage = (e) => {
-    heardAt = performance.now();
-    if (typeof e.data !== 'string') return headAudio.onSong(e.data);
-    let m;
-    try {
-      m = JSON.parse(e.data);
-    } catch (_) {
-      return;
-    }
-    onMessage(m);
-  };
-  s.onclose = () => {
-    if (sock !== s) return;
-    sock = null;
-    paired = false;
-    clearTimeout(pingTimer);
+function heard(what, m) {
+  if (what === 'sound') return headAudio.onSong(m);
+  if (what === 'lost') {
     if (stage) stage.link(false);
     setLink('bad', pcName ? `Lost ${pcName}: trying again…` : 'Looking for Stagehand…');
-    setTimeout(connect, retry);
-    retry = Math.min(5000, retry * 1.6);
-  };
-}
-
-function ping(fast) {
-  clearTimeout(pingTimer);
-  const id = ++pingId;
-  const t0 = clock.now();
-  pings.set(id, t0);
-  send({ type: 'ping', id, t0 });
-  // quick ones first to settle the clock, then once a second. 4.62: at the piano in the headset, ten a second: they
-  // keep its Wi-Fi awake (it naps between messages, and a key pressed meanwhile waits for it to wake)
-  pingTimer = setTimeout(() => ping(clock.samples.length < 8), fast ? 120 : stage && stage.atPiano ? 100 : 1000);
-}
-
-function onMessage(m) {
-  // 4.58: a key on your piano just moved; a piano note to sound here
-  if (m.type === 'key') return void (stage && stage.pianoKey(m));
-  if (m.type === 'voice') return void headAudio.onVoice(m).catch(() => {});
-  if (m.type === 'pong') {
-    const t0 = pings.get(m.id);
-    pings.delete(m.id);
-    if (t0 != null) clock.add(t0, clock.now(), m.pc);
+  } else if (what === 'key') stage && stage.pianoKey(m); // 4.58: a key on your piano just moved
+  else if (what === 'voice') headAudio.onVoice(m).catch(() => {}); // a piano note to sound here
+  else if (what === 'pong') {
     if (paired) setLink('ok', `${pcName}${clock.rtt != null ? ` · ${Math.max(1, Math.round(clock.rtt))} ms` : ''}`);
-    return;
-  }
-  if (m.type === 'need-code') {
-    pcName = (m.pc && m.pc.name) || pcName;
-    paired = false;
+  } else if (what === 'need-code') {
     if (saved.token) {
       saved = {};
       save();
     }
     setLink('', `Found ${pcName || 'Stagehand'}: type the code`);
     showPair();
-    return;
-  }
-  if (m.type === 'bad-code') {
+  } else if (what === 'bad-code') {
     entered = '';
     drawCode();
     $('pairMsg').textContent = m.changed ? 'Too many tries: the PC shows a new code now.' : 'That’s not the code on the PC. Try again.';
-    return;
-  }
-  if (m.type === 'welcome') {
-    paired = true;
-    pcName = (m.pc && m.pc.name) || 'your PC';
+  } else if (what === 'welcome') {
     if (m.token) {
       saved = { token: m.token, pc: pcName };
       save();
@@ -158,42 +91,15 @@ function onMessage(m) {
     // the page was closed under you while you were in there (a long break): straight back in
     if (!greeted && !stage && loadLeft().inVr) offerVr('cut');
     greeted = true;
-    return;
-  }
-  if (m.type === 'forgotten') {
+  } else if (what === 'forgotten') {
     saved = {};
     save();
-    return;
-  }
-  if (m.type === 'sheets') {
-    sheets = readSheets(m.list);
-    drawList();
-    return;
-  }
-  if (m.type === 'library') {
-    songs = m.songs || [];
-    drawList();
-    return;
-  }
-  if (m.type === 'chart') {
-    chart = prepChart(m) || (m.aside ? { song: m.song, aside: true, lyrics: m.lyrics, piano: m.piano && Array.isArray(m.piano.notes) ? m.piano : null } : null);
-    marks.clear();
-    drawVrNote();
-    return;
-  }
-  if (m.type === 'ask-vr') {
-    // 4.48: the PC's Enter VR: a big button fills the page; one tap and the song is in the headset
-    offerVr('pc');
-    return;
-  }
-  if (m.type === 'state') {
-    const before = state && state.song && state.song.id;
-    if (m.heard) marks.heard(m.heard, performance.now());
-    if (m.judge) marks.apply(m.judge, performance.now());
-    if (m.parts) parts = m.parts;
-    state = m;
+  } else if (what === 'sheets' || what === 'library') drawList();
+  else if (what === 'chart') drawVrNote();
+  else if (what === 'ask-vr') offerVr('pc'); // 4.48: the PC's Enter VR: a big button fills the page; one tap and the song is in the headset
+  else if (what === 'state') {
     drawParts();
-    if ((m.song && m.song.id) !== before) {
+    if ((m.song && m.song.id) !== link.was) {
       drawNow();
       markRow();
     }
@@ -550,4 +456,4 @@ drawVrNote();
 // for tests: what the page thinks
 window.__companion = { headAudio, get parts() { return parts; }, get chart() { return chart; }, marks, get stage() { return stage; }, clock, get state() { return state; }, get songs() { return songs; }, songPos: () => songPos(state, clock.pcNow()), get paired() { return paired; } };
 
-connect();
+link.start();

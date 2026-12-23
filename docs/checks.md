@@ -118,6 +118,7 @@ node test/e2e/companion-vr-shot.js <outDir> 3.2 6.6
 IWER=<iwer.min.js> node test/e2e/companion-grab.js <outDir>
 # the same pretend headset: search, a song on one press, the headset off and on, closed by the headset, the page and the PC started again (~40 s)
 IWER=<iwer.min.js> node test/e2e/companion-back.js <outDir>
+IWER=<iwer.min.js> node test/e2e/quest-app.js <outDir>   # the Quest app, ~30 s
 # Setup's header art, cut from the app's own banner (commit the results); then pack it for the build
 SH_AUDIT=windows/setup/make-art.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir> && python3 windows/setup/make-art.py
 # 4.33: what freezes the highway: label uploads, shader builds, heap, frame gaps (writes stutter-<scene>.json); STUTTER_WHOLE=1 for the old whole uploads
