@@ -125,12 +125,12 @@ html[data-look='opera'][data-skin='bluenote'] #app :is(.tk-card.on *,.ts-key.her
 html[data-skin='mahogany'] { --th-modal:#3d291d; --th-modal-2:#4a3122; --th-modal-line:#6e4d37; --th-modal-acc:#f0c46a; --th-modal-acc-ink:#2a1a0e; }
 html[data-skin='bluenote'] { --th-modal:#22334a; --th-modal-2:#2c4058; --th-modal-line:#4b6684; --th-modal-acc:#f59a2c; --th-modal-acc-ink:#1b1b1b; }
 html[data-skin='recordshop'] { --th-modal:#36210f; --th-modal-2:#45291a; --th-modal-line:#6a4630; --th-modal-acc:#e0662a; --th-modal-acc-ink:#fff8ec; }
-html[data-look='opera']:is([data-skin='mahogany'],[data-skin='bluenote'],[data-skin='recordshop']) body:not(:has(.highway:not([hidden]))) #overlays .modal { border-color:var(--th-modal-line); background:var(--th-modal); }
-html[data-look='opera']:is([data-skin='mahogany'],[data-skin='bluenote'],[data-skin='recordshop']) body:not(:has(.highway:not([hidden]))) #overlays .modal > header { background:var(--th-modal-2) !important; border-bottom-color:var(--th-modal-line) !important; }
-html[data-look='opera']:is([data-skin='mahogany'],[data-skin='bluenote'],[data-skin='recordshop']) body:not(:has(.highway:not([hidden]))) #overlays .modal > footer { background:var(--th-modal) !important; border-top-color:var(--th-modal-line) !important; }
-html[data-look='opera']:is([data-skin='mahogany'],[data-skin='bluenote'],[data-skin='recordshop']) body:not(:has(.highway:not([hidden]))) #overlays .modal :is(.btn.primary,.btn.glow-primary) { color:var(--th-modal-acc-ink); background:var(--th-modal-acc); border:1px solid var(--th-modal-acc); text-shadow:none; }
-html[data-look='opera']:is([data-skin='mahogany'],[data-skin='bluenote'],[data-skin='recordshop']) body:not(:has(.highway:not([hidden]))) #overlays .modal .btn.soft { background:var(--th-modal-2); border-color:var(--th-modal-line); }
-html[data-look='opera']:is([data-skin='mahogany'],[data-skin='bluenote'],[data-skin='recordshop']) body:not(:has(.highway:not([hidden]))) #overlays .settings .nav-item[aria-current='true'] { background:var(--th-modal-2); border-left:3px solid var(--th-modal-acc); color:#fff; }
+html[data-look='opera']:is([data-skin='mahogany'],[data-skin='bluenote'],[data-skin='recordshop']) body:not(.hw-showing.hw-showing) #overlays .modal { border-color:var(--th-modal-line); background:var(--th-modal); }
+html[data-look='opera']:is([data-skin='mahogany'],[data-skin='bluenote'],[data-skin='recordshop']) body:not(.hw-showing.hw-showing) #overlays .modal > header { background:var(--th-modal-2) !important; border-bottom-color:var(--th-modal-line) !important; }
+html[data-look='opera']:is([data-skin='mahogany'],[data-skin='bluenote'],[data-skin='recordshop']) body:not(.hw-showing.hw-showing) #overlays .modal > footer { background:var(--th-modal) !important; border-top-color:var(--th-modal-line) !important; }
+html[data-look='opera']:is([data-skin='mahogany'],[data-skin='bluenote'],[data-skin='recordshop']) body:not(.hw-showing.hw-showing) #overlays .modal :is(.btn.primary,.btn.glow-primary) { color:var(--th-modal-acc-ink); background:var(--th-modal-acc); border:1px solid var(--th-modal-acc); text-shadow:none; }
+html[data-look='opera']:is([data-skin='mahogany'],[data-skin='bluenote'],[data-skin='recordshop']) body:not(.hw-showing.hw-showing) #overlays .modal .btn.soft { background:var(--th-modal-2); border-color:var(--th-modal-line); }
+html[data-look='opera']:is([data-skin='mahogany'],[data-skin='bluenote'],[data-skin='recordshop']) body:not(.hw-showing.hw-showing) #overlays .settings .nav-item[aria-current='true'] { background:var(--th-modal-2); border-left:3px solid var(--th-modal-acc); color:#fff; }
 
 /* the theme picker in Settings › Appearance */
 .theme-picks { display:grid; gap:8px; margin:6px 0 4px; }

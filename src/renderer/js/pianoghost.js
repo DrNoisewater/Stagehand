@@ -1,12 +1,13 @@
 /**
- * The Ghost Piano on the piano's wait card (vendor/ghostpiano, the user's design), fed by the part being written:
- * what the arranger is doing, the singer's notes as they are read, and the chart at the place it has got to.
- * It only shows work that's happening anyway: no sound of its own, no listening or arranging done for the picture.
+ * The Ghost Piano on the piano's wait card (vendor/ghostpiano, the user's design), fed by the part being written.
+ * 4.62.1: its hands play a first draft of the part (written from the chart alone, in a moment) at the song's own
+ * speed, from the first second to the last. The singer's notes take their place in it as they are read, always
+ * further on than you can see. (Its hands used to follow the reader: still for a while, then a rush.) No sound.
  *
  *   const g = createGhost(box, { onPlay, onReady })
  *   g.begin(jobId, state)          a new job: everything from the last one goes
  *   g.tell(jobId, state)           something changed (sparse)
- *   g.chart(jobId, src, key)       the band's chart: chords, bass, beats
+ *   g.chart(jobId, src, key, draft)  the band's chart (chords, bass, beats) and the draft its hands play
  *   g.sung(jobId, piece)           a stretch of the singer's line, just read
  *   g.done(jobId, part)            the finished part, ready to play
  *   g.leave()                      the job isn't wanted any more
@@ -19,6 +20,7 @@ import { partEvents } from './piano-arrange.js';
 
 export const BASE = new URL('../vendor/ghostpiano/', import.meta.url).href;
 const FPS = 30;
+const SEEN = 3; // seconds either side of the hands that are on the paper roll: nothing there changes
 let loading = null; // the scene's two scripts, once
 export const scripts = () =>
   (loading ||= import(`${BASE}ghost.js`)
@@ -52,6 +54,49 @@ export function chordCells(name) {
   return cells.slice(0, 3);
 }
 
+const LEAD = 0.07; // seconds: a hand sets off this early, so the finger lands as the key goes down
+const LET_GO = 0.06; // a key struck again comes up this long before
+
+/** A part as the scene takes it: a key struck again is let go first, so you see both strikes. */
+export function ghostNotes(notes) {
+  const next = new Map();
+  const out = [];
+  for (let i = notes.length - 1; i >= 0; i--) {
+    const n = notes[i];
+    if (!Number.isInteger(n.midi) || n.midi < 21 || n.midi > 108 || !(n.d > 0)) continue;
+    const again = next.get(n.midi);
+    const d = again === undefined ? n.d : Math.min(n.d, Math.max(0.03, again - LET_GO - n.t));
+    next.set(n.midi, n.t);
+    out.push({ start: n.t, duration: Math.max(0.03, d), midi: n.midi, hand: n.hand === 'L' ? 'left' : 'right', velocity: Math.min(1, (n.vel || (n.hand === 'L' ? 78 : 92)) / 127) });
+  }
+  return out.reverse();
+}
+
+/** The keys one hand is on, or is just about to land on, at t. */
+export function handAt(list, hand, t, lead = LEAD) {
+  let to = t;
+  for (const n of list) if (n.hand === hand && n.start > t && n.start <= t + lead) to = to === t ? n.start : Math.min(to, n.start);
+  return list.filter((n) => n.hand === hand && n.start <= to && n.start + n.duration > to);
+}
+
+/**
+ * The draft with what was just read of the singer in it: where they sing, the right hand has their notes instead of
+ * the draft's. at: where the hands are; what's on the paper around them stays as it is.
+ */
+export function withSinger(score, sung, at) {
+  const far = (n) => n.start > at + SEEN || n.start + n.duration < at - SEEN;
+  const put = sung.filter(far);
+  if (!put.length) return score;
+  const lines = []; // from the first note of a line to the end of its last
+  for (const n of put) {
+    const l = lines[lines.length - 1];
+    if (l && n.start - l[1] < 1.5) l[1] = n.start + n.duration;
+    else lines.push([n.start, n.start + n.duration]);
+  }
+  const kept = score.filter((n) => n.hand === 'left' || !far(n) || !lines.some(([a, b]) => n.start < b && n.start + n.duration > a));
+  return [...kept, ...put].sort((a, b) => a.start - b.start);
+}
+
 /** A stretch of the singer's line as notes: the same key held for a tenth of a second or more. */
 export function sungNotes(piece, seconds) {
   const { from, to, midi } = piece;
@@ -74,7 +119,9 @@ export function sungNotes(piece, seconds) {
 }
 
 export function createGhost(box, { onPlay, onReady = () => {} } = {}) {
-  const fresh = (job, state = {}) => ({ job, state: { stage: 'chart', progress: null, canPlay: false, followScore: true, time: 0, ...state }, score: [], cursor: 0, goal: 0, rate: 1, fed: 0, band: null, seq: 0 });
+  const fresh = (job, state = {}) => ({ job, state: { stage: 'chart', progress: null, canPlay: false, followScore: true, time: 0, ...state }, score: [], cursor: 0, first: 0, end: 0, heard: [], lift: null, band: null, seq: 0 });
+  let spot = null; // where the hands were when the last job went: the same song's next one carries on from there
+  const songOf = (job) => String(job).replace(/:\d+$/, '');
   let J = fresh(null);
   let scene = null;
   let canvas = null;
@@ -139,15 +186,15 @@ export function createGhost(box, { onPlay, onReady = () => {} } = {}) {
     if (J.score.length) scene.accept({ jobId: J.job, sequence: ++J.seq, score: J.score });
     stale = true;
   });
-  const send = safe((state, append) => {
+  const send = safe((state, score) => {
     Object.assign(J.state, state);
-    if (append && append.length) J.score.push(...append);
+    if (score) J.score = score;
     if (!scene) return;
-    scene.accept({ jobId: J.job, sequence: ++J.seq, state, ...(append && append.length ? { append } : {}) });
+    scene.accept({ jobId: J.job, sequence: ++J.seq, state, ...(score ? { score } : {}) });
     stale = true;
   });
 
-  /** What the chart says at the place reached: the chord, the beat, the bar, how busy each part is. */
+  /** What the chart says where the hands are: the chord, the beat, the bar, how busy each part is. */
   function atCursor(t) {
     const b = J.band;
     if (!b) return {};
@@ -164,18 +211,19 @@ export function createGhost(box, { onPlay, onReady = () => {} } = {}) {
 
   let told = 0;
   const draw = safe((ms) => {
-    // the reading place glides to where the reader has got to; it never runs ahead of it
-    if (J.cursor < J.goal) {
-      const dt = clamp((ms - last) / 1000, 0, 0.1);
-      const from = J.cursor;
-      J.cursor = Math.min(J.goal, J.cursor + dt * Math.max(1, J.rate, (J.goal - J.cursor) / 3));
-      const state = { time: J.cursor };
+    // the hands play on at the song's own speed, whatever the reader is doing; at the end, from the top again
+    if (J.state.followScore && J.score.length && !(calm && calm.matches)) {
+      J.cursor += clamp((ms - last) / 1000, 0, 0.2) || 0; // (a hitch is a hitch: it never hurries to catch up)
+      if (J.cursor > J.end) J.cursor = J.first;
+      const t = J.cursor;
+      const near = scene.piano.window;
+      const state = { time: t, hands: { left: handAt(near, 'left', t), right: handAt(near, 'right', t) } };
+      const here = atCursor(t);
+      if (here.beat !== undefined) state.beat = here.beat; // (every picture, so the metronome swings evenly)
       if (ms - told > 120) {
         told = ms;
-        Object.assign(state, atCursor(J.cursor));
-        const sung = J.score.filter((n) => n.hand === 'right' && n.start <= J.cursor && n.start + n.duration > J.cursor - 1);
-        state.levels = { ...state.levels, voice: clamp(sung.reduce((a, n) => a + Math.min(n.duration, 1), 0), 0, 1) };
-        state.speed = clamp((J.cursor - from) / Math.max(dt, 0.01) / 20, 0, 1);
+        const tune = J.heard.filter((n) => n.start <= t && n.start + n.duration > t - 1);
+        Object.assign(state, here, { speed: 0.5, levels: { ...here.levels, voice: clamp(tune.reduce((x, n) => x + Math.min(n.duration, 1), 0), 0, 1) } });
       }
       send(state);
     }
@@ -235,55 +283,53 @@ export function createGhost(box, { onPlay, onReady = () => {} } = {}) {
     tell(job, state) {
       if (job && job === J.job) send(state);
     },
-    chart: safe((job, src, key) => {
+    chart: safe((job, src, key, draft = []) => {
       if (job !== J.job) return;
-      const bass = partEvents(src.bass);
       const comp = src.rhythm || src.lead;
       let bar = 0;
       J.band = {
         beats: (src.beats || (comp && comp.beats) || []).filter((b) => Number.isFinite(b.t)).map((b) => ({ t: b.t, bar: b.m >= 0 ? ++bar : bar })),
         chords: ((comp && comp.chordEvents) || []).map((c) => ({ t: c.t, name: ((comp.chords || [])[c.chord] || {}).name })).filter((c) => c.name),
         guitar: partEvents(comp),
-        bass,
-        left: bass.length ? bass : partEvents(comp).filter((e) => e.low < 60), // (no bass charted: the guitar's low notes)
+        bass: partEvents(src.bass),
         // how many of the tune's notes belong to the song's key (the match meter)
         scale: key ? new Set((key.minor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11]).map((x) => (key.tonic + x) % 12)) : null,
       };
-      send({ key: (key && key.name) || null, ...atCursor(0), chord: null });
+      const score = ghostNotes(draft);
+      if (score.length) {
+        J.first = Math.max(0, score[0].start - 1);
+        J.end = score.reduce((a, n) => Math.max(a, n.start + n.duration), 0) + 1;
+        J.cursor = spot && spot.song === songOf(job) && spot.at < J.end ? Math.max(J.first, spot.at) : J.first;
+      }
+      send({ key: (key && key.name) || null, ...atCursor(J.cursor), time: J.cursor, followScore: true }, score);
     }),
     sung: safe((job, piece) => {
       if (job !== J.job || !piece || !piece.midi || !piece.midi.length || !(piece.to > piece.from)) return;
-      const seconds = (piece.midi.length * 0.05) / (piece.to - piece.from); // (20 readings a second: rmvpe.js)
-      const t0 = piece.from * seconds;
-      const t1 = piece.to * seconds;
-      const notes = sungNotes(piece, seconds);
-      // under the singer: the chart's own low notes there
-      for (const e of (J.band && J.band.left) || []) if (e.t >= t0 && e.t < t1 && e.low >= 21) notes.push({ start: e.t, duration: Math.max(0.12, Math.min(2, e.end - e.t)), midi: e.low, hand: 'left' });
-      notes.sort((a, b) => a.start - b.start);
-      const now = performance.now();
-      // about as long as the last stretch took to read, so it's just there when the next one lands
-      if (J.fed) J.rate = clamp((t1 - t0) / Math.max(0.3, (now - J.fed) / 1000), 1, 60);
-      else J.rate = 8;
-      J.fed = now;
-      J.goal = t1;
-      const tune = [...J.score, ...notes].filter((n) => n.hand === 'right');
+      const notes = sungNotes(piece, (piece.midi.length * 0.05) / (piece.to - piece.from)); // (20 readings a second: rmvpe.js)
+      if (!notes.length) return;
+      // a low voice is played an octave up, clear of the left hand (as the arranger does)
+      if (J.lift === null) J.lift = notes.map((n) => n.midi).sort((a, b) => a - b)[notes.length >> 1] < 60 ? 12 : 0;
+      for (const n of notes) n.midi += J.lift;
+      J.heard.push(...notes);
       const scale = J.band && J.band.scale;
-      send({ count: J.score.length + notes.length, match: scale && tune.length ? tune.filter((n) => scale.has(n.midi % 12)).length / tune.length : null }, notes);
+      send({ count: J.heard.length, match: scale ? J.heard.filter((n) => scale.has(n.midi % 12)).length / J.heard.length : null }, withSinger(J.score, notes, J.cursor));
     }),
     /** The finished part: its own notes, chords and key, from the top, ready to play. */
     done: safe((job, { notes, key, chords }) => {
       if (job !== J.job) return;
-      J.score = notes.filter((n) => Number.isInteger(n.midi) && n.midi >= 21 && n.midi <= 108 && n.d > 0).map((n) => ({ start: n.t, duration: n.d, midi: n.midi, hand: n.hand === 'L' ? 'left' : 'right' }));
-      J.cursor = J.goal = 0;
-      Object.assign(J.state, { stage: 'ready', title: null, progress: 1, status: null, canPlay: true, followScore: false, time: 0, notes: [], peaks: [], spectrum: [], levels: { voice: 0, guitar: 0, bass: 0 }, speed: 0, count: J.score.length, key, chord: chordCells(chords && chords[0] && chords[0].name), bar: 1 });
+      J.score = ghostNotes(notes);
+      J.cursor = 0;
+      spot = null;
+      Object.assign(J.state, { stage: 'ready', title: null, progress: 1, status: null, canPlay: true, followScore: false, time: 0, hands: null, notes: [], peaks: [], spectrum: [], levels: { voice: 0, guitar: 0, bass: 0 }, speed: 0, count: J.score.length, key, chord: chordCells(chords && chords[0] && chords[0].name), bar: 1 });
       sync();
     }),
     /** It went wrong: the real reason, and nothing left lit. */
     fail(job, why) {
       if (job !== J.job) return;
       J.score = [];
-      J.cursor = J.goal = 0;
-      Object.assign(J.state, { stage: 'error', title: null, status: null, footer: why, progress: null, canPlay: false, followScore: false, notes: [], peaks: [], spectrum: [], levels: { voice: 0, guitar: 0, bass: 0 }, speed: 0, count: null, chord: null });
+      J.cursor = 0;
+      spot = null;
+      Object.assign(J.state, { stage: 'error', title: null, status: null, footer: why, progress: null, canPlay: false, followScore: false, hands: null, notes: [], peaks: [], spectrum: [], levels: { voice: 0, guitar: 0, bass: 0 }, speed: 0, count: null, chord: null });
       sync();
     },
     show(want) {
@@ -298,6 +344,7 @@ export function createGhost(box, { onPlay, onReady = () => {} } = {}) {
     },
     /** The job isn't wanted any more: anything still arriving for it is ignored. */
     leave() {
+      if (J.job && J.score.length && J.state.followScore) spot = { song: songOf(J.job), at: J.cursor };
       J = fresh(null);
     },
   }));

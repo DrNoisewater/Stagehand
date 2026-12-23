@@ -47,6 +47,23 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
+### 4.62.1 — No stutter back at the songs, a ghost that keeps time, a piano you can line up in VR (2026-12-22; not tried)
+
+**Asked:** the song is choppy and the app lags on going back to the song list from the piano; the ghost's hands stand still, then rush (“almost makes me want to scrap it”); a yellow note on the far left key in almost every song. Then: menus in VR should be grabbed, moved and let go. And: VR is hard to use: not lined up with the piano, no quick way to line it up yourself, buttons too far to reach.
+**Found (VR):** found by playing, it locked for good after 3–8 notes: right under the hands, up to 4 cm out at the ends (simulated). By hand there were only 2 mm buttons. Cards stood 24 cm behind the keys, the Pause/Menu buttons 0.85 m to the left.
+**Found:** leaving mid-write starts the song, and the singer reader went on at full or half pace beside it (told to go easy only if it had already started), then ~0.2 s of writing froze the page. The hands followed the reader, up to 60× speed. The yellow bar was the sustain pedal's lane, drawn over the lowest key.
+**Changed:**
+- **The list restyled itself for every picture** (the user: it stutters with the part finished too): 73 rules like `body:has(.highway:not([hidden]))` + the bottom bar redrawing its speaker icon each frame = ~98% of the page's time while a song played there (5% now), and with the song in the headset (its sound passes through the page) 40% of the pieces left too late (0 now). `showing.js` marks `<body>` instead (`hw-showing`, `hw-whole`, `jam-showing`); `css-names.test.js` refuses such rules.
+- **Songs first:** `pace()` in `keys.js`, `readerPace()` in `singlane.js`, `pace` in `vocal-pitch-worker.js`: away from the piano with a song playing, the part waits (Activity says so); it goes on when the song stops or you come back.
+- **Ghost:** `pianoghost.js`: plays a draft written from the chart alone (`draftFor` in `keys.js`, ~0.2 s) at the song's own speed from the first second, during the split too; the singer's notes join it further on than you can see. Same hands as Watch.
+- **Pedal lane:** a thin white line named “Pedal”, only once a pedal has been pressed since opening. “Ped.” stays on the sheet.
+- **VR, lining up:** `pianoroom.js`: three handles (`handles`, `grab`, `drag`) pinched or taken with the trigger; “Line it up by hand” on the set-up and check cards, before anything is found too. Six notes landing on their keys lock it (`_prove`). Found by playing, it now locks only once the notes pin down both ends (`pinned`), and hangs on its spot in the room from the start. Locked still means nothing you play moves it: it asks, and one press puts it back (`putBack`). Set-up comes up by itself when last time's spot isn't found.
+- **VR, reach:** `menu.js` `panelAt`, `REACH` 0.4 m: panels stand over the front of the keys, the keys in sight under them; smaller (50 cm); Pause/Menu float by your left hand's reach.
+- **VR, moving the menus:** `lift`, `carrying`, `putDown` in `vr.js`: pinch a panel's bar or edge (or the panel beside its buttons from afar; or a controller's grip button), move, let go. Cards and Pause/Menu too. Kept in `prefs.put` (`place.js`), from the piano or the room; used again only when it's ahead of you; Recenter view clears it.
+**Checked:** a pretend Quest with real hand and controller input (`test/e2e/companion-grab.js`: set-up, handles, moving, reach) and the ghost, piano-trip and companion screens in Chromium. `companion-room`, `companion-vr` and `companion-pianofind` tests (simulated hands and room; no real headset). `test/play.test.mjs` (the hands' pace, the singer's notes going in). `piano-cycle-audit.js` now measures the list with the song playing (it used to pause it first, so it missed this).
+**Not done / open:** through this computer's own speakers the sound doesn't pass through the page, so a stutter you hear there may have another cause: ask where the song was playing. The piano recordings also stay in memory after the piano (286 MB).
+**Ask the user:** in the headset: do the handles grab easily, can every button be reached without stretching, is it still on the keys the next day; is the song smooth back at the list; does the ghost look right now, or scrap it (the plain progress card is still there under it).
+
 ### 4.62.0 — Saved piano parts, the Ghost Piano, one instrument button, a mixer, notes locked to the real piano (2026-12-22; not tried)
 
 **Asked:** the user's brief “Piano, VR and performance overhaul”: their own Ghost Piano on the wait card, no stutter or repeated work, saved parts, one instrument choice, audio controls while playing, notes locked to the real piano in VR, lyrics on time, a Quest sideload look. Then: watch the ghost's hands play the song.
@@ -61,16 +78,3 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 **Checked:** in Chromium: `ghost-piano`, `ghost-watch`, `mixer`, `piano-cycle`, `companion`, sing and piano audits; every test in `npm test` but `wacky-pedals`. Not heard, no real headset, piano, Bluetooth or Windows speakers.
 **Not done / open:** what the scene costs on the user's graphics card; the ghost isn't in the headset.
 **Ask the user:** the playtest list in the report: piano, then Quest 3; 75% speed with guitar (the clock change).
-
-### 4.61.0 — Sheet music, a pianist on the beat, hits you can see, new lyrics, all of it in the headset (2026-12-22; not tried)
-
-**Asked:** the piano wait screen as “audio tech magic”; the pianist drifts, piles notes up, follows the singer’s bum-bum-bum; CustomsForge at once in searches; a robust way to get piano arrangements and a new piano home, with a preview (“nobody knows these by name”); more GPU; clearer hits on the highway, a ghost menu for the volumes; quick lows/highs; better lyrics; keep the rock satire; the same in VR; the VR piano’s trail much flatter, like PianoVision.
-**Changed:**
-- **Sheet music:** 601 free pieces (`src/main/data/pieces/`, built by `tools/build-pieces.js` from PDMX’s licence-clean MuseScore files, jokes in `tools/pieces-known.js`), your own MIDI/MusicXML (`core/piece.js`, `services/pieces.js`, watched in Downloads), played as `piece:<id>` songs (`piano-piece.js`). Home: `pianolibrary.js`; Listen: `piecelisten.js`. How hard: a formula fitted to 75 published grades (0.92).
-- **Pianist:** the band’s beat leads, not the singer (`piano-timing.js`, `piano-voice.js`); two notes never fight for a key. The piano sounds with what’s heard, not what’s sent (`goingOut()` in `audio-engine.js`).
-- **Highway:** `hitfx.js` (whole ring on time, top half early, bottom half late, grey miss, streak light), shown ~0.1 s after the note instead of 0.3; `ghostmenu.js` at the right edge; `lyricstage.js` for the words, piano too. Dials: `pianotone.js`.
-- **Headset:** the same words (`lyricpane.js`), hits, streak light, sheet music list and dials. The piano’s trail is a 20° slope (`LEANS` in `pianovr.js`; it was 58°), with Upright, Steep and Lowest to pick.
-- **GPU:** stems in batches sized to the card; the singer reader on the graphics card (onnxruntime’s WebGPU file, 21 MB).
-**Checked:** `piano-pianist`, `piano-solo`, `companion-*`, `singer_stems` tests; the piano home, Listen, a piece on the piano highway, hits, lyrics and the headset looked at in Chromium. Not heard, no real guitar or headset, not run on Windows.
-**Not done / open:** ghost menu not tried on the piano; words only in 14 pieces; the no-3D highway has the old hits; the Find online links (Mutopia, MuseScore, BitMidi) not opened from here.
-**Ask the user:** does the pianist keep time now; are hits clear but not distracting; is the trail’s slope right; how much of the graphics card is used.

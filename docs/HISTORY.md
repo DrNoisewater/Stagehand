@@ -4,6 +4,19 @@ Everything that used to be in HANDOFF.md below its two newest releases, newest f
 **Search this file for what you need (e.g. "4.19" or a file name); never read it whole: it is very long.**
 The older reference parts near the bottom (Layout, Testing, Packaging from 1.x–3.x) are out of date; CLAUDE.md and the code win.
 
+# 4.61.0 — Sheet music, a pianist on the beat, hits you can see, new lyrics, all of it in the headset (2026-12-22; not tried)
+
+**Asked:** the piano wait screen as “audio tech magic”; the pianist drifts, piles notes up, follows the singer’s bum-bum-bum; CustomsForge at once in searches; a robust way to get piano arrangements and a new piano home, with a preview (“nobody knows these by name”); more GPU; clearer hits on the highway, a ghost menu for the volumes; quick lows/highs; better lyrics; keep the rock satire; the same in VR; the VR piano’s trail much flatter, like PianoVision.
+**Changed:**
+- **Sheet music:** 601 free pieces (`src/main/data/pieces/`, built by `tools/build-pieces.js` from PDMX’s licence-clean MuseScore files, jokes in `tools/pieces-known.js`), your own MIDI/MusicXML (`core/piece.js`, `services/pieces.js`, watched in Downloads), played as `piece:<id>` songs (`piano-piece.js`). Home: `pianolibrary.js`; Listen: `piecelisten.js`. How hard: a formula fitted to 75 published grades (0.92).
+- **Pianist:** the band’s beat leads, not the singer (`piano-timing.js`, `piano-voice.js`); two notes never fight for a key. The piano sounds with what’s heard, not what’s sent (`goingOut()` in `audio-engine.js`).
+- **Highway:** `hitfx.js` (whole ring on time, top half early, bottom half late, grey miss, streak light), shown ~0.1 s after the note instead of 0.3; `ghostmenu.js` at the right edge; `lyricstage.js` for the words, piano too. Dials: `pianotone.js`.
+- **Headset:** the same words (`lyricpane.js`), hits, streak light, sheet music list and dials. The piano’s trail is a 20° slope (`LEANS` in `pianovr.js`; it was 58°), with Upright, Steep and Lowest to pick.
+- **GPU:** stems in batches sized to the card; the singer reader on the graphics card (onnxruntime’s WebGPU file, 21 MB).
+**Checked:** `piano-pianist`, `piano-solo`, `companion-*`, `singer_stems` tests; the piano home, Listen, a piece on the piano highway, hits, lyrics and the headset looked at in Chromium. Not heard, no real guitar or headset, not run on Windows.
+**Not done / open:** ghost menu not tried on the piano; words only in 14 pieces; the no-3D highway has the old hits; the Find online links (Mutopia, MuseScore, BitMidi) not opened from here.
+**Ask the user:** does the pianist keep time now; are hits clear but not distracting; is the trail’s slope right; how much of the graphics card is used.
+
 # 4.60.0 — The Coach rebuilt, vibrato you can follow, the piano wait card (2026-12-21; not tried)
 
 **Asked:** improve the highway a little (are bends true to the song, hold then wobble, tremolo, rakes; a much better way to show vibrato live); level the Coach up “by an order of magnitude”, more lessons, do the current ones even work? Then: the Pianist’s wait card says the wrong thing, show it working, and a crash (“reading 'k'”).

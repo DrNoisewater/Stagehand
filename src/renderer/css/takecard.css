@@ -87,7 +87,7 @@
 .jam-chip.jam-riff[aria-pressed='true'] { background: #5a1f22; border-color: #ff6b6b; color: #fff; box-shadow: 0 0 16px rgba(255, 75, 85, .45); }
 .np-recdot.jam-riff-idle { animation: none; box-shadow: 0 0 6px #ff3b3b; }
 /* Jam covers the whole screen (z 200): a dialog opened from it (the take card, Delete a riff) shows above it */
-body:has(.jam:not([hidden])) .modal-backdrop { z-index: 310; }
+body.jam-showing.jam-showing .modal-backdrop { z-index: 310; }
 /* The edit screen (js/charteditor.js): above Jam and the highway (200), under menus and toasts (300) */
 /* The edit screen (js/charteditor.js), 4.42: lives inside #app so every appearance styles it; built from the app's
    own pieces (.btn, .gseg, .chip, .card, .round-play) and its colours (--house, --deck, --rule, --ink…). */

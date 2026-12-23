@@ -144,7 +144,7 @@ const isBlack = (m) => [1, 3, 6, 8, 10].includes(((m % 12) + 12) % 12);
  * parts { lead, rhythm, bass, lyrics, beats, length }; onShow(on): the
  * highway steps the neck aside (on) or brings it back.
  */
-export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTrack, readerCalm = () => {}, watching = () => false, watch = () => {} }) {
+export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTrack, readerPace = () => {}, watching = () => false, watch = () => {} }) {
   listParts();
   // 4.61: sheet music (a piece) has a level of its own: as written unless you pick an easier one
   const isPiece = () => !!(S.song && S.song.piece);
@@ -406,15 +406,48 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
     S.job = null;
     if (!j) return;
     j.ctl.abort();
+    wake(); // (its steps see they aren't wanted any more)
     ghost.leave();
     if (S.loading) setPartState(j.song.id, null);
   }
-  /** What's being done now; the hands only play while there are notes being read. */
+  /** What's being done now. */
   function stepTo(step, says) {
     S.step = step;
-    ghost.tell(S.job && S.job.id, step === 'tune' ? { followScore: true } : { followScore: false, notes: [], levels: { voice: 0, guitar: 0, bass: 0 }, speed: 0 });
     paintBadge(says);
   }
+  /** The song's key, from every note the band plays (null when there are none). */
+  function songKey(src) {
+    const weights = Array(12).fill(0);
+    for (const t of [src.lead, src.rhythm, src.bass]) for (const e of partEvents(t)) for (const m of e.midis) weights[m % 12]++;
+    return weights.some(Boolean) ? findKey(weights) : null;
+  }
+  /** 4.62.1: a first draft from the chart alone (a moment's work), for the ghost's hands to play until the real part is ready. */
+  function draftFor(job, src) {
+    let notes = [];
+    try {
+      notes = pianistArrangement({ ...src, track: null }).levels.medium;
+    } catch (e) {
+      console.warn('Ghost Piano, draft:', e);
+    }
+    ghost.chart(job.id, src, songKey(src), notes);
+  }
+
+  // 4.62.1: the song you're listening to comes first. Back at your songs with one playing, the part waits (the singer
+  // reader and the writing both make the app and the song stutter); it goes on when the song stops, or back here.
+  let resting = []; // steps waiting for that
+  function pace() {
+    const playing = stage.engine.playing;
+    const hold = playing && !live();
+    readerPace(hold ? 'hold' : playing || !live() ? 'calm' : 'full');
+    if (!hold) wake();
+  }
+  function wake() {
+    const list = resting;
+    resting = [];
+    for (const go of list) go();
+  }
+  const rest = () => (stage.engine.playing && !live() ? new Promise((go) => resting.push(go)) : null);
+  stage.engine.addEventListener('state', pace);
   // how much of the whole job each step is: listening to the singer is nearly all of it
   const SHARE = { chart: [0, 0.02], tune: [0.02, 0.92], bass: [0.92, 0.97], write: [0.97, 1] };
 
@@ -559,10 +592,7 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
   async function prepareMelody(src, song, token, job, fresh) {
     const pianist = prefs().arranger === 'pianist';
     const words = (src.lyrics || []).filter((w) => Number.isFinite(w.t));
-    const weights = Array(12).fill(0);
-    for (const t of [src.lead, src.rhythm, src.bass]) for (const e of partEvents(t)) for (const m of e.midis) weights[m % 12]++;
-    const key = weights.some(Boolean) ? findKey(weights) : null;
-    ghost.chart(job.id, src, key);
+    const key = songKey(src);
     let track = null;
     if (singerTrack) {
       stepTo('tune', 'Picking out the tune for your right hand… (about a minute, the first time)');
@@ -576,10 +606,14 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
     S.took('singer');
     S.reading = !!track;
     stepTo('bass', 'Finding the bass line for your left hand…');
+    await rest();
+    if (token !== S.token) return;
     src.bassEvents = await bassFromStem(api, song, stage.engine).catch(() => []);
     if (token !== S.token) return;
     S.took('bass');
     stepTo('write', 'Writing both hands…');
+    await rest();
+    if (token !== S.token) return;
     let arr;
     if (pianist) {
       arr = pianistArrangement({ ...src, track, sift: words.length ? null : (list) => vocalOnly(list, src.lead) });
@@ -726,7 +760,16 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
       S.hold = true;
       const info = stage.loadInfo ? stage.loadInfo() : {};
       if (!S.split && info.waiting && info.song && info.song.id === song.id) S.split = info.waiting;
-      if (S.split && S.split.state !== 'ready') return (S.stemsFirst = true), stemsJob(), paintWhich(); // the stems are coming: written once, from them (split())
+      if (S.split && S.split.state !== 'ready') {
+        // the stems are coming: written once, from them (split())
+        S.stemsFirst = true;
+        stemsJob();
+        paintWhich();
+        const j = S.job;
+        src = src || (await parts(song).catch(() => null)); // (only for the ghost: the part itself reads it again)
+        if (src && token === S.token && S.job === j) draftFor(j, src);
+        return;
+      }
       const job = newJob();
       setPartState(song.id, 'creating');
       paintWhich();
@@ -736,6 +779,7 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
       if (token !== S.token) return;
       S.madeFrom = { chart: chartMark(src), ...here };
       S.took('read');
+      draftFor(job, src);
       if (['pianist', 'melody'].includes(prefs().arranger)) return void (await prepareMelody(src, song, token, job, fresh));
       // Solo also checks pitched songs for runs and incorrect chart phrases.
       // A long run of a single placeholder pitch is common in lyric-only CDLC.
@@ -770,6 +814,8 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
         src.bassEvents = await bassFromStem(api, song, stage.engine).catch(() => []);
         if (token !== S.token) return;
       }
+      await rest();
+      if (token !== S.token) return;
       S.arr = solo ? soloArrangement(src) : arrange(src);
       S.arr.checkStems = solo && (!fromStem || !src.bassEvents.length);
       if (prefs().arranger === 'pop2piano' || prefs().arranger === 'mix') {
@@ -857,7 +903,7 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
     const ok = await keyboard.start('keys');
     if (!live()) return;
     if (!ok && !S.arr && !S.loading) paintBadge('Plug your piano in by USB to play along (you can still watch)');
-    readerCalm(false);
+    pace();
     if (!S.arr && !S.loading) await prepare();
     else if (S.loading) paintWait(); // (it went on being written while you were away)
     else if (S.arr) paintBadge(ok ? '' : 'Plug your piano in by USB to play along (you can still watch)');
@@ -870,8 +916,8 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
     S.finished = false;
     S.failed = '';
     if (S.stemsFirst || S.peek) (S.token++, dropJob(), (S.loading = S.peek = S.stemsFirst = false)); // (nothing being written yet: begin() asks again)
-    readerCalm(true);
     release();
+    pace();
     if (S.refreshPending) S.arr = null;
     keyboard.stop('keys');
     view.hidden = true;
@@ -1376,22 +1422,24 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
       }
     }
 
-    // the sustain pedal: a lane down the left edge, a bar wherever the part says to hold it down (lit when
-    // it's time); its foot at the keys lights while your own pedal is down
-    if (S.pedals && S.pedals.length) {
-      const px = 3;
-      const pw = Math.max(6, Math.round(ww * 0.5));
+    // the sustain pedal: a thin line down the left edge wherever the part says to hold it down (lit when it's time),
+    // with its name at the foot, which lights while your own pedal is down. 4.62.1: only once you've used a pedal, and
+    // no longer a wide yellow bar: over the lowest key it looked like a note to play
+    if (keyboard.hasPedal && S.pedals && S.pedals.length) {
+      const px = 1;
+      const pw = 3;
       for (const pd of S.pedals) {
         const y0 = Y(pd.t + pd.d);
         const y1 = Y(pd.t);
         if (y1 < 0) break;
         if (y0 > line) continue;
         const on = t >= pd.t && t < pd.t + pd.d;
-        g.fillStyle = on ? 'rgba(241, 206, 104, 0.85)' : 'rgba(241, 206, 104, 0.35)';
+        g.fillStyle = on ? 'rgba(255, 255, 255, 0.8)' : 'rgba(255, 255, 255, 0.28)';
         g.fillRect(px, Math.max(0, y0) + 1, pw, Math.min(line, y1) - Math.max(0, y0) - 2);
       }
-      g.fillStyle = keyboard.pedal ? '#f1ce68' : 'rgba(255, 255, 255, 0.18)';
-      g.fillRect(px, line - 5, pw, 5);
+      g.fillStyle = keyboard.pedal ? '#ffffff' : 'rgba(255, 255, 255, 0.45)';
+      g.font = "700 10px 'Archivo', 'Segoe UI', sans-serif";
+      g.fillText('Pedal', px + pw + 4, line - 10);
     }
 
     // the notes: long glowing bars. First every halo (wide and soft), then the white keys' bars, then the black keys'

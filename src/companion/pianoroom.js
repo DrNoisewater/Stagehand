@@ -4,9 +4,12 @@
  *   1. you, with Move piano;
  *   2. the headset correcting its own idea of the room: the spot it holds on to (roomanchor.js) or a recentre
  *      (headspace.js). That keeps the picture on the same real keys.
- * It gets there by marking your two end keys (pianomark.js), or by playing a few notes (pianofind.js), and can be put
- * right by hand before it's locked. While you play, your fingertips are only used to check it: if they keep landing
- * somewhere else, it says so.
+ * It gets there by marking your two end keys (pianomark.js), by taking hold of its ends and pulling them onto yours
+ * (grab), or by playing (pianofind.js). 4.62.1: found by playing, it only locks once your notes pin down both ends of
+ * the keyboard; until then each one still puts it right, in a glide too slow to see. (It used to lock after three to
+ * eight notes: right under your hands, but turned by up to 4 cm at the ends, for good.) Locked, nothing you play
+ * moves it: your fingertips only check it. When they keep landing beside their keys, all the same way, it asks, and
+ * one press puts it back on your keys (putBack).
  * Pure: no page, no 3D (test/companion-pianofind.test.mjs, test/companion-room.test.mjs).
  *
  * The place kept is always a full piano's (88 keys), so a song that shows fewer keys moves nothing.
@@ -19,7 +22,13 @@ export const TIPS = [4, 9, 14, 19, 24]; // the five fingertips among a hand's 25
 export const TRIM = { x: [-0.12, 0.12], y: [-0.12, 0.12], z: [-0.12, 0.12], yaw: [-0.18, 0.18], scale: [-0.12, 0.12] };
 export const TRIM_STEP = { x: 0.002, y: 0.002, z: 0.002, yaw: 0.0044, scale: 0.0025 }; // 2 mm, a quarter of a degree, 3 mm of a full piano's width
 const NONE = { x: 0, y: 0, z: 0, yaw: 0, scale: 0 };
-const SETTLE = 8; // notes after it's first found that still put it right; then it locks by itself
+const SETTLE = 14; // notes, at the least, after it's first found that still put it right; then, once they pin it down:
+const PINNED = 0.012; // metres the end keys may still be out, by how far apart the notes were, and how many
+const ENOUGH = 70; // notes after which it's as good as it gets
+const PROOF = 6; // notes in a row that land on their keys while you're putting it right by hand: it locks by itself
+const LANDS_DEEP = 0.014; // metres: how differently deep fingers land on keys
+export const GRIP_Y = 0.07; // the handles float this far over the end keys, at their front edge
+const GRIP_Z = 0.075;
 const ANCHOR_WAIT = 8; // seconds given to the headset to find last time's spot
 const OFF = 0.016; // metres along the keys (two thirds of a key): fingers landing this far off, all the same way, mean it moved
 
@@ -75,6 +84,7 @@ export class PianoRoom {
   }
   /** VR starts (or ends): the room is new, only the spot carries over. */
   begin() {
+    if (this.state === 'settle' && this.settled >= SETTLE) this.lock(); // (well found: kept for next time)
     this.keeper.set(null);
     this.keeper.scale = this.size;
     this.pose = null; // a full piano's place in the room
@@ -97,6 +107,8 @@ export class PianoRoom {
     this.easeTo = 0;
     this.recent = []; // the last notes, with the fingertips: for checking, and finding it again
     this._fresh();
+    this.proof = []; // while it's put right by hand: how far beside their keys the last notes landed
+    this.held = new Map(); // hands holding a handle: who → { which, at }
     this.fixed = 0; // metres the headset has corrected itself by since it was locked, all together
   }
   _fresh() {
@@ -116,7 +128,7 @@ export class PianoRoom {
   }
   /** Wants a (new) spot in the room to hang on: just locked, or locked somewhere else. */
   get wantsAnchor() {
-    return this.locked && !!this.pose && (!this.at || this.moveAnchor);
+    return (this.locked || this.state === 'settle') && !!this.pose && (!this.at || this.moveAnchor);
   }
   /** A key moved on your piano; t: when, in seconds on the headset's clock. */
   key(on, midi, t) {
@@ -134,12 +146,66 @@ export class PianoRoom {
   }
   /** Move piano: it can be put right (and marked afresh) until it's locked again. */
   move() {
-    if (!this.pose) return;
+    if (!this.pose || this.state === 'fit') return;
     this.soft = this.state === 'settle'; // (just found: the notes you play go on putting it right, until you do)
     this.kept = { pose: { ...this.pose }, state: this.state };
     this.state = 'fit';
     this.moved = { ...NONE };
     this.unsure = null;
+    this.proof.length = 0;
+  }
+  /** Line it up by hand: from where it is, or, when nobody has found it yet, from where its keys are drawn (as view() has it). */
+  guess(v) {
+    this.marker = null;
+    if (!this.pose) this._set(fromKeys({ ...v, scale: this.size }, ...(this.range || FULL)), 'fit');
+    else this.move();
+    this.soft = false;
+    this.moved = { ...NONE };
+  }
+  /** The three handles while it's being put right: over the lowest key, the highest, and the middle (moves it all). */
+  handles() {
+    if (this.state !== 'fit' || !this.pose) return null;
+    const [lo, hi] = (this.keys || this.range || FULL).map(keyX);
+    const at = (x) => toRoom(this.pose, x, GRIP_Y, GRIP_Z);
+    return { low: at(lo), all: at((lo + hi) / 2), high: at(hi) };
+  }
+  /** who takes hold of a handle, their hand at p. */
+  grab(who, which, p) {
+    if (this.state !== 'fit' || !this.pose) return;
+    this.soft = false;
+    this.proof.length = 0;
+    this.held.set(who, { which, at: [...p] });
+  }
+  /**
+   * Their hand is at p now. An end follows it while the other end stays where it is; the middle takes everything along.
+   * Slow hands move it by a third of what they do, so it can be put down to the millimetre.
+   */
+  drag(who, p, dt) {
+    const h = this.held.get(who);
+    if (!h || this.state !== 'fit' || !this.pose) return;
+    const d = [0, 1, 2].map((k) => p[k] - h.at[k]);
+    h.at = [...p];
+    const k = Math.min(1, 0.33 + Math.hypot(...d) / Math.max(dt, 1e-3) / 0.35);
+    for (let i = 0; i < 3; i++) d[i] *= k;
+    d[1] /= this.held.size; // (a hand on each end: the two raise it together)
+    const was = this.pose;
+    if (h.which === 'all') return this._set({ ...was, x: was.x + d[0], y: was.y + d[1], z: was.z + d[2] }, 'fit');
+    const [lo, hi] = (this.keys || this.range || FULL).map(keyX);
+    const a = toRoom(was, lo, 0, GRIP_Z);
+    const b = toRoom(was, hi, 0, GRIP_Z);
+    const e = h.which === 'low' ? a : b;
+    e[0] += d[0];
+    e[2] += d[2];
+    const dx = b[0] - a[0];
+    const dz = b[2] - a[2];
+    const pose = { ...was, y: was.y + d[1], yaw: Math.atan2(-dz, dx), scale: Math.max(0.8, Math.min(1.25, Math.hypot(dx, dz) / (hi - lo))) };
+    const m = toRoom({ ...pose, x: 0, y: 0, z: 0 }, (lo + hi) / 2, 0, GRIP_Z);
+    pose.x = (a[0] + b[0]) / 2 - m[0];
+    pose.z = (a[2] + b[2]) / 2 - m[2];
+    this._set(pose, 'fit');
+  }
+  drop(who) {
+    this.held.delete(who);
   }
   /** Changed your mind: back where it was. */
   cancel() {
@@ -148,7 +214,7 @@ export class PianoRoom {
     this.kept = null;
     if (this.state !== 'fit') return;
     if (!k) return this.forget();
-    this._set(k.pose, k.state === 'settle' ? 'locked' : k.state);
+    this._set(k.pose, k.state);
   }
   /** One step by hand (only while it isn't locked): x along the keys, y up, z towards you, yaw, scale (wider keys). */
   nudge(k, dir) {
@@ -159,6 +225,7 @@ export class PianoRoom {
     if (!d) return;
     this.moved[k] = to;
     this.soft = false;
+    this.proof.length = 0;
     // about the middle of the keys you see
     const [lo, hi] = this.range || this.keys || FULL;
     const v = forKeys(this.pose, lo, hi);
@@ -238,6 +305,7 @@ export class PianoRoom {
     if (this.pose) this.pose = fn(this.pose);
     if (this.shown) this.shown = fn(this.shown);
     if (this.kept) this.kept.pose = fn(this.kept.pose);
+    this.held.clear();
     if (this.at) this.at = fn(this.at);
     this.run = null;
     this.keeper.move(fn);
@@ -284,15 +352,16 @@ export class PianoRoom {
       this.marker.frame(t, pts);
       if (this.marker.step === 'done') {
         // both ends marked: here it is, to look at and put right
-        if (!this.kept && this.pose) this.kept = { pose: { ...this.pose }, state: this.state };
+        if (!this.kept && this.pose && this.state !== 'fit') this.kept = { pose: { ...this.pose }, state: this.state };
         this.keys = this.marker.range;
         this.moved = { ...NONE };
         this._set(this.marker.pose, 'fit');
         this.soft = false;
+        this.proof.length = 0;
         this.marker = null;
       }
     }
-    if (this.state === 'settle' && (this.settled >= SETTLE || (playing && this.settled >= 3))) {
+    if (this.state === 'settle' && this.settled >= SETTLE && (this.pinned() < PINNED || this.settled >= ENOUGH)) {
       const glide = this.shown;
       this.lock();
       this.auto = true;
@@ -301,7 +370,7 @@ export class PianoRoom {
     }
     // what's drawn: exactly there, but the first corrections (before it's locked) glide, so they're never seen as a jump
     if (this.pose && this.shown && (this.state === 'settle' || (this.state === 'fit' && this.soft) || t < this.easeTo)) {
-      const k = 1 - Math.exp(-dt / 0.15);
+      const k = 1 - Math.exp(-dt / (t - this.since < 1 ? 0.15 : 0.6)); // (at first to where it is; then slower than you'd see)
       for (const a of ['x', 'y', 'z', 'scale']) this.shown[a] += (this.pose[a] - this.shown[a]) * k;
       this.shown.yaw = turn(this.shown.yaw + turn(this.pose.yaw - this.shown.yaw) * k);
     } else this.shown = this.pose ? { ...this.pose } : null;
@@ -358,7 +427,18 @@ export class PianoRoom {
   }
   _doubt(why) {
     this.lostAt = null;
-    if (this.locked && !this.unsure) this.unsure = why;
+    if (!this.locked || this.unsure) return;
+    this.unsure = why;
+    this.lands.length = 0; // (only what you play from here on says whether it's still right)
+  }
+  /** How far out (metres) an end key may still be, by the notes it was found from: the more of them, and the wider apart, the less. */
+  pinned() {
+    const xs = this.keeper.notes.map((n) => keyX(n.midi));
+    if (xs.length < 4) return 1;
+    const m = xs.reduce((a, x) => a + x, 0) / xs.length;
+    const wide = Math.sqrt(xs.reduce((a, x) => a + (x - m) ** 2, 0) / xs.length);
+    const one = LANDS_DEEP / Math.sqrt(xs.length);
+    return Math.hypot(one, (one / Math.max(0.01, wide)) * (keyX(FULL[1]) + Math.abs(m)));
   }
   /** A key you pressed, with your fingertips: marks an end, finds the piano, or (locked) only checks it. */
   _played(n, t) {
@@ -367,6 +447,7 @@ export class PianoRoom {
     this.recent.push(n);
     if (this.recent.length > 28) this.recent.shift();
     if (this.locked) return this._check(n);
+    if (this.state === 'fit' && !this.soft && !this.held.size) return this._prove(n);
     if (this.state !== 'look' && this.state !== 'settle' && !(this.state === 'fit' && this.soft)) return;
     const r = this.keeper.note(n);
     if (r === 'found') (this.settled = 0), (this.since = t);
@@ -376,6 +457,17 @@ export class PianoRoom {
       if (this.state === 'look') this.state = 'settle';
       if (this.at) this.off = relative(this.at, this.pose);
     }
+  }
+  /** Put right by hand, or by its two ends: a run of notes landing on their keys says it's there, so nothing has to be pressed. */
+  _prove(n) {
+    const c = presser(n.tips);
+    if (!c || c.w < 0.45) return;
+    const k = toKeys(this.pose, c.p);
+    const x = k.x - keyX(n.midi);
+    if (Math.abs(x) > 0.013 || Math.abs(k.y) > 0.04 || Math.abs(k.z) > 0.09) return void (this.proof.length = 0);
+    this.proof.push(x);
+    if (this.proof.length > PROOF) this.proof.shift();
+    if (this.proof.length === PROOF && Math.abs(middle(this.proof)) < 0.008) this.lock(), (this.auto = true);
   }
   /** Locked: where the finger landed against its key. It moves nothing; many off the same way raise a question. */
   _check(n) {
@@ -387,12 +479,44 @@ export class PianoRoom {
     if (this.lands.length > 12) this.lands.shift();
     if (!this.bias && this.lands.length >= 8) this.bias = this._landing(8);
     const m = this._landing(10);
-    if (!m || this.lands.length < 10 || this.unsure) return;
+    if (!m || this.lands.length < 10) return;
+    this.beside = null;
     // counted from how your fingers landed at first, but a whole key off is off, however it began
     const b = this.agreed || Math.abs(this.bias.x) < OFF ? this.bias : { x: 0, y: 0, z: 0 };
     const last = this.lands.slice(-10);
     const all = (a, min) => last.filter((l) => Math.sign(l[a] - b[a]) === Math.sign(m[a] - b[a]) && Math.abs(l[a] - b[a]) > min).length >= 8;
-    if ((Math.abs(m.x - b.x) > OFF && all('x', 0.01)) || (Math.abs(m.y - b.y) > 0.04 && all('y', 0.03)) || (Math.abs(m.z - b.z) > 0.08 && all('z', 0.05))) this.unsure = 'fingers';
+    if ((Math.abs(m.x - b.x) > OFF && all('x', 0.01)) || (Math.abs(m.y - b.y) > 0.04 && all('y', 0.03)) || (Math.abs(m.z - b.z) > 0.08 && all('z', 0.05))) (this.unsure = 'fingers'), (this.beside = { x: m.x - b.x, y: m.y - b.y, z: m.z - b.z });
+    else if (this.unsure && Math.abs(m.x) < OFF) this.unsure = null; // (the headset lost the room, but your fingers say it's still right)
+  }
+  /**
+   * You agreed it's off: it goes where your fingers have been landing, and the next notes put it right until it's
+   * pinned down again. false when they haven't said where that is.
+   */
+  putBack() {
+    const m = this.beside;
+    if (!this.locked || !this.pose || !m) return false;
+    let to = null;
+    if (Math.abs(m.x) < 0.1 && Math.abs(m.z) < 0.15 && Math.abs(m.y) < 0.1) {
+      const [x, y, z] = toRoom(this.pose, m.x, m.y, m.z);
+      to = { ...this.pose, x, y, z };
+    } else {
+      const r = findPiano(this.recent.slice(-16), { head: this.head, scale: this.size });
+      if (r && r.sure >= 0.7) to = r.pose;
+    }
+    if (!to) return false;
+    const from = this.shown;
+    this.keeper.set(to);
+    this.keeper.scale = this.size;
+    this._set({ ...to, scale: this.size }, 'settle');
+    this.shown = from; // (it glides there)
+    this.settled = 0;
+    this.unsure = null;
+    this.back = false;
+    this.beside = null;
+    this.since = this.tNow || 0;
+    this._fresh();
+    if (this.at) this.off = relative(this.at, this.pose);
+    return true;
   }
   _landing(n) {
     const l = this.lands.slice(-n);
@@ -419,7 +543,7 @@ export class PianoRoom {
       if ((this.tNow || 0) - this.since < 4) return { state: this.back ? 'back' : 'found', share: 1 };
       return { state: 'ok', share: 1 };
     }
-    if (this.state === 'settle') return { state: 'settle', share: Math.min(1, 0.5 + this.settled / 16) };
+    if (this.state === 'settle') return { state: 'settle', share: Math.min(1, 0.5 + this.settled / (2 * SETTLE)) };
     if (this.state === 'wait') return { state: 'wait', share: 0 };
     if (!keyboard) return { state: 'plug', share: 0 };
     if (!this.seen) return { state: 'hands', share: 0 };

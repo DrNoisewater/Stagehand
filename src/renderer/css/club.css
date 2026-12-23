@@ -85,13 +85,13 @@ html[data-look='opera'][data-skin='club'] #app :is(.gseg,.seg) button[aria-press
 html[data-look='opera'][data-skin='club'] #app #discover { background:radial-gradient(70% 50% at 30% -5%,color-mix(in srgb,var(--sec) 20%,transparent),transparent 70%),linear-gradient(180deg,#231b1a,#1a1413); }
 
 /* windows over the app (Settings and the rest), not over a song */
-html[data-look='opera'][data-skin='club'] body:not(:has(.highway:not([hidden]))) #overlays .modal { border-color:#46383a; background:linear-gradient(180deg,#261e1d,#1c1615); }
-html[data-look='opera'][data-skin='club'] body:not(:has(.highway:not([hidden]))) #overlays .modal > header { background:linear-gradient(180deg,#2a2120,#221a19) !important; border-bottom-color:#46383a !important; }
-html[data-look='opera'][data-skin='club'] body:not(:has(.highway:not([hidden]))) #overlays .modal > footer { background:#1d1716 !important; border-top-color:#46383a !important; }
-html[data-look='opera'][data-skin='club'] body:not(:has(.highway:not([hidden]))) #overlays .settings .nav-item[aria-current='true'] {
+html[data-look='opera'][data-skin='club'] body:not(.hw-showing.hw-showing) #overlays .modal { border-color:#46383a; background:linear-gradient(180deg,#261e1d,#1c1615); }
+html[data-look='opera'][data-skin='club'] body:not(.hw-showing.hw-showing) #overlays .modal > header { background:linear-gradient(180deg,#2a2120,#221a19) !important; border-bottom-color:#46383a !important; }
+html[data-look='opera'][data-skin='club'] body:not(.hw-showing.hw-showing) #overlays .modal > footer { background:#1d1716 !important; border-top-color:#46383a !important; }
+html[data-look='opera'][data-skin='club'] body:not(.hw-showing.hw-showing) #overlays .settings .nav-item[aria-current='true'] {
   background:#ffb5471f; color:#fff; border-left:3px solid #ffb547; border-radius:2px; text-shadow:0 0 8px #ffb547aa;
 }
-html[data-look='opera'][data-skin='club'] body:not(:has(.highway:not([hidden]))) #overlays .modal :is(.btn.primary,.btn.glow-primary) {
+html[data-look='opera'][data-skin='club'] body:not(.hw-showing.hw-showing) #overlays .modal :is(.btn.primary,.btn.glow-primary) {
   color:#fff; border:1.5px solid #ffb547; background:#ffb5472e; box-shadow:0 0 12px #ffb5478c; text-shadow:0 0 8px #ffb547;
 }
 

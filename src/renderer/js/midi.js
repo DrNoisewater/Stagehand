@@ -26,6 +26,7 @@ export const keyboard = new (class extends EventTarget {
     this.error = null;
     this.held = new Map(); // key → velocity, for drawing
     this.pedal = false;
+    this.hasPedal = false; // a sustain pedal was pressed since Stagehand opened
     this.users = new Set();
     this._msg = (e) => this._message(e);
   }
@@ -130,6 +131,7 @@ export const keyboard = new (class extends EventTarget {
     } else if (kind === 0xb0 && d[1] === 64) {
       // the sustain pedal: many digital pianos send how far down it is (half-pedalling), others just down or up
       this.pedal = d[2] >= 64;
+      if (this.pedal) this.hasPedal = true;
       this.dispatchEvent(Object.assign(new Event('pedal'), { down: this.pedal, value: d[2] / 127 }));
     } else if (kind === 0xb0 && d[1] === 67) {
       this.dispatchEvent(Object.assign(new Event('softpedal'), { down: d[2] >= 64 })); // the soft pedal (left)

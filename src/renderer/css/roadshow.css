@@ -76,33 +76,33 @@
 
 /* All dialogs, wizards, settings panes, downloads and menus inherit the same
    treatment, except while the highway is visible (including its own dialogs). */
-body:not(:has(.highway:not([hidden]))) #overlays { --ink:#f4e8d0; --ink-2:#cec0a6; --ink-3:#b4a68f; --card:#29241e; --rule:#635541; --well:#171410; --focus:#f2d16e; }
-body:not(:has(.highway:not([hidden]))) #overlays .modal { border-radius:3px; background:#24201b; border:2px solid #887558; box-shadow:7px 9px 0 #0008,0 20px 80px #000b; }
-body:not(:has(.highway:not([hidden]))) #overlays .modal > header { min-height:64px; border-bottom:3px solid #b49352; background:linear-gradient(90deg,#38291de8,#1d1813d9),url('../art/roadshow/flight-case.avif') center/700px; }
-body:not(:has(.highway:not([hidden]))) #overlays .modal > header h2 { color:#f1deb4; font-size:25px; text-transform:uppercase; font-stretch:65%; font-weight:900; letter-spacing:.025em; transform:rotate(-1deg); }
-body:not(:has(.highway:not([hidden]))) #overlays .modal > footer { background:#191610; border-color:#6f5e44; }
-body:not(:has(.highway:not([hidden]))) #overlays :is(.btn,.input,select,textarea,.pb-pedal,.pb-choice,.tw-card,.gs-card) { border-radius:2px; }
-body:not(:has(.highway:not([hidden]))) #overlays .btn.primary { background:#edcb70; color:#231c0f; border-color:#ffe1a0; box-shadow:2px 2px #0008; }
-body:not(:has(.highway:not([hidden]))) #overlays .btn.soft { background:#382f22; border-color:#7a6748; color:#edddbd; }
-body:not(:has(.highway:not([hidden]))) #overlays .settings nav { background:#191611; border-right:2px solid #66553d; }
-body:not(:has(.highway:not([hidden]))) #overlays .settings .nav-item[aria-current='true'] { background:#d9bd74; color:#261b0e; font-weight:850; border-radius:1px; }
-body:not(:has(.highway:not([hidden]))) #overlays .settings h3 { font-stretch:75%; text-transform:uppercase; color:#edd49b; }
-body:not(:has(.highway:not([hidden]))) #overlays .settings .roadshow-settings-art { display:block; width:128px; height:126px; object-fit:contain; margin:16px auto 6px; pointer-events:none; }
-body:not(:has(.highway:not([hidden]))) #overlays .roadshow-caption { color:#cdb68a; font-size:11px; font-weight:850; text-align:center; margin:0 10px 16px; text-transform:uppercase; }
-body:not(:has(.highway:not([hidden]))) #overlays .pb-chain { background:#17130f; border:2px solid #716047; border-radius:2px; }
-body:not(:has(.highway:not([hidden]))) #overlays :is(.pb-pedal,.pb-choice) { background:#2b261f; border-color:#766347; }
-body:not(:has(.highway:not([hidden]))) #overlays .pb-art { height:98px; }
-body:not(:has(.highway:not([hidden]))) #overlays .gs-steps { background:#201a13; border-color:#735d40; }
-body:not(:has(.highway:not([hidden]))) #overlays .gs { background:#28211a; }
-body:not(:has(.highway:not([hidden]))) :is(.menu,.context-menu,.toast) { background:#292219; color:#f1e1c4; border-color:#806b49; border-radius:2px; }
+body:not(.hw-showing.hw-showing) #overlays { --ink:#f4e8d0; --ink-2:#cec0a6; --ink-3:#b4a68f; --card:#29241e; --rule:#635541; --well:#171410; --focus:#f2d16e; }
+body:not(.hw-showing.hw-showing) #overlays .modal { border-radius:3px; background:#24201b; border:2px solid #887558; box-shadow:7px 9px 0 #0008,0 20px 80px #000b; }
+body:not(.hw-showing.hw-showing) #overlays .modal > header { min-height:64px; border-bottom:3px solid #b49352; background:linear-gradient(90deg,#38291de8,#1d1813d9),url('../art/roadshow/flight-case.avif') center/700px; }
+body:not(.hw-showing.hw-showing) #overlays .modal > header h2 { color:#f1deb4; font-size:25px; text-transform:uppercase; font-stretch:65%; font-weight:900; letter-spacing:.025em; transform:rotate(-1deg); }
+body:not(.hw-showing.hw-showing) #overlays .modal > footer { background:#191610; border-color:#6f5e44; }
+body:not(.hw-showing.hw-showing) #overlays :is(.btn,.input,select,textarea,.pb-pedal,.pb-choice,.tw-card,.gs-card) { border-radius:2px; }
+body:not(.hw-showing.hw-showing) #overlays .btn.primary { background:#edcb70; color:#231c0f; border-color:#ffe1a0; box-shadow:2px 2px #0008; }
+body:not(.hw-showing.hw-showing) #overlays .btn.soft { background:#382f22; border-color:#7a6748; color:#edddbd; }
+body:not(.hw-showing.hw-showing) #overlays .settings nav { background:#191611; border-right:2px solid #66553d; }
+body:not(.hw-showing.hw-showing) #overlays .settings .nav-item[aria-current='true'] { background:#d9bd74; color:#261b0e; font-weight:850; border-radius:1px; }
+body:not(.hw-showing.hw-showing) #overlays .settings h3 { font-stretch:75%; text-transform:uppercase; color:#edd49b; }
+body:not(.hw-showing.hw-showing) #overlays .settings .roadshow-settings-art { display:block; width:128px; height:126px; object-fit:contain; margin:16px auto 6px; pointer-events:none; }
+body:not(.hw-showing.hw-showing) #overlays .roadshow-caption { color:#cdb68a; font-size:11px; font-weight:850; text-align:center; margin:0 10px 16px; text-transform:uppercase; }
+body:not(.hw-showing.hw-showing) #overlays .pb-chain { background:#17130f; border:2px solid #716047; border-radius:2px; }
+body:not(.hw-showing.hw-showing) #overlays :is(.pb-pedal,.pb-choice) { background:#2b261f; border-color:#766347; }
+body:not(.hw-showing.hw-showing) #overlays .pb-art { height:98px; }
+body:not(.hw-showing.hw-showing) #overlays .gs-steps { background:#201a13; border-color:#735d40; }
+body:not(.hw-showing.hw-showing) #overlays .gs { background:#28211a; }
+body:not(.hw-showing.hw-showing) :is(.menu,.context-menu,.toast) { background:#292219; color:#f1e1c4; border-color:#806b49; border-radius:2px; }
 /* Jam's visualizer keeps its moving scene; its controls become stage hardware. */
 .jam .jam-top { background:linear-gradient(#211a12f5,#211a12cc); border-bottom:2px solid #9b7940; }
 .jam :is(.jam-chip,.jam-back) { border-radius:2px; background:#2d251a; border-color:#826b46; color:#efdcba; }
 .jam .jam-drawer { background:#282119f5; border:2px solid #8c724c; border-radius:2px; }
 /* Photo is an alternate rendering, legacy SVG retained for the highway. */
 .gear-photo { display:none; }
-#app .gear-photo,body:not(:has(.highway:not([hidden]))) #overlays .gear-photo,.jam .gear-photo { display:block; width:100%; height:100%; object-fit:contain; filter:drop-shadow(1px 3px 2px #0008); }
-#app .gear-picture > .gear-art,body:not(:has(.highway:not([hidden]))) #overlays .gear-picture > .gear-art,.jam .gear-picture > .gear-art { display:none; }
+#app .gear-photo,body:not(.hw-showing.hw-showing) #overlays .gear-photo,.jam .gear-photo { display:block; width:100%; height:100%; object-fit:contain; filter:drop-shadow(1px 3px 2px #0008); }
+#app .gear-picture > .gear-art,body:not(.hw-showing.hw-showing) #overlays .gear-picture > .gear-art,.jam .gear-picture > .gear-art { display:none; }
 .gear-picture { display:block; width:100%; height:100%; }
 .gear-faceplate { width:100%; max-width:740px; margin:4px auto 12px; text-align:center; }
 .gear-faceplate.portrait { max-width:310px; }
@@ -122,7 +122,7 @@ body:not(:has(.highway:not([hidden]))) :is(.menu,.context-menu,.toast) { backgro
 .gear-face .gear-hotspot:disabled { cursor:not-allowed; opacity:.45; }
 .gear-faceplate[hidden] { display:none; }
 
-#app .gear-picture.photo-failed > .gear-art,body:not(:has(.highway:not([hidden]))) #overlays .gear-picture.photo-failed > .gear-art,.jam .gear-picture.photo-failed > .gear-art { display:block; }
+#app .gear-picture.photo-failed > .gear-art,body:not(.hw-showing.hw-showing) #overlays .gear-picture.photo-failed > .gear-art,.jam .gear-picture.photo-failed > .gear-art { display:block; }
 .gear-picture.photo-failed > .gear-photo { display:none !important; }
 html[data-decoration='reduced'] #app :is(.identity-art,.roadshow-sticker) { display:none; }
 html[data-decoration='reduced'] #app :is(.identity-banner,.sidebar,.titlebar,.page,.nowbar) { background-image:none; }
@@ -158,12 +158,12 @@ html[data-decoration='reduced'] #overlays :is(.roadshow-settings-art,.roadshow-c
 #app .menu-spot-art { display:block; width:clamp(96px,14vw,180px); height:140px; object-fit:contain; margin:0 auto 14px; pointer-events:none; filter:drop-shadow(3px 4px 0 #0006); }
 #app .pspot-empty .menu-spot-art { width:110px; height:100px; margin:0; flex:0 0 110px; }
 html[data-decoration='reduced'] #app .menu-spot-art { display:none; }
-body:has(.highway:not([hidden])) .roadshow-settings-art,
-body:has(.highway:not([hidden])) .roadshow-caption { display:none !important; }
+body.hw-showing.hw-showing .roadshow-settings-art,
+body.hw-showing.hw-showing .roadshow-caption { display:none !important; }
 @media(max-height:760px) { #app .menu-spot-art { height:92px; } }
 
 .roadshow-guide-art { display:none; }
-body:not(:has(.highway:not([hidden]))) #overlays .roadshow-guide-art { display:block; width:120px; height:105px; object-fit:contain; margin:12px auto; pointer-events:none; }
+body:not(.hw-showing.hw-showing) #overlays .roadshow-guide-art { display:block; width:120px; height:105px; object-fit:contain; margin:12px auto; pointer-events:none; }
 html[data-decoration='reduced'] #overlays .roadshow-guide-art { display:none !important; }
 
 /* 4.25 Tones in the style of Songs and Gear (both looks; the opera head and picked row are in rockopera.css):

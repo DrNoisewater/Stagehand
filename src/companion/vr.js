@@ -9,7 +9,7 @@
  */
 import * as THREE from '/three/three.module.min.js';
 import { nearTargets, anchorAt, beatsBetween, level, sectionAt, FLAG } from './chart.js';
-import { KEY, loadPlace, nudge, nudgeGuitar, nudgePiano, resetHighway, resetGuitar, resetPiano, highwayPoint } from './place.js';
+import { inSight, reel, KEY, loadPlace, nudge, nudgeGuitar, nudgePiano, resetHighway, resetGuitar, resetPiano, highwayPoint } from './place.js';
 import { createPianoView, LEANS } from './pianovr.js';
 import { PianoRoom, compose, relative } from './pianoroom.js';
 import { RoomAnchor } from './roomanchor.js';
@@ -18,8 +18,8 @@ import { Comeback } from './comeback.js';
 import { PianoHits, Delay } from './pianohits.js';
 import { sizeOf } from './pianomark.js';
 import { roomWindow } from './roomwindow.js';
-import { menuModel, layout as menuLayout, panelHeight, goTo, goBack, goHome, FINDING, hit as menuHit, sortSongs, jumpTo, clampTop, ROWS, W as MW, H as MH } from './menu.js';
-import { JOINTS as JOINT_NAMES, INDEX_TIP, MIDDLE_TIP, palmToward, pinching } from './handpose.js';
+import { menuModel, layout as menuLayout, panelHeight, goTo, goBack, goHome, FINDING, PANEL_W, PANEL_H, panelAt, REACH, hit as menuHit, sortSongs, jumpTo, clampTop, ROWS, W as MW, H as MH } from './menu.js';
+import { JOINTS as JOINT_NAMES, INDEX_TIP, THUMB_TIP, MIDDLE_TIP, palmToward, pinching, dist as apart } from './handpose.js';
 import { createHandsView, controllerShape } from './hands.js';
 import { createGuitarOutline } from './guitar.js';
 import { createLyricPane } from './lyricpane.js';
@@ -34,8 +34,9 @@ const MAX = 640; // notes drawn at once (plenty: a busy part shows ~150)
 const DEG = Math.PI / 180;
 const RECENT = 'stagehand.vr.recent';
 const PIANO_AT = 'stagehand.vrpiano'; // 4.58: where your piano is, from the spot the headset holds on to
-const MENU_W = 0.64; // the menu panel, metres
-const MENU_H = (MENU_W * MH) / MW;
+const MENU_W = PANEL_W; // the menu panel, metres
+const MENU_H = PANEL_H;
+const GRIP = 0.09; // metres from a handle that a pinch takes hold of it
 const COUNT = 3000; // ms from Resume to the song: time to get your hands back on the keys
 
 const fretX = (f) => (f - 0.5) * FRET_W; // the middle of a fret's lane (fret 0, open, is left of fret 1)
@@ -673,7 +674,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     }
     return sorted;
   };
-  // two buttons that float by the highway (or off the piano's left end) while the song is stopped: Resume and Menu.
+  // two buttons that float by the highway (or to your left at the piano) while the song is stopped: Resume and Menu.
   // While the piano plays there's only Pause, which your finger has to rest on
   const dockTex = textCanvas(512, 96);
   let dockSig = '';
@@ -825,34 +826,73 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     mm.letters = false;
     openPanel();
   }
+  // 4.62.1: the panel stands on its foot (the middle of its lower edge), where the bar is that you move it by. Where you
+  // let it go is where it opens from then on: from your piano when you're at it, else from the middle of your view
+  const menuFoot = new THREE.Vector3();
+  const up = new THREE.Vector3();
+  let moved = false; // you've moved it since it opened
+  const barOf = (parent, wide) => {
+    const mat = new THREE.MeshBasicMaterial({ color: 0xc9ced8, transparent: true, opacity: 0.8, depthTest: false, depthWrite: false, fog: false });
+    const seen = new THREE.Mesh(new THREE.CapsuleGeometry(0.0045, wide, 6, 14).rotateZ(Math.PI / 2), mat);
+    seen.renderOrder = 21;
+    // (what a ray has to be on is bigger than what you see)
+    const hit = new THREE.Mesh(new THREE.PlaneGeometry(wide + 0.1, 0.05), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthTest: false, depthWrite: false }));
+    hit.position.z = 0.002;
+    seen.add(hit);
+    parent.add(seen);
+    return { seen, hit, wide };
+  };
+  const bars = { menu: barOf(menuMesh, 0.13), dock: barOf(pill, 0.08) };
+  bars.dock.seen.position.y = -DOCK_H / 2 - 0.02;
+  const usedH = () => (panelHeight(mm) / MH) * MENU_H;
+  /** Stands it on its foot, turned to your eyes. */
+  function stand() {
+    const half = usedH() / 2;
+    menuMesh.position.copy(menuFoot);
+    menuMesh.position.y += half;
+    menuMesh.lookAt(headP);
+    up.set(0, 1, 0).applyQuaternion(menuMesh.quaternion);
+    menuMesh.position.copy(menuFoot).addScaledVector(up, half - (MENU_H / 2 - half)); // (a card is only the top of the panel)
+    bars.menu.seen.position.y = MENU_H / 2 - usedH() - 0.032;
+  }
+  /** What a place of yours is kept from: [its name, where that is]. */
+  const placeFrom = () =>
+    pianoOn() && pianoRoom.pose ? ['piano', { ...pianoRoom.pose, scale: 1 }] : ['room', { x: base.position.x, y: base.position.y, z: base.position.z, yaw: base.rotation.y, scale: 1 }];
+
   function openPanel() {
+    const stay = menuOpen && moved;
     goAt = 0;
     menuOpen = true;
     // in front of you, where you look (but never above your eyes, nor down in your lap), turned to face you
     const cam = viewCam();
     cam.getWorldPosition(headP);
     cam.getWorldDirection(fwd);
-    // (a card stands a little higher and further off: your keys have to stay in sight under it)
-    const down = mm.card ? 6 * DEG : Math.min(32, Math.max(10, (-Math.asin(Math.max(-1, Math.min(1, fwd.y))) * 180) / Math.PI)) * DEG;
+    const down = mm.card ? 14 * DEG : Math.min(pianoOn() ? 18 : 32, Math.max(10, (-Math.asin(Math.max(-1, Math.min(1, fwd.y))) * 180) / Math.PI)) * DEG;
     fwd.y = 0;
     if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, -1);
     fwd.normalize();
-    const far = mm.card ? 0.62 : renderer.xr.isPresenting ? 0.5 : 0.62;
+    const far = renderer.xr.isPresenting ? REACH + 0.02 : 0.62;
+    menuMesh.visible = true;
+    menuSig = '';
+    if (stay) return stand(); // (another page or card, right where you hold it)
+    moved = false;
+    const [from, there] = placeFrom();
+    const put = prefs.put.menu[from] && compose(there, { ...prefs.put.menu[from], yaw: 0 });
+    if (put && inSight(put, headP.toArray(), fwd.toArray())) return menuFoot.set(put.x, put.y, put.z), stand();
     menuMesh.position.copy(headP).addScaledVector(fwd, far * Math.cos(down));
     menuMesh.position.y -= far * Math.sin(down);
-    // a card at your piano stands up behind it, clear of the keys: they're what you're asked to look at
-    const own = mm.card && pianoOn() && pianoRoom.pose;
+    // at your piano: right in front of you, over the front of the keys, never behind them (panelAt)
+    const own = pianoOn() && pianoRoom.pose;
     if (own) {
       const me = relative(own, { x: headP.x, y: headP.y, z: headP.z, yaw: 0 });
-      if (Math.abs(me.x) < 1.2 && me.z > -0.1 && me.z < 1.3) {
-        const to = compose(own, { x: Math.max(-0.3, Math.min(0.3, me.x)), y: 0.17 + (panelHeight(mm) / MH) * (MENU_H / 2), z: -0.24, yaw: 0 });
+      if (Math.abs(me.x) < 0.9 && me.z > 0.25 && me.z < 0.75) { // (sitting at it; else in front of you, as anywhere)
+        const to = compose({ ...own, scale: 1 }, { ...panelAt(me, panelHeight(mm)), yaw: 0 });
         menuMesh.position.set(to.x, to.y, to.z);
       }
     }
     menuMesh.lookAt(headP);
-    menuMesh.translateY(-((MH - panelHeight(mm)) / 2 / MH) * MENU_H); // (a card is only the top of the panel)
-    menuMesh.visible = true;
-    menuSig = '';
+    menuFoot.copy(menuMesh.position).addScaledVector(up.set(0, 1, 0).applyQuaternion(menuMesh.quaternion), -usedH() / 2);
+    stand();
   }
   function closeMenu() {
     menuOpen = false;
@@ -868,13 +908,24 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const t = performance.now();
     if (t - toggledAt < 400 || back.quiet) return; // one gesture, one toggle
     toggledAt = t;
-    if (mm.card === 'mark' || mm.card === 'fit') return; // (setting the piano up ends with its own buttons)
+    if (mm.card === 'mark' || lining()) return; // (setting the piano up ends with its own buttons)
     if (menuOpen && !mm.card) closeMenu();
     else openMenu();
   }
 
   // ------------------------------------------------ setting the piano up --
+  /** It's being put right by hand: the handles show. */
+  const lining = () => mm.card === 'fit' || mm.card === 'steps';
+  /** Line it up by hand, from where it's drawn now. */
+  function byHand() {
+    const after = mm.after;
+    stopSong();
+    pianoRoom.guess(pianoAt);
+    showCard('fit', after);
+  }
+  let asked = false; // set-up came up by itself, this time in the headset
   function setUp() {
+    asked = true;
     stopSong();
     const ch = getChart();
     const p = ch && ch.piano;
@@ -912,6 +963,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     else if (id === 'card:cancel') pianoRoom.cancel(), closeMenu();
     else if (k === 'setupPiano') pianoRoom.state === 'settle' ? (pianoRoom.move(), showCard('fit')) : setUp();
     else if (k === 'movePiano') stopSong(), pianoRoom.move(), showCard('fit');
+    else if (k === 'byHand') byHand();
+    else if (k === 'steps') showCard(v === 'on' ? 'steps' : 'fit', mm.after);
     else if (k === 'markAgain') setUp2();
     else if (k === 'lockPiano') lockPiano();
     else if (k === 'markSize') pianoRoom.marker && pianoRoom.mark(Number(v));
@@ -926,8 +979,9 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       go ? resume() : closeMenu();
     } else if (k === 'checkFix') {
       const after = mm.after;
+      if (pianoRoom.putBack()) return after === 'resume' ? resume() : closeMenu();
       checkMiss = !pianoRoom.refind();
-      if (!checkMiss) pianoRoom.move(), showCard('fit', after);
+      if (!checkMiss) showCard('fit', after);
     }
     else if (k === 'sort') {
       mm.sort = v;
@@ -1028,6 +1082,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   function viewHome() {
     base.position.set(0, 0, 0);
     base.rotation.set(0, 0, 0);
+    moved = false;
     reopen = menuOpen;
   }
   let reopen = false;
@@ -1038,6 +1093,11 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     cam.getWorldDirection(fwd);
     base.position.copy(headP);
     base.rotation.set(0, Math.atan2(-fwd.x, -fwd.z), 0);
+    // the menus you've put somewhere come back too: the way to find one again
+    prefs.put = { menu: {}, dock: {} };
+    dockSpot = null;
+    moved = false;
+    reopen = menuOpen;
   }
 
   function place() {
@@ -1053,6 +1113,11 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     lyricMesh.rotation.set(-Math.atan2(-(far.y + 0.66), -far.z), 0, 0);
     hudMesh.scale.setScalar(1.6);
     pill.position.set(-0.36 * prefs.size - 0.16, prefs.height + 0.16, -prefs.dist + 0.05);
+    // 4.62.1: looks just the same, but within reach of a bent arm: nearer and smaller by as much
+    const near = Math.min(1, 0.5 / pill.position.length());
+    pill.position.multiplyScalar(near);
+    pill.scale.setScalar(near);
+    if (prefs.put.dock.room) pill.position.copy(prefs.put.dock.room);
     pill.lookAt(base.localToWorld(headP.set(0, 0, 0)));
     guitar.place(prefs.guitar);
     placeRealGuitar();
@@ -1091,7 +1156,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     ball.position.set(0, 0, -0.03);
     ball.visible = false;
     ctrl.add(ball);
-    const p = { i, ctrl, grip, hand, line, dot, ball, shape, source: null, isHand: false, side: 'none', aim: null, buttons: [false, false], stickAt: 0, poked: false, pinch: false, rest: 0, rested: false };
+    const p = { i, ctrl, grip, hand, line, dot, ball, shape, source: null, isHand: false, side: 'none', aim: null, buttons: [false, false], stickAt: 0, poked: false, pinch: false, closed: false, gap: 1, opening: false, held: null, rest: 0, rested: false };
     ctrl.addEventListener('connected', (e) => {
       p.source = e.data;
       p.isHand = !!(e.data && e.data.hand);
@@ -1100,17 +1165,191 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     ctrl.addEventListener('disconnected', () => {
       p.source = null;
       p.isHand = false;
+      if (carry && carry.p === p) putDown();
     });
     ctrl.addEventListener('selectstart', () => {
       if (back.quiet) return;
+      if (p.held || handleBy(p)) return void (p.isHand || take(p)); // (taking hold of a handle; a hand's own pinch is read in pointing())
+      if ((carry && carry.p === p) || (p.isHand && nearPanel(p))) return; // (a pinch at a panel holds it: read in pulling())
       const a = aim(p);
-      if (a) return a.press();
+      if (a && !a.blank) return a.move ? lift(p, a) : a.press();
       if (mm.card === 'mark' && !p.isHand && pianoRoom.marker) pianoRoom.marker.point(ball.getWorldPosition(new THREE.Vector3()).toArray());
+      else if (a) lift(p, a); // (no button there: the panel itself)
     });
+    // a controller's grip button takes hold of a panel wherever it's pointed at
+    ctrl.addEventListener('squeezestart', () => {
+      if (back.quiet || p.isHand || p.held) return;
+      if (nearPanel(p)) return lift(p);
+      const a = aim(p);
+      if (a && a.what) lift(p, a);
+    });
+    const open = () => {
+      if (carry && carry.p === p && (carry.far || !p.isHand)) putDown();
+      if (!p.isHand) letGo(p);
+    };
+    ctrl.addEventListener('selectend', open);
+    ctrl.addEventListener('squeezeend', open);
     scene.add(ctrl, grip, hand);
     return p;
   });
-  const hitRes = { press: null, point: new THREE.Vector3(), dist: 0, id: null };
+  // 4.62.1: the handles over the piano's two ends and its middle, while it's lined up by hand: pinched (or taken with the
+  // trigger) and pulled
+  const grips = ['low', 'all', 'high'].map((which) => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.014, 24, 16), new THREE.MeshBasicMaterial({ color: 0xffb547, depthTest: false, transparent: true, opacity: 0.85, fog: false }));
+    m.renderOrder = 18;
+    m.visible = false;
+    m.userData.which = which;
+    scene.add(m);
+    return m;
+  });
+  /** Where a hand (between its thumb and index finger) or a controller takes hold: [x, y, z], or null. */
+  function holdAt(p) {
+    const d = handData[p.i];
+    if (d.on) return [0, 1, 2].map((k) => (d.pts[THUMB_TIP * 3 + k] + d.pts[INDEX_TIP * 3 + k]) / 2);
+    return p.source && !p.isHand ? p.ball.getWorldPosition(new THREE.Vector3()).toArray() : null;
+  }
+  /** The handle within its reach, or null. */
+  function handleBy(p) {
+    const at = grips[0].visible && holdAt(p);
+    if (!at) return null;
+    let best = null;
+    let far = Math.min(GRIP, barFrom(at)); // (nearer the bar under the panel: that's what you mean)
+    for (const m of grips) {
+      const d = Math.hypot(m.position.x - at[0], m.position.y - at[1], m.position.z - at[2]);
+      if (d < far) (far = d), (best = m.userData.which);
+    }
+    return best;
+  }
+  function take(p) {
+    const which = handleBy(p);
+    if (!which) return;
+    p.held = which;
+    pianoRoom.grab(p.i, which, holdAt(p));
+  }
+  function letGo(p) {
+    if (!p.held) return;
+    p.held = null;
+    pianoRoom.drop(p.i);
+  }
+  // 4.62.1: the menu, the cards and the floating buttons go where you put them: pinch one (or the bar under it), move it,
+  // let go. From afar: point at the bar, or at the panel beside its buttons, and pinch; or a controller's grip button
+  let carry = null; // { p, what: 'menu' or 'dock', at: where it's held, far: null or { d, arm } (held along the ray) }
+  /** How far a hand at `at` is from the bar under the panel, metres. */
+  function barFrom(at) {
+    if (!menuMesh.visible) return Infinity;
+    tv.set(at[0], at[1], at[2]);
+    menuMesh.worldToLocal(tv);
+    return Math.hypot(Math.max(0, Math.abs(tv.x) - bars.menu.wide / 2), tv.y - bars.menu.seen.position.y, tv.z);
+  }
+  /** The panel a hand is at (on it, at its edges, or at its bar): 'menu', 'dock' or null. */
+  function nearPanel(p) {
+    const at = holdAt(p);
+    if (!at) return null;
+    const on = (mesh, w, top, foot) => {
+      tv.set(at[0], at[1], at[2]);
+      mesh.worldToLocal(tv);
+      return Math.abs(tv.x) < w / 2 + 0.035 && tv.y < top + 0.035 && tv.y > foot - 0.06 && tv.z > -0.05 && tv.z < 0.06;
+    };
+    if (menuMesh.visible && on(menuMesh, MENU_W, MENU_H / 2, MENU_H / 2 - usedH())) return 'menu';
+    if (pill.visible && on(pill, DOCK_W, DOCK_H / 2, -DOCK_H / 2)) return 'dock';
+    return null;
+  }
+  const armOf = (p) => tv2.setFromMatrixPosition(p.ctrl.matrixWorld).distanceTo(headP);
+  /** Takes hold: with the hand itself, or (a: what its ray is on) from afar. */
+  function lift(p, a = null) {
+    const what = a ? a.what : nearPanel(p);
+    if (!what) return;
+    if (carry) putDown();
+    carry = { p, what, at: a ? a.point.toArray() : holdAt(p), far: a ? { d: a.dist, arm: armOf(p) } : null };
+  }
+  /** Let go: it stays there, and opens there from now on. */
+  function putDown() {
+    const { p, what } = carry;
+    carry = null;
+    // (the finger that let go is still at the panel: it presses nothing until it has been away)
+    p.poked = p.rested = true;
+    p.rest = performance.now();
+    if (what === 'menu') {
+      const [from, there] = placeFrom();
+      const { x, y, z } = relative(there, { x: menuFoot.x, y: menuFoot.y, z: menuFoot.z, yaw: 0 });
+      prefs.put.menu[from] = { x, y, z };
+    } else if (pianoOn()) {
+      pill.getWorldPosition(tv);
+      const { x, y, z } = relative({ ...pianoAt, scale: 1 }, { x: tv.x, y: tv.y, z: tv.z, yaw: 0 });
+      prefs.put.dock.piano = dockSpot = { x, y, z };
+    } else prefs.put.dock.room = { x: pill.position.x, y: pill.position.y, z: pill.position.z };
+    savePrefs();
+  }
+  /** Once a frame: what's held goes with the hand, always turned to you. */
+  function carrying(playing) {
+    if (carry) {
+      const { p, what, far } = carry;
+      let to = null;
+      if (!far) to = holdAt(p);
+      else if (p.source) {
+        tmpM.identity().extractRotation(p.ctrl.matrixWorld);
+        tv.set(0, 0, -1).applyMatrix4(tmpM).multiplyScalar(reel(far.d, far.arm, armOf(p)));
+        to = tv.add(tv2.setFromMatrixPosition(p.ctrl.matrixWorld)).toArray();
+      }
+      const there = what === 'menu' ? menuMesh.visible : pill.visible;
+      if (!to || !there) putDown();
+      else if (!far && p.opening) carry.at = to;
+      else {
+        const by = tv2.set(to[0] - carry.at[0], to[1] - carry.at[1], to[2] - carry.at[2]);
+        carry.at = to;
+        if (what === 'menu') {
+          moved = true;
+          if (tv.copy(menuFoot).add(by).distanceTo(headP) > 0.2) menuFoot.copy(tv); // (never into your face)
+          stand();
+        } else {
+          pill.getWorldPosition(tv).add(by);
+          if (tv.distanceTo(headP) > 0.2) pill.position.copy(base.worldToLocal(tv));
+          pill.lookAt(headP);
+        }
+      }
+    }
+    // the bars: light up when you can take them, white while you hold them
+    bars.dock.seen.visible = !playing;
+    for (const what of ['menu', 'dock']) {
+      const held = !!carry && carry.what === what;
+      const near = !held && (hoverId === `#move:${what}` || pointers.some((p) => handData[p.i].on && nearPanel(p) === what));
+      bars[what].seen.material.color.set(held ? 0xffffff : near ? 0xffb547 : 0xc9ced8);
+      bars[what].seen.scale.set(1, held ? 1.7 : near ? 1.4 : 1, 1);
+    }
+  }
+  /** Once a frame: hands pinching at a handle or a panel take it, and whatever's held moves. */
+  function pulling(dt, playing) {
+    const at = pianoOn() && !back.quiet ? pianoRoom.handles() : null;
+    grips.forEach((m) => (m.visible = !!at) && m.position.fromArray(at[m.userData.which]));
+    for (const p of pointers) {
+      const d = handData[p.i];
+      if (d.on) {
+        // (while a song plays with the menu away, a pinch is a pick being held)
+        const pin = (!!at || menuOpen || !playing) && !back.quiet && pinching(d.pts, p.closed);
+        if (pin && !p.closed) take(p), p.held || (carry && carry.p === p) || lift(p);
+        else if (!pin) letGo(p), carry && carry.p === p && !carry.far && putDown();
+        p.closed = pin;
+        // fingers coming apart to let go: what they held stands still, or it would jump at the last moment
+        const gap = apart(d.pts, THUMB_TIP, INDEX_TIP);
+        p.gap = pin ? Math.min(p.gap, gap) : 1;
+        p.opening = pin && gap > 0.018 && gap > p.gap + 0.01;
+      }
+      const h = p.held && holdAt(p);
+      if (!at || (p.held && !h)) letGo(p);
+      else if (h) p.opening ? pianoRoom.grab(p.i, p.held, h) : pianoRoom.drag(p.i, h, dt);
+    }
+    if (at) {
+      const near = pointers.map((p) => p.held || handleBy(p));
+      for (const m of grips) {
+        const which = m.userData.which;
+        const held = pointers.some((p) => p.held === which);
+        m.material.color.set(held ? 0xffffff : which === 'all' ? 0x5fe3ff : 0xffb547);
+        m.scale.setScalar(held ? 0.7 : near.includes(which) ? 1.35 : 1);
+      }
+    }
+    carrying(playing);
+  }
+  const hitRes = { press: null, point: new THREE.Vector3(), dist: 0, id: null, what: null, move: false, blank: false };
   /** What a pointer's ray is on: the menu's buttons, the Menu button, the wrist button (or null). */
   function aim(p) {
     tmpM.identity().extractRotation(p.ctrl.matrixWorld);
@@ -1120,17 +1359,26 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   }
   function aimRay() {
     targets.length = 0;
-    if (menuMesh.visible) targets.push(menuMesh);
+    if (menuMesh.visible) targets.push(menuMesh, bars.menu.hit);
     if (pill.visible) targets.push(pill);
+    if (pill.visible && bars.dock.seen.visible) targets.push(bars.dock.hit);
     if (wristBtn.visible) targets.push(wristBtn);
     if (!targets.length) return null;
-    const h = ray.intersectObjects(targets, false)[0];
+    // (under a card the rest of the panel is empty: it isn't there)
+    const h = ray.intersectObjects(targets, false).find((x) => x.object !== menuMesh || (1 - x.uv.y) * MH <= panelHeight(mm));
     if (!h) return null;
     hitRes.point.copy(h.point);
     hitRes.dist = h.distance;
-    if (h.object === menuMesh) {
+    hitRes.what = h.object === pill || h.object === bars.dock.hit ? 'dock' : h.object === wristBtn ? null : 'menu';
+    hitRes.move = h.object === bars.menu.hit || h.object === bars.dock.hit;
+    hitRes.blank = false;
+    if (hitRes.move) {
+      hitRes.id = `#move:${hitRes.what}`;
+      hitRes.press = () => {};
+    } else if (h.object === menuMesh) {
       const b = menuHit(buttons, h.uv.x * MW, (1 - h.uv.y) * MH);
       hitRes.id = b ? b.id : null;
+      hitRes.blank = !b;
       const fx = b ? (h.uv.x * MW - b.x) / b.w : 0;
       hitRes.press = b ? () => act(b.id, fx) : () => {};
     } else if (h.object === pill) {
@@ -1270,7 +1518,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
         if (held && !wristTouch) toggleMenu();
         wristTouch = held;
       }
-      const pin = !playing && pinching(handData[wrist].pts, pointers[wrist].pinch);
+      const busy = carry || nearPanel(pointers[wrist]); // (that pinch holds a panel)
+      const pin = !playing && !busy && pinching(handData[wrist].pts, pointers[wrist].pinch);
       if (pin && !pointers[wrist].pinch) toggleMenu();
       pointers[wrist].pinch = pin;
     }
@@ -1308,18 +1557,21 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       if (live && !back.quiet && (menuOpen || !playing || !p.isHand)) a = aim(p);
       const d = handData[p.i];
       let poked = null;
+      // (thumb and finger together take hold of a panel; a finger alone presses)
+      const holding = p.held || (carry && carry.p === p) || (d.on && (p.closed || pinching(d.pts) || barFrom(holdAt(p)) < 0.04));
+      if (holding) p.rest = 0;
       if (d.on && menuOpen) {
         tip[0] = d.pts[INDEX_TIP * 3];
         tip[1] = d.pts[INDEX_TIP * 3 + 1];
         tip[2] = d.pts[INDEX_TIP * 3 + 2];
-        poked = poke(p, tip);
+        poked = holding ? null : poke(p, tip);
       } else if (d.on) {
         tip[0] = d.pts[INDEX_TIP * 3];
         tip[1] = d.pts[INDEX_TIP * 3 + 1];
         tip[2] = d.pts[INDEX_TIP * 3 + 2];
-        poked = pokeDock(p, tip, wall, playing);
+        poked = holding && !playing ? null : pokeDock(p, tip, wall, playing);
       }
-      p.ball.visible = !!(live && !p.isHand && mm.card === 'mark');
+      p.ball.visible = !!(live && !p.isHand && (mm.card === 'mark' || lining()));
       if (poked) hov = poked;
       else if (a && a.id && !hov) hov = a.id;
       // the ray shows only while there's something to point at
@@ -1455,6 +1707,11 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     if (inVr && pianoRoom.wantsAnchor && (pianoRoom.moveAnchor || !spot.holds)) spot.make(xr, ref, pianoRoom.pose);
     // both ends marked: look at the fit
     if (mm.card === 'mark' && !pianoRoom.marker && pianoRoom.state === 'fit') showCard('fit', mm.after);
+    // six notes landed on their keys: locked, nothing to press
+    if (lining() && pianoRoom.locked) lockPiano();
+    // last time's spot didn't come back (or it was never set up): that comes first, once
+    const now = p && inVr && !openSoon && !asked && !menuOpen && !back.quiet && !isPlaying() && !goAt && !p.writing ? pianoIs().state : '';
+    if (now === 'look' || now === 'hands') setUp();
     if (reopen) (reopen = false), menuOpen && openPanel();
     // coming back to the song, or the piano in doubt: one card, never two
     if (inVr) {
@@ -1464,7 +1721,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       if (what === 'card' && !(p && pianoRoom.unsure)) showCard('back', 'resume');
       else if (what === 'card') doubted = null;
       if (!p || !pianoRoom.unsure) doubted = null;
-      else if (!back.quiet && doubted !== pianoRoom.unsure && mm.card !== 'mark' && mm.card !== 'fit') {
+      else if (!back.quiet && doubted !== pianoRoom.unsure && mm.card !== 'mark' && !lining()) {
         doubted = pianoRoom.unsure;
         const go = isPlaying() || !!goAt || what === 'card';
         stopSong();
@@ -1544,15 +1801,26 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     }
     piano.say(say);
     piano.words(say.look !== undefined ? null : lines, now - wordsLate(st));
-    // the floating buttons, off the piano's left end
+    // the floating buttons
     if (!menuOpen) {
-      const m = compose(at, { x: -(piano.half + 0.24) * (at.scale || 1), y: 0.13, z: -0.05, yaw: 0 });
-      pill.position.copy(base.worldToLocal(tv.set(m.x, m.y, m.z)));
+      // 4.62.1: by you, not off the piano's far end: an arm's bend away to your left, just under your eyes, clear of your
+      // hands and of the notes. It only comes along when you've really moved
+      const me = relative({ ...at, scale: 1 }, { x: headP.x, y: headP.y, z: headP.z, yaw: 0 });
+      const want = { x: me.x - 0.33, y: Math.max(0.28, me.y - 0.04), z: me.z - 0.33 };
+      const put = prefs.put.dock.piano;
+      if (put && Math.hypot(put.x - me.x, put.y - me.y, put.z - me.z) < 1.2) dockSpot = put; // (where you put them)
+      else if (!dockSpot || Math.hypot(want.x - dockSpot.x, want.y - dockSpot.y, want.z - dockSpot.z) > 0.2) dockSpot = want;
+      const m = compose({ ...at, scale: 1 }, { ...dockSpot, yaw: 0 });
+      base.worldToLocal(tv.set(m.x, m.y, m.z));
+      if (carry && carry.what === 'dock') pillMoved = true; // (in your hand)
+      else pillMoved ? pill.position.lerp(tv, 1 - Math.exp(-dt / 0.2)) : pill.position.copy(tv);
+      pill.scale.setScalar(0.72);
       pill.lookAt(headP);
       pillMoved = true;
     }
   }
   let pillMoved = false;
+  let dockSpot = null; // where they float, from the piano
 
   function frame(_, xr) {
     const wall = performance.now();
@@ -1792,7 +2060,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const playing = !!(st && st.playing);
     if (playing && !wasPlaying) {
       // the song started: out of the way (a piano being set up is locked as it stands)
-      if (mm.card === 'fit') pianoRoom.lock();
+      if (lining()) pianoRoom.lock();
       else if (mm.card === 'mark') pianoRoom.cancel();
       if (menuOpen) closeMenu();
       goAt = 0;
@@ -1805,6 +2073,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       openSoon = null;
     }
     pointing(wall, playing);
+    pulling(dt, playing);
     roomNow(onPiano ? ch.piano : null, dt, wall, xr);
     drawPiano(onPiano ? ch.piano : null, st, now, dt, wall, xr, ch && ch.lyrics);
     if (menuOpen) drawMenu();
@@ -1886,6 +2155,11 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
         return mm;
       },
       buttons: () => (drawMenu(), buttons),
+      /** Where the bars you move the panel ('menu') and the floating buttons ('dock') by are, in the room, for tests. */
+      barAt: (what) => bars[what].seen.getWorldPosition(new THREE.Vector3()).toArray(),
+      get held() {
+        return carry && carry.what;
+      },
       /** Where a button is in the room (its middle), for tests. */
       pointOf(id) {
         drawMenu();
@@ -1995,6 +2269,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
         send({ type: 'vr', on: false });
         back.clear();
         space.away();
+        asked = false;
+        dockSpot = null;
         sure = false;
         blindAt = goAt = 0;
         session = null;
