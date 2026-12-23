@@ -25,7 +25,7 @@ jobs:
           node-version: '22'
 
       - name: Build tools
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build imagemagick
 
       - name: Build Stagehand-Quest.apk
         run: bash quest/build.sh

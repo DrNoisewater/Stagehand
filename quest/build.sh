@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the Quest app: quest/build/Stagehand-Quest.apk. GitHub runs this (.github/workflows/quest.yml); it needs an
-# x86_64 Linux machine with Node, CMake, Ninja, curl and unzip, some 10 GB of disk, and a good quarter of an hour.
+# x86_64 Linux machine with Node, CMake, Ninja, ImageMagick, curl and unzip, some 10 GB of disk, and a good quarter of an hour.
 #
 # What runs our VR code on the headset without a browser is webxr-to-native (MIT), taken at one exact commit. Its setup
 # downloads the Android tools (and accepts their licence), V8, OpenXR and the rest into quest/toolkit/, nowhere else.
@@ -22,6 +22,12 @@ node "$here/stage.js"
 # Android wants every app signed. A key made for this one build is enough: when Stagehand puts a newer app on, it takes
 # the old one off first if it has to (src/main/services/questapp.js), and nothing secret has to be kept anywhere.
 source "$kit/tools/env.sh"
+# (the toolkit sizes the icon with ImageMagick by its newer name; Ubuntu's still goes by the old one)
+if ! command -v magick >/dev/null; then
+  mkdir -p "$here/build/bin"
+  ln -sf "$(command -v convert)" "$here/build/bin/magick"
+  export PATH="$here/build/bin:$PATH"
+fi
 key="$here/build/key.jks"
 KEYSTORE_PASS="$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')"
 export KEYSTORE_PASS KEYSTORE_ALIAS=stagehand
