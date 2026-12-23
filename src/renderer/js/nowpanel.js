@@ -230,6 +230,7 @@ function renderMix(box) {
   sng.append(h('div.lc-top', null, h('span', { text: 'Whole song' }), songDb), sM, h('div.lc-row', null, volIcon, vol));
   box.append(h('div.lvl-grid', null, you, sng));
 
+  if (s && (s.piece || s.riff)) return; // (sheet music and riffs: nothing to split)
   const names = stage.stemNames();
   const loaded = stage.stems();
   const st = stage.stemStatus() || {};

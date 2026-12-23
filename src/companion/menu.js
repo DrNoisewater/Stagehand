@@ -23,14 +23,14 @@ export const LEVELS = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'],
 const PARTS = [['pianist', 'Pianist'], ['melody', 'Melody'], ['stagehand', 'Stagehand'], ['solo', 'Solo']];
 /** How your piano's place is, in words: [title, what to do]. */
 export const FINDING = {
-  look: ['Set up your piano', 'press Set up in the menu, or just play: low notes and high ones'],
+  look: ['Set up your piano', 'press Recalibrate, or just play: low notes and high ones'],
   wait: ['Looking for your piano', 'the headset remembers where it stood'],
   plug: ['Plug your piano into the computer', 'by USB: then the headset knows which key you press'],
   hands: ['Let the headset see your hands', 'put the controllers down and hold your hands over the keys'],
   settle: ['Found your piano', 'play on, low and high, to pin it down'],
   mark: ['Marking your piano', 'your lowest key, then your highest'],
   fit: ['Putting it right', 'pull the handles onto your end keys, then lock it'],
-  found: ['Locked on your piano', 'it stays there until you press Move piano'],
+  found: ['Locked on your piano', 'the bar at your waist moves it'],
   back: ['Your piano is where you left it', 'locked'],
   ok: ['Locked on your piano', 'nothing you play and nowhere you look moves it'],
   check: ['Is it still on your keys?', 'compare the outline with your real keys'],
@@ -199,27 +199,30 @@ export function layout(m, c) {
     const o = c.opts || {};
     const lit = (list, v) => list.map(([id, text]) => [id, text, id === v]);
     // (the other piano parts are hidden for now, so there's more room for each line: pianoparts.js on the PC)
-    const [H, y] = o.more ? [92, [112, 216, 424, 528, 632]] : [92, [112, 216, 320, 424, 632]];
+    const H = 82;
+    const line = (i) => 112 + i * 91;
+    const y = o.more ? [0, 1, 3, 4, 5].map(line) : [0, 1, 2, 3, 4].map(line);
     pick('lvl', y[0], H, 'How much', 'to play', lit(LEVELS, o.level));
     pick('hnd', y[1], H, 'Hands', '', lit([['both', 'Both'], ['L', 'Left'], ['R', 'Right']], o.hands));
-    if (o.more) pick('arr', 320, H, 'Piano part', 'more on the PC', lit(PARTS, o.arranger));
+    if (o.more) pick('arr', line(2), H, 'Piano part', 'more on the PC', lit(PARTS, o.arranger));
     // two lines share a row: does the song wait for you, and the note names
     b('waitLabel', 16, y[2], 236, H, 'label', 'Learning', {});
     b(`wait:${o.wait ? 'off' : 'on'}`, 268, y[2], 364, H, 'btn', 'Wait for me', { on: !!o.wait, sub: 'stops until you play it' });
     b(`names:${o.names ? 'off' : 'on'}`, 644, y[2], 364, H, 'btn', 'Note names', { on: !!o.names, sub: 'on the notes' });
-    pick('board', y[3], H, 'The notes', 'how they come down', [['up', 'Upright', p.board === 'up'], ['steep', 'Steep', p.board === 'steep'], ['lean', 'Low', p.board === 'lean' || !p.board], ['flat', 'Lowest', p.board === 'flat']]);
+    pick('board', y[3], H, 'The notes', 'how they lie', lit([['up', 'Upright'], ['steep', 'Sloped'], ['lean', 'Low'], ['flat', 'Flat']], p.board || 'lean'));
+    pick('fall', y[4], H, 'Coming at you', 'not the song’s speed', lit([['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']], p.fall || 'normal'));
     // 4.61: the piano's three dials, a step at a time
     if (!o.more) {
-      b('dialLabel', 16, 528, 236, H, 'label', 'The piano', { sub: 'its sound' });
+      b('dialLabel', 16, line(5), 236, H, 'label', 'The piano', { sub: 'its sound' });
       const say = { volume: `${Math.round((o.volume ?? 0.8) * 100)}%`, lows: signed(o.lows), highs: signed(o.highs) };
       [['volume', 'Loud'], ['lows', 'Lows'], ['highs', 'Highs']].forEach(([k, name], i) => {
         const x = 268 + i * 250;
-        b(`dial:${k}-`, x, 528, 66, H, 'btn', '−');
-        b(`dialv:${k}`, x + 70, 528, 98, H, 'value', say[k], { sub: name });
-        b(`dial:${k}+`, x + 172, 528, 66, H, 'btn', '+');
+        b(`dial:${k}-`, x, line(5), 66, H, 'btn', '−');
+        b(`dialv:${k}`, x + 70, line(5), 98, H, 'value', say[k], { sub: name });
+        b(`dial:${k}+`, x + 172, line(5), 66, H, 'btn', '+');
       });
     }
-    pick('sound', y[4], 116, 'Music from', '', sounds);
+    pick('sound', line(6), 92, 'Music from', '', sounds);
     return out;
   }
   /** One song: press it to open it (its part, its speed), or its ▶ to play it straight away. */
@@ -313,7 +316,10 @@ export function layout(m, c) {
       if (c.locked) {
         const r = c.report || {};
         const mm = (v) => (v == null ? 'play a few notes' : `${v < 1 ? 'under 1' : Math.round(v)} mm`);
-        b('movePiano', 16, 288, 992, 128, 'primary', 'Move piano', { sub: 'pull it onto your keys by its handles' });
+        // (your fingers say it's off: it never asks, but one press here puts it back)
+        const off = (c.room || {}).why === 'fingers';
+        b('movePiano', 16, 288, off ? 490 : 992, 128, 'primary', 'Move piano', { sub: 'pull it onto your keys by its handles' });
+        if (off) b('checkFix', 518, 288, 490, 128, 'btn', 'Put it on my keys', { sub: 'from the last notes you played' });
         b('mDrift', 16, 430, 490, 84, 'label', mm(r.drift), { sub: 'your fingers’ landing has shifted since it was locked' });
         b('mFixed', 518, 430, 490, 84, 'label', mm(r.fixed ?? 0), { sub: 'the headset corrected itself by, all together' });
         b('mDelay', 16, 524, 992, 84, 'label', c.delay ? `${Math.round(c.delay.all)} ms from your key to its light` : 'Play a few notes to measure the delay', { sub: c.delay ? `${Math.round(c.delay.way)} ms of it on the way to the headset` : 'from your key to its light' });

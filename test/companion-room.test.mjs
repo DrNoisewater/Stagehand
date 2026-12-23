@@ -520,3 +520,26 @@ test('turning is read off the head whichever way it looks', () => {
   const m = mover([1, 2, 3], [0, 0, 0], 0.5);
   assert.deepEqual(m({ x: 1, y: 2, z: 3, yaw: 0, scale: 1 }), { x: 0, y: 0, z: 0, yaw: 0.5, scale: 1 });
 });
+
+test('the tool bar’s steps: straight away, still locked, kept for next time, and nothing to answer', () => {
+  for (const anchors of [true, false]) {
+    const r = new Room({ seed: 21, anchors }).setUp();
+    const v = { ...r.room.view(21, 108) };
+    for (let i = 0; i < 4; i++) assert.equal(r.room.tweak('x', 1), true);
+    r.room.tweak('y', -1);
+    r.room.tweak('yaw', 1);
+    r.rest(0.5);
+    const w = r.room.view(21, 108);
+    const d = toKeys({ ...v, scale: 1 }, [w.x, w.y, w.z]);
+    assert.ok(Math.abs(d.x - 0.012) < 1.5e-3 && Math.abs(d.y + 0.003) < 1.5e-3 && Math.abs(d.z) < 1.5e-3, JSON.stringify(d));
+    assert.ok(w.yaw > v.yaw);
+    assert.equal(r.room.locked, true);
+    assert.equal(r.room.unsure, null);
+    assert.equal(r.saved.locked, true);
+    for (const m of [30, 88, 45, 72]) r.play(m);
+    const u = r.room.view(21, 108);
+    assert.ok(Math.hypot(u.x - w.x, u.y - w.y, u.z - w.z) < 2.5e-3, 'nothing you play moves it back');
+  }
+  const none = new Room({ seed: 22 });
+  assert.equal(none.room.tweak('x', 1), false, 'not found yet: there’s nothing to move');
+});

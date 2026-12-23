@@ -1050,7 +1050,7 @@ async function loadStems(token, { switchMode = true } = {}) {
     }
     return;
   }
-  if (st.state === 'none' && state.settings && state.settings.stems.auto && (await actions.engineReady())) {
+  if (st.state === 'none' && !noStems(song) && state.settings && state.settings.stems.auto && (await actions.engineReady())) {
     await actions.requestStems([song.id]);
     await api.stems.prioritize(song.id).catch(() => {});
     S.status = state.stems.get(song.id) || st;
@@ -1096,7 +1096,7 @@ function renderStemsCall() {
   }
   // 4.0.2: while the song waits for its stems, the floating progress card says it all;
   // showing this box under it as well put two loading screens on the screen at once
-  if (S.stems.length || st.state === 'ready' || S.waitPlay) {
+  if (S.stems.length || st.state === 'ready' || S.waitPlay || noStems(S.song)) {
     stemsCall.hidden = true;
     return;
   }
@@ -1212,8 +1212,12 @@ function showDecoderPrompt(song, autoplay) {
 const waitBox = h('div.stem-wait', { hidden: true, role: 'status' });
 document.body.append(waitBox);
 
+/** 4.63.1: sheet music and your own riffs have no recording to take apart: never split, never waited for. */
+const noStems = (song) => !!(song && (song.piece || song.riff));
+
 /** Should this song wait for its stems before it starts? Starts splitting it if needed. */
 async function stemsFirst(song, token) {
+  if (noStems(song)) return false;
   if (!state.settings || !state.settings.stems || state.settings.stems.waitFirst === false) return false;
   let st;
   try {
@@ -1236,7 +1240,10 @@ async function stemsFirst(song, token) {
   if (st.state === 'none' && state.engine && state.engine.installed && (await actions.engineReady())) {
     await actions.requestStems([song.id]);
     await api.stems.prioritize(song.id, { now: true }).catch(() => {});
-    S.waitStatus = state.stems.get(song.id) || { state: 'queued' };
+    const st2 = state.stems.get(song.id);
+    // (it didn't join the line, e.g. there's no audio to split: waiting for it would never end)
+    if (!st2 || !['queued', 'running', 'ready'].includes(st2.state)) return false;
+    S.waitStatus = st2;
     return token === S.token;
   }
   return false; // nothing to wait for (no stem engine yet): play the full mix

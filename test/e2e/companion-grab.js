@@ -81,7 +81,7 @@ const d3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); const f 
   await press('lockPiano'); s = await look(); check(s.state === 'locked' && !s.shown, `a finger on Lock (${s.state})`);
   // the floating buttons
   r = await carryIt([s.dock[0], s.dock[1] + 0.02, s.dock[2]], [0.1, -0.08, 0.02], 'dock');
-  check(r.got === 'dock' && d3(r.went, [0.1, -0.08, 0.02]) < 0.03, `Play and Menu go along too (${r.got}, ${f(r.went)})`);
+  check(r.got === 'dock' && d3(r.went, [0.1, -0.08, 0.02]) < 0.03, `the tool bar goes along too (${r.got}, ${f(r.went)})`);
   await frames(20); s = await look(); check(d3(s.dock, r.b.dock) < 0.01 && !s.shown, `and stay (${d3(s.dock, r.b.dock).toFixed(3)} m off)`);
   await page.screenshot({ path: out + '/dock.png' });
   // the menu: opens, is put somewhere, opens there again
@@ -107,7 +107,7 @@ const d3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); const f 
   await S(() => { window.__xr.primaryInputMode = 'hand'; }); await frames(5);
   // kept for next time
   const kept = await S(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => (localStorage.getItem(k) || '').includes('"put"'))) || '{}').put);
-  check(!!(kept && kept.menu && kept.menu.piano && kept.dock.piano), `remembered for next time (${JSON.stringify(kept)})`);
+  check(!!(kept && kept.menu && kept.menu.piano && kept.dock.bar), `remembered for next time (${JSON.stringify(kept)})`);
   // Recenter view brings them back
   await S(() => window.__companion.stage.press('front')); await frames(4); s = await look();
   check(!s.put.menu.piano && s.shown && (await reach()) < 0.72, 'Recenter view brings the menu back in front');

@@ -8,8 +8,9 @@
  * (grab), or by playing (pianofind.js). 4.62.1: found by playing, it only locks once your notes pin down both ends of
  * the keyboard; until then each one still puts it right, in a glide too slow to see. (It used to lock after three to
  * eight notes: right under your hands, but turned by up to 4 cm at the ends, for good.) Locked, nothing you play
- * moves it: your fingertips only check it. When they keep landing beside their keys, all the same way, it asks, and
- * one press puts it back on your keys (putBack).
+ * moves it: your fingertips only check it. When they keep landing beside their keys, all the same way, the menu's Place
+ * page offers to put it back (putBack). 4.63.1 (the user: “NO, let me play!”): that never stops the song or asks; the
+ * tool bar at your waist (toolbar.js) moves it a step at a time while you play (tweak).
  * Pure: no page, no 3D (test/companion-pianofind.test.mjs, test/companion-room.test.mjs).
  *
  * The place kept is always a full piano's (88 keys), so a song that shows fewer keys moves nothing.
@@ -21,6 +22,7 @@ import { PianoMark, presser } from './pianomark.js';
 export const TIPS = [4, 9, 14, 19, 24]; // the five fingertips among a hand's 25 joints
 export const TRIM = { x: [-0.12, 0.12], y: [-0.12, 0.12], z: [-0.12, 0.12], yaw: [-0.18, 0.18], scale: [-0.12, 0.12] };
 export const TRIM_STEP = { x: 0.002, y: 0.002, z: 0.002, yaw: 0.0044, scale: 0.0025 }; // 2 mm, a quarter of a degree, 3 mm of a full piano's width
+const QUICK = { x: 0.003, y: 0.003, z: 0.003, yaw: 0.005, scale: 0.0025 }; // the tool bar's steps: 3 mm, a third of a degree
 const NONE = { x: 0, y: 0, z: 0, yaw: 0, scale: 0 };
 const SETTLE = 14; // notes, at the least, after it's first found that still put it right; then, once they pin it down:
 const PINNED = 0.012; // metres the end keys may still be out, by how far apart the notes were, and how many
@@ -226,13 +228,33 @@ export class PianoRoom {
     this.moved[k] = to;
     this.soft = false;
     this.proof.length = 0;
-    // about the middle of the keys you see
+    this._set(this._shifted(k, d), 'fit');
+  }
+  /** Where it would be, moved by d that way, about the middle of the keys you see. */
+  _shifted(k, d) {
     const [lo, hi] = this.range || this.keys || FULL;
     const v = forKeys(this.pose, lo, hi);
     if (k === 'yaw') v.yaw = turn(v.yaw + d);
     else if (k === 'scale') v.scale = Math.max(0.8, Math.min(1.25, v.scale + d));
     else [v.x, v.y, v.z] = toRoom({ ...v, scale: 1 }, k === 'x' ? d : 0, k === 'y' ? d : 0, k === 'z' ? d : 0);
-    this._set(fromKeys(v, lo, hi), 'fit');
+    return fromKeys(v, lo, hi);
+  }
+  /**
+   * 4.63.1: a step on the tool bar: it goes that much that way and stays locked there, with nothing to open or confirm;
+   * the song can play on. dir: +1 or -1, as in nudge(). false when nobody has found the piano yet.
+   */
+  tweak(k, dir) {
+    if (!(k in QUICK) || !this.pose || this.marker) return false;
+    const to = this._shifted(k, dir * QUICK[k]);
+    if (!this.locked) this.lock(); // (just found by playing: where you put it is where it stays)
+    this._set(to, 'locked');
+    this.size = to.scale;
+    this.unsure = null;
+    this.beside = null;
+    this._fresh();
+    if (this.at) this.off = relative(this.at, this.pose);
+    this._write();
+    return true;
   }
   /** Lock piano: from here on it stays on these keys. */
   lock() {
