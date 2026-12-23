@@ -788,6 +788,7 @@ export function hide({ force = false } = {}) {
  * the last release or two, so a fresh install isn't toured through history).
  */
 export const FEATURES = [
+  { id: '4.64-questapp', acts: ['present'], text: 'Got a <em>Quest 3</em>? Stagehand has its own <em>app</em> for it now. Settings, Quest headset, <em>Put it on my Quest</em>: one cable, one time. After that it finds this computer by itself. If I’m not open, it tells you to wake me.' },
   { id: '4.63.1-vrbar', acts: ['present'], text: 'At the piano in the <em>headset</em>, look down: a <em>tool bar at your waist</em>. Tap Pause and it pauses. Tap <em>Move</em> and nudge the notes onto your keys while the song plays. Lost? <em>Recalibrate</em>.' },
   { id: '4.63.1-match', acts: ['conduct'], text: 'Is the music <em>out of step</em> with your piano? Open the <em>Mixer</em> and press <em>Match</em>: press any key with each beat, and the notes wait for those speakers from then on. <em>Piano louder</em> is there too, and both are under Sound on the headset’s tool bar.' },
   { id: '4.63.1-vrflat', acts: ['conduct'], text: 'The falling notes in the <em>headset</em> lie down now, nearly <em>flat</em>, and take their time. Too lazy or too keen? The menu’s Piano page has <em>Coming at you</em>: slow, normal, fast.' },

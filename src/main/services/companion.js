@@ -10,6 +10,8 @@
  *   its fingerprint. Both remember each other; reconnecting needs nothing.
  * - One WebSocket per headset: the library, the song clock and play state from the PC;
  *   song picks, play/pause and seeks from the headset (the page on the PC does them).
+ * - 4.64: Stagehand's own Quest app comes in by /app, without HTTPS (it isn't a page, so nothing asks it for a
+ *   certificate). It never says its key: both sides prove they have it (handshake.js on the headset's side).
  *
  * Node built-ins only.
  */
@@ -26,6 +28,7 @@ const { EventEmitter } = require('events');
 const { performance } = require('perf_hooks');
 const ws = require('../core/ws');
 const { makeCert, certNames } = require('../core/selfcert');
+const { vrCode } = require('./vrcode');
 
 const DEFAULT_PORT = 7787;
 const MAX_CONNS = 8;
@@ -62,6 +65,29 @@ function addresses(ifaces = os.networkInterfaces()) {
 
 const isLoopback = (ip) => !ip || /^(127\.|::1$|::ffff:127\.)/.test(ip);
 const plainIp = (ip) => String(ip || '').replace(/^::ffff:/, '');
+/** From this computer, its cable, or the home network: the only places the app comes from. */
+const isHome = (ip) => isLoopback(ip) || /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|f[cd]|fe80:)/i.test(plainIp(ip));
+/** The Quest app says where it's from as itself, or not at all; a web page somewhere can't pretend to be it. */
+const ownOrigin = (o) => !o || /^https?:\/\/(app\.local|localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
+/** Something only a holder of the key (hex) can work out. */
+const mac = (key, text) => crypto.createHmac('sha256', Buffer.from(key, 'hex')).update(text).digest('hex');
+const same = (a, b) => typeof a === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const PIECE = 60000; // letters in one message to the app: its connection takes no long ones (link.js joins them)
+/** Sends a text in pieces when it's long, never through the middle of a letter. */
+function pieces(send) {
+  return (text) => {
+    const t = typeof text === 'string' ? text : JSON.stringify(text);
+    if (t.length <= PIECE) return send(t);
+    let ok = true;
+    for (let i = 0; i < t.length; ) {
+      let to = Math.min(t.length, i + PIECE);
+      if (to < t.length && (t.charCodeAt(to - 1) & 0xfc00) === 0xd800) to--;
+      ok = send((to < t.length ? '~0' : '~1') + t.slice(i, to));
+      i = to;
+    }
+    return ok;
+  };
+}
 // how far a visitor from another device got, furthest last
 const STEPS = ['knock', 'cert', 'page', 'link'];
 
@@ -124,6 +150,7 @@ class Companion extends EventEmitter {
     this._fwAt = 0;
     this._fwBusy = null;
     this._sockets = new Set();
+    this.houseUntil = 0; // 4.64: the app just put on by cable is let in without a code
   }
 
   cfg() {
@@ -158,6 +185,7 @@ class Companion extends EventEmitter {
       error: this.error,
       clients: online.size,
       sound: [...this.conns].filter((x) => x.device && x.sound).length, // 4.58: headsets that can be heard
+      early: Math.max(0, ...[...this.conns].filter((x) => x.device && x.sound).map((x) => x.early || 0)),
       devices: c.devices.map((d) => ({ id: d.id, name: d.name, added: d.added, seen: d.seen, online: online.has(d.id) })),
     };
   }
@@ -212,6 +240,7 @@ class Companion extends EventEmitter {
     tlsServer.on('tlsClientError', (_e, sock) => this._reached(sock && (sock.remoteAddress || (sock._parent && sock._parent.remoteAddress)), 'cert'));
     // someone typed the address without https:// (the headset's browser then asks with plain http): sent on to https
     const plain = http.createServer((req, res) => this._redirect(req, res));
+    plain.on('upgrade', (req, socket) => this._upgrade(req, socket, true)); // the Quest app
     // one port for both: a secure visit starts with a TLS handshake (first byte 22), a plain one with text
     const server = net.createServer((sock) => {
       this._sockets.add(sock);
@@ -288,6 +317,11 @@ class Companion extends EventEmitter {
     this.log('Quest companion off');
     this._changed();
     return this.status();
+  }
+
+  /** 4.64: the app has just been put on a headset by cable: for a while it's let in without a code, by that cable only. */
+  openHouse(minutes = 10) {
+    this.houseUntil = Date.now() + minutes * 60e3;
   }
 
   newCode() {
@@ -581,11 +615,15 @@ exit 0`;
   }
 
   // ------------------------------------------------------------ the link --
-  _upgrade(req, socket) {
+  _upgrade(req, socket, plain = false) {
     const u = new URL(req.url, 'https://x');
-    if (u.pathname !== '/ws' || this.conns.size >= MAX_CONNS) return socket.end('HTTP/1.1 404 Not Found\r\n\r\n');
+    const ok = plain ? u.pathname === '/app' && isHome(socket.remoteAddress) && ownOrigin(req.headers.origin) : u.pathname === '/ws';
+    if (!ok || this.conns.size >= MAX_CONNS) return socket.end('HTTP/1.1 404 Not Found\r\n\r\n');
     const c = ws.accept(req, socket);
     if (!c) return;
+    c.app = plain;
+    c.cable = plain && isLoopback(socket.remoteAddress);
+    if (plain) c.send = pieces(c.send.bind(c));
     this._reached(socket.remoteAddress, 'link');
     c.device = null;
     this.conns.add(c);
@@ -634,10 +672,66 @@ exit 0`;
     c.device = { id: dev.id, name: dev.name };
     const devices = this.cfg().devices.map((d) => (d.id === dev.id ? { ...d, seen: Date.now() } : d));
     this.settings.set({ companion: { devices } });
-    c.send(JSON.stringify({ type: 'welcome', ...extra, device: c.device, pc: { name: this.pcName, version: this.version }, now: nowMs() }));
-    c.send(JSON.stringify(this._libraryMsg()));
-    this._catchUp(c);
-    this._changed();
+    const rest = (more = {}) => {
+      c.send(JSON.stringify({ type: 'welcome', ...extra, ...more, device: c.device, pc: { name: this.pcName, version: this.version }, now: nowMs() }));
+      c.send(JSON.stringify(this._libraryMsg()));
+      this._catchUp(c);
+      this._changed();
+    };
+    if (!c.app) return rest();
+    // (the app also hears where this computer can be found next time, and which headset files it has)
+    const at = addresses().map((a) => ({ host: a.address, port: this.port }));
+    this._vrCode().then((code) => rest({ at, code: code.hash }), () => rest({ at }));
+  }
+
+  /** A headset we haven't met: it gets a key of its own to keep. */
+  _newDevice(c, name) {
+    const token = crypto.randomBytes(24).toString('base64url');
+    const dev = { id: `q_${crypto.randomBytes(5).toString('hex')}`, name, hash: hash(token), added: Date.now(), seen: Date.now() };
+    this.settings.set({ companion: { devices: [...this.cfg().devices, dev] } });
+    return this._welcome(c, dev, { token });
+  }
+
+  /**
+   * 4.64: the Quest app says who it is (hello: its id and a question for us), is asked one back, and answers it. Our
+   * welcome answers its question, so it knows this is the computer it was paired with before it takes anything from it.
+   */
+  _appHello(c, m, name) {
+    const ask = () => c.send(JSON.stringify({ type: 'need-code', pc: { name: this.pcName } }));
+    if (m.type === 'hello') {
+      c.theirs = /^[0-9a-f]{32}$/.test(m.nonce) ? m.nonce : '';
+      c.nonce = crypto.randomBytes(16).toString('hex');
+      c.claims = this.cfg().devices.find((d) => d.id === m.id) || null;
+      if (c.claims) return c.send(JSON.stringify({ type: 'challenge', nonce: c.nonce }));
+      if (c.cable && Date.now() < this.houseUntil) {
+        this.houseUntil = 0;
+        return this._newDevice(c, name);
+      }
+      return ask();
+    }
+    const dev = c.claims;
+    c.claims = null; // (one try for each question)
+    if (!dev || !c.theirs || !same(m.mac, mac(dev.hash, `app|${c.theirs}|${c.nonce}`))) return ask();
+    return this._welcome(c, dev, { proof: mac(dev.hash, `pc|${c.nonce}|${c.theirs}`) });
+  }
+
+  /** The headset's files as they are on this computer (read once, while Stagehand runs). */
+  _vrCode() {
+    if (!this._code) {
+      this._code = vrCode({ staticDir: this.staticDir, rendererDir: this.rendererDir });
+      this._code.catch(() => (this._code = null));
+    }
+    return this._code;
+  }
+
+  /** What the app doesn't have yet of them. have: { address: hash }. Signed, so it runs nothing that isn't from here. */
+  async _sendCode(c, have) {
+    const code = await this._vrCode();
+    const files = {};
+    for (const [at, h] of Object.entries(code.files)) if (!have || have[at] !== h) files[at] = code.text(at);
+    const body = JSON.stringify({ hash: code.hash, all: code.files, files });
+    const dev = this.cfg().devices.find((d) => c.device && d.id === c.device.id);
+    if (dev) c.send(JSON.stringify({ type: 'code', body, mac: mac(dev.hash, `code|${c.theirs}|${body}`) }));
   }
 
   _message(c, m) {
@@ -647,6 +741,7 @@ exit 0`;
       // the headset works out how far its clock is from ours (allowed before pairing: it says nothing)
       return c.send(JSON.stringify({ type: 'pong', id: m.id, t0: m.t0, pc: nowMs() }));
     }
+    if (c.app && (m.type === 'hello' || m.type === 'answer')) return this._appHello(c, m, name);
     if (m.type === 'hello') {
       const dev = this._deviceFor(m.token);
       if (dev) return this._welcome(c, dev);
@@ -667,14 +762,12 @@ exit 0`;
         }
         return c.send(JSON.stringify({ type: 'bad-code', left }));
       }
-      const token = crypto.randomBytes(24).toString('base64url');
-      const dev = { id: `q_${crypto.randomBytes(5).toString('hex')}`, name, hash: hash(token), added: Date.now(), seen: Date.now() };
-      this.settings.set({ companion: { devices: [...this.cfg().devices, dev] } });
       this.code = code4(); // a code works once
       this.wrong = 0;
-      return this._welcome(c, dev, { token });
+      return this._newDevice(c, name);
     }
     if (!c.device) return;
+    if (m.type === 'code' && c.app) return void this._sendCode(c, m.have).catch((e) => this.log(`Quest app: its code couldn't be sent: ${e.message}`));
     // from a paired headset: the page on the PC does it, exactly as if you'd clicked there
     if (m.type === 'pick' && typeof m.id === 'string' && (this.library.get(m.id) || (this.sheets && this.sheets.list.some((x) => x.id === m.id)))) return this.emit('cmd', { type: 'pick', id: m.id, from: c.device.name });
     if (m.type === 'play' || m.type === 'pause' || m.type === 'toggle') return this.emit('cmd', { type: m.type });
@@ -693,6 +786,7 @@ exit 0`;
     // 4.58: the headset can be heard (or not), its music choice, and the piano's choices
     if (m.type === 'sound-ready') {
       c.sound = !!m.on;
+      c.early = Math.max(0, Math.min(200, Number(m.early) || 0)); // 4.64: how long before its moment the app needs the song, ms
       return this._changed();
     }
     if (m.type === 'sound') return this.emit('cmd', { type: 'sound', to: m.to === 'headset' ? 'headset' : 'pc' });

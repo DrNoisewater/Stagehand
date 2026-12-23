@@ -280,8 +280,8 @@ keyboard.addEventListener('note', (e) => {
   } catch (_) {}
 });
 
-function setClients(n, ears = 0) {
-  headSound.setReady(n > 0 ? ears : 0);
+function setClients(n, ears = 0, early = 0) {
+  headSound.setReady(n > 0 ? ears : 0, early);
   const before = clients;
   clients = Number(n) || 0;
   if (clients > before) (partsSent = null), (sheetsFor = null); // a headset that just joined gets the parts list (and the sheet music)
@@ -390,7 +390,7 @@ async function switchPart(id) {
 }
 
 try {
-  api.on('companion:status', (st) => setClients(st && st.on ? st.clients : 0, st && st.sound));
+  api.on('companion:status', (st) => setClients(st && st.on ? st.clients : 0, st && st.sound, st && st.early));
   api.on('companion:cmd', (c) => {
     sent = null; // answer straight away
     command(c).catch((e) => console.warn('Quest companion:', e));
@@ -398,6 +398,6 @@ try {
   // it may have been switched on before this page loaded
   if (api.companion && api.companion.status)
     Promise.resolve(api.companion.status())
-      .then((st) => st && setClients(st.on ? st.clients : 0, st.sound))
+      .then((st) => st && setClients(st.on ? st.clients : 0, st.sound, st.early))
       .catch(() => {});
 } catch (_) {}

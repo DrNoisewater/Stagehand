@@ -3,3 +3,5 @@ dist/
 *.log
 __pycache__/
 native/build/
+quest/build/
+quest/toolkit/

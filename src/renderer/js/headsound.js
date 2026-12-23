@@ -19,6 +19,7 @@ export const headSound = new (class extends EventTarget {
     super();
     this.ready = 0; // headsets that can be heard now
     this.on = false; // the song is going there
+    this.early = 0; // more of that, for the Quest app (it has to get the sound ready further ahead)
     this.delay = AHEAD;
     try {
       this.want = localStorage.getItem(KEY) === '1';
@@ -40,8 +41,9 @@ export const headSound = new (class extends EventTarget {
     } catch (_) {}
     this._apply();
   }
-  setReady(n) {
+  setReady(n, early = 0) {
     this.ready = Number(n) || 0;
+    this.early = (Number(early) || 0) / 1000;
     this._apply();
   }
   /** The headset missed pieces: send further ahead. */
@@ -54,7 +56,7 @@ export const headSound = new (class extends EventTarget {
     const on = this.want && this.ready > 0;
     if (on !== this.on) {
       this.on = on;
-      this.delay = AHEAD;
+      this.delay = AHEAD + this.early;
       this._fresh();
       engine.routeToHeadset(on ? { delay: this.delay, onSong: (d, t) => this._song(d, t) } : null).catch((e) => console.warn('Headset sound:', e));
       pianoSound.setRemote(on ? (m) => api.companion.live({ type: 'voice', ...m }) : null);

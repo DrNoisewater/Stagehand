@@ -103,6 +103,10 @@ Just above Getting started on the menu. **Everyone** shows who has Stagehand ope
 
 Play along in a Meta Quest headset: the highway in front of you and the venue all around you. Your guitar and the scoring stay on your PC; the music plays from the PC or the headset, your pick (Settings › Quest headset, or the headset’s menu).
 
+**The app:** Settings › Quest headset › **Put it on my Quest**. It needs a USB cable that once, and a free Meta developer account (Stagehand shows you how). After that open Stagehand from the headset's apps, no cable: it finds your PC by itself over Wi-Fi, and if Stagehand isn't open there it says so and joins in when it is.
+
+**Or in the headset's browser,** with nothing installed:
+
 1. On the PC: **Settings › Quest headset**, switch it on. It shows an address and a 4-digit code.
 2. In the headset: open the **Browser** and type that address. The first time it says the connection isn't private: tap **Advanced**, then **Proceed** (Stagehand made its own certificate for your home network).
 3. Type the code. Bookmark the page: next time it connects by itself.
@@ -113,7 +117,7 @@ Play along in a Meta Quest headset: the highway in front of you and the venue al
 
 **Piano in the headset:** plug your piano into the PC by USB, put the controllers down and play a few notes, low and high. The falling notes settle onto your real keys and stay there as you play.
 
-The Quest must be on the same home network as the PC. Nothing is installed on the headset, and the switch is off until you turn it on.
+The Quest must be on the same home network as the PC, and the switch is off until you turn it on.
 
 ---
 
@@ -195,6 +199,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 
 ## What's new
 
+- **4.64.0:** An app for the Quest 3. Settings › Quest headset puts it on by USB cable, once; from then on it opens straight into VR and finds Stagehand on your PC by itself, over Wi-Fi. If Stagehand isn’t open, it says so and connects the moment it is.
 - **4.63.1:** At the piano in the Quest headset, nothing stops your song to ask about your keys any more. The notes lie nearly flat and come slower (you can change both), and a tool bar at your waist has Pause, small steps to move the piano, and Recalibrate. Piano louder and Song louder are one press, in the headset and in the Mixer, and Match lines the notes up with speakers that play late. Sheet music starts straight away: it never waits for stems.
 - **4.63.0:** In the Quest headset there’s a real search with its own keys, for songs and sheet music, and a ▶ beside every song that opens and plays it. Take the headset off or walk away, and one card brings you back to the same second of the song. The Piano page shows its sheet music again, and Stagehand has its own icon on the taskbar.
 - **4.62.1:** Going back to your songs from the piano no longer makes the song stutter, and the song list stays smooth while a song plays. The ghost plays your song at its real speed the whole time a part is being written. The yellow bar over the lowest piano key, which looked like a note, is gone. In the headset you can pull the drawn keyboard onto your real one by its glowing handles, one press puts it back when it’s off, and every button is within easy reach. Menus go where you want them: pinch the bar under one, move it, let go.
