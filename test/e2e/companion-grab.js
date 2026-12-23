@@ -1,5 +1,6 @@
 /** 4.62.1: the headset's menus and the piano's handles, taken hold of and let go, in a pretend Quest 3 with real hand and
- * controller input (IWER, Meta's open-source stand-in headset; it isn't part of Stagehand). ~30 s; writes fit, moved, dock, menu, play .png.
+ * controller input (IWER, Meta's open-source stand-in headset; it isn't part of Stagehand). ~30 s; writes fit, moved, dock, bar, sound, move, menu, play .png.
+ * Run it after any change to vr.js or toolbar.js: nothing else draws them (4.63.1 was merged with a bar that stopped the picture).
  *   (cd <somewhere> && npm i iwer --ignore-scripts)
  *   IWER=<somewhere>/node_modules/iwer/build/iwer.min.js node test/e2e/companion-grab.js <outDir>
  */
@@ -22,7 +23,7 @@ const d3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); const f 
   await c.setOn(true);
   const { chromium } = require('playwright');
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 900, height: 700 } });
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 900, height: 700 }, deviceScaleFactor: Number(process.env.SCALE) || 1 });
   await ctx.addInitScript({ path: process.env.IWER });
   await ctx.addInitScript(() => { const I = window.IWER; const D = (window.__xr = new I.XRDevice(I.metaQuest3)); try { delete Navigator.prototype.xr; } catch (_) {} D.installRuntime({ forceInstall: true }); D.stereoEnabled = false; D.primaryInputMode = 'hand'; D.position.set(0, 1.6, 0); });
   const page = await ctx.newPage(); const errs = [];
@@ -34,7 +35,8 @@ const d3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); const f 
   const notes = []; for (let k = 0; k < 60; k++) notes.push([1 + k * 0.5, 0.4, 48 + (k * 5) % 30, k % 2, 80]);
   const piano = { key: 'k', lo: 21, hi: 108, level: 'hard', opts: { level: 'hard', hands: 'both', arranger: 'pianist', wait: false, names: true, size: '88', volume: 0.8, lows: 0, highs: 0 }, writing: false, notes, keyboard: true, bars: [], chords: [[1, 'D']], words: [], pedals: [], colours: { L: '#4aa3ff', R: '#ff9a3c', rainbow: false }, name: 'D major' };
   c.pushChart({ song: 's1', part: 'lead', name: 'Lead', strings: 6, tuning: [0,0,0,0,0,0], lowTop: true, venue: 'warehouse', length: 60, beats: [], sections: [], anchors: [], targets: [], piano });
-  const st = (playing, t = 1) => c.pushState({ song: { id: 's1', title: 'Made-up', artist: 'Testers', length: 60 }, pos: t, playing, speed: 1, at: nowMs(), partId: 'p', parts: { song: 's1', list: [] } });
+  const sent = []; c.on('cmd', (m) => sent.push(m)); let mix = { song: 0.7, piano: 0.85, own: false, ms: 0, match: null };
+  const st = (playing, t = 1) => c.pushState({ mix, song: { id: 's1', title: 'Made-up', artist: 'Testers', length: 60 }, pos: t, playing, speed: 1, at: nowMs(), partId: 'p', parts: { song: 's1', list: [] } });
   st(false);
   await page.locator('#preview').click(); await page.waitForTimeout(800);
   await page.evaluate(() => window.__companion.stage.enter('ar'));
@@ -84,6 +86,27 @@ const d3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); const f 
   check(r.got === 'dock' && d3(r.went, [0.1, -0.08, 0.02]) < 0.03, `the tool bar goes along too (${r.got}, ${f(r.went)})`);
   await frames(20); s = await look(); check(d3(s.dock, r.b.dock) < 0.01 && !s.shown, `and stay (${d3(s.dock, r.b.dock).toFixed(3)} m off)`);
   await page.screenshot({ path: out + '/dock.png' });
+  // the tool bar at your waist, looked down at: every button shows, a tap on each does its thing
+  const put = () => S(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => (localStorage.getItem(k) || '').includes('"put"'))) || '{}').put);
+  check(!!((await put()) || {}).dock?.bar, 'where you put the tool bar is remembered');
+  await S(() => window.__companion.stage.press('front')); await frames(4);
+  const only = { style: 'button, #stageInfo { visibility: hidden !important; }' }; // (the headset's view alone)
+  const nod = (deg) => S((deg) => { const a = (-deg * Math.PI) / 360; window.__xr.quaternion.set(Math.sin(a), 0, 0, Math.cos(a)); }, deg);
+  await nod(48); await frames(30);
+  const tools = () => S(() => window.__companion.stage.menu.tools);
+  const tool = async (id) => { const p = await S((id) => window.__companion.stage.menu.toolAt(id), id); if (!p) return check(false, `${id} is on the bar`); const on = (k) => p.at.map((v, i) => v + p.facing[i] * k); await glide('index-tip', on(0.1), on(0), 0, 5, 'point'); await glide('index-tip', on(0), on(0.1), 0, 4, 'point'); await hand('grasp', away, 0); await frames(4); await page.waitForTimeout(380); };
+  check((await tools()).join(' ') === '#go #menu #sound #move #hands #set', `the tool bar is there (${(await tools()).join(' ')})`);
+  await page.screenshot({ path: out + '/bar.png', ...only });
+  await tool('#sound'); check((await tools()).includes('#s:bal+'), 'a tap on Sound opens its row'); await page.screenshot({ path: out + '/sound.png', ...only });
+  for (const [id, want] of [['#s:bal+', 'balance 1'], ['#s:bal-', 'balance -1'], ['#s:late+', 'song-late 1'], ['#s:match', 'match']]) { sent.length = 0; await tool(id); const got = sent.map((m) => [m.type, m.dir].filter((x) => x !== undefined).join(' ')); check(got.length === 1 && got[0] === want, `${id}: one tap tells the computer once (${got.join(', ') || 'nothing'})`); }
+  mix = { ...mix, match: { step: 'tap', n: 3, of: 6 } }; st(false); await frames(6); check((await tools()).includes('#s:info'), 'Match shows how it’s going'); await page.screenshot({ path: out + '/match.png', ...only });
+  mix = { ...mix, match: null }; st(false); await frames(4);
+  await tool('#move'); check((await tools()).includes('#n:x+'), 'a tap on Move opens its steps'); await page.screenshot({ path: out + '/move.png', ...only }); await tool('#move');
+  const goes = (types) => sent.filter((m) => types.includes(m.type)).length;
+  sent.length = 0; await tool('#go'); for (let i = 0; i < 60 && !goes(['play', 'toggle']); i++) await page.waitForTimeout(100); // (it counts in first)
+  check(goes(['play', 'toggle']) === 1, `Play answers a tap, once (${sent.map((m) => m.type).join(', ') || 'nothing'})`);
+  st(true, 2); await frames(6); sent.length = 0; await tool('#go'); check(goes(['pause', 'toggle']) === 1, `Pause answers a tap, once (${sent.map((m) => m.type).join(', ') || 'nothing'})`); st(false); await frames(4);
+  await nod(0); await frames(20); if ((await look()).shown) await S(() => window.__companion.stage.menu.close());
   // the menu: opens, is put somewhere, opens there again
   await S(() => window.__companion.stage.menu.open('play')); await frames(3); s = await look();
   check((await reach()) < 0.72, `the menu's farthest button is ${(await reach()).toFixed(2)} m from the shoulders`);
@@ -106,8 +129,8 @@ const d3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); const f 
   s = await look(); check(s.tab === 'view' && !s.held, `the trigger on a button still presses it (${s.tab})`);
   await S(() => { window.__xr.primaryInputMode = 'hand'; }); await frames(5);
   // kept for next time
-  const kept = await S(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => (localStorage.getItem(k) || '').includes('"put"'))) || '{}').put);
-  check(!!(kept && kept.menu && kept.menu.piano && kept.dock.bar), `remembered for next time (${JSON.stringify(kept)})`);
+  const kept = await put();
+  check(!!(kept && kept.menu && kept.menu.piano), `remembered for next time (${JSON.stringify(kept)})`);
   // Recenter view brings them back
   await S(() => window.__companion.stage.press('front')); await frames(4); s = await look();
   check(!s.put.menu.piano && s.shown && (await reach()) < 0.72, 'Recenter view brings the menu back in front');
