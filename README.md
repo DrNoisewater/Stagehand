@@ -51,7 +51,7 @@ Double-click a song, or press **Play along**.
 - **Tab and Waveform views** of the same song (**T** switches).
 - **Scoring** as you play, with streaks, early/late feedback and a **score card** at the end: each section, what went best, and what to work on.
 - **Riff repeater** with a speed trainer that starts at 60% and adds 5% after each clean pass.
-- **Mix panel:** your level, the song, and every stem with a slider. **Take my part out** removes your part from the song.
+- **Sound panel:** the song, your own level, every stem with a slider, and which speakers they use, all in one place. **Take my part out** removes your part from the song.
 - **Tone** follows the song's own tone changes, or pick any tone.
 - **Score attack:** a full-speed run with a ×4 multiplier and a top-ten list per song.
 - **Record clip** saves a video of you playing along. **U** opens a quick tuner without stopping the song.
@@ -199,6 +199,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 
 ## What's new
 
+- **4.65.0:** One card shows everything a song needs first (splitting it, writing its piano part), on the PC and in the Quest headset, with Cancel, and the song starts once, when it’s all done. New piano parts get going sooner. In the headset: flick the song list and touch a song to pick it, a much darker stage that’s lighter to draw, and at the piano the next notes and their keys light up while the rest wait in the dark. All the volumes are in one **Sound** panel.
 - **4.64.0:** An app for the Quest 3. Settings › Quest headset puts it on by USB cable, once; from then on it opens straight into VR and finds Stagehand on your PC by itself, over Wi-Fi. If Stagehand isn’t open, it says so and connects the moment it is.
 - **4.63.1:** At the piano in the Quest headset, nothing stops your song to ask about your keys any more. The notes lie nearly flat and come slower (you can change both), and a tool bar at your waist has Pause, small steps to move the piano, and Recalibrate. Piano louder and Song louder are one press, in the headset and in the Mixer, and Match lines the notes up with speakers that play late. Sheet music starts straight away: it never waits for stems.
 - **4.63.0:** In the Quest headset there’s a real search with its own keys, for songs and sheet music, and a ▶ beside every song that opens and plays it. Take the headset off or walk away, and one card brings you back to the same second of the song. The Piano page shows its sheet music again, and Stagehand has its own icon on the taskbar.

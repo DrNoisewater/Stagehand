@@ -8,7 +8,7 @@ import { pianoSound } from './pianosound.js';
 import { knobDrag } from './knobdrag.js';
 
 const DIALS = [
-  { id: 'vol', name: 'Piano', tip: 'How loud the piano is', min: 0, max: 1, rest: 0.8, get: () => pianoSound.volume, set: (v) => pianoSound.setVolume(v), say: (v) => (v < 0.005 ? 'Off' : `${Math.round(v * 100)}%`) },
+  { id: 'vol', name: 'Piano', tip: 'How loud the piano is', min: 0, max: 1, rest: 0.8, get: () => (pianoSound.muted ? 0 : pianoSound.volume), set: (v) => pianoSound.setVolume(v), say: (v) => (v < 0.005 ? 'Off' : `${Math.round(v * 100)}%`) },
   { id: 'lows', name: 'Lows', tip: 'The low notes: more or less of them', min: -1, max: 1, rest: 0, get: () => pianoSound.lows, set: (v) => pianoSound.setTone({ lows: v }), say: (v) => signed(v) },
   { id: 'highs', name: 'Highs', tip: 'The high notes: more or less of them', min: -1, max: 1, rest: 0, get: () => pianoSound.highs, set: (v) => pianoSound.setTone({ highs: v }), say: (v) => signed(v) },
 ];

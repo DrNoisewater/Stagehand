@@ -4,6 +4,21 @@ Everything that used to be in HANDOFF.md below its two newest releases, newest f
 **Search this file for what you need (e.g. "4.19" or a file name); never read it whole: it is very long.**
 The older reference parts near the bottom (Layout, Testing, Packaging from 1.x–3.x) are out of date; CLAUDE.md and the code win.
 
+# 4.63.1 — VR piano: it lets you play, nearly flat notes, a tool bar at your waist; sheet music never waits (2026-12-23; not tried)
+
+**Asked:** do the 600 pieces need splitting; the headset asks every few seconds whether the keys are off (“NO, let me play!”); the notes lower, almost flat, as PianoVision has them, and slower; Pause didn't respond; a tool bar at the waist by the piano to move things quickly, and a button to recalibrate.
+**Found:** sheet music (and riffs) joined “wait for the stems”, but nothing could ever split them, so the card waited for good. Fingertips landing beside the keys paused the song and opened a card, again and again. Pause needed a finger resting on it for 0.35 s: a tap did nothing.
+**Changed:**
+- **Stems:** `stage.js` `noStems`; and no song waits unless it really joined the line. The Split buttons are gone for pieces and riffs.
+- **No questions over a song** (`roomNow` in `vr.js`): your fingers never raise one. The only one left is the headset's own doubt about the room, once, when you come in or come back, never while a song plays. The Place page offers “Put it on my keys” when your fingers say it's off.
+- **The notes** (`LEANS`, `FALLS` in `pianovr.js`): 8° up from the keys (was 20°) and longer; the old slope is “Sloped”. 0.18 m/s (was 0.28); new line “Coming at you”: Slow, Normal, Fast. Short notes squeeze their name to fit.
+- **Tool bar** (`toolbar.js`): Pause, Menu, Move, Handles, Recalibrate, under the front of the keys. A tap or a pinch presses; a hand going past doesn't. Move: 3 mm steps, held to repeat, while the song plays, still locked (`tweak` in `pianoroom.js`). Pinch the line under it to put it elsewhere (kept in `put.dock.bar`).
+- **Then asked:** music out of the piano's own speakers was out of step with their playing, and no way to make the piano a little louder over it. **Not found for certain:** their piano is on a **cable**, which is hardly ever late (Match keeps 0 when it's under 40 ms). Next suspects: Stagehand making the piano's sound (each key heard late, or twice), more so while the guitar's cable is in with its engine alone on the speakers (about 100 ms). With the piano making its own sound nothing offered could change the balance.
+- **Late speakers** (`songsync.js`, pure part `songlag.js`): kept per speaker (`engine.lag`), the notes wait for the music on the PC and in the headset. **Match**: beats out of the song's speakers, any key pressed with each, six that agree set it. By hand in 10 ms steps.
+- **Piano louder / Song louder**: one press, always does something (a piano with its own sound: the song comes down). Mixer on the PC, new **Sound** on the headset's tool bar.
+**Checked:** `test/songlag.test.mjs`, `test/companion-toolbar.test.mjs`, `companion-room`, `-vr`, `-find`, `-playing`. **After the merge, before any release:** the pretend Quest (`companion-grab.js`, all 33 pass) found that drawing the bar stopped the headset's picture (`drawBelt` in `vr.js`); fixed, and it now taps every kind of button on the bar. Run it after any change to `vr.js` or `toolbar.js`: the unit tests can't see this.
+**Ask the user:** with the song paused, is one key heard once, at once; is the guitar's cable in too; is it in step after Match; is the bar where a hand finds it; flat and slow enough; does Pause take every tap.
+
 # 4.63.0 — Sheet music shows again, the right icon, search and coming back in VR (2026-12-22)
 
 **Asked:** no piano songs load or show; the app has the wrong icon. Then: mockups of a new logo before changing it (“this program does so much more now”), a contest between Opus and Sonnet.

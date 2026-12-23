@@ -19,7 +19,8 @@ import { layout as barLayout, at as barButton, draw as drawBarOn, Tap, W as BAR_
 import { PianoHits, Delay } from './pianohits.js';
 import { sizeOf } from './pianomark.js';
 import { roomWindow } from './roomwindow.js';
-import { menuModel, layout as menuLayout, panelHeight, goTo, goBack, goHome, goFind, typeKey, FINDING, PANEL_W, PANEL_H, panelAt, REACH, hit as menuHit, sortSongs, jumpTo, clampTop, ROWS, FOUND, W as MW, H as MH } from './menu.js';
+import { menuModel, layout as menuLayout, panelHeight, goTo, goBack, goHome, goFind, typeKey, FINDING, PANEL_W, PANEL_H, panelAt, REACH, hit as menuHit, sortSongs, jumpTo, clampTop, ROWS, listArea, listTall, rowOf, meterTrack, W as MW, H as MH } from './menu.js';
+import { Flick } from './flick.js';
 import { SongFinder } from './findsong.js';
 import { load as loadLeft, save as saveLeft, MENU as LEFT_MENU } from './leftoff.js';
 import { JOINTS as JOINT_NAMES, INDEX_TIP, THUMB_TIP, MIDDLE_TIP, palmToward, pinching, dist as apart } from './handpose.js';
@@ -42,9 +43,26 @@ const MENU_W = PANEL_W; // the menu panel, metres
 const MENU_H = PANEL_H;
 const GRIP = 0.09; // metres from a handle that a pinch takes hold of it
 const COUNT = 3000; // ms from Resume to the song: time to get your hands back on the keys
+const PX = MENU_W / MW; // metres a pixel of the panel
+const ROW_W = 952; // a row's picture, in pixels
+const ROW_H = 93;
+const FADE = 0.01; // m: rows melt away at the ends of the list
+const ROW_VERTEX = `uniform float y; uniform float tall; varying vec2 vU; varying float vAt;
+void main() { vU = uv; vAt = y + position.y * tall; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+// (blank: not painted yet, so just the row's own dark box)
+const ROW_FRAGMENT = `uniform sampler2D map; uniform float blank; uniform float part; uniform vec3 bg; uniform float lo; uniform float hi; uniform float fadeLo; uniform float fadeHi;
+varying vec2 vU; varying float vAt;
+void main() {
+  if (vAt < lo || vAt > hi) discard;
+  vec4 c = blank > 0.5 ? vec4(bg, step(1.0 - part, vU.y)) : texture2D(map, vU);
+  c.a *= smoothstep(lo, lo + fadeLo, vAt) * (1.0 - smoothstep(hi - fadeHi, hi, vAt));
+  gl_FragColor = c;
+  #include <colorspace_fragment>
+}`;
 
 const fretX = (f) => (f - 0.5) * FRET_W; // the middle of a fret's lane (fret 0, open, is left of fret 1)
 
+const SOFT = [0.5, 1]; // how soft the edges of the picture are: to begin with, and when the headset can't keep up
 function loadPrefs() {
   try {
     return loadPlace(localStorage.getItem(KEY));
@@ -165,8 +183,143 @@ function paintPic(g, b, F, step) {
     g.fill();
   }
 }
-/** Paints the menu's buttons on its picture (only when something on it changed). */
-function paintMenu({ g, c, t }, buttons, hoverId, tall = c.height, step = 0) {
+/** One song's row, with its ▶. lit: a finger rests on it, or a ray is on it. */
+function paintRow(g, b, F, lit) {
+  g.textBaseline = 'middle';
+  g.fillStyle = lit ? '#3a4249' : b.on ? '#2a3238' : '#1e2226';
+  g.beginPath();
+  g.roundRect(b.x, b.y, b.w, b.h, 16);
+  g.fill();
+  if (lit) {
+    g.strokeStyle = '#ffb547';
+    g.lineWidth = 4;
+    g.beginPath();
+    g.roundRect(b.x + 2, b.y + 2, b.w - 4, b.h - 4, 14);
+    g.stroke();
+  }
+  if (b.on) {
+    g.fillStyle = '#ffb547';
+    g.fillRect(b.x, b.y + 12, 8, b.h - 24);
+  }
+  // the ▶: a picture, the whole row is the button
+  const px = b.x + b.w - 136;
+  g.fillStyle = lit ? '#ffc978' : '#ffb547';
+  g.beginPath();
+  g.roundRect(px, b.y, 136, b.h, 16);
+  g.fill();
+  g.fillStyle = '#21170a';
+  g.beginPath();
+  g.moveTo(px + 54, b.y + b.h / 2 - 18);
+  g.lineTo(px + 88, b.y + b.h / 2);
+  g.lineTo(px + 54, b.y + b.h / 2 + 18);
+  g.closePath();
+  g.fill();
+  const w = b.w - 148;
+  g.textAlign = 'left';
+  g.fillStyle = '#eceef6';
+  g.font = `700 36px ${F}`;
+  // the name has the whole line; who it's by shares the next one with the parts
+  const tags = new Set((b.parts || []).map((p) => PART_TAG[p]).filter(Boolean)).size;
+  const low = b.y + b.h * 0.73;
+  g.fillText(b.label, b.x + 28, b.y + b.h * 0.33, w - 48);
+  g.fillStyle = '#97a3aa';
+  g.font = `500 26px ${F}`;
+  g.fillText(b.sub || '', b.x + 28, low, w - 60 - tags * 74);
+  let x = b.x + w - 20;
+  const seen = new Set();
+  for (const p of [...(b.parts || [])].reverse()) {
+    const tag = PART_TAG[p];
+    if (!tag || seen.has(tag)) continue;
+    seen.add(tag);
+    x -= 66;
+    g.fillStyle = PART_GEL[p];
+    g.beginPath();
+    g.roundRect(x, low - 15, 66, 28, 8);
+    g.fill();
+    g.fillStyle = '#111';
+    g.font = `800 18px ${F}`;
+    g.textAlign = 'center';
+    g.fillText(tag, x + 33, low, 58);
+    g.textAlign = 'left';
+    x -= 8;
+  }
+}
+/** A step of the waiting card: a tick, a ring (vr.js turns a light round it), or dim; its name under it. */
+function paintStep(g, b, F) {
+  const now = b.step === 'now';
+  const done = b.step === 'done';
+  const cx = b.x + b.w / 2;
+  const cy = b.y + 44;
+  g.fillStyle = now ? '#2c3135' : '#1e2226';
+  g.beginPath();
+  g.roundRect(b.x, b.y, b.w, b.h, 16);
+  g.fill();
+  g.lineWidth = 7;
+  g.strokeStyle = done ? '#45d07c' : now ? '#5a4a2c' : '#3a4249';
+  g.fillStyle = '#45d07c';
+  g.beginPath();
+  g.arc(cx, cy, 26, 0, Math.PI * 2);
+  if (done) g.fill();
+  g.stroke();
+  if (done) {
+    g.strokeStyle = '#0d1f14';
+    g.beginPath();
+    g.moveTo(cx - 12, cy + 1);
+    g.lineTo(cx - 3, cy + 10);
+    g.lineTo(cx + 13, cy - 9);
+    g.stroke();
+  }
+  g.textAlign = 'center';
+  g.fillStyle = now || done ? '#eceef6' : '#6d777e';
+  g.font = `${now ? 800 : 600} 28px ${F}`;
+  g.fillText(b.label, cx, b.y + 98, b.w - 20);
+  if (now && b.pct != null) {
+    g.fillStyle = '#ffc35a';
+    g.font = `800 20px ${F}`;
+    g.fillText(`${Math.round(b.pct * 100)}%`, cx, cy + 1, 40);
+  }
+}
+function paintMeter(g, b, F) {
+  const y = b.y + b.h / 2;
+  const w = meterTrack(b);
+  g.fillStyle = '#2c3135';
+  g.beginPath();
+  g.roundRect(b.x, y - 13, w, 26, 13);
+  g.fill();
+  if (b.value != null) {
+    g.fillStyle = '#ffb547';
+    g.beginPath();
+    g.roundRect(b.x, y - 13, Math.max(26, w * b.value), 26, 13);
+    g.fill();
+    g.textAlign = 'right';
+    g.fillStyle = '#ffc35a';
+    g.font = `800 54px ${F}`;
+    g.fillText(b.label, b.x + b.w, y + 2, 140);
+  }
+}
+/** Words over two lines at most. */
+function paintWhy(g, b, F) {
+  g.textAlign = 'center';
+  g.fillStyle = '#ff8a7d';
+  g.font = `800 48px ${F}`;
+  g.fillText(b.label, b.x + b.w / 2, b.y + 60, b.w);
+  g.fillStyle = '#eceef6';
+  g.font = `500 32px ${F}`;
+  const words = String(b.why).split(' ');
+  let line = '';
+  let at = b.y + 140;
+  for (const w of words) {
+    const next = line ? `${line} ${w}` : w;
+    if (line && at < b.y + 180 && g.measureText(next).width > b.w - 40) {
+      g.fillText(line, b.x + b.w / 2, at, b.w);
+      line = w;
+      at += 44;
+    } else line = next;
+  }
+  g.fillText(line, b.x + b.w / 2, at, b.w);
+}
+/** Paints the menu's buttons on its picture (only when something on it changed). area: the list, left empty. */
+function paintMenu({ g, c, t }, buttons, hoverId, tall = c.height, step = 0, area = null) {
   const F = 'Archivo, system-ui, sans-serif';
   g.clearRect(0, 0, c.width, c.height);
   g.fillStyle = 'rgba(17,19,22,.95)';
@@ -182,7 +335,14 @@ function paintMenu({ g, c, t }, buttons, hoverId, tall = c.height, step = 0) {
     g.roundRect(b.x, b.y, b.w, b.h, r);
     g.fill();
   };
+  if (area) {
+    g.fillStyle = '#0d0f11';
+    g.beginPath();
+    g.roundRect(area.x - 4, area.y - 4, area.w + 8, listTall(area) + 8, 18);
+    g.fill();
+  }
   for (const b of buttons) {
+    if (b.list) continue; // (the rows are pieces of their own, in front)
     const hov = hoverId === b.id && !b.off;
     g.globalAlpha = b.off ? 0.32 : 1;
     g.textBaseline = 'middle';
@@ -243,40 +403,14 @@ function paintMenu({ g, c, t }, buttons, hoverId, tall = c.height, step = 0) {
         g.fillStyle = prim ? 'rgba(33,23,10,.75)' : '#9fb0b8';
         g.fillText(b.sub, b.x + b.w / 2, b.y + b.h / 2 + 24, b.w - 20);
       }
-    } else if (b.kind === 'row') {
-      box(b, b.on ? '#2a3238' : hov ? '#30373d' : '#1e2226', 16);
-      if (b.on) {
-        g.fillStyle = '#ffb547';
-        g.fillRect(b.x, b.y + 12, 8, b.h - 24);
-      }
-      g.textAlign = 'left';
-      g.fillStyle = '#eceef6';
-      g.font = `700 36px ${F}`;
-      // the name has the whole line; who it's by shares the next one with the parts
-      const tags = new Set((b.parts || []).map((p) => PART_TAG[p]).filter(Boolean)).size;
-      const low = b.y + b.h * 0.73;
-      g.fillText(b.label, b.x + 28, b.y + b.h * 0.33, b.w - 48);
+    } else if (b.step) paintStep(g, b, F);
+    else if (b.meter) paintMeter(g, b, F);
+    else if (b.why) paintWhy(g, b, F);
+    else if (b.small) {
+      g.textAlign = b.centre ? 'center' : 'left';
       g.fillStyle = '#97a3aa';
       g.font = `500 26px ${F}`;
-      g.fillText(b.sub || '', b.x + 28, low, b.w - 60 - tags * 74);
-      let x = b.x + b.w - 20;
-      const seen = new Set();
-      for (const p of [...(b.parts || [])].reverse()) {
-        const tag = PART_TAG[p];
-        if (!tag || seen.has(tag)) continue;
-        seen.add(tag);
-        x -= 66;
-        g.fillStyle = PART_GEL[p];
-        g.beginPath();
-        g.roundRect(x, low - 15, 66, 28, 8);
-        g.fill();
-        g.fillStyle = '#111';
-        g.font = `800 18px ${F}`;
-        g.textAlign = 'center';
-        g.fillText(tag, x + 33, low, 58);
-        g.textAlign = 'left';
-        x -= 8;
-      }
+      g.fillText(b.label, b.centre ? b.x + b.w / 2 : b.x + 8, b.y + b.h / 2, b.w - 16);
     } else if (b.kind === 'label') {
       g.textAlign = b.right ? 'right' : 'left';
       const x = b.right ? b.x + b.w - 8 : b.x + 8;
@@ -330,7 +464,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.xr.enabled = true;
   renderer.xr.setReferenceSpaceType('local');
-  renderer.xr.setFoveation(0.4); // a little saving at the edges, the middle stays sharp
+  renderer.xr.setFoveation(SOFT[0]); // a little saving at the edges, the middle stays sharp
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0x05070c, 6, 13);
   const camera = new THREE.PerspectiveCamera(72, 1, 0.02, 60); // the flat preview's view (the headset sets its own)
@@ -348,7 +482,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       fog: false,
       uniforms: { pulse: { value: 0 } },
       vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: 'uniform float pulse; varying vec3 vP; void main(){ float h = normalize(vP).y; vec3 top = vec3(0.02,0.025,0.05); vec3 mid = vec3(0.09,0.06,0.12) * (1.0 + pulse*0.6); gl_FragColor = vec4(mix(mid, top, smoothstep(-0.1, 0.6, h)), 1.0); }',
+      fragmentShader: 'uniform float pulse; varying vec3 vP; void main(){ float h = normalize(vP).y; vec3 top = vec3(0.006,0.008,0.016); vec3 mid = vec3(0.03,0.022,0.045) * (1.0 + pulse*0.4); gl_FragColor = vec4(mix(mid, top, smoothstep(-0.1, 0.6, h)), 1.0); }',
     })
   );
   venue.add(sky);
@@ -365,29 +499,39 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     sp[i * 3 + 2] = Math.sin(a) * k * r;
   }
   starGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
-  const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xbfd4ff, size: 0.06, transparent: true, opacity: 0.8, fog: false }));
+  const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xbfd4ff, size: 0.06, transparent: true, opacity: 0.4, fog: false }));
   venue.add(stars);
-  // a photo venue: a big curved screen in front of you, like standing on that stage
-  const screenMat = new THREE.MeshBasicMaterial({ color: 0x8c8c8c, side: THREE.BackSide, fog: false, transparent: true, opacity: 0 });
+  // a photo venue: a big curved screen in front of you, like standing on that stage. 4.65: the lights are down, so the
+  // notes are the brightest thing there; and it's solid, so the sky behind it isn't drawn as well
+  const LIGHTS_DOWN = 0.16;
+  const screenMat = new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false });
+  screenMat.color.setScalar(LIGHTS_DOWN);
   const screen = new THREE.Mesh(new THREE.CylinderGeometry(14, 14, 20, 64, 1, true, Math.PI - 1.3, 2.6), screenMat);
   screen.position.set(0, 1.4, 0);
+  screen.visible = false; // (until its picture is there)
   venue.add(screen);
   // the floor under you: dark close by, fading out so the picture's own floor shows beyond
   const floor = new THREE.Mesh(
-    new THREE.CircleGeometry(16, 48),
+    new THREE.CircleGeometry(7, 48),
     new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
       vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: 'varying vec2 vP; void main(){ float r = length(vP); gl_FragColor = vec4(0.03, 0.035, 0.05, 0.95 * (1.0 - smoothstep(2.5, 7.0, r))); }',
+      fragmentShader: 'varying vec2 vP; void main(){ float r = length(vP); gl_FragColor = vec4(0.012, 0.014, 0.02, 0.95 * (1.0 - smoothstep(2.5, 7.0, r))); }',
     })
   );
   floor.rotation.x = -Math.PI / 2;
   // the room is drawn before the highway (see-through things are otherwise drawn nearest last, and this floor
   // right under you would cover the highway)
-  for (const m of [sky, stars, screen, floor]) m.renderOrder = -10;
+  for (const m of [sky, stars, floor]) m.renderOrder = -10;
+  screen.renderOrder = -11;
   floor.position.y = -1.25;
   venue.add(floor);
+  // your own room, with its lights turned down too (your piano, guitar and hands stay as they are: roomwindow.js)
+  const dusk = new THREE.Mesh(new THREE.SphereGeometry(20, 16, 8), new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide, fog: false, transparent: true, opacity: 0.55, depthWrite: false, depthTest: false }));
+  dusk.renderOrder = -12;
+  dusk.visible = false;
+  scene.add(dusk);
   let venueName = null;
   const loader = new THREE.TextureLoader();
   function setVenue(name) {
@@ -395,7 +539,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     venueName = name;
     const photo = { 'studio-room': 'studio' }[name] || name;
     const photos = ['soundcheck', 'warehouse', 'jazz', 'cellar', 'opera', 'studio', 'rooftop', 'festival', 'canyon', 'astral'];
-    screenMat.opacity = 0;
+    screen.visible = false;
     stars.visible = !photos.includes(photo);
     if (!photos.includes(photo)) return;
     // the picture's horizon (where its floor meets the far wall) a little below your eyes
@@ -406,10 +550,10 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.repeat.x = -1; // seen from inside the curve: turned the right way round
       tex.offset.x = 1;
-      tex.anisotropy = 8;
+      tex.anisotropy = 2;
       if (screenMat.map) screenMat.map.dispose();
       screenMat.map = tex;
-      screenMat.opacity = 1;
+      screen.visible = true;
       screenMat.needsUpdate = true;
     });
   }
@@ -480,6 +624,19 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   hand.position.set(0, 0.0015, -LEN / 2);
   neck.add(hand);
   const m4 = new THREE.Matrix4();
+  /** How many of these are drawn now: only those go to the graphics chip (it was every one there could be, every picture). */
+  function inUse(mesh, n) {
+    mesh.count = n;
+    mesh.visible = n > 0;
+    if (!n) return;
+    const { cell, tint } = mesh.geometry.attributes;
+    for (const at of [mesh.instanceMatrix, mesh.instanceColor, cell, tint]) {
+      if (!at) continue;
+      at.clearUpdateRanges();
+      at.addUpdateRange(0, n * at.itemSize);
+      at.needsUpdate = true;
+    }
+  }
   // metal fret posts across the neck, where you play
   const postH = STR_H * 5 + 0.07;
   const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.0042, 0.0042, postH, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), FRETS + 1);
@@ -654,6 +811,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   lyricMesh.visible = false;
   base.add(lyricMesh);
   const lyricPane = createLyricPane(lyric);
+  lyricPane.dress(lyricMesh.material);
   const wordsLate = (st) => (((st && st.lyricMs) || 0) / 1000) * ((st && st.speed) || 1); // the PC's Words timing slider
   let hasWords = false; // this song has words: the score sits higher
   function drawHud(now) {
@@ -797,6 +955,65 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       localStorage.setItem(RECENT, JSON.stringify(recent));
     } catch (_) {}
   }
+  // A song on its way: one card says so, and nothing else shows until it's ready (or you cancel)
+  let prepping = null; // what the card says now (menu.js), or null
+  let prepHidden = false; // you've put it away for a moment
+  let prepOver = false; // it came up over an open menu
+  let hush = null; // just cancelled: what the PC still says about it is old news { id, until }
+  const memo = { p: null, quick: null, flags: -1, out: null };
+  function prepNow(wall) {
+    const st = getState();
+    let p = (st && st.prep) || null;
+    if (p && hush && p.song === hush.id && wall < hush.until) p = null;
+    if (quick && p && p.song !== quick.id) p = null;
+    const id = quick ? quick.id : p && p.song;
+    if (!id || (st && st.playing && st.song && st.song.id === id)) return null;
+    const ch = getChart();
+    const writing = !!(quick && ch && ch.song === id && ch.piano && ch.piano.writing);
+    const flags = writing ? 1 : 0;
+    if (memo.p === p && memo.quick === quick && memo.flags === flags && memo.out) return memo.out;
+    Object.assign(memo, { p, quick, flags });
+    if (p) {
+      if (quick) quick.seen = p;
+      return (memo.out = { ...p, auto: !!quick });
+    }
+    const was = quick.seen;
+    if (was) return (memo.out = { ...was, steps: (was.steps || []).map((s) => ({ ...s, state: 'done' })), doing: 'Getting it ready', pct: 1, left: '', failed: '', play: false, auto: true });
+    return (memo.out = { song: id, title: quick.song.title, artist: quick.song.artist, steps: [], doing: writing ? 'Creating your piano part' : 'Opening the song', pct: null, left: '', failed: '', play: false, auto: true });
+  }
+  function prepTick(wall) {
+    const was = prepping;
+    prepping = waits ? null : prepNow(wall); // (the computer not answering has its own card, and that one wins)
+    if (!prepping) {
+      if (!was) return;
+      prepHidden = false;
+      memo.out = null;
+      if (mm.card !== 'prep') return;
+      closeMenu();
+      if (!was.auto && prepOver && !waits) openMenu('play'); // (the PC's own: back to where you were)
+      return;
+    }
+    if (!was || was.song !== prepping.song) prepHidden = false;
+    if (openSoon) return; // (just come in: once the headset knows where you look)
+    if (lining() || mm.card === 'mark' || (prepHidden && !menuOpen)) return; // (setting the piano up ends with its own buttons)
+    prepHidden = false;
+    if (mm.card === 'prep' && menuOpen) return;
+    prepOver = menuOpen && !mm.card;
+    showCard('prep');
+  }
+  function prepPress(what) {
+    send({ type: 'prep', do: what });
+    if (what !== 'cancel') return;
+    hush = { id: (prepping && prepping.song) || (quick && quick.id), until: performance.now() + 1500 };
+    quick = null;
+    prepping = null;
+    prepHidden = false;
+    closeMenu();
+    // the songs, the list where you left it
+    if (mm.tab !== 'songs') goBack(mm);
+    if (mm.tab !== 'songs') goHome(mm);
+    openPanel();
+  }
   /** ▶: this song, now. It opens on the PC, and after a count of three it plays. */
   function quickPlay(id, from = null) {
     const st = getState();
@@ -805,12 +1022,14 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     played(id);
     mm.card = null;
     if (from == null && st && st.playing && st.song && st.song.id === id) return closeMenu(); // (it's playing already)
+    hush = null;
     quick = { id, song, pos: from, at: performance.now(), ready: 0 };
     // (the one that's open already goes on from where it is, or from the top when it had ended)
     if (st && st.song && st.song.id === id && from == null && st.song.length && rawNow() > st.song.length - 3) quick.pos = 0;
     send({ type: 'pick', id });
     goTo(mm, { tab: 'play', letters: false });
     menuSig = '';
+    prepTick(performance.now()); // (the card, at once)
   }
   /** Is the song picked with ▶ open yet? Then it starts. */
   function quickNow(wall) {
@@ -818,9 +1037,11 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const here = st && st.song && st.song.id === quick.id;
     const ch = getChart();
     const its = ch && ch.song === quick.id;
+    // it's being made ready: however long that takes (the card shows how far it is)
+    if (st && st.prep && st.prep.song === quick.id && !(here && st.playing)) return void ((quick.at = wall), (quick.ready = 0));
     // its piano part is still being written: however long that takes, the song starts when it's done
     if (here && !st.playing && st.phase !== 'error' && its && ch.piano && ch.piano.writing) return void (quick.at = wall);
-    if (wall - quick.at > QUICK || (here && (st.playing || (st.phase === 'error' && wall - quick.at > 1500)))) {
+    if (wall - quick.at > QUICK || (here && (st.playing || (['error', 'stopped'].includes(st.phase) && wall - quick.at > 1500)))) {
       quick = null;
       menuSig = '';
       return;
@@ -1020,6 +1241,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       found: finder.list,
       finding: finder.busy,
       quick: !!quick,
+      prep: prepping,
       held: heldSong(),
       sheets: getSheets().length > 0,
       songId,
@@ -1054,11 +1276,17 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       handsSeen: handsSeen(),
     };
   }
+  let menuLook = 0; // when it was last looked at, and what was pointed at then
+  let menuHover = null;
+  let prepPainted = 0;
+  let prepMeter = null; // the waiting card's bar and its running step, for the lights on them
+  let prepStep = null;
   function drawMenu() {
+    if (mm.card === 'prep' && prepping) return drawPrep();
     const c = menuCtx();
     const left = matchUntil ? Math.ceil((matchUntil - performance.now()) / 1000) : 0;
     const step = waits && waits.kind !== 'code' ? Math.floor(performance.now() / 220) : 0; // (the light on its way to the computer)
-    const sig = `${step}|${waits ? JSON.stringify(waits) : ''}|${mm.search}|${mm.q}|${mm.ftop}|${mm.digits}|${finder.version}|${finder.busy}|${!!quick}|${c.held && c.held.id}|${mm.tab}|${mm.sort}|${mm.top}|${mm.letters}|${mm.sheets}|${c.sheets}|${mm.placeWhat}|${hoverId}|${c.songId}|${c.title}|${c.playing}|${Math.floor(c.pos)}|${c.len}|${c.partId}|${c.parts.map((p) => p.id).join(',')}|${c.speed}|${c.phase}|${c.aside}|${JSON.stringify(prefs)}|${c.canPassthrough}|${passthrough}|${c.handsSeen}|${c.list.length}|${left}|${c.piano}|${c.leaving}|${c.sound}|${mm.card}|${mm.after}|${mm.been.length}|${JSON.stringify([c.opts, c.trim, c.room && { ...c.room, share: 0 }, c.locked, c.counting, c.missed, c.waiting, c.linkLost, mm.tab === 'place' && c.locked ? [Math.round(c.report.drift ?? -1), Math.round(c.report.fixed), c.delay && Math.round(c.delay.all)] : 0])}`;
+    const sig = `${step}|${waits ? JSON.stringify(waits) : ''}|${mm.search}|${mm.q}|${mm.digits}|${finder.version}|${finder.busy}|${!!quick}|${c.held && c.held.id}|${mm.tab}|${mm.sort}|${mm.letters}|${mm.sheets}|${c.sheets}|${mm.placeWhat}|${hoverId}|${c.songId}|${c.title}|${c.playing}|${Math.floor(c.pos)}|${c.len}|${c.partId}|${c.parts.map((p) => p.id).join(',')}|${c.speed}|${c.phase}|${c.aside}|${JSON.stringify(prefs)}|${c.canPassthrough}|${passthrough}|${c.handsSeen}|${c.list.length}|${left}|${c.piano}|${c.leaving}|${c.sound}|${mm.card}|${mm.after}|${mm.been.length}|${JSON.stringify([c.opts, c.trim, c.room && { ...c.room, share: 0 }, c.locked, c.counting, c.missed, c.waiting, c.linkLost, mm.tab === 'place' && c.locked ? [Math.round(c.report.drift ?? -1), Math.round(c.report.fixed), c.delay && Math.round(c.delay.all)] : 0])}`;
     if (sig === menuSig) return;
     menuSig = sig;
     buttons = menuLayout(mm, c);
@@ -1066,7 +1294,22 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       const b = buttons.find((x) => x.id === 'match');
       if (b) Object.assign(b, { label: `Hold still… ${left}`, sub: 'fretting hand on the 5th fret', off: false });
     }
-    paintMenu(menuTex, buttons, hoverId, panelHeight(mm), step);
+    paintMenu(menuTex, buttons, hoverId, panelHeight(mm), step, listArea(mm));
+  }
+  /** The waiting card: painted only when what it says changes, at most four times a second. */
+  function drawPrep() {
+    const now = performance.now();
+    const fresh = !menuSig.startsWith('prep|');
+    if (!fresh && now - prepPainted < 250) return;
+    const says = (prepping.says = prepping.says || JSON.stringify(prepping, (k, v) => (k === 'pct' && typeof v === 'number' ? Math.round(v * 100) : v)));
+    const sig = `prep|${hoverId}|${says}`;
+    if (sig === menuSig) return;
+    menuSig = sig;
+    prepPainted = now;
+    buttons = menuLayout(mm, { prep: prepping });
+    prepMeter = buttons.find((b) => b.meter) || null;
+    prepStep = buttons.find((b) => b.step === 'now') || null;
+    paintMenu(menuTex, buttons, hoverId, panelHeight(mm));
   }
   function openMenu(tab) {
     mm.card = null;
@@ -1202,6 +1445,11 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     toggledAt = t;
     if (waits) return void ((moved = false), openPanel()); // (the card comes to you, but there's nothing else to open)
     if (mm.card === 'mark' || lining()) return; // (setting the piano up ends with its own buttons)
+    if (prepping) {
+      // (waiting for a song: this only puts its card away and brings it back)
+      prepHidden = menuOpen && mm.card === 'prep';
+      return void (prepHidden ? closeMenu() : showCard('prep'));
+    }
     if (menuOpen && !mm.card) closeMenu();
     else openMenu();
   }
@@ -1245,6 +1493,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const v = i < 0 ? '' : id.slice(i + 1);
     const pos = st ? songNow() : 0;
     const len = st && st.song ? st.song.length : 0;
+    if (k === 'prep') return prepPress(v), (menuSig = '');
     // (anything but looking round or setting it up means: not that song after all)
     if (quick && (k === 'play' || id === 'nav:resume')) return; // (it starts by itself, once it's open)
     if (quick && !/^(part|speed.?|sooner|later|bar|back10|fwd10|up|down|scroll|key|lvl|hnd|arr|wait|names|dial|board|fall|sound)$/.test(k)) quick = null;
@@ -1295,18 +1544,16 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       else if (mm.card !== 'check') (mm.after = null), byHand(); // (pressed on the Place page: its handles, then)
     }
     else if (k === 'sort') {
+      flick.stop();
       mm.sort = v;
       mm.top = 0;
       mm.letters = false;
-    } else if (k === 'up' || k === 'down' || k === 'scroll') {
-      const by = k === 'scroll' ? Number(v) : k === 'up' ? -1 : 1;
-      if (mm.search) mm.ftop = clampTop(mm.ftop + by * (k === 'scroll' ? 1 : FOUND), finder.list.length, FOUND);
-      else mm.top = clampTop(mm.top + by * (k === 'scroll' ? 1 : ROWS), songList().length);
-    }
-    else if (k === 'sheets') goTo(mm, { sheets: v === 'on', sort: v === 'on' ? 'recent' : 'artist', top: 0, letters: false });
+    } else if (k === 'scroll') scrollBy(Number(v));
+    else if (k === 'sheets') flick.stop(), goTo(mm, { sheets: v === 'on', sort: v === 'on' ? 'recent' : 'artist', top: 0, letters: false });
     else if (k === 'letters') mm.letters ? goBack(mm) : goTo(mm, { letters: true });
     else if (k === 'letter') {
       const at = jumpTo(songList(), mm.sort, v);
+      flick.stop();
       goBack(mm);
       if (at >= 0) mm.top = clampTop(at, songList().length);
     } else if (k === 'song') {
@@ -1328,6 +1575,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     else if (k === 'speed1') speedTo(1);
     else if (k === 'sooner') nudge(prefs, 'offset', -1);
     else if (k === 'later') nudge(prefs, 'offset', 1);
+    else if (k === 'offset0') prefs.offset = 0;
     else if (k === 'what') goTo(mm, { placeWhat: v });
     else if (/^h:\w+[-+]$/.test(id)) nudge(prefs, id.slice(2, -1), id.endsWith('+') ? 1 : -1);
     else if (/^g:\w+[-+]$/.test(id)) {
@@ -1366,7 +1614,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       send({ type: 'piano-set', k: PIANO_SET[k], v: val });
     }
     else if (k === 'match') matchUntil = performance.now() + 3000;
-    else if (k === 'pass') setPassthrough(v === 'on');
+    else if (k === 'pass') (prefs.scene = v === 'dark' ? 'dark' : v === 'off' ? 'stage' : prefs.scene), setPassthrough(v === 'on');
     else if (k === 'guitar') prefs.guitar.on = v === 'on';
     else if (k === 'hands') prefs.hands = v;
     else if (k === 'exit') {
@@ -1438,6 +1686,190 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     placeRealGuitar();
   }
 
+  // ------------------------------------------ the lists you scroll by hand --
+  // The rows are a few pieces of their own in front of the panel: scrolling only moves them, so the big
+  // picture is never painted again for it (the headset is a phone's chip).
+  const flick = new Flick({ rowH: 100, slop: 0.012 / PX });
+  let flickKey = '';
+  let flickWrote = null;
+  let listBy = null; // who has the list: a pointer, or 'mouse'
+  let listRow = -1; // the row the touch began on
+  let listY = 0; // where on the panel it is now (pixels)
+  let rayRow = -1; // a ray is on this one
+  let stickAt = 0;
+  const px = { x: 0, y: 0 }; // a place on the panel, in pixels
+  const rowsOfPage = () => (mm.search ? finder.list : songList());
+  const lastTop = (area) => Math.max(0, rowsOfPage().length - area.rows);
+  /** Takes up where the menu's model says the list is (a letter jump, Back, a new search). */
+  function syncList(area) {
+    if (area.key !== flickKey || mm[area.key] !== flickWrote) {
+      flick.to(mm[area.key]);
+      flickKey = area.key;
+      flickWrote = mm[area.key];
+    }
+    flick.rowH = area.pitch;
+    flick.max = lastTop(area);
+  }
+  const keepList = (area) => (mm[area.key] = flickWrote = flick.pos);
+  const inList = (area, x, y) => !!area && x >= area.x && x <= MW - 16 && y >= area.y && y <= area.y + listTall(area);
+  function rowAt(area, y) {
+    const i = Math.floor((y - area.y) / area.pitch + flick.pos);
+    return i >= 0 && i < rowsOfPage().length ? i : -1;
+  }
+  function listStart(by, area, x, y) {
+    syncList(area);
+    listBy = by;
+    flick.down(y, performance.now(), x);
+    listY = y;
+    listRow = rowAt(area, y);
+  }
+  function listMove(x, y) {
+    const area = listArea(mm);
+    if (!area) return listDrop();
+    listY = y;
+    flick.move(y, performance.now(), x);
+    keepList(area);
+  }
+  /** Let go. choose: a tap on the row it began on plays that song. */
+  function listEnd(choose) {
+    const area = listArea(mm);
+    listBy = null;
+    const { tap } = flick.up(performance.now());
+    if (choose && tap && area && listRow >= 0 && rowAt(area, listY) === listRow) act(`go:${rowsOfPage()[listRow].id}`);
+  }
+  function listDrop() {
+    if (!listBy) return;
+    listBy = null;
+    flick.cancel();
+  }
+  function scrollBy(rows) {
+    const area = listArea(mm);
+    if (area && !listBy) syncList(area), flick.push(rows);
+  }
+  /** Where a ray meets the panel's plane (into px), even beside the panel. */
+  function onPanel(origin, dir) {
+    menuMesh.worldToLocal(tv.copy(origin));
+    menuMesh.worldToLocal(tv2.copy(origin).add(dir)).sub(tv);
+    if (tv2.z > -1e-4) return false;
+    const far = -tv.z / tv2.z;
+    px.x = ((tv.x + tv2.x * far) / MENU_W + 0.5) * MW;
+    px.y = (0.5 - (tv.y + tv2.y * far) / MENU_H) * MH;
+    return far > 0;
+  }
+
+  const rowGeo = new THREE.PlaneGeometry(1, 1);
+  const rowEnds = { lo: { value: 0 }, hi: { value: 0 }, fadeLo: { value: 1e-5 }, fadeHi: { value: 1e-5 } };
+  const rowPool = Array.from({ length: ROWS + 2 }, () => {
+    const tex = textCanvas(ROW_W, ROW_H);
+    tex.t.generateMipmaps = false;
+    tex.t.minFilter = THREE.LinearFilter;
+    const uniforms = { map: { value: tex.t }, y: { value: 0 }, tall: { value: ROW_H * PX }, blank: { value: 1 }, part: { value: 1 }, bg: { value: new THREE.Color('#1e2226') }, ...rowEnds };
+    const mesh = new THREE.Mesh(rowGeo, new THREE.ShaderMaterial({ uniforms, vertexShader: ROW_VERTEX, fragmentShader: ROW_FRAGMENT, transparent: true, depthTest: false, depthWrite: false }));
+    mesh.scale.set(ROW_W * PX, ROW_H * PX, 1);
+    mesh.position.set((16 + ROW_W / 2) * PX - MENU_W / 2, 0, 0.001);
+    mesh.renderOrder = 20.2; // over the panel, under your hands and the ray's dot
+    mesh.visible = false;
+    menuMesh.add(mesh);
+    return { mesh, tex, u: uniforms, song: null, on: false, lit: false, h: 0 };
+  });
+  const flat = (color, order, opacity = 1) => {
+    const m = new THREE.Mesh(rowGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false, fog: false }));
+    m.renderOrder = order;
+    m.visible = false;
+    menuMesh.add(m);
+    return m;
+  };
+  const thumb = flat(0x59636b, 20.3); // how far down you are: a picture, not a button
+  if (document.fonts) document.fonts.load('700 36px Archivo').then(() => rowPool.forEach((r) => (r.song = null))).catch(() => {});
+
+  /** Once a frame: the list glides, and its rows are where it is. At most two are painted a frame. */
+  function drawList(dt, wall) {
+    const area = menuOpen && !waits ? listArea(mm) : null;
+    thumb.visible = false;
+    for (const r of rowPool) r.mesh.visible = false;
+    if (!area) {
+      listDrop();
+      flick.stop();
+      return;
+    }
+    syncList(area);
+    const list = rowsOfPage();
+    if (!list.length) return;
+    flick.step(dt, lastTop(area));
+    keepList(area);
+    const pos = flick.pos;
+    const st = getState();
+    const songId = st && st.song ? st.song.id : null;
+    const tall = listTall(area);
+    const pressed = listBy && flick.held && !flick.dragging && !flick.caught ? listRow : -1;
+    rowEnds.hi.value = MENU_H / 2 - area.y * PX;
+    rowEnds.lo.value = MENU_H / 2 - (area.y + tall) * PX;
+    // (no fade at an end with nothing past it)
+    rowEnds.fadeHi.value = Math.max(1e-5, FADE * Math.min(1, pos));
+    rowEnds.fadeLo.value = Math.max(1e-5, FADE * Math.min(1, lastTop(area) - pos));
+    let painted = 0;
+    for (let i = Math.max(0, Math.floor(pos)); i < list.length && (i - pos) * area.pitch < tall; i++) {
+      const r = rowPool[i % rowPool.length];
+      const s = list[i];
+      const on = s.id === songId;
+      const lit = i === pressed || i === rayRow;
+      if ((r.song !== s || r.on !== on || r.lit !== lit || r.h !== area.h) && painted < 2) {
+        painted++;
+        Object.assign(r, { song: s, on, lit, h: area.h });
+        r.tex.g.clearRect(0, 0, ROW_W, ROW_H);
+        paintRow(r.tex.g, { ...rowOf(s, songId, mm.search), x: 0, y: 0, w: ROW_W, h: area.h }, 'Archivo, system-ui, sans-serif', lit);
+        r.tex.t.needsUpdate = true;
+      }
+      r.u.blank.value = r.song && r.song.id === s.id && r.h === area.h ? 0 : 1;
+      r.u.part.value = area.h / ROW_H;
+      const y = MENU_H / 2 - (area.y + (i - pos) * area.pitch + ROW_H / 2) * PX;
+      r.mesh.position.y = r.u.y.value = y;
+      r.mesh.visible = true;
+    }
+    if (list.length <= area.rows) return;
+    const long = Math.max(40, (tall * area.rows) / list.length);
+    const at = Math.max(0, Math.min(1, pos / lastTop(area)));
+    const moving = flick.moving || wall - stickAt < 100;
+    thumb.scale.set((moving ? 14 : 8) * PX, long * PX, 1);
+    thumb.position.set(986 * PX - MENU_W / 2, MENU_H / 2 - (area.y + at * (tall - long) + long / 2) * PX, 0.001);
+    thumb.material.color.set(moving ? 0xffb547 : 0x59636b);
+    thumb.visible = true;
+  }
+  // the waiting card's moving parts: a light running along the bar, and one going round the step that's on
+  const sweep = flat(0xffffff, 20.4, 0.55);
+  const shine = textCanvas(128, 8);
+  {
+    const fade = shine.g.createLinearGradient(0, 0, 128, 0);
+    fade.addColorStop(0, 'rgba(255,230,190,0)');
+    fade.addColorStop(0.5, 'rgba(255,230,190,1)');
+    fade.addColorStop(1, 'rgba(255,230,190,0)');
+    shine.g.fillStyle = fade;
+    shine.g.fillRect(0, 0, 128, 8);
+  }
+  sweep.material.map = shine.t;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(22 * PX, 30 * PX, 32, 1, 0, Math.PI * 0.7), new THREE.MeshBasicMaterial({ color: 0xffb547, transparent: true, depthTest: false, depthWrite: false, fog: false }));
+  ring.renderOrder = 20.4;
+  ring.visible = false;
+  menuMesh.add(ring);
+  function drawLights(wall) {
+    const show = menuOpen && mm.card === 'prep' && !!prepping && !prepping.failed;
+    const b = show && prepMeter;
+    sweep.visible = !!b;
+    if (b) {
+      const track = meterTrack(b);
+      const full = b.value == null ? track : Math.max(26, track * b.value);
+      const long = Math.min(160, full);
+      sweep.scale.set(long * PX, 26 * PX, 1);
+      sweep.position.set((b.x + long / 2 + (full - long) * ((wall % 1600) / 1600)) * PX - MENU_W / 2, MENU_H / 2 - (b.y + b.h / 2) * PX, 0.001);
+    }
+    const s = show && prepStep;
+    ring.visible = !!s;
+    if (s) {
+      ring.position.set((s.x + s.w / 2) * PX - MENU_W / 2, MENU_H / 2 - (s.y + 44) * PX, 0.001);
+      ring.rotation.z = -wall / 160;
+    }
+  }
+
   // -------------------------------------------------- pointing and pressing --
   // Controllers or hands: a ray from each (pinch or trigger presses), and with hands a fingertip
   // that touches the panel presses too. While a song plays and the menu is closed, pinches do
@@ -1471,7 +1903,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     ball.position.set(0, 0, -0.03);
     ball.visible = false;
     ctrl.add(ball);
-    const p = { i, ctrl, grip, hand, line, dot, ball, shape, source: null, isHand: false, side: 'none', aim: null, buttons: [false, false], stickAt: 0, poked: false, pinch: false, closed: false, gap: 1, opening: false, held: null, rest: 0, rested: false, tap: new Tap() };
+    const p = { i, ctrl, grip, hand, line, dot, ball, shape, source: null, isHand: false, side: 'none', aim: null, buttons: [false, false], poked: false, pinch: false, closed: false, gap: 1, opening: false, held: null, rest: 0, rested: false, tap: new Tap(), front: false, listRay: false };
     ctrl.addEventListener('connected', (e) => {
       p.source = e.data;
       p.isHand = !!(e.data && e.data.hand);
@@ -1480,6 +1912,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     ctrl.addEventListener('disconnected', () => {
       p.source = null;
       p.isHand = false;
+      if (listBy === p) listDrop();
       if (carry && carry.p === p) putDown();
     });
     ctrl.addEventListener('selectstart', () => {
@@ -1487,6 +1920,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       if (p.held || handleBy(p)) return void (p.isHand || take(p)); // (taking hold of a handle; a hand's own pinch is read in pointing())
       if ((carry && carry.p === p) || (p.isHand && nearPanel(p))) return; // (a pinch at a panel holds it: read in pulling())
       const a = aim(p);
+      // on the list: held and moved, it drags (a controller's short press chooses; a hand's pinch never does)
+      if (a && a.list) return void (listBy || (listStart(p, listArea(mm), a.x, a.y), (p.listRay = true)));
       if (a && !a.blank) return a.move ? lift(p, a) : a.press();
       if (mm.card === 'mark' && !p.isHand && pianoRoom.marker) pianoRoom.marker.point(ball.getWorldPosition(new THREE.Vector3()).toArray());
       else if (a) lift(p, a); // (no button there: the panel itself)
@@ -1502,6 +1937,10 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       if (carry && carry.p === p && (carry.far || !p.isHand)) putDown();
       if (!p.isHand) letGo(p);
     };
+    ctrl.addEventListener('selectend', () => {
+      if (listBy === p && p.listRay) listEnd(!p.isHand);
+      p.listRay = false;
+    });
     ctrl.addEventListener('selectend', open);
     ctrl.addEventListener('squeezeend', open);
     scene.add(ctrl, grip, hand);
@@ -1646,7 +2085,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       if (d.on) {
         // (while a song plays with the menu away, a pinch is a pick being held)
         // (the piano's tool bar is out of the way of anything you play: a pinch there counts then, too)
-        const pin = (!!at || menuOpen || !playing || (carry && carry.p === p) || (dock === belt && nearPanel(p) === 'dock')) && !back.quiet && pinching(d.pts, p.closed);
+        const pin = listBy !== p && (!!at || menuOpen || !playing || (carry && carry.p === p) || (dock === belt && nearPanel(p) === 'dock')) && !back.quiet && pinching(d.pts, p.closed);
         if (pin && !p.closed) take(p), p.held || (carry && carry.p === p) || lift(p);
         else if (!pin) letGo(p), carry && carry.p === p && !carry.far && putDown();
         p.closed = pin;
@@ -1670,7 +2109,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     }
     carrying(playing);
   }
-  const hitRes = { press: null, point: new THREE.Vector3(), dist: 0, id: null, what: null, move: false, blank: false };
+  const hitRes = { press: null, point: new THREE.Vector3(), dist: 0, id: null, what: null, move: false, blank: false, list: false, x: 0, y: 0 };
   /** What a pointer's ray is on: the menu's buttons, the Menu button, the wrist button (or null). */
   function aim(p) {
     tmpM.identity().extractRotation(p.ctrl.matrixWorld);
@@ -1693,11 +2132,21 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     hitRes.what = h.object === dock || h.object === bars.dock.hit ? 'dock' : h.object === wristBtn ? null : 'menu';
     hitRes.move = h.object === bars.menu.hit || h.object === bars.dock.hit;
     hitRes.blank = false;
+    hitRes.list = false;
+    if (h.object === menuMesh) {
+      hitRes.x = px.x = h.uv.x * MW;
+      hitRes.y = px.y = (1 - h.uv.y) * MH;
+      hitRes.list = inList(listArea(mm), hitRes.x, hitRes.y);
+    }
     if (hitRes.move) {
       hitRes.id = `#move:${hitRes.what}`;
       hitRes.press = () => {};
+    } else if (hitRes.list) {
+      hitRes.id = null; // (its rows light by themselves: the panel isn't painted again for them)
+      hitRes.press = () => {};
     } else if (h.object === menuMesh) {
-      const b = menuHit(buttons, h.uv.x * MW, (1 - h.uv.y) * MH);
+      let b = menuHit(buttons, h.uv.x * MW, (1 - h.uv.y) * MH);
+      if (b && b.list) b = null;
       hitRes.id = b ? b.id : null;
       hitRes.blank = !b;
       const fx = b ? (h.uv.x * MW - b.x) / b.w : 0;
@@ -1712,25 +2161,50 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     }
     return hitRes;
   }
-  /** A fingertip touching the panel presses what's under it (once, until the finger comes away). */
+  /**
+   * A fingertip touching the panel presses what's under it (once, until the finger comes away). On a list
+   * it takes hold instead: it drags, flicks, or (in and out on one row) picks that song.
+   */
   function poke(p, tip) {
     if (!menuMesh.visible) return null;
     tv.set(tip[0], tip[1], tip[2]);
     menuMesh.worldToLocal(tv);
-    if (Math.abs(tv.x) > MENU_W / 2 || Math.abs(tv.y) > MENU_H / 2) {
-      p.poked = false;
-      return null;
-    }
     const x = (tv.x / MENU_W + 0.5) * MW;
     const y = (0.5 - tv.y / MENU_H) * MH;
-    const b = menuHit(buttons, x, y);
+    const z = tv.z;
+    const off = Math.abs(tv.x) > MENU_W / 2 || Math.abs(tv.y) > MENU_H / 2;
+    if (listBy === p) {
+      if (z < -0.06) listDrop(), (p.poked = true);
+      else {
+        listMove(x, y);
+        // (out a little further than in, so a wobbly finger isn't many taps)
+        if (listBy === p && (z > 0.022 || off)) listEnd(!off);
+      }
+      p.front = !off && z > 0.012;
+      return null;
+    }
+    if (off) {
+      p.poked = p.front = false;
+      return null;
+    }
+    const front = p.front;
+    p.front = z > 0.012;
+    const area = listArea(mm);
+    if (inList(area, x, y)) {
+      // (it has to come from in front: a finger slid in from the side, behind the panel, is no tap)
+      if (z > 0.022) p.poked = false;
+      else if (z < 0.012 && z > -0.06 && front && !p.poked && !listBy) listStart(p, area, x, y), (p.listRay = false);
+      return null;
+    }
+    let b = menuHit(buttons, x, y);
+    if (b && b.list) b = null;
     // (typing takes a smaller lift between presses)
-    if (tv.z > (mm.search && !mm.card && mm.tab === 'songs' ? 0.02 : 0.035) || tv.z < -0.06) p.poked = false;
-    else if (tv.z < 0.012 && !p.poked) {
+    if (z > (mm.search && !mm.card && mm.tab === 'songs' ? 0.02 : 0.035) || z < -0.06) p.poked = false;
+    else if (z < 0.012 && !p.poked) {
       p.poked = true;
       if (b) act(b.id, (x - b.x) / b.w);
     }
-    return tv.z < 0.08 && b ? b.id : null;
+    return z < 0.08 && b ? b.id : null;
   }
   /** A fingertip on the floating buttons: it has to rest there, longer while a song plays (a low note is close by). */
   function pokeDock(p, tip, wall, playing) {
@@ -1750,17 +2224,38 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     if (!p.rested && wall - p.rest > (playing ? 350 : 120)) (p.rested = true), pressDock(id);
     return id;
   }
-  // the flat preview: the mouse presses the same buttons
+  // the flat preview: the mouse presses the same buttons, and drags the lists
   const mouse = new THREE.Vector2();
-  canvas.addEventListener('pointerdown', (e) => {
+  const mouseRay = (e) => {
     const r = canvas.getBoundingClientRect();
     mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(mouse, camera);
+  };
+  canvas.addEventListener('pointerdown', (e) => {
+    mouseRay(e);
     const a = aimRay();
-    if (a) a.press();
+    if (!a) return;
+    if (!a.list) return a.press();
+    if (listBy) return;
+    listStart('mouse', listArea(mm), a.x, a.y);
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch (_) {}
   });
+  canvas.addEventListener('pointermove', (e) => {
+    if (listBy !== 'mouse') return;
+    mouseRay(e);
+    if (onPanel(ray.ray.origin, ray.ray.direction)) listMove(px.x, px.y);
+  });
+  canvas.addEventListener('pointerup', (e) => {
+    if (listBy !== 'mouse') return;
+    mouseRay(e);
+    if (onPanel(ray.ray.origin, ray.ray.direction)) listMove(px.x, px.y), listEnd(true);
+    else listDrop();
+  });
+  canvas.addEventListener('pointercancel', () => listBy === 'mouse' && listDrop());
   canvas.addEventListener('wheel', (e) => {
-    if (menuOpen && !mm.card && mm.tab === 'songs' && !mm.letters) act(`scroll:${e.deltaY > 0 ? 1 : -1}`);
+    if (menuOpen) scrollBy(Math.max(-3, Math.min(3, e.deltaY / (e.deltaMode ? 3 : 100))));
   }, { passive: true });
 
   const handsSeen = () => handData[0].on || handData[1].on;
@@ -1807,7 +2302,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   let wristTouch = false;
   let wristSince = 0; // (when the fingertip first touched the wrist button)
   /** Pointers, fingertips, the wrist button and controller buttons, once a frame. */
-  function pointing(wall, playing) {
+  function pointing(wall, playing, dt) {
     readHands();
     const cam = viewCam();
     cam.getWorldPosition(headP);
@@ -1878,6 +2373,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       menuSig = '';
     }
     let hov = null;
+    let onRow = -1;
     for (const p of pointers) {
       const live = renderer.xr.isPresenting && p.source;
       // the controller drawn when there's no hand
@@ -1889,11 +2385,16 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       // (thumb and finger together take hold of a panel; a finger alone presses)
       const holding = p.held || (carry && carry.p === p) || (d.on && (p.closed || pinching(d.pts) || barFrom(holdAt(p)) < 0.04));
       if (holding) p.rest = 0;
+      // (a lost or busy hand lets the list go)
+      if (listBy === p && !p.listRay && !(d.on && menuOpen)) listDrop();
+      if (!(d.on && menuOpen)) p.front = false;
       if (d.on && menuOpen) {
         tip[0] = d.pts[INDEX_TIP * 3];
         tip[1] = d.pts[INDEX_TIP * 3 + 1];
         tip[2] = d.pts[INDEX_TIP * 3 + 2];
-        poked = holding ? null : poke(p, tip);
+        if (listBy === p && p.listRay) p.front = false; // (its ray has the list, not its fingertip)
+        else if (holding && listBy !== p) p.front = false;
+        else poked = poke(p, tip);
       } else if (d.on) {
         tip[0] = d.pts[INDEX_TIP * 3];
         tip[1] = d.pts[INDEX_TIP * 3 + 1];
@@ -1904,6 +2405,13 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       p.ball.visible = !!(live && !p.isHand && (mm.card === 'mark' || lining()));
       if (poked) hov = poked;
       else if (a && a.id && !hov) hov = a.id;
+      // the list: a ray on it drags while it's held, and lights the row it's on
+      if (listBy === p && p.listRay) {
+        tmpM.identity().extractRotation(p.ctrl.matrixWorld);
+        ray.ray.origin.setFromMatrixPosition(p.ctrl.matrixWorld);
+        ray.ray.direction.set(0, 0, -1).applyMatrix4(tmpM);
+        if (onPanel(ray.ray.origin, ray.ray.direction)) listMove(px.x, px.y);
+      } else if (a && a.list && !listBy && !poked && listArea(mm)) onRow = rowAt(listArea(mm), a.y);
       // the ray shows only while there's something to point at
       const showRay = !!(live && a) || !!(live && menuOpen && !p.isHand);
       p.line.visible = showRay;
@@ -1918,14 +2426,19 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
           if (down && !p.buttons[b]) toggleMenu();
           p.buttons[b] = down;
         }
+        // the stick scrolls the songs, as fast as it's pushed
         const y = gp.axes[3] || 0;
-        if (menuOpen && !mm.card && mm.tab === 'songs' && !mm.letters && Math.abs(y) > 0.6 && wall > p.stickAt) {
-          act(`scroll:${y > 0 ? 1 : -1}`);
-          p.stickAt = wall + 180;
+        const area = menuOpen && !listBy && Math.abs(y) > 0.15 ? listArea(mm) : null;
+        if (area) {
+          syncList(area);
+          flick.to(Math.max(0, Math.min(lastTop(area), flick.pos + y * Math.abs(y) * 10 * dt)));
+          keepList(area);
+          stickAt = wall;
         }
       }
     }
     if (hov !== hoverId) hoverId = hov;
+    rayRow = onRow;
   }
   place();
 
@@ -1951,10 +2464,11 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   // report that arrives a little early or late never makes the notes stutter; a real jump (a seek) snaps
   let shown = null;
   let shownAt = 0;
+  let frameAt = performance.now();
   const songNow = () => {
     const st = getState();
     const want = rawNow();
-    const t = performance.now();
+    const t = frameAt; // (the picture's own time: evenly apart, where performance.now() trembles)
     if (shown == null || !st || !st.playing || Math.abs(want - shown) > 0.08) shown = want;
     else {
       shown += ((t - shownAt) / 1000) * (st.speed || 1);
@@ -2040,7 +2554,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     // six notes landed on their keys: locked, nothing to press
     if (lining() && pianoRoom.locked) lockPiano();
     // last time's spot didn't come back (or it was never set up): that comes first, once
-    const now = p && inVr && !openSoon && !quick && !asked && !menuOpen && !back.quiet && !isPlaying() && !goAt && !p.writing ? pianoIs().state : '';
+    const now = p && inVr && !openSoon && !quick && !prepping && !asked && !menuOpen && !back.quiet && !isPlaying() && !goAt && !p.writing ? pianoIs().state : '';
     if (now === 'look' || now === 'hands') setUp();
     if (reopen) (reopen = false), menuOpen && openPanel();
     // coming back to the song, or the piano in doubt: one card, never two
@@ -2107,7 +2621,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     // 4.58 (the user: my real piano, not a fake one, nor fake hands): whenever the headset can show your room, it's
     // your own piano and hands you see, from the first moment; one is drawn only where it can't
     pianoReal = passthrough || sessionMode === 'immersive-ar';
-    piano.view.visible = pianoReal && !passthrough;
+    piano.view.visible = pianoReal;
     const o = p.opts || {};
     // (in doubt, the outline shows only beside its question or on the Place page: never over a song you're playing)
     const setting = ['mark', 'fit'].includes(is.state) || (!!moving && row2 === 'move' && !menuOpen) || (is.state === 'check' && menuOpen && (mm.card === 'check' || (!mm.card && mm.tab === 'place')));
@@ -2124,6 +2638,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       fall: FALLS[prefs.fall] || FALLS.normal,
       names: o.names !== false,
       outline: found && setting ? pianoRoom.keys || [p.lo, p.hi] : null,
+      waiting: isWaiting(),
+      streak: (st && st.pscore && st.pscore.streak) || 0,
     });
     if (inVr) delay.shown((xr && xr.predictedDisplayTime) || wall + 15);
     // the sign
@@ -2131,7 +2647,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const find = FINDING[is.state];
     if (goAt) say.look = { title: String(Math.max(1, Math.ceil((goAt - wall) / 1000))), sub: 'hands on the keys', share: null };
     else if (is.state === 'mark') say.look = null; // (the card says it all)
-    else if (p.writing) say.look = { title: 'Creating your piano part', sub: 'the song starts by itself when it’s ready', share: 0 };
+    else if (p.writing) say.look = prepping ? null : { title: 'Creating your piano part', sub: 'the song starts by itself when it’s ready', share: 0 };
     else if (inVr && find && ['look', 'plug', 'hands', 'wait'].includes(is.state) && !(st && st.playing)) say.look = { title: find[0], sub: find[1], share: is.state === 'look' ? Math.round(is.share * 7) / 7 : null };
     else {
       const cs = p.chords || [];
@@ -2175,26 +2691,9 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   let beltPut = false; // it stands somewhere already: from there it glides
   let dockSpot = null; // where it stands, from the piano
 
-  function frame(_, xr) {
-    const wall = performance.now();
-    const dt = Math.min(0.1, (wall - lastT) / 1000);
-    lastT = wall;
-    const ch = getChart();
-    const st = getState();
-    const now = songNow() - (prefs.offset || 0) / 1000;
-    const show = !!(ch && !ch.aside && st && st.song && st.song.id === ch.song);
-    const onPiano = pianoOn();
-    hw.visible = !onPiano;
-    piano.root.visible = onPiano;
-    hudMesh.visible = !onPiano; // (the piano has its own sign)
-    const sung = show && !!(ch.lyrics && ch.lyrics.length);
-    if (sung !== hasWords) (hasWords = sung), place();
-    lyricMesh.visible = sung && lyricPane.update(ch.lyrics, now - wordsLate(st));
-    useDock(onPiano ? belt : pill);
-    if (!onPiano) (beltPut = false), (moving = 0);
-    setVenue((ch && ch.venue) || 'warehouse');
-    venue.visible = !passthrough;
-    if (waits) hw.visible = hudMesh.visible = lyricMesh.visible = piano.root.visible = false; // (only the card, in your room)
+  let handAt = ''; // the frets the numbers and posts are lit for
+  /** Everything of the guitar's and bass's highway for this picture; how many notes are on it. */
+  function drawHighway(ch, st, now, dt, wall, show) {
     // follow the hand along the neck, smoothly
     const a = show ? anchorAt(ch, now + 0.4) : { fret: 1, width: 4 };
     const want = -(fretX(a.fret) + ((a.width - 1) * FRET_W) / 2);
@@ -2208,18 +2707,21 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       strings[s].visible = s < n;
       strings[s].position.y = yOf(s);
     }
-    for (let f = 0; f <= FRETS; f++) {
-      const inHand = f >= a.fret && f < a.fret + a.width;
-      // gold and bigger under your hand; dim teal elsewhere
-      edge.setMatrixAt(f, m4.compose(v.set(fretX(f), 0.004, 0.115), numTilt, sc.setScalar(inHand ? 1.45 : 0.8)));
-      edge.geometry.attributes.tint.array.set(inHand ? [1.25, 0.95, 0.42] : [0.28, 0.6, 0.68], f * 3);
-      // the posts at the hand's two ends shine white
-      const end = f === a.fret - 1 || f === a.fret + a.width - 1;
-      posts.setColorAt(f, end ? col.setRGB(1, 1, 1) : inHand ? col.setRGB(0.62, 0.66, 0.72) : col.setRGB(0.4, 0.43, 0.48));
+    if (handAt !== `${a.fret}|${a.width}`) {
+      handAt = `${a.fret}|${a.width}`;
+      for (let f = 0; f <= FRETS; f++) {
+        const inHand = f >= a.fret && f < a.fret + a.width;
+        // gold and bigger under your hand; dim teal elsewhere
+        edge.setMatrixAt(f, m4.compose(v.set(fretX(f), 0.004, 0.115), numTilt, sc.setScalar(inHand ? 1.45 : 0.8)));
+        edge.geometry.attributes.tint.array.set(inHand ? [1.25, 0.95, 0.42] : [0.28, 0.6, 0.68], f * 3);
+        // the posts at the hand's two ends shine white
+        const end = f === a.fret - 1 || f === a.fret + a.width - 1;
+        posts.setColorAt(f, end ? col.setRGB(1, 1, 1) : inHand ? col.setRGB(0.62, 0.66, 0.72) : col.setRGB(0.4, 0.43, 0.48));
+      }
+      edge.instanceMatrix.needsUpdate = true;
+      edge.geometry.attributes.tint.needsUpdate = true;
+      posts.instanceColor.needsUpdate = true;
     }
-    edge.instanceMatrix.needsUpdate = true;
-    edge.geometry.attributes.tint.needsUpdate = true;
-    posts.instanceColor.needsUpdate = true;
     // the beat: lines on the floor, and the sky breathes with it
     let pulse = 0;
     let bi = 0;
@@ -2235,11 +2737,10 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
         if (b.t <= now) pulse = Math.max(pulse, Math.exp(-(now - b.t) * 6) * (b.m >= 0 ? 1 : 0.6));
       }
     }
-    beatsMesh.count = bi;
-    beatsMesh.instanceMatrix.needsUpdate = true;
+    inUse(beatsMesh, bi);
     sky.material.uniforms.pulse.value = st && st.playing ? pulse : 0;
     laneMat.uniforms.pulse.value = st && st.playing ? pulse : 0;
-    screenMat.color.setScalar(0.62 + (st && st.playing ? pulse * 0.14 : 0));
+    screenMat.color.setScalar(LIGHTS_DOWN + (st && st.playing ? pulse * 0.03 : 0));
     // the notes
     let gi = 0;
     let ti = 0;
@@ -2296,8 +2797,9 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       }
       if (x.k === 'c' && x.c && !x.r && !past && li < chordLabels.length) {
         const m = chordLabels[li++];
-        m.material.map = chordTexture(x.c);
-        m.material.needsUpdate = true;
+        const name = chordTexture(x.c);
+        if (!m.material.map) m.material.needsUpdate = true; // (only its first picture changes how it's drawn)
+        m.material.map = name;
         const top = Math.max(...x.n.map(([s]) => yOf(s)));
         const fs = x.n.map((nn) => nn[1]).filter((f) => f > 0);
         const mid = fs.length ? (Math.min(...fs) + Math.max(...fs)) / 2 : a.fret + a.width / 2;
@@ -2306,22 +2808,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       }
     }
     for (; li < chordLabels.length; li++) chordLabels[li].visible = false;
-    gems.count = gi;
-    gemNums.count = gi;
-    halos.count = gi;
-    drops.count = gi;
-    halos.instanceMatrix.needsUpdate = true;
-    halos.instanceColor.needsUpdate = true;
-    drops.instanceMatrix.needsUpdate = true;
-    drops.instanceColor.needsUpdate = true;
-    tails.count = ti;
-    gems.instanceMatrix.needsUpdate = true;
-    if (gems.instanceColor) gems.instanceColor.needsUpdate = true;
-    gemNums.instanceMatrix.needsUpdate = true;
-    gemNums.geometry.attributes.cell.needsUpdate = true;
-    gemNums.geometry.attributes.tint.needsUpdate = true;
-    tails.instanceMatrix.needsUpdate = true;
-    if (tails.instanceColor) tails.instanceColor.needsUpdate = true;
+    for (const m of [gems, gemNums, halos, drops]) inUse(m, gi);
+    inUse(tails, ti);
     // sparks for new hits
     while (marks.flashes.length) {
       const fl = marks.flashes.shift();
@@ -2362,11 +2850,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       m.setColorAt(n2, miss ? col.setRGB(0.2, 0.22, 0.27).multiplyScalar(k) : col.set(STRING[p.s] || '#fff').lerp(white, 0.14).multiplyScalar(1.1 * k));
     }
     q.identity();
-    for (const [m, n2] of [[ringWhole, whole], [ringHalf, half]]) {
-      m.count = Math.min(RINGS, n2);
-      m.instanceMatrix.needsUpdate = true;
-      m.instanceColor.needsUpdate = true;
-    }
+    inUse(ringWhole, Math.min(RINGS, whole));
+    inUse(ringHalf, Math.min(RINGS, half));
     // a streak: a line of light under the strings, wider at 10, 25, 50 and 100 in a row
     const run = (show && marks.score && marks.score.streak) || 0;
     const wantLight = run >= 100 ? 1 : run >= 50 ? 0.75 : run >= 25 ? 0.5 : run >= 10 ? 0.25 : 0;
@@ -2388,12 +2873,10 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       sparks.setColorAt(si, col.set(STRING[p.s] || '#fff').lerp(white, 0.5).multiplyScalar(k));
       si++;
     }
-    sparks.count = si;
-    sparks.instanceMatrix.needsUpdate = true;
-    if (sparks.instanceColor) sparks.instanceColor.needsUpdate = true;
+    inUse(sparks, si);
     // the guitar outline (full VR only: in passthrough you see your own guitar)
-    guitar.root.visible = !waits && !passthrough && prefs.guitar.on && !onPiano;
-    realGuitar.visible = !passthrough && sessionMode === 'immersive-ar' && !onPiano;
+    guitar.root.visible = !passthrough && prefs.guitar.on;
+    realGuitar.visible = passthrough || sessionMode === 'immersive-ar';
     if (guitar.root.visible) {
       let k = 0;
       for (const x of near) {
@@ -2410,6 +2893,42 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       }
       guitar.update(n, a, nowNotes, k);
     }
+    return gi;
+  }
+  /** At the piano (or waiting for the computer) none of that is worked out at all. */
+  function quietHighway() {
+    guitar.root.visible = realGuitar.visible = false;
+    marks.flashes.length = marks.misses.length = flashes.length = rings.length = 0;
+    screenMat.color.setScalar(LIGHTS_DOWN / 2); // (the piano's notes are smaller: darker still behind them)
+    sky.material.uniforms.pulse.value = 0;
+  }
+
+  function frame(at, xr) {
+    const wall = performance.now();
+    const dt = Math.min(0.1, (wall - lastT) / 1000);
+    lastT = wall;
+    frameAt = xr && Math.abs(at - wall) < 100 ? at : wall;
+    const ch = getChart();
+    const st = getState();
+    const now = songNow() - (prefs.offset || 0) / 1000;
+    const show = !!(ch && !ch.aside && st && st.song && st.song.id === ch.song);
+    const onPiano = pianoOn();
+    hw.visible = !onPiano;
+    piano.root.visible = onPiano;
+    hudMesh.visible = !onPiano; // (the piano has its own sign)
+    const sung = show && !!(ch.lyrics && ch.lyrics.length);
+    if (sung !== hasWords) (hasWords = sung), place();
+    lyricMesh.visible = sung && lyricPane.update(ch.lyrics, now - wordsLate(st));
+    useDock(onPiano ? belt : pill);
+    if (!onPiano) (beltPut = false), (moving = 0);
+    setVenue((ch && ch.venue) || 'warehouse');
+    venue.visible = !passthrough && prefs.scene !== 'dark';
+    dusk.visible = passthrough && !waits;
+    // (your own room goes darker still while you play the piano, and comes back up when you stop)
+    dusk.material.opacity += ((onPiano && st && st.playing ? 0.78 : 0.55) - dusk.material.opacity) * Math.min(1, dt * 2);
+    if (waits) hw.visible = hudMesh.visible = lyricMesh.visible = piano.root.visible = false; // (only the card, in your room)
+    const gi = onPiano || waits ? 0 : drawHighway(ch, st, now, dt, wall, show);
+    if (onPiano || waits) quietHighway();
     // the score, the menu, your hands (redrawn only when they change)
     if (!onPiano) drawHud(Math.max(0, now));
     const playing = !!(st && st.playing);
@@ -2424,26 +2943,30 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     waitNow(wall);
     if (openSoon && !waits && renderer.xr.isPresenting && --openSoon.frames <= 0) {
       const mid = openSoon.card || (openSoon.late && (heldSong() || (st && st.song && st.pos > 0.5)));
-      if (openSoon.late && playing) linkWas = false; // (it plays: nothing in its way)
+      if (prepping) linkWas = false; // (a song is on its way: its card is all there is)
+      else if (openSoon.late && playing) linkWas = false; // (it plays: nothing in its way)
       // a piano nobody has set up yet comes first; then the usual page
       else if (pianoOn() && ['look', 'plug', 'hands'].includes(pianoIs().state)) setUp();
       else if (mid) showCard('back', 'resume');
       else openMenu(openSoon.tab);
       openSoon = null;
     }
-    pointing(wall, playing);
+    pointing(wall, playing, dt);
     pulling(dt, playing);
     roomNow(onPiano ? ch.piano : null, dt, wall, xr);
     drawPiano(onPiano ? ch.piano : null, st, now, dt, wall, xr, ch && ch.lyrics);
     if (menuOpen && mm.search && !mm.card) finder.ask(mm.q, getSongs(), getSheets(), recent), finder.step(3);
     if (quick) quickNow(wall);
+    prepTick(wall);
     if (session && wall - leftAt > 3000) noteLeft();
-    if (menuOpen) drawMenu();
+    if (menuOpen && (menuSig === '' || hoverId !== menuHover || wall - menuLook > 50)) (menuHover = hoverId), (menuLook = wall), drawMenu();
+    drawList(dt, wall);
+    drawLights(wall);
     // nothing of ours over the headset's own menu, nor in the first moment back
     menuMesh.visible = menuOpen && !back.quiet;
     dockIs = !(st && st.song) ? 'none' : playing || goAt || isWaiting() ? 'going' : 'stopped';
-    pill.visible = !menuOpen && !back.quiet && !onPiano && (dockIs !== 'going' || !!goAt);
-    belt.visible = !menuOpen && !back.quiet && onPiano;
+    pill.visible = !menuOpen && !prepping && !back.quiet && !onPiano && (dockIs !== 'going' || !!goAt);
+    belt.visible = !menuOpen && !prepping && !back.quiet && onPiano;
     if (pill.visible) drawDock(!(st && st.pos > 0.5));
     if (belt.visible) drawBelt(!(st && st.pos > 0.5), wall);
     const bright = menuOpen || !playing || matchUntil;
@@ -2457,7 +2980,32 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       stats.fps = Math.round((stats.frames * 1000) / (wall - stats.last || 1));
       stats.frames = 0;
       stats.last = wall;
+      keepUp(stats.fps);
     }
+  }
+
+  // 4.65: smooth before anything else. 90 pictures a second (120 left the headset no room to breathe); if it still can't
+  // keep up for a few seconds, softer edges, and then an even 72, which looks far better than a 90 that stumbles
+  let eased = 0;
+  let slowFor = 0;
+  let rate = 0;
+  async function setRate(want) {
+    try {
+      const best = [...(session.supportedFrameRates || [])].filter((r) => r <= want).sort((a, b) => b - a)[0];
+      if (!best || !session.updateTargetFrameRate) return;
+      await session.updateTargetFrameRate(best);
+      rate = best;
+    } catch (_) {}
+  }
+  function keepUp(fps) {
+    if (!session || session.visibilityState !== 'visible') return void (slowFor = -2);
+    const want = session.frameRate || rate;
+    if (!want || eased > 1) return;
+    slowFor = fps < want * 0.9 ? slowFor + 1 : Math.min(slowFor, 0);
+    if (slowFor < 3) return;
+    slowFor = -2; // (a moment to settle)
+    if (++eased === 1) renderer.xr.setFoveation(SOFT[1]);
+    else setRate(72);
   }
 
   function resize() {
@@ -2520,7 +3068,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       get model() {
         return mm;
       },
-      buttons: () => (drawMenu(), buttons),
+      buttons: () => (drawMenu(), listArea(mm) ? menuLayout(mm, menuCtx()) : buttons), // (a list's rows move without a repaint)
       /** Where the bars you move the panel ('menu') and the floating buttons ('dock') by are, in the room, for tests. */
       barAt: (what) => bars[what].seen.getWorldPosition(new THREE.Vector3()).toArray(),
       get held() {
@@ -2539,8 +3087,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       },
       /** Where a button is in the room (its middle), for tests. */
       pointOf(id) {
-        drawMenu();
-        const b = buttons.find((x) => x.id === id);
+        const b = api.menu.buttons().find((x) => x.id === id);
         if (!b) return null;
         menuMesh.updateMatrixWorld();
         const p = menuMesh.localToWorld(new THREE.Vector3(((b.x + b.w / 2) / MW - 0.5) * MENU_W, (0.5 - (b.y + b.h / 2) / MH) * MENU_H, 0));
@@ -2680,6 +3227,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
         spot.clear();
         pianoRoom.begin();
         closeMenu();
+        prepHidden = false;
         base.position.set(0, 0, 0);
         base.rotation.set(0, 0, 0);
         look();
@@ -2714,12 +3262,10 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       const midway = heldSong() || (st && st.song && st.pos > 0.5);
       if (!(st && st.playing)) openSoon = { tab: st && st.song ? 'play' : 'songs', card: !!midway, frames: 3 };
       noteLeft();
-      // the smoothest the headset can do (Quest 3: 90 or 120 frames a second)
-      try {
-        const rates = session.supportedFrameRates ? [...session.supportedFrameRates] : [];
-        const best = rates.filter((r) => r <= 120).sort((a, b) => b - a)[0];
-        if (best && session.updateTargetFrameRate) await session.updateTargetFrameRate(best);
-      } catch (_) {}
+      eased = 0;
+      slowFor = -5; // (the first seconds, with everything arriving, don't count)
+      renderer.xr.setFoveation(SOFT[0]);
+      await setRate(90);
     },
     exit() {
       leaving = true;

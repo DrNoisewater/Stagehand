@@ -46,7 +46,7 @@ export const MISS = {
   order: 'That key is lower than the first one. Press your highest key.',
 };
 /** The things that take over the panel, one at a time, and how tall each is. */
-export const CARDS = { mark: 560, fit: 468, steps: 872, back: 400, check: 520, pc: 616, code: 872 };
+export const CARDS = { mark: 560, fit: 468, steps: 872, back: 400, check: 520, pc: 616, code: 872, prep: 660 };
 /** 4.62.1: how wide the panel is in the room, metres: small enough to stand close to you, its buttons still a thumb wide. */
 export const PANEL_W = 0.5;
 export const PANEL_H = (PANEL_W * H) / W;
@@ -72,6 +72,18 @@ export const SORTS = [
 ];
 export const LETTERS = '#ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 const PART_ORDER = { lead: 0, combo: 1, rhythm: 2, bass: 3 };
+
+// The two lists you scroll with a finger: where they are on the panel. vr.js draws their rows as pieces
+// of their own that move; flick.js moves them.
+const SONG_LIST = { key: 'top', x: 16, y: 262, w: 952, h: 93, pitch: 100, rows: ROWS };
+const FOUND_LIST = { key: 'ftop', x: 16, y: 194, w: 952, h: 82, pitch: 88, rows: FOUND };
+/** The list on the page now, or null. */
+export const listArea = (m) => (m.card || m.tab !== 'songs' ? null : m.search ? FOUND_LIST : m.letters ? null : SONG_LIST);
+export const listTall = (a) => a.rows * a.pitch - (a.pitch - a.h);
+/** What a song's row says. */
+export const rowOf = (s, songId, search) => ({ label: s.title || 'Untitled', sub: [s.artist, s.year || s.know].filter(Boolean).join(' · '), on: s.id === songId, parts: search && /^piece:/.test(s.id) ? ['piece'] : s.parts || [] });
+/** How much of the waiting card's bar is bar (the rest is its number). */
+export const meterTrack = (b) => (b.value == null ? b.w : b.w - 150);
 
 /** The menu's own state (which page, which order, how far down the list). */
 export function menuModel() {
@@ -137,7 +149,7 @@ export function jumpTo(list, sort, letter) {
 }
 /** Keeps the list's top row on the list. */
 export function clampTop(top, count, rows = ROWS) {
-  return Math.max(0, Math.min(Math.max(0, count - rows), Math.floor(top) || 0));
+  return Math.max(0, Math.min(Math.max(0, count - rows), Number(top) || 0));
 }
 /** The parts in a sensible order: lead, rhythm, bass, then bonus ones. */
 export function orderParts(list) {
@@ -225,21 +237,27 @@ export function layout(m, c) {
     pick('sound', line(6), 92, 'Music from', '', sounds);
     return out;
   }
-  /** One song: press it to open it (its part, its speed), or its ▶ to play it straight away. */
-  const songRow = (s, y, h, tag) => {
-    b(`song:${s.id}`, 16, y, 700, h, 'row', s.title || 'Untitled', { sub: [s.artist, s.year || s.know].filter(Boolean).join(' · '), on: s.id === c.songId, parts: tag && /^piece:/.test(s.id) ? ['piece'] : s.parts || [] });
-    b(`go:${s.id}`, 724, y, 136, h, 'primary', '▶');
+  /** A list's rows, wherever it's been scrolled to. A whole row is its song: touching it plays it. */
+  const rows = (list, area) => {
+    const top = clampTop(m[area.key], list.length, area.rows);
+    const end = area.y + listTall(area);
+    for (let i = Math.floor(top); i < list.length; i++) {
+      const y = area.y + (i - top) * area.pitch;
+      if (y >= end) break;
+      const from = Math.max(area.y, y);
+      const h = Math.min(end, y + area.h) - from;
+      if (h < 1) continue;
+      const { label, ...more } = rowOf(list[i], c.songId, area === FOUND_LIST);
+      b(`go:${list[i].id}`, area.x, from, area.w, h, 'row', label, { ...more, list: true });
+    }
   };
   if (finds) {
     const list = c.found || [];
     const q = m.q.trim();
-    const top = clampTop(m.ftop, list.length, FOUND);
     b('query', 16, 112, 844, 72, 'label', m.q, { field: true, caret: true, hint: 'A song, an artist or a piece', sub: q && !c.finding ? `${list.length} found` : '' });
     b('find:off', 872, 112, 136, 72, 'btn', 'List');
-    if (!list.length && !c.finding) b('none', 16, 194, 844, 170, 'label', q ? `Nothing called “${q}”` : 'No songs yet', { sub: q ? 'try fewer letters, or just the artist' : '', big: true });
-    for (let i = 0; i < FOUND && top + i < list.length; i++) songRow(list[top + i], 194 + i * 88, 82, true);
-    b('up', 872, 194, 136, 124, 'btn', '▲', { off: top <= 0 });
-    b('down', 872, 328, 136, 124, 'btn', '▼', { off: top >= Math.max(0, list.length - FOUND) });
+    if (!list.length && !c.finding) b('none', 16, 194, 992, 170, 'label', q ? `Nothing called “${q}”` : 'No songs yet', { sub: q ? 'try fewer letters, or just the artist' : '', big: true });
+    rows(list, FOUND_LIST);
     // the keys: 4.5 cm wide each
     const at = (i) => Math.round(16 + i * 99.4);
     const keys = (line, y, from) => [...line].forEach((ch, i) => b(`key:${ch}`, at(from + i), y, 93, 69, 'btn', ch));
@@ -259,23 +277,21 @@ export function layout(m, c) {
     SORTS.forEach((s, i) => b(`sort:${s.id}`, 16 + i * 150, 192, 142, 60, 'btn', m.sheets && s.id === 'recent' ? 'Hits' : s.label, { on: m.sort === s.id }));
     // 4.61: your songs, or the sheet music for the piano
     if (more) b(`sheets:${m.sheets ? 'off' : 'on'}`, 466, 192, 236, 60, 'btn', 'Sheet music', { on: !!m.sheets });
-    const [ix, iw] = more ? [714, 294] : [466, 542];
+    const [lx, lw] = more ? [714, 150] : [466, 236];
+    const [ix, iw] = more ? [872, 136] : [714, 294];
+    b('letters', lx, 192, lw, 60, 'btn', m.letters ? 'Back' : 'A–Z', { on: m.letters });
     if (m.letters) {
       const have = new Set(list.map((s) => letterOf(s, m.sort)));
-      b('info', ix, 192, iw, 60, 'label', 'Jump to a letter');
+      b('info', ix, 192, iw, 60, 'label', 'Jump to', { small: true });
       LETTERS.forEach((L, i) => {
         const col = i % 7;
         const row = Math.floor(i / 7);
-        b(`letter:${L}`, 16 + col * 122, 262 + row * 125, 114, 117, 'btn', L, { off: !have.has(L) });
+        b(`letter:${L}`, 16 + col * 142, 262 + row * 125, 134, 117, 'btn', L, { off: !have.has(L) });
       });
     } else {
-      const top = clampTop(m.top, list.length);
-      b('info', ix, 192, iw, 60, 'label', list.length ? `${top + 1}–${Math.min(list.length, top + ROWS)} of ${list.length}` : 'No songs yet');
-      for (let i = 0; i < ROWS && top + i < list.length; i++) songRow(list[top + i], 262 + i * 100, 93);
+      b('info', ix, 192, iw, 60, 'label', list.length ? `${list.length} song${list.length === 1 ? '' : 's'}` : 'No songs yet', { small: true });
+      rows(list, SONG_LIST);
     }
-    b('up', 872, 262, 136, 158, 'btn', '▲', { off: m.letters || clampTop(m.top, list.length) <= 0 });
-    b('letters', 872, 430, 136, 156, 'btn', m.letters ? 'Back' : 'A–Z', { on: m.letters });
-    b('down', 872, 596, 136, 159, 'btn', '▼', { off: m.letters || clampTop(m.top, list.length) >= Math.max(0, list.length - ROWS) });
   } else if (m.tab === 'play') {
     const has = !!c.songId;
     b('info', 16, 116, 700, 90, 'label', has ? c.title || '' : 'No song yet', { sub: has ? c.artist || '' : c.held ? `Last time: ${c.held.title}` : 'Pick one on the Songs page', big: true });
@@ -298,10 +314,17 @@ export function layout(m, c) {
     b('speed1', 524, 550, 160, 92, 'btn', '100%', { off: !has, on: (c.speed || 1) === 1 });
     // 4.48: play this song on piano, straight from the headset (falling notes onto your keys)
     b('piano', 696, 550, 312, 92, 'primary', 'Play on piano', { off: !has, on: !!c.piano, sub: c.piano ? 'on now' : 'falling notes' });
-    b('timingLabel', 16, 656, 240, 92, 'label', 'Note timing', { sub: 'for the headset' });
-    b('offsetVal', 256, 656, 180, 92, 'value', p.offset ? `${p.offset > 0 ? '+' : ''}${p.offset} ms` : '0 ms');
-    b('sooner', 448, 656, 270, 92, 'btn', 'Notes sooner');
-    b('later', 730, 656, 278, 92, 'btn', 'Notes later');
+    // 4.65: at the piano the timing is on the bar at your waist, and nowhere else (one set here before can be taken off)
+    const own = p.offset ? `${p.offset > 0 ? '+' : ''}${p.offset} ms` : '0 ms';
+    if (c.piano) {
+      b('timingLabel', 16, 656, p.offset ? 700 : 992, 92, 'label', 'Notes out of step?', { sub: `Sound, on the bar at your waist, puts them right${p.offset ? `. ${own} is set here too` : ''}` });
+      if (p.offset) b('offset0', 730, 656, 278, 92, 'btn', 'Back to 0');
+    } else {
+      b('timingLabel', 16, 656, 240, 92, 'label', 'Note timing', { sub: 'for the headset' });
+      b('offsetVal', 256, 656, 180, 92, 'value', own);
+      b('sooner', 448, 656, 270, 92, 'btn', 'Notes sooner');
+      b('later', 730, 656, 278, 92, 'btn', 'Notes later');
+    }
   } else if (m.tab === 'place') {
     b('what:highway', 16, 116, 240, 64, 'btn', 'Highway', { on: m.placeWhat !== 'guitar' && m.placeWhat !== 'piano' });
     b('what:guitar', 268, 116, 300, 64, 'btn', 'Guitar outline', { on: m.placeWhat === 'guitar' });
@@ -366,9 +389,9 @@ export function layout(m, c) {
     const opts = (id, y, label, sub, list, off) => {
       b(`${id}Label`, 16, y, 420, 104, 'label', label, { sub });
       const w = (560 - (list.length - 1) * 12) / list.length;
-      list.forEach(([v, text, on], i) => b(`${id}:${v}`, 448 + i * (w + 12), y, w, 104, 'btn', text, { on, off }));
+      list.forEach(([v, text, on, no], i) => b(`${id}:${v}`, 448 + i * (w + 12), y, w, 104, 'btn', text, { on, off: off || no }));
     };
-    opts('pass', 116, 'Your room', c.canPassthrough ? 'passthrough' : 'this browser can’t show it', [['off', 'Hidden', !c.passthrough], ['on', 'Shown', !!c.passthrough]], !c.canPassthrough);
+    opts('pass', 116, 'Around you', c.canPassthrough ? 'dark is easiest on the notes' : 'this browser can’t show your room', [['dark', 'Dark', !c.passthrough && p.scene === 'dark'], ['off', 'Stage', !c.passthrough && p.scene !== 'dark'], ['on', 'Your room', !!c.passthrough, !c.canPassthrough]]);
     opts('guitar', 236, 'Guitar outline', 'shown when your room is hidden', [['off', 'Off', !p.guitar.on], ['on', 'On', !!p.guitar.on]]);
     if (c.piano && c.canPassthrough) b('handsReal', 16, 356, 992, 104, 'label', 'Your hands and piano', { sub: 'your own real ones, whether the rest of your room is shown or hidden' });
     else opts('hands', 356, 'Your hands', 'while a song plays', [['bright', 'Bright', p.hands === 'bright'], ['dim', 'Dim', p.hands === 'dim'], ['faint', 'Faint', p.hands === 'faint']]);
@@ -383,6 +406,7 @@ const deg = (r) => `${Math.abs((r * 180) / Math.PI).toFixed(1)}°`;
 function card(m, c, b, out) {
   const say = (y, title, sub, big = true) => b(`say${y}`, 24, y, 976, 100, 'label', title, { sub, big });
   if (m.card === 'pc' || m.card === 'code') return pcCard(m, c, b, out, say);
+  if (m.card === 'prep') return prepCard(c, b, out);
   const on = c.songId ? c : c.held || c;
   const at = on.title ? `${on.title} · ${fmt(on.pos)}` : '';
   if (m.card === 'mark') {
@@ -444,6 +468,41 @@ function card(m, c, b, out) {
   b('nav:resume', 24, 136, 976, 140, 'primary', c.waiting ? 'Go on' : 'Keep playing', { sub: c.waiting ? 'the song waits for the lit keys' : 'from the same place, after a count of three' });
   b('card:menu', 24, 292, 480, 88, 'btn', 'Menu', { sub: 'pick something else' });
   b('here', 520, 292, 480, 88, 'btn', 'Bring it here', { sub: 'all of it, in front of you now' });
+  return out;
+}
+
+/**
+ * A song on its way: what's being done to it, how far it is, and the two ways out (wait, or cancel).
+ * c.prep: { title, artist, steps: [{ id, name, state: 'done'|'now'|'next', pct }], doing, pct (null: can't tell),
+ * left, failed, play (may be played now), auto (it starts by itself) }.
+ */
+function prepCard(c, b, out) {
+  const p = c.prep || {};
+  b('prepName', 24, 20, 976, 100, 'label', p.title || 'Untitled', { sub: p.artist || '', big: true });
+  const now = () => b('prep:now', 0, 0, 0, 0, 'btn', 'Play now', { sub: 'without splitting it' });
+  const line = (list) => {
+    const w = (976 - (list.length - 1) * 16) / list.length;
+    list.forEach((k, i) => Object.assign(k, { x: 24 + i * (w + 16), y: 448, w, h: 128 }));
+  };
+  if (p.failed) {
+    b('prepWhy', 24, 160, 976, 240, 'label', 'That didn’t work', { why: p.failed });
+    b('prep:retry', 0, 0, 0, 0, 'primary', 'Try again');
+    if (p.play) now();
+    b('prep:cancel', 0, 0, 0, 0, 'btn', 'Back to songs');
+    line(out.slice(2));
+    return out;
+  }
+  const steps = (p.steps || []).slice(0, 3);
+  const w = (976 - (steps.length - 1) * 12) / (steps.length || 1);
+  steps.forEach((s, i) => b(`step:${s.id}`, 24 + i * (w + 12), 132, w, 124, 'label', s.name || '', { step: s.state, pct: s.pct }));
+  const pct = p.pct == null ? null : Math.max(0, Math.min(1, p.pct));
+  b('prepBar', 24, 272, 976, 76, 'label', pct == null ? '' : `${Math.round(pct * 100)}%`, { meter: true, value: pct });
+  b('prepDoing', 24, 356, 976, 80, 'label', p.doing || '', { sub: p.left || '' });
+  const first = out.length;
+  b('prep:cancel', 0, 0, 0, 0, 'btn', 'Cancel');
+  if (p.play) now();
+  line(out.slice(first));
+  if (p.auto) b('prepWait', 24, 592, 976, 56, 'label', 'It starts by itself when it’s ready', { small: true, centre: true });
   return out;
 }
 

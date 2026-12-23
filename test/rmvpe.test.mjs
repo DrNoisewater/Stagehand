@@ -1,6 +1,6 @@
 // The singer reader add-on's own maths (the model itself is a download, not tested here).
 import assert from 'node:assert/strict';
-import { SR, resample, melBasis, logMel, decodeFrame } from '../src/renderer/js/rmvpe.js';
+import { SR, resample, melBasis, logMel, decodeFrame, heard, trackWithModel } from '../src/renderer/js/rmvpe.js';
 
 const nb = 513;
 const W = melBasis();
@@ -65,3 +65,20 @@ console.log('rmvpe: ok');
   assert.equal(got[5][1], 250, 'the second F on the second syllable');
 }
 console.log('singer line: ok');
+
+// 4.65: in a vocals stem, the stretches where nobody sings are skipped, never the ones where somebody does
+{
+  const x = new Float32Array(SR * 40);
+  for (let i = SR * 25; i < SR * 30; i++) x[i] = 0.4 * Math.sin((2 * Math.PI * 220 * i) / SR); // five seconds sung
+  const on = heard(x);
+  assert.equal(on[10 * 100], 0, 'the intro is skipped');
+  assert.ok(on.slice(25 * 100, 30 * 100).every((v) => v === 1), 'all that is sung is read');
+  assert.ok(heard(new Float32Array(SR * 5)).every((v) => v === 0), 'nothing sung: nothing to read');
+  const frames = async (stem) => {
+    let n = 0;
+    await trackWithModel(x, async (mel, w) => ((n += w), new Float32Array(w * 360)), null, { stem });
+    return n;
+  };
+  assert.ok((await frames(true)) < (await frames(false)) / 2, 'a mostly quiet stem takes less than half the reading');
+}
+console.log('quiet stretches: ok');

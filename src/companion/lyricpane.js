@@ -2,11 +2,12 @@
  * 4.61: the words in the headset, as they are on the PC (renderer/js/lyricstage.js): one line up front, the word being
  * sung gold at once with a bar running under it, the next line small below, three lights to count you in after a break.
  * lines: [[t, how long, text, joined to the next], …] for every line, already made ready by the PC (lyric-lines.js).
- * Drawn on a canvas, only when something changed.
+ *
+ * 4.65: a line is drawn once, in white, and the graphics chip colours it as it's sung and runs the bar (dress()). It was
+ * drawn again for every step of the bar, up to 40 times a second, and a picture that size stops the headset each time.
  */
 const LEAD = 3;
 const BREAK = 3.5;
-const STEPS = 12; // how finely the bar runs
 
 /** Which line shows at t (or -1), and how long until it starts: the same rules as lineAt in lyric-lines.js. Pure. */
 export function lineAt(lines, t) {
@@ -33,7 +34,30 @@ const textOf = (line) => line.map((w) => w[2] + (w[3] ? '' : ' ')).join('').trim
 
 export function createLyricPane({ g, c, t: tex }) {
   const F = 'Archivo, system-ui, sans-serif';
+  const BASE = 0.52; // the line's foot, from the top
   let sig = null;
+  let left = []; // where each syllable starts and ends, across the picture (0–1)
+  let right = [];
+  const sung = { value: { x: 0, y: 0, z: 0, w: 0 } }; // the word being sung: its start, the end of what's gold, how far the bar is, 1: there's one (x is where the words still to come begin otherwise)
+  const bar = { value: { x: 1 - (BASE + 30 / c.height), y: 1 - (BASE + 20 / c.height), z: 1 - 0.7, w: 0 } }; // the bar's foot and top, and the foot of this line
+  /** Has the material (a plain one with this picture on it) colour the line. Once, before it's first shown. */
+  function dress(material) {
+    material.onBeforeCompile = (sh) => {
+      sh.uniforms.sung = sung;
+      sh.uniforms.bar = bar;
+      sh.fragmentShader = `uniform vec4 sung; uniform vec4 bar;\n${sh.fragmentShader}`.replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        if (vMapUv.y > bar.z && vMapUv.y < 0.84) {
+          float on = sung.w * step(sung.x, vMapUv.x) * step(vMapUv.x, sung.y);
+          diffuseColor.rgb *= vMapUv.x < sung.x ? vec3(0.40, 0.44, 0.53) : mix(vec3(1.0), vec3(1.0, 0.565, 0.065), on);
+          float b = sung.w * step(sung.x, vMapUv.x) * step(vMapUv.x, sung.z) * step(bar.x, vMapUv.y) * step(vMapUv.y, bar.y);
+          diffuseColor = mix(diffuseColor, vec4(1.0, 0.565, 0.065, 1.0), b);
+        }`
+      );
+    };
+    return material;
+  }
   /** Every frame. Returns whether there's anything to show. */
   function update(lines, t) {
     const at = lineAt(lines, t);
@@ -42,17 +66,36 @@ export function createLyricPane({ g, c, t: tex }) {
       return false;
     }
     const line = lines[at.i];
-    // -1 to come, 0 … STEPS being sung, STEPS + 1 done
-    const fill = line.map((w) => (t < w[0] ? -1 : t >= w[0] + w[1] ? STEPS + 1 : Math.round(((t - w[0]) / w[1]) * STEPS)));
     const lights = at.rest ? Math.max(0, Math.min(3, Math.floor(LEAD - at.wait) + 1)) : 0;
-    const now = `${at.i}|${fill.join()}|${lights}`;
-    if (now === sig && update.of === lines) return true;
-    sig = now;
-    update.of = lines;
+    const now = `${at.i}|${lights}`;
+    if (now !== sig || update.of !== lines) {
+      sig = now;
+      update.of = lines;
+      paint(lines, at, line, lights);
+    }
+    // where the singer is: the last syllable that has begun, with the whole word it's in
+    let j = -1;
+    while (j + 1 < line.length && line[j + 1][0] <= t) j++;
+    const s = sung.value;
+    if (j < 0) s.x = s.y = s.z = s.w = 0;
+    else {
+      const w = line[j];
+      const over = t >= w[0] + w[1] && !(w[3] && j + 1 < line.length); // (said, and not only a part of a word)
+      let from = j;
+      while (from > 0 && line[from - 1][3]) from--;
+      s.x = over ? right[j] : left[from];
+      s.y = right[j];
+      s.z = left[j] + (right[j] - left[j]) * Math.max(0, Math.min(1, (t - w[0]) / Math.max(0.05, w[1])));
+      s.w = over ? 0 : 1;
+    }
+    return true;
+  }
+  /** A line, the next one and the lights, as they stand until the next line. */
+  function paint(lines, at, line, lights) {
     const W = c.width;
     const H = c.height;
     g.clearRect(0, 0, W, H);
-    const back = g.createRadialGradient(W / 2, H * 0.52, 10, W / 2, H * 0.52, W / 2);
+    const back = g.createRadialGradient(W / 2, H * BASE, 10, W / 2, H * BASE, W / 2);
     back.addColorStop(0, 'rgba(4,5,10,.72)');
     back.addColorStop(0.6, 'rgba(4,5,10,.42)');
     back.addColorStop(1, 'rgba(4,5,10,0)');
@@ -66,36 +109,27 @@ export function createLyricPane({ g, c, t: tex }) {
     const only = line.map((w) => g.measureText(w[2]).width);
     const all = wide.reduce((x, y) => x + y, 0);
     const k = Math.min(1, (W - 80) / all);
+    const x0 = W / 2 - (all * k) / 2;
+    left = [];
+    right = [];
     g.save();
-    g.translate(W / 2 - (all * k) / 2, H * 0.52);
+    g.translate(x0, H * BASE);
     g.scale(k, k);
+    g.lineWidth = 12;
+    g.strokeStyle = 'rgba(0,0,0,.75)';
+    g.fillStyle = '#ffffff';
     let x = 0;
-    for (let j = 0; j < line.length; ) {
-      // a whole word at a time: its syllables' bars stay until the word is done
-      let to = j;
-      while (line[to][3] && to + 1 < line.length) to++;
-      const on = fill[j] >= 0 && fill[to] <= STEPS;
-      for (; j <= to; j++) {
-        const f = fill[j];
-        const singing = f >= 0 && f <= STEPS;
-        g.lineWidth = 12;
-        g.strokeStyle = 'rgba(0,0,0,.75)';
-        g.strokeText(line[j][2], x, 0);
-        g.fillStyle = singing ? '#ffc648' : f < 0 ? '#ffffff' : on ? '#ffd98a' : '#aab1c0';
-        if (singing) {
-          // (the outline makes it bolder without moving its neighbours)
-          g.lineWidth = 3;
-          g.strokeStyle = '#ffc648';
-          g.strokeText(line[j][2], x, 0);
-        }
-        g.fillText(line[j][2], x, 0);
-        if (on && f > 0) {
-          g.fillStyle = '#ffc648';
-          g.fillRect(x, 20, (only[j] * Math.min(f, STEPS)) / STEPS, 10);
-        }
-        x += wide[j];
-      }
-    }
+    line.forEach((w, j) => {
+      g.strokeText(w[2], x, 0);
+      left.push((x0 + x * k) / W);
+      right.push((x0 + (x + only[j]) * k) / W);
+      x += wide[j];
+    });
+    x = 0;
+    line.forEach((w, j) => {
+      g.fillText(w[2], x, 0);
+      x += wide[j];
+    });
     g.restore();
     const next = lines[at.i + 1];
     const last = line[line.length - 1];
@@ -116,7 +150,6 @@ export function createLyricPane({ g, c, t: tex }) {
         g.fill();
       }
     tex.needsUpdate = true;
-    return true;
   }
-  return { update };
+  return { update, dress, sung };
 }

@@ -9,6 +9,7 @@ import './tuning.js';
 import { dropConsole } from './dropui.js';
 import { h, icon, esc, toast, showMenu, holdButton } from './ui.js';
 import { rig } from './rig.js';
+import { sound, setYou } from './soundlevels.js';
 import { api } from './api.js';
 import { slotGrid, playingSlot } from './slotgrid.js';
 import { tonelib, byId, useSlot, useTone, slotKeyWords, nowPlayingTone, saveTone, freeSlot, knobsOf, orderedGear, TYPE_GELS, TYPE_NAMES, shortGearName } from './tonelib.js';
@@ -27,6 +28,7 @@ const noteHost = h('div');
 const headHost = h('div.play-head');
 const slotsHost = h('section.slots', { 'aria-label': 'Tone slots' });
 const rigCard = h('section.card.rig-card', { 'aria-label': 'Rig' });
+let volumeSlider = null; // your level, kept in step with every other one
 const side = h('div.play-side');
 const tuner = createTuner();
 const drumsCard = h('section.card.tint.drums3', { 'aria-label': 'Drums and metronome', style: { '--gel': 'var(--gel-drums)' } });
@@ -266,7 +268,9 @@ function renderRig() {
     const v = name === 'gain' ? rig.knobs.gain ?? rig.tone.gain : rig.knobs[name];
     const input = h('input.glow-range', { type: 'range', min: '0', max: '1', step: '0.01', value: String(v ?? 0.5), 'aria-label': label, style: { '--g': gelc, '--p': `${Math.round((v ?? 0.5) * 100)}%` } });
     input.oninput = () => {
-      rig.setKnob(name, input.value);
+      // (your volume is the same one as everywhere else)
+      if (name === 'volume') setYou(input.value, 'guitar');
+      else rig.setKnob(name, input.value);
       input.style.setProperty('--p', `${Math.round(Number(input.value) * 100)}%`);
     };
     input.ondblclick = () => {
@@ -276,7 +280,15 @@ function renderRig() {
     return h('label', null, label, input);
   };
   rigCard.append(h('div.rig-sliders', null, slider('input', 'Input', '#6bd49a'), slider('fx', 'Effects', '#33c8e0'), slider('volume', 'Volume', '#ffb547')));
+  volumeSlider = rigCard.querySelector('.rig-sliders label:last-child input');
 }
+
+sound.addEventListener('change', () => {
+  const v = rig.knobs.volume ?? 0.7;
+  if (!volumeSlider || volumeSlider.value === String(v)) return;
+  volumeSlider.value = String(v);
+  volumeSlider.style.setProperty('--p', `${Math.round(v * 100)}%`);
+});
 
 /** After the first knob turn, show Save / Undo without rebuilding the knob being dragged. */
 function renderRigHeadOnly() {

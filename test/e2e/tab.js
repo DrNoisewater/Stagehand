@@ -133,16 +133,16 @@ const check = (cond, what) => {
   check(await page.evaluate(() => document.getElementById('app').classList.contains('tab-max')), 'song list hidden');
   await shot(page, 't4-maxed');
 
-  // Stems, then play along mutes the guitar stem
+  // Stems: your part is marked, and plays with the rest until you turn it off
   await page.click('.tab-foot button:has-text("Split stems")');
   await page.waitForSelector('.stem-chip', { timeout: 60000 });
   await wait(600);
-  const pa = await page.evaluate(() => [document.querySelector('.tab-toggle').getAttribute('aria-pressed'), document.querySelector('.stem-chip.yours .name') && document.querySelector('.stem-chip.yours .name').textContent]);
-  check(pa[0] === 'true' && pa[1] === 'Guitar', `play along: ${pa.join(', ')}`);
+  const pa = await page.evaluate(() => { const c = document.querySelector('.stem-chip.yours'); return c ? [c.querySelector('.name').textContent, c.querySelector('button').getAttribute('aria-pressed')] : []; });
+  check(pa[0] === 'Guitar' && pa[1] === 'false', `your part, not muted: ${pa.join(', ')}`);
   await page.click('.tab-parts .chip:has-text("Bass")');
   await wait(800);
   const pb = await page.evaluate(() => document.querySelector('.stem-chip.yours .name').textContent);
-  check(pb === 'Bass', `bass part mutes ${pb}`);
+  check(pb === 'Bass', `the bass part marks ${pb}`);
   check((await page.locator('.tab-foot .stem-vol').count()) >= 4, 'stem volume sliders in tab view');
   await shot(page, 't5-play-along');
   await page.click('.tab-parts .chip:has-text("Lead")');

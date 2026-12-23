@@ -77,7 +77,7 @@ module.exports = async ({ page, outDir, check, stemHold }) => {
   await page.waitForTimeout(300);
   check(/Stems ready/.test(await page.locator('[data-stem-btn]').textContent()), 'and says when its stems are ready');
   if (c) await send({ songId: c, state: 'none' });
-  // on the highway, Sound & settings follows the split too (it stalled at its first number)
+  // on the highway, the Sound panel follows the split too (it stalled at its first number)
   await send({ songId: a.id, state: 'none' });
   stemHold.add(a.id);
   await page.evaluate(async (id) => (await import('./js/actions.js')).playAlong(id), a.id);
@@ -85,22 +85,22 @@ module.exports = async ({ page, outDir, check, stemHold }) => {
   await page.waitForTimeout(1500);
   await send({ songId: a.id, state: 'running', progress: 0.3 });
   await page.waitForTimeout(200);
-  if (!(await page.locator('.highway .hw-mix-note[data-split]').count())) await page.locator('.highway .hw-set-btn').click();
+  if (!(await page.locator('.highway .hw-mixer').isVisible())) await page.locator('.highway .hw-mixer-chip').click();
   await page.waitForTimeout(500);
-  const m1 = await page.evaluate(() => { const n = document.querySelector('.highway .hw-mix-note[data-split]'); if (n) n.__mark = 1; return n ? n.textContent : ''; });
-  check(/30%/.test(m1), `the highway's Sound & settings shows the split: “${m1}”`);
+  const m1 = await page.evaluate(() => { const n = document.querySelector('.highway .snd-split[data-split]'); if (n) n.__mark = 1; return n ? n.textContent : ''; });
+  check(/30%/.test(m1), `the highway's Sound panel shows the split: “${m1}”`);
   await send({ songId: a.id, state: 'running', progress: 0.55 });
   await page.waitForTimeout(400);
-  const m2 = await page.evaluate(() => { const n = document.querySelector('.highway .hw-mix-note[data-split]'); return { text: n ? n.textContent : '', same: !!(n && n.__mark), bar: n && n.nextElementSibling ? n.nextElementSibling.firstChild.style.width : '' }; });
-  check(/55%/.test(m2.text) && m2.same && m2.bar === '55%', `and moves with it, in place (${JSON.stringify(m2)})`);
+  const m2 = await page.evaluate(() => { const n = document.querySelector('.highway .snd-split[data-split]'); return { text: n ? n.textContent : '', same: !!(n && n.__mark), bar: n ? n.querySelector('.meter-bar > i').style.transform : '' }; });
+  check(/55%/.test(m2.text) && m2.same && m2.bar === 'scaleX(0.55)', `and moves with it, in place (${JSON.stringify(m2)})`);
   await page.screenshot({ path: path.join(outDir, 'stems-highway-mix.png') });
   stemHold.delete(a.id);
   await send({ songId: a.id, state: 'ready' });
   let rows = 0;
   for (let i = 0; i < 40 && !rows; i++) {
     await page.waitForTimeout(250);
-    rows = await page.locator('.highway .hw-mix-row').count();
+    rows = await page.locator('.highway .hw-mixer .stem-row').count();
   }
-  check(rows > 0 && !(await page.locator('.highway .hw-mix-note[data-split]').count()), `when it finishes, the stems show up there (${rows} rows)`);
+  check(rows > 0 && !(await page.locator('.highway .snd-split[data-split]').count()), `when it finishes, the stems show up there (${rows} rows)`);
   check(!errs.length, `no errors on the page (${errs.join('; ')})`);
 };

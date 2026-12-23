@@ -237,7 +237,7 @@ module.exports = async ({ page, outDir, check, companion }) => {
   check(kept.v === 2 && Math.abs(kept.height - (-0.55 - 0.04)) < 1e-6 && kept.tilt === 17 && kept.hands === 'faint' && kept.guitar && kept.guitar.angle === 50, `the headset remembers its placement (${JSON.stringify(kept)})`);
   // the menu opens and closes, and the song list is there
   await q.evaluate(() => window.__companion.stage.menu.open('songs'));
-  const songRows = await q.evaluate(() => window.__companion.stage.menu.buttons().filter((b) => b.id.startsWith('song:')).length);
+  const songRows = await q.evaluate(() => window.__companion.stage.menu.buttons().filter((b) => b.list).length);
   check(songRows > 0, `the headset's menu lists songs (${songRows} on the first page)`);
   await shot(q, '8c-quest-menu');
   await q.evaluate(() => window.__companion.stage.menu.close());

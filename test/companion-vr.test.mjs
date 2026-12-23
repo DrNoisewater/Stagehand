@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { inSight, reel, loadPlace, DEFAULTS, OLD, LIMITS, nudge, nudgeGuitar, resetHighway, resetGuitar, highwayPoint, lookDown, fretDist, neckLayout, stringAcross } from '../src/companion/place.js';
-import { PANEL_W, PANEL_H, REACH, panelAt, menuModel, layout, hit, sortSongs, letterOf, jumpTo, clampTop, orderParts, partLabel, goTo, goBack, goHome, panelHeight, CARDS, W, H, ROWS, TABS } from '../src/companion/menu.js';
+import { PANEL_W, PANEL_H, REACH, panelAt, menuModel, layout, hit, sortSongs, letterOf, jumpTo, clampTop, orderParts, partLabel, goTo, goBack, goHome, panelHeight, listArea, CARDS, W, H, ROWS, TABS } from '../src/companion/menu.js';
 import { pretendHand, palmNormal, palmToward, pinching, joint, dist, JOINTS, BONES, INDEX_TIP, THUMB_TIP } from '../src/companion/handpose.js';
 
 test('the highway sits low: a glance down, not eye level', () => {
@@ -183,11 +183,14 @@ test('every menu page: buttons big enough for a finger, on the panel, not on top
   // 4.62: the cards that come up over everything else: setting the piano up, coming back to the song
   const mark = (o) => ({ ...piano, room: { state: 'mark', step: 'low', miss: null, busy: false, size: 88, share: 0, ...o } });
   const cards = [['mark', mark()], ['mark', mark({ step: 'high', miss: 'order' })], ['fit', { ...piano, room: { state: 'fit', share: 1 } }], ['steps', { ...piano, room: { state: 'fit', share: 1 } }], ['back', piano], ['back', { ...piano, linkLost: true }], ['check', { ...piano, room: { state: 'check', why: 'fingers', share: 0 } }]];
+  // a song on its way: how far it is, or that it can't tell yet, that it failed, or that it can be played now
+  const prep = { title: 'Made-up', artist: 'Testers', steps: [{ id: 'open', name: 'Opening the song', state: 'done', pct: 1 }, { id: 'stems', name: 'Splitting the song', state: 'now', pct: 0.4 }, { id: 'part', name: 'Your part', state: 'next', pct: null }], doing: 'Listening to the singer', pct: 0.4, left: 'about 2 min', failed: '', play: false, auto: true };
+  cards.push(['prep', { prep }], ['prep', { prep: { ...prep, steps: [], pct: null, left: '' } }], ['prep', { prep: { ...prep, failed: 'The computer ran out of room.' } }], ['prep', { prep: { ...prep, play: true } }], ['prep', { prep: { ...prep, play: true, failed: 'It stopped.' } }]);
   for (const [kind, more] of cards) pages.push([`card ${kind}`, { ...menuModel(), card: kind }, more]);
   for (const [name, m, more] of pages) {
     const btns = layout(m, ctx(more));
     const press = btns.filter((b) => !['label', 'value'].includes(b.kind));
-    assert.ok(press.length > (m.card ? 1 : 3), name);
+    assert.ok(press.length > (m.card === 'prep' ? 0 : m.card ? 1 : 3), name); // (waiting needs only Cancel)
     for (const b of btns) {
       assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.w <= W && b.y + b.h <= H, `${name} ${b.id} on the panel`);
       if (b.kind !== 'label' && b.kind !== 'value' && b.kind !== 'bar') assert.ok(Math.min(b.w, b.h) >= MIN, `${name} ${b.id} ${b.w}×${b.h} big enough`);
@@ -217,6 +220,42 @@ test('every menu page: buttons big enough for a finger, on the panel, not on top
   }
 });
 
+test('the waiting card: the steps, the bar, and only the buttons that make sense', () => {
+  const prep = { title: 'Made-up', artist: 'Testers', steps: [{ id: 'open', name: 'Opening the song', state: 'done', pct: 1 }, { id: 'stems', name: 'Splitting the song', state: 'now', pct: 0.4 }], doing: 'Listening to the singer', pct: 0.404, left: 'about 2 min', failed: '', play: false, auto: true };
+  const of = (more) => layout({ ...menuModel(), card: 'prep' }, { prep: { ...prep, ...more } });
+  const ids = (btns) => btns.filter((b) => b.kind === 'btn' || b.kind === 'primary').map((b) => b.id);
+  const normal = of();
+  assert.deepEqual(ids(normal), ['prep:cancel']);
+  assert.deepEqual(normal.filter((b) => b.step).map((b) => [b.id, b.step]), [['step:open', 'done'], ['step:stems', 'now']]);
+  assert.equal(normal.find((b) => b.meter).label, '40%');
+  assert.ok(normal.some((b) => b.label === 'It starts by itself when it’s ready'));
+  assert.equal(of({ auto: false }).some((b) => b.id === 'prepWait'), false, 'not promised for one the computer started');
+  const unknown = of({ pct: null, steps: [] }).find((b) => b.meter);
+  assert.deepEqual([unknown.value, unknown.label], [null, '']);
+  assert.deepEqual(ids(of({ play: true })), ['prep:cancel', 'prep:now']);
+  const failed = of({ failed: 'The computer ran out of room.' });
+  assert.deepEqual(ids(failed), ['prep:retry', 'prep:cancel']);
+  assert.equal(failed.find((b) => b.id === 'prep:cancel').label, 'Back to songs');
+  assert.equal(failed.some((b) => b.meter || b.step), false);
+  assert.equal(panelHeight({ card: 'prep' }), CARDS.prep);
+  assert.equal(listArea({ ...menuModel(), card: 'prep' }), null);
+});
+
+test('the song list: whole rows play, and it can rest between two songs', () => {
+  const c = ctx();
+  const m = menuModel();
+  assert.equal(layout(m, c).some((b) => b.id === 'up' || b.id === 'down'), false, 'no arrow buttons');
+  m.top = 2.5;
+  const rows = layout(m, c).filter((b) => b.kind === 'row');
+  const a = listArea(m);
+  assert.equal(rows.length, ROWS + 1);
+  assert.equal(rows[0].id, `go:${c.list[2].id}`);
+  assert.ok(rows[0].y === a.y && rows[0].h < a.h, 'the first one cut at the top of the list');
+  for (const r of rows) assert.ok(r.y >= a.y && r.y + r.h <= a.y + a.rows * a.pitch && r.w > 900);
+  assert.equal(listArea({ ...m, letters: true }), null);
+  assert.equal(listArea({ ...m, tab: 'play' }), null);
+});
+
 test('the menu: songs page scrolls, things that can’t work are dimmed, Leave VR asks twice', () => {
   const c = ctx();
   const m = menuModel();
@@ -225,8 +264,8 @@ test('the menu: songs page scrolls, things that can’t work are dimmed, Leave V
   m.top = 20;
   rows = layout(m, c).filter((b) => b.kind === 'row');
   assert.equal(rows.length, ROWS, 'the last page stays full');
-  assert.equal(rows[0].id, `song:${c.list[23 - ROWS].id}`);
-  assert.equal(rows[ROWS - 1].id, `song:${c.list[22].id}`);
+  assert.equal(rows[0].id, `go:${c.list[23 - ROWS].id}`);
+  assert.equal(rows[ROWS - 1].id, `go:${c.list[22].id}`);
   // no room view in this browser: dimmed, and a press does nothing
   const v = layout({ ...menuModel(), tab: 'view' }, ctx({ canPassthrough: false }));
   const on = v.find((b) => b.id === 'pass:on');

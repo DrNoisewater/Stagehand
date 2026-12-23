@@ -28,7 +28,7 @@ export function modesHtml(s) {
 }
 
 /** Plays a song on an instrument, which becomes your choice; or says why it can't and offers a better version. */
-export function runMode(id, k) {
+export function runMode(id, k, how) {
   const s = state.songs.get(id);
   if (!s) return;
   if (k === 'sing') (setPick({ v: true }), (k = picked().i)); // (older callers)
@@ -44,7 +44,7 @@ export function runMode(id, k) {
   }
   setPick({ i: k });
   setSelection([id], { anchor: id, focus: id });
-  return actions.playAlong(id);
+  return actions.playAlong(id, how);
 }
 /** Plays a song on what you last picked. */
 export const runPicked = (id) => runMode(id, picked().i);

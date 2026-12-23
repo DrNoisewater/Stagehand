@@ -185,12 +185,9 @@ const speedSeg = h('div.gseg.np-speed', { role: 'group', 'aria-label': 'Practice
 const recBtn = h('button.btn.soft.np-rec', { type: 'button', title: 'Record what you play (your guitar, through your tone)' });
 const foot = h('div.np-foot', null, transport, scrub, h('span.np-label', { text: 'Speed' }), speedSeg, recBtn);
 
-// kept for the Mix panel
-const modeSeg = h('div.gseg', { role: 'group', 'aria-label': 'What you hear' });
 const mixModeBtn = h('button', { type: 'button', text: 'Original mix', title: 'Hear the original song (M)' });
 const stemModeBtn = h('button', { type: 'button', text: 'Stems', title: 'Hear the stems, with your mix (M)', disabled: true });
-modeSeg.append(mixModeBtn, stemModeBtn);
-const volIcon = h('button.icon-btn', { type: 'button', title: 'Mute the song', html: icon('volume') });
+// the song's level: not on screen itself, every slider for it (soundlevels.js) goes through this one
 const vol = h('input.glow-range', { type: 'range', min: '0', max: '1', step: '0.001', value: String(engine.master), 'aria-label': 'Song level' });
 const spectrum = h('canvas.spectrum', { 'aria-hidden': 'true', hidden: true });
 
@@ -208,27 +205,13 @@ playBtn.onclick = () => toggle();
 loopBtn.onclick = () => toggleSectionLoop();
 mixModeBtn.onclick = () => setMode('mix');
 stemModeBtn.onclick = () => setMode('stems');
-let preMute = null;
 vol.addEventListener('input', () => {
   engine.setMaster(Number(vol.value));
   mixer.master = Number(vol.value);
-  preMute = null;
   vol.style.setProperty('--p', `${Math.round(Number(vol.value) * 100)}%`);
-  volIcon.innerHTML = icon(Number(vol.value) > 0 ? 'volume' : 'volumeOff');
   saveMixer();
   rememberMix({ song: Number(vol.value) });
 });
-volIcon.onclick = () => {
-  if (preMute === null) {
-    preMute = Number(vol.value) || 0.85;
-    vol.value = '0';
-  } else {
-    vol.value = String(preMute);
-    preMute = null;
-  }
-  vol.dispatchEvent(new Event('input'));
-};
-
 function paintFader(input, value, max, color) {
   input.style.setProperty('--pct', `${(value / max) * 100}%`);
   input.style.setProperty('--fill', color);
@@ -807,7 +790,7 @@ function setPhase(phase) {
 }
 
 export function loadInfo() {
-  return { phase: S.phase || (S.song ? 'ready' : 'none'), song: S.song, error: S.error, code: S.errorCode || null, note: S.loadNote || '', prev: S.prevSong, waitId: S.waitPlay, waiting: S.waitPlay ? S.waitStatus || S.status || { state: 'queued' } : null };
+  return { phase: S.phase || (S.song ? 'ready' : 'none'), song: S.song, error: S.error, code: S.errorCode || null, note: S.loadNote || '', prev: S.prevSong, waitId: S.waitPlay, waiting: S.waitPlay ? S.waitStatus || S.status || { state: 'queued' } : null, split: !!S.willSplit, prep: !!S.prep, deciding: !!S.deciding, starts: !!(S.waitPlay && S.autoplay) || (!!S.wantStart && S.wantStart === S.token), cancelled: !!S.cancelled };
 }
 
 // 4.11: finding a song's audio in Rocksmith's folder can take a moment the first time: say so
@@ -830,9 +813,52 @@ export async function findGameThenRetry() {
   if (await pickGameFolder()) return retry();
 }
 
-/** Open the song again from the start (after it failed). */
-export function retry() {
-  if (S.song) return load(S.song, { autoplay: S.autoplay !== false });
+/** Open the song again from the start (after it failed, or after Cancel). */
+export function retry({ autoplay = S.autoplay !== false, prep = S.prep } = {}) {
+  if (S.song) return load(S.song, { autoplay, prep });
+}
+
+// 4.65: one gate for every start. The piano's part may still be being written when the stems come in: the song used to
+// play for a moment and then stop for it. Now it's asked first, and starts once, when nothing holds it any more.
+// { held(): the song has to wait; wants(id): this song needs its stems first, however it was opened }
+let gate = null;
+export const setGate = (g) => (gate = g);
+const held = () => !!(gate && gate.held());
+/** Starts the song, or remembers to as soon as it may. */
+function start() {
+  if (engine.playing) return undefined;
+  S.cancelled = false; // (asked for again)
+  if (held()) {
+    S.wantStart = S.token;
+    emit('stage-phase');
+    return undefined;
+  }
+  S.wantStart = 0;
+  return engine.play();
+}
+/** What held the song is done: it starts, if it was going to. */
+export function go() {
+  if (S.wantStart && S.wantStart === S.token && S.phase === 'ready' && !held()) return start();
+}
+/** It isn't going to start by itself any more. */
+export function stay() {
+  S.wantStart = 0;
+}
+/** Resolves once it's known whether the open song is split first (a part begun before that was written twice). */
+export const decided = () => S.decided;
+/**
+ * Cancel: nothing starts, and a split this song asked for is called off (one that was in line already stays there).
+ * The song stays open; picking it again starts over.
+ */
+export async function cancelWait() {
+  S.cancelled = true;
+  S.autoplay = false;
+  S.wantStart = 0;
+  const id = S.song && S.askedSplit ? S.song.id : null;
+  S.askedSplit = false;
+  stopWaiting();
+  emit('stage-phase');
+  if (id) await api.stems.cancel(id).catch(() => {});
 }
 
 /** Back to the song you had before a new one failed to open. */
@@ -842,12 +868,26 @@ export function backToPrevious() {
 
 /** Stop waiting for the stems and play the full mix now. */
 export function playNow() {
+  S.wantStart = 0;
+  S.cancelled = false;
   stopWaiting();
   if (S.phase === 'ready' && !engine.playing) engine.play();
 }
 
-export async function load(song, { autoplay = true, at = 0, loop = null, quiet = false } = {}) {
+/** prep: make everything ready as if it were about to play (split it first), but leave starting it to somebody else (the headset counts you in). */
+export async function load(song, { autoplay = true, prep = false, at = 0, loop = null, quiet = false } = {}) {
   const token = ++S.token;
+  if (S.decide) S.decide(); // (whoever waited to hear about the last song)
+  S.deciding = true;
+  S.decided = new Promise((r) => (S.decide = r));
+  const known = S.decide;
+  const decide = () => {
+    if (token === S.token) S.deciding = false;
+    known();
+  };
+  S.prep = prep;
+  S.wantStart = 0;
+  S.cancelled = S.askedSplit = S.willSplit = false;
   S.borrowed = false;
   // the old song leaves the player now: it can't keep playing under the new title
   engine.unloadAll();
@@ -892,6 +932,7 @@ export async function load(song, { autoplay = true, at = 0, loop = null, quiet =
       if (err.code === 'NEED_VGMSTREAM') {
         if (token !== S.token) return;
         S.error = 'The song audio decoder isn’t installed yet.';
+        decide();
         setPhase('error');
         return showDecoderPrompt(song, autoplay);
       }
@@ -930,14 +971,17 @@ export async function load(song, { autoplay = true, at = 0, loop = null, quiet =
     playBtn.disabled = false;
     setPhase('ready');
     emit('stage-loaded');
-    if (autoplay) {
+    if ((autoplay || prep || (gate && gate.wants(song.id))) && !S.cancelled) {
       // with stems on the way, start once they're in, so the mix doesn't change under you
       const wait = await stemsFirst(song, token);
       // (an older song still finishing up must never press play on the new one)
       if (token !== S.token) return;
-      if (wait) startWaiting(token);
-      else await engine.play();
+      S.willSplit = wait && (S.waitStatus || {}).state !== 'ready';
+      if (wait && !S.cancelled) startWaiting(token);
+      decide();
+      if (!wait && S.autoplay) await start();
     }
+    decide();
     if (!quiet)
       api.songs
         .played(song.id)
@@ -946,6 +990,7 @@ export async function load(song, { autoplay = true, at = 0, loop = null, quiet =
     requestDraw();
     await loadStems(token);
   } catch (err) {
+    decide();
     if (token !== S.token) return;
     stopWaiting();
     S.error = err.message;
@@ -1046,11 +1091,11 @@ async function loadStems(token, { switchMode = true } = {}) {
     requestDraw();
     if (S.waitPlay === token) {
       stopWaiting();
-      await engine.play();
+      if (S.autoplay) await start();
     }
     return;
   }
-  if (st.state === 'none' && !noStems(song) && state.settings && state.settings.stems.auto && (await actions.engineReady())) {
+  if (st.state === 'none' && !S.cancelled && !noStems(song) && state.settings && state.settings.stems.auto && (await actions.engineReady())) {
     await actions.requestStems([song.id]);
     await api.stems.prioritize(song.id).catch(() => {});
     S.status = state.stems.get(song.id) || st;
@@ -1238,6 +1283,7 @@ async function stemsFirst(song, token) {
   }
   if (st.state === 'ready') return (S.waitStatus = st), true;
   if (st.state === 'none' && state.engine && state.engine.installed && (await actions.engineReady())) {
+    S.askedSplit = true;
     await actions.requestStems([song.id]);
     await api.stems.prioritize(song.id, { now: true }).catch(() => {});
     const st2 = state.stems.get(song.id);
@@ -1338,6 +1384,7 @@ function renderWaiting(st) {
 
 export function toggle() {
   if (!S.song || playBtn.disabled) return;
+  if (!engine.playing && held()) return void start(); // (its piano part is still being written: it starts when that's done)
   if (S.waitPlay) {
     // you pressed play while waiting for the stems: play the full mix now
     stopWaiting();
@@ -1449,7 +1496,7 @@ on('stems-update', (u) => {
     else {
       // split failed or was cancelled: play the full mix
       stopWaiting();
-      engine.play();
+      if (S.autoplay) start();
     }
   }
   // (load() may already be loading them: don't load twice)
@@ -1593,10 +1640,15 @@ function makeHighway() {
       stemStatus: () => S.status,
       loadInfo: () => loadInfo(),
       stemsStep: (st) => stemsStep(st),
-      retry: () => retry(),
+      retry: (o) => retry(o),
       backToPrevious: () => backToPrevious(),
       findGameThenRetry: () => findGameThenRetry(),
       playNow: () => playNow(),
+      setGate: (g) => setGate(g),
+      go: () => go(),
+      stay: () => stay(),
+      decided: () => decided(),
+      cancelWait: () => cancelWait(),
       requestStems: () => S.song && actions.requestStems([S.song.id]).then(() => api.stems.prioritize(S.song.id).catch(() => {})),
       borrowPlayer: () => borrowPlayer(),
       giveBack: (snap) => giveBack(snap),
@@ -1616,7 +1668,7 @@ export function highwayOpen() {
 hwBtn.onclick = () => openHighway();
 
 // ------------------------------------------- for the Now playing panel --
-export const hosts = { panel, partChips, guitarPill, scoreLine, recBtn, speedSeg, modeSeg, vol, volIcon };
+export const hosts = { panel, partChips, guitarPill, scoreLine, recBtn, speedSeg, vol };
 export function stems() {
   return S.stems;
 }

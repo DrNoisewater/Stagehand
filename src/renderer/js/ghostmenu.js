@@ -1,6 +1,6 @@
 /**
  * 4.61: the ghost menu. With the settings panel closed, a mouse on its way towards it brings up a light,
- * see-through strip at the right edge with what you reach for most: the song's volume, your guitar's
+ * see-through strip at the right edge with what you reach for most: the song's volume, your own
  * volume, your part in the song on or off, the speed, and the whole menu. It turns solid when the
  * pointer gets there and fades away when the pointer goes elsewhere.
  *
@@ -70,7 +70,7 @@ export function headingFor(p, r) {
 }
 
 /**
- * on: { songLevel, setSong, yours (→ what you play: "Your guitar"), yourLevel, setYours, muted, setMuted, canMute,
+ * on: { songLevel, setSong, songMuted, muteSong, yours (→ what you play: "Your guitar"), yourLevel, setYours, muted, setMuted,
  *       part (→ { label, on } or null), flipPart, speed, openSpeed(anchor), openMenu, levels(out: [song, you] 0..1),
  *       allowed(look), below (px) }
  */
@@ -82,19 +82,19 @@ export function createGhostMenu(root, on) {
   let clickAt = -1e9;
   const path = newPath();
 
-  function fader(id, name, color, get, set, mute = null) { // mute: { get, set, can } when it has a mute of its own
+  function fader(id, name, color, get, set, mute) { // mute: { get, set }
     const fill = h('i.hw-ghost-fill');
     const live = h('i.hw-ghost-live');
     const ic = h('button.hw-ghost-ic', { type: 'button', tabindex: '-1' });
     const el = h(`div.hw-ghost-fader.${id}`, { role: 'slider', tabindex: '-1', 'aria-label': name(), 'aria-valuemin': '0', 'aria-valuemax': '100', style: { '--gel': color } }, live, fill, ic);
-    const f = { el, last: '', lv: 0, was: 0 };
+    const f = { el, last: '', lv: 0 };
     const to = (v) => {
       set(Math.max(0, Math.min(1, v)));
       f.paint();
     };
     f.paint = () => {
       const v = Math.max(0, Math.min(1, get()));
-      const off = v <= 0.01 || !!(mute && mute.get());
+      const off = mute.get();
       const label = name();
       const key = `${Math.round(v * 200)}|${off}|${label}`;
       if (key === f.last) return;
@@ -106,7 +106,7 @@ export function createGhostMenu(root, on) {
       el.title = off ? `${label}: silent` : `${label}: ${Math.round(v * 100)}%`;
       ic.title = off ? 'Turn it back on' : 'Silence it';
       ic.setAttribute('aria-label', ic.title);
-      ic.innerHTML = off ? icon('volumeOff') : label === 'Your piano' ? PIANO_IC : id === 'you' ? GUITAR_IC : icon('music');
+      ic.innerHTML = off ? icon('volumeOff') : label === 'Your piano' ? PIANO_IC : label === 'Your voice' ? icon('mic') : id === 'you' ? GUITAR_IC : icon('music');
     };
     // up or right is more, as on every knob; the wheel too. A click on the strip itself goes there.
     let v0 = 0;
@@ -119,7 +119,6 @@ export function createGhostMenu(root, on) {
         dragging++;
       },
       move: (px) => {
-        if (px > 0 && mute && mute.get()) mute.set(false);
         v0 = Math.max(0, Math.min(1, v0 + px / 150));
         to(v0);
       },
@@ -132,23 +131,16 @@ export function createGhostMenu(root, on) {
     });
     el.addEventListener('wheel', (e) => { e.preventDefault(); to(get() - Math.sign(e.deltaY) * (e.shiftKey ? 0.01 : 0.03)); care(LEAVE_MS); }, { passive: false });
     ic.onclick = () => {
-      if (el.classList.contains('silent')) {
-        if (mute && mute.get()) mute.set(false);
-        if (get() <= 0.01) to(f.was || 0.8);
-      } else if (mute && mute.can()) mute.set(true);
-      else {
-        f.was = get();
-        to(0);
-      }
+      mute.set(!el.classList.contains('silent'));
       f.last = '';
       f.paint();
     };
     return f;
   }
 
-  const song = fader('master', () => 'Song volume', '#ffb547', on.songLevel, on.setSong);
-  // the same mute as the top bar's guitar button (the piano has none: its volume goes to 0)
-  const you = fader('you', on.yours, '#ff6b3d', on.yourLevel, on.setYours, { get: on.muted, set: on.setMuted, can: on.canMute });
+  const song = fader('master', () => 'Song volume', '#ffb547', on.songLevel, on.setSong, { get: on.songMuted, set: on.muteSong });
+  // the same level and mute as the Sound panel
+  const you = fader('you', on.yours, '#ff6b3d', on.yourLevel, on.setYours, { get: on.muted, set: on.setMuted });
   const part = h('button.hw-ghost-btn.part', { type: 'button', tabindex: '-1' });
   const speed = h('button.hw-ghost-btn.speed', { type: 'button', tabindex: '-1', title: 'Practice speed' });
   const all = h('button.hw-ghost-btn.all', { type: 'button', tabindex: '-1', title: 'Open Sound & settings', 'aria-label': 'Open Sound and settings', html: icon('sliders') });

@@ -100,7 +100,6 @@ export function createTabView(host, stage) {
   // ---------------------------------------------------------------- DOM --
   const bar = h('div.tab-bar');
   const partsBox = h('div.tab-parts', { role: 'group', 'aria-label': 'Part' });
-  const playAlongBtn = h('button.tab-toggle', { type: 'button' });
   const optBtn = h('button.icon-btn', { type: 'button', title: 'Tab options', 'aria-label': 'Tab options', html: icon('sliders') });
   const zOut = h('button.icon-btn', { type: 'button', title: 'Zoom out (-)', 'aria-label': 'Zoom out', html: icon('zoomOut') });
   const zIn = h('button.icon-btn', { type: 'button', title: 'Zoom in (+)', 'aria-label': 'Zoom in', html: icon('zoomIn') });
@@ -250,15 +249,6 @@ export function createTabView(host, stage) {
     renderPanel();
     renderBar();
   };
-  playAlongBtn.onclick = () => {
-    if (!stage.stems().length) return;
-    prefs.playAlong = !prefs.playAlong;
-    savePrefs();
-    applyPlayAlong();
-    renderBar();
-    renderFoot();
-  };
-
   function setPref(k, v) {
     prefs[k] = v;
     savePrefs();
@@ -927,12 +917,6 @@ export function createTabView(host, stage) {
       b.onclick = () => !on && loadPart(p.id);
       partsBox.append(b);
     }
-    const hasStems = stage.stems().length > 0;
-    const inst = instrument();
-    playAlongBtn.disabled = !hasStems || !V.tab;
-    playAlongBtn.setAttribute('aria-pressed', String(hasStems && prefs.playAlong));
-    playAlongBtn.title = hasStems ? `Mute the ${inst} in the song so you can play it yourself` : 'Split stems first, so Stagehand can take your part out of the song';
-    playAlongBtn.innerHTML = `<span class="sw"><i></i></span>Play along<span class="sub">${hasStems ? (prefs.playAlong ? `${inst} muted` : `hear the ${inst}`) : 'needs stems'}</span>`;
     maxBtn.innerHTML = icon(prefs.maxed ? 'chevron' : 'fit');
     maxBtn.title = prefs.maxed ? 'Show the song list again' : 'Hide the song list (more room for the tab)';
     maxBtn.setAttribute('aria-label', maxBtn.title);
@@ -960,18 +944,13 @@ export function createTabView(host, stage) {
     const inst = instrument();
     for (const name of stems) {
       const t = stage.engine.tracks[stage.trackIndex(name)];
-      const yours = prefs.playAlong && name === inst;
-      const muted = yours || (t && t.muted);
+      const yours = name === inst; // (your part plays with the rest until you turn it off)
+      const muted = !!(t && t.muted);
       const chip = h(`div.stem-chip${muted ? '.muted' : ''}${yours ? '.yours' : ''}`);
       chip.style.setProperty('--gel', stage.gel(name));
-      const m = h('button', { type: 'button', text: 'M', title: yours ? 'Muted for play-along' : t && t.muted ? `Unmute ${stage.label(name)}` : `Mute ${stage.label(name)}`, 'aria-pressed': String(!!muted) });
+      const m = h('button', { type: 'button', text: 'M', title: muted ? `Unmute ${stage.label(name)}` : `Mute ${stage.label(name)}`, 'aria-pressed': String(!!muted) });
       m.onclick = () => {
-        if (yours) {
-          prefs.playAlong = false;
-          savePrefs();
-          applyPlayAlong();
-          renderBar();
-        } else stage.setStem(name, { muted: !(t && t.muted) });
+        stage.setStem(name, { muted: !muted });
         renderFoot();
       };
       const s = h('button', { type: 'button', text: 'S', title: `Solo ${stage.label(name)}`, 'aria-pressed': String(!!(t && t.solo)) });

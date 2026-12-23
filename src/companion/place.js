@@ -18,6 +18,7 @@ export const DEFAULTS = Object.freeze({
   offset: 0, // ms: notes sooner (-) or later (+), for the headset's own delay
   hands: 'dim', // your hands while a song plays: bright, dim or faint
   passthrough: false,
+  scene: 'stage', // 4.65: with your room hidden: the stage with its lights down, or just the dark
   board: 'lean', // 4.58: how far the piano's falling notes lean back: up, steep, lean (a low slope) or flat
   fall: 'normal', // 4.63.1: how fast they come at you: slow, normal or fast
   guitar: Object.freeze({ on: true, x: -0.34, y: -0.5, z: -0.24, angle: 55 }),
@@ -76,6 +77,7 @@ export function loadPlace(text) {
     for (const k of ['height', 'dist', 'tilt', 'size']) p[k] = clamp(num(o[k], DEFAULTS[k]), LIMITS[k]);
     if (HANDS.includes(o.hands)) p.hands = o.hands;
     p.passthrough = !!o.passthrough;
+    if (o.scene === 'dark') p.scene = 'dark';
     if (BOARDS.includes(o.board)) p.board = o.board;
     if (FALL.includes(o.fall)) p.fall = o.fall;
     const g = o.guitar && typeof o.guitar === 'object' ? o.guitar : {};

@@ -24,11 +24,10 @@ export async function pane(el, setting) {
     if (rig.outputWarning) el.append(h('div.play-note', { text: rig.outputWarning, style: { margin: '6px 0' } }));
 
     const inSel = h('select.input', { 'aria-label': 'Input' });
-    const outSel = h('select.input', { 'aria-label': 'Output' });
     inSel.append(h('option', { value: '', text: 'Finding inputs…' }));
     const inRow = setting('Input', 'Your Rocksmith Real Tone Cable is picked automatically. Choose another input here if you use an audio interface.', inSel);
-    const outRow = setting('Output', 'Where your guitar and the song come out (speakers or headphones).', outSel);
-    outRow.hidden = true;
+    const { speakerLink } = await import('./outputs.js');
+    const outRow = setting('Output', 'Where your guitar and the song come out (speakers or headphones).', speakerLink(() => draw()));
     el.append(inRow, outRow);
     rig
       .devices()
@@ -36,14 +35,6 @@ export async function pane(el, setting) {
         inSel.innerHTML = '';
         inSel.append(h('option', { value: '', text: 'The Rocksmith cable (automatic)' }));
         for (const d of list) inSel.append(h('option', { value: d.id, text: d.rocksmith ? `${d.label} (Rocksmith cable)` : d.label, selected: d.id === rig.deviceId ? true : null }));
-        const outs = list.outputs || [];
-        if (outs.length) {
-          outSel.innerHTML = '';
-          const def = outs.find((o) => o.isDefault);
-          outSel.append(h('option', { value: '', text: def ? `Windows default (${def.label})` : 'Windows default' }));
-          for (const d of outs) outSel.append(h('option', { value: d.id, text: d.label, selected: d.id === rig.outputId ? true : null }));
-          outRow.hidden = false;
-        }
       })
       .catch(() => {
         inSel.innerHTML = '';
@@ -51,10 +42,6 @@ export async function pane(el, setting) {
       });
     inSel.onchange = async () => {
       await rig.setDevice(inSel.value);
-      draw();
-    };
-    outSel.onchange = async () => {
-      await rig.setOutput(outSel.value);
       draw();
     };
 
@@ -206,10 +193,9 @@ function pianoSoundSetting(setting) {
   const pick = h('select.input', { 'aria-label': 'Piano sound' });
   const group = (label, list) => h('optgroup', { label }, list.map(([id, name]) => h('option', { value: id, text: name, selected: id === pianoSound.voice ? true : null })));
   pick.append(...SOUND_GROUPS.map(([g, label]) => group(label, SOUNDS.filter((x) => x[2] === g))));
-  const vol = h('input.glow-range', { type: 'range', min: '0', max: '1', step: '0.05', value: String(pianoSound.volume), 'aria-label': 'Piano volume', style: { '--g': '#33d6f0', '--p': `${Math.round(pianoSound.volume * 100)}%` } });
   const hear = h('button.btn.small.soft', { type: 'button', text: 'Hear it' });
   const paint = () => {
-    pick.disabled = vol.disabled = !pianoSound.on;
+    pick.disabled = !pianoSound.on;
   };
   from.onchange = async () => {
     const ok = await pianoSound.setOn(from.value === 'stagehand');
@@ -217,13 +203,9 @@ function pianoSoundSetting(setting) {
     if (from.value === 'stagehand') toast(ok ? { title: 'Stagehand plays your piano', message: 'Turn the piano’s own volume down so you hear only this.' } : { title: 'No keyboard yet', message: keyboard.error || 'Plug the piano in by USB and turn it on. The sound starts when it’s found.', kind: 'err' });
   };
   pick.onchange = () => pianoSound.setVoice(pick.value);
-  vol.oninput = () => {
-    pianoSound.setVolume(Number(vol.value));
-    vol.style.setProperty('--p', `${Math.round(Number(vol.value) * 100)}%`);
-  };
   hear.onclick = () => pianoSound.demo();
   paint();
-  return setting('Piano sound', 'Who makes the sound when you play your piano. Pick Stagehand to play it as a grand piano, an organ, a trumpet and more (or a fart). Turn the piano’s own volume down, or plug headphones into the PC.', from, pick, vol, hear);
+  return setting('Piano sound', 'Who makes the sound when you play your piano. Pick Stagehand to play it as a grand piano, an organ, a trumpet and more (or a fart). Turn the piano’s own volume down, or plug headphones into the PC.', from, pick, hear);
 }
 
 /** Piano: the keyboard plugged in by USB. Pressing keys here lights them up, to check it's connected. */

@@ -119,38 +119,37 @@ const check = (cond, what) => {
   await wait(1500);
   await shot(page, 'h5-lead-6s');
 
-  // Song mix: split stems from the highway, then turn one off and set a volume
-  await page.click('.hw-top button:has-text("Mix")');
-  await page.click('.hw-mix button:has-text("Split stems")');
-  await page.waitForFunction(() => document.querySelectorAll('.hw-mix-row').length >= 4, null, { timeout: 60000 });
+  // Sound: split stems from the highway, then turn one off and set a volume
+  await page.click('.hw-mixer-chip');
+  await page.click('.hw-mixer .snd-split button:has-text("Split stems")');
+  await page.waitForFunction(() => document.querySelectorAll('.hw-mixer .stem-row').length >= 4, null, { timeout: 60000 });
   await wait(600);
-  const rows = await page.locator('.hw-mix-row .name').allTextContents();
-  check(rows.length >= 4, `mix rows: ${rows.join(', ')}`);
-  const yours = await page.evaluate(() => [...document.querySelectorAll('.hw-mix-row')].filter((r) => r.querySelector('.you')).map((r) => r.querySelector('.name').textContent));
-  check(yours.length === 1 && yours[0] === 'Guitar', `play along takes out: ${yours}`);
-  await page.click('.hw-mix-row:has-text("Drums") .hw-mix-on');
+  const rows = await page.locator('.hw-mixer .stem-row .sn b').allTextContents();
+  check(rows.length >= 4, `song parts: ${rows.join(', ')}`);
+  const yours = await page.locator('.hw-mixer .stem-row:has(.tag) .sn b').allTextContents();
+  check(yours.length === 1 && yours[0] === 'Guitar' && rows[0] === 'Guitar', `your part is marked, and first: ${yours}`);
+  await page.click('.hw-mixer .stem-row:has-text("Drums") .switch');
   await wait(300);
-  const drumsOff = await page.getAttribute('.hw-mix-row:has-text("Drums") .hw-mix-on', 'aria-checked');
-  check(drumsOff === 'false', 'drums turned off');
-  const vol = page.locator('.hw-mix-row:has-text("Vocals") .stem-vol');
+  const drumsOn = await page.getAttribute('.hw-mixer .stem-row:has-text("Drums") .switch', 'aria-pressed');
+  check(drumsOn === 'false', 'drums turned off');
+  const vol = page.locator('.hw-mixer .stem-row:has-text("Vocals") input[type=range]');
   await vol.focus();
   await vol.evaluate((el) => {
     el.value = '0.3';
     el.dispatchEvent(new Event('input', { bubbles: true }));
   });
   await wait(300);
-  const v = await page.evaluate(async () => {
-    const st = await import('./js/stage.js');
-    void st;
-    return document.querySelector('.hw-mix-row:has(.name) .stem-vol') && [...document.querySelectorAll('.hw-mix-row')].find((r) => r.querySelector('.name').textContent === 'Vocals').querySelector('.stem-vol').value;
-  });
+  const v = await vol.inputValue();
   check(v === '0.3', `vocals volume set to ${v}`);
   await shot(page, 'h6-mix');
-  await page.click('.hw-mix-row:has-text("Drums") .hw-mix-on');
+  await page.click('.hw-mixer .stem-row:has-text("Drums") .switch');
+  await page.click('.hw-mixer .mx-x');
+  if (await page.evaluate(() => document.querySelector('.hw-dock').classList.contains('collapsed'))) await page.click('.hw-set-btn');
+  await wait(500);
   await page.click('.hw-set-btn');
   await wait(500);
   const box = await page.evaluate(() => [document.querySelector('.hw-dock').classList.contains('collapsed'), Math.round(document.querySelector('.hw-mix').getBoundingClientRect().left), window.innerWidth, getComputedStyle(document.querySelector('.hw-dock')).visibility]);
-  check(box[0] && box[1] >= box[2] - 2 && box[3] === 'hidden', `mix tucks away off the right edge (${box.join(', ')})`);
+  check(box[0] && box[1] >= box[2] - 2 && box[3] === 'hidden', `settings tuck away off the right edge (${box.join(', ')})`);
   await shot(page, 'h6b-mix-collapsed');
 
   // Every tone, on the bass part too

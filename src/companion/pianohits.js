@@ -8,6 +8,7 @@
 export const EARLY = 0.12; // seconds, as on the PC (KeysJudge)
 export const LATE = 0.16;
 export const LASTS = { hit: 0.26, wrong: 0.36, miss: 0.42 }; // seconds a mark shows: short, so the next notes stay clear
+const ON_TIME = 0.05; // seconds either side that count as dead on (4.65)
 const LET_GO = 0.15; // let go this much before a note's end: early
 const ALONG = 12; // seconds since your last key: until then you're playing along, and a note gone by is a miss
 
@@ -19,7 +20,7 @@ export class PianoHits {
   clear() {
     this.did = new Map(); // a note → 'hit', 'let' (let go early) or 'miss'
     this.held = new Map(); // your keys that are down: midi → { kind: 'hit' | 'wrong' | 'free', note, at }
-    this.fx = []; // marks showing: { kind, midi, note, born (ms) }
+    this.fx = []; // marks showing: { kind, midi, note, born (ms), way (a hit: -1 early, 0 on time, 1 late) }
     this.next = 0;
     this.last = -Infinity;
     this.playedAt = -Infinity;
@@ -50,7 +51,9 @@ export class PianoHits {
     const kind = best ? 'hit' : asked ? 'wrong' : 'free';
     if (best) this.did.set(best, 'hit');
     this.held.set(midi, { kind, note: best, at: wall });
-    if (kind !== 'free') this._show(kind, midi, best, wall);
+    const off = best ? t - best[0] : 0;
+    const way = Math.abs(off) <= ON_TIME * k + 1e-9 ? 0 : off < 0 ? -1 : 1; // (4.65)
+    if (kind !== 'free') this._show(kind, midi, best, wall, way);
     this.playedAt = wall;
     return kind;
   }
@@ -77,10 +80,10 @@ export class PianoHits {
     }
     for (let i = this.fx.length - 1; i >= 0; i--) if (wall - this.fx[i].born > LASTS[this.fx[i].kind] * 1000) this.fx.splice(i, 1);
   }
-  _show(kind, midi, note, wall) {
+  _show(kind, midi, note, wall, way = 0) {
     // one mark on a key at a time: a hit right after a wrong press isn't covered by it
     this.fx = this.fx.filter((f) => f.midi !== midi);
-    this.fx.push({ kind, midi, note, born: wall });
+    this.fx.push({ kind, midi, note, born: wall, way });
   }
   _from(t) {
     let lo = 0;
