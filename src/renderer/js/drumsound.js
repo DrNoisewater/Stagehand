@@ -250,6 +250,8 @@ export const drumSound = new (class extends EventTarget {
       wet.gain.value = 0.22;
       dry.connect(room).connect(wet).connect(gain);
     }
+    this._meter = ctx.createAnalyser ? ctx.createAnalyser() : null;
+    if (this._meter) (this._meter.fftSize = 1024), gain.connect(this._meter);
     this._voices = voices;
     this._out = dry;
     this._gain = gain;
@@ -257,6 +259,16 @@ export const drumSound = new (class extends EventTarget {
     this.ctx = ctx;
     this._level();
     this.dispatchEvent(new Event('change'));
+  }
+
+  /** How loud the kit is right now (0-1), for the mixer. */
+  level() {
+    if (!this.ctx || !this._meter || this.muted) return 0;
+    this._mb = this._mb || new Float32Array(1024);
+    this._meter.getFloatTimeDomainData(this._mb);
+    let s = 0;
+    for (const x of this._mb) s += x * x;
+    return Math.sqrt(s / this._mb.length);
   }
 
   _level() {
