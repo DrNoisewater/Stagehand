@@ -158,7 +158,7 @@ if __name__ == "__main__":
         heard = []
         for f in range(FOLDS):
             back = songs[f::FOLDS]
-            m = teach([s for s in songs if s not in back])
+            m = teach([s for i, s in enumerate(songs) if i % FOLDS != f])
             heard += [(s, play(s, m)) for s in back]
         score(*zip(*heard))
     else:
