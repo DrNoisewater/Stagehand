@@ -49,7 +49,7 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
-### 4.65.0, still being built — Drums (2026-12-24; not tried with a real kit, nor heard on the user's PC)
+### 4.65.0 — Drums (2026-12-24; not tried with a real kit, nor heard on the user’s PC; reading them better is still being worked on)
 
 **Asked:** drums, as good as the guitar highway and with the same looks; the part read from the drum stem, accurately and fast; easy to sight-read before looking like Guitar Hero; learning help (slow down, levels); all of it in the headset too. Songs are played on the **main highway**, picked with the instrument button and a drum icon on each song; the **Drums** item on the left is like the Piano page (kit, USB, freestyle, own beats). **Wind instruments** gets its own item, the ocarina is in it. Then: make the reading as accurate as the piano parts, look for a real chart online first, and check that every core and the whole graphics card are used (heat is solved).
 **In:**
