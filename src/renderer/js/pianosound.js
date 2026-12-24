@@ -314,14 +314,15 @@ export const pianoSound = new (class extends EventTarget {
   /**
    * 4.61: one whole note played for you with the song: it starts at `from` and is let go at `to` (the player's
    * audio clock, engine.goingOut). Returns { stop() } or null if there's no sound path yet.
+   * voice: another sound than the piano's (the Ocarina page's own).
    */
-  playAt(midi, vel, from, to) {
+  playAt(midi, vel, from, to, voice = this.p.voice) {
     const hit = Math.max(1, vel) / 127;
     if (this.remote) {
       // in the headset: due on the PC's clock, as the song's own pieces are
       const id = ++this._farId;
       const ms = (at) => performance.timeOrigin + engine.heardAt(at);
-      this.remote({ k: 'on', id, m: midi, v: hit, voice: this.p.voice, vol: this.p.vol, lows: this.p.lows, highs: this.p.highs, at: ms(from) });
+      this.remote({ k: 'on', id, m: midi, v: hit, voice, vol: this.p.vol, lows: this.p.lows, highs: this.p.highs, at: ms(from) });
       const send = this.remote;
       const wait = Math.max(0, ms(to) - performance.timeOrigin - performance.now() - 60);
       const off = setTimeout(() => send({ k: 'off', id, at: ms(to) }), wait);
@@ -329,11 +330,11 @@ export const pianoSound = new (class extends EventTarget {
     }
     const P = this._songPath();
     if (!P) return null;
-    this._load(P.ctx);
+    if (voice === this.p.voice) this._load(P.ctx);
     let v = null;
-    if (GRAND.has(this.p.voice)) v = grandVoice(P, this.p.voice, midi, hit, from);
-    else if (RECORDED.has(this.p.voice)) v = funnyVoice(P, this.p.voice, midi, hit, from);
-    if (!v) v = makeVoice(P, this.p.voice, midi, hit, from);
+    if (GRAND.has(voice)) v = grandVoice(P, voice, midi, hit, from);
+    else if (RECORDED.has(voice)) v = funnyVoice(P, voice, midi, hit, from);
+    if (!v) v = makeVoice(P, voice, midi, hit, from);
     v.release(Math.max(to, from + 0.04));
     let gone = false;
     return {

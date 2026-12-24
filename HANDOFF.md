@@ -47,6 +47,19 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
+### 4.65.0 — An Ocarina page (2026-12-24; not tried with a real ocarina)
+
+**Asked:** a page for learning the ocarina like the others: a picture of it with detailed hands, live from what the microphone hears; basic songs, Zelda first; slowly, waiting for each note; then the whole song, scored. Whatever the layout, a music bar at the bottom like the one in the Zelda games. Theirs has **12 holes**.
+**Changed:**
+- **Hearing** (`ocarina.js`): its own ear for a nearly pure tone (voices, strings and hiss are turned away). The first time you cover the ten big holes and blow: that finds its key and how far out of tune it is. Fingers are worked out from the note: it can't see them, so two fingerings of one note look the same.
+- **Fingering** (`CHART`): the Asian 12-hole system; two charts on the web agreed, note for note.
+- **Hands** (`ocarina-hand.js`, `ocarina-stage.js`): the user wants them to look and move like real ones, and to answer at once. Shape and skin colours from MakeHuman (CC0); folds, veins, pores and nails baked on it (`tools/ocarina-hand/`, needs downloads, see its README). Three skin tones. A finger lifts from the big knuckle, its end follows, the pad presses in. How they hold it: `tools/pose-ocarina.mjs`. Click a finger or hole, drag to look round, wheel closer.
+- **Hearing it fast** (`ocarina-mic.js` + `worklets/ocarina-worklet.js` + `QuickEar`): on the sound thread, seen about 11 ms after a note starts, counted after 24 (made-up ocarina; the microphone and screen add their own). `quick` is for what you see, `note` for judging.
+- **Songs** (`ocarina-songs.js`): the games' own short tunes (6 to 8 notes), old tunes, and all twelve in a row. **Full Zelda pieces aren't built in** (they're Nintendo's music, and Stagehand is public): open a MIDI file instead (`tuneFrom`).
+- New sound “Ocarina” (`pianovoices.js`), on the piano too.
+**Checked:** `test/ocarina.test.mjs` (in `npm test`), `test/e2e/ocarina-audit.js`.
+**Ask the user:** does it hear every note, low and high; do the picture's fingers match theirs on high D, E and F (some makers swap the thumbs); is any song's rhythm off (the notes are the games', the lengths are from memory); do the hands help.
+
 ### 4.64.0 — An app for the Quest 3 (2026-12-23; not tried on a headset)
 
 **Asked:** an app to sideload, to stop walking to the computer: it should work whenever Stagehand is open, say “open Stagehand on your computer” when it isn't, and connect by itself. Wirelessly (they don't keep the Quest plugged in).
@@ -58,18 +71,3 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 - **GitHub builds it** (`quest/build.sh`, `quest.yml`) and adds `Stagehand-Quest.apk` to each release about 15 min after it's out. Signed with a key made for that build: putting a newer one on takes the old one off first, and the piano's place with it.
 **Checked:** `test/companion-app.test.mjs`, `test/questapp.test.mjs`; `test/e2e/quest-app.js` (the app in a pretend Quest: closed, opened, code, song, closed mid-song, opened again), `companion-back.js`, `companion-grab.js`. **Never run:** the build itself, and the app on a real Quest.
 **Ask the user:** does it open and stay smooth; do hands and passthrough work; how is the sound in the headset; is the lettering right.
-
-### 4.63.1 — VR piano: it lets you play, nearly flat notes, a tool bar at your waist; sheet music never waits (2026-12-23; not tried)
-
-**Asked:** do the 600 pieces need splitting; the headset asks every few seconds whether the keys are off (“NO, let me play!”); the notes lower, almost flat, as PianoVision has them, and slower; Pause didn't respond; a tool bar at the waist by the piano to move things quickly, and a button to recalibrate.
-**Found:** sheet music (and riffs) joined “wait for the stems”, but nothing could ever split them, so the card waited for good. Fingertips landing beside the keys paused the song and opened a card, again and again. Pause needed a finger resting on it for 0.35 s: a tap did nothing.
-**Changed:**
-- **Stems:** `stage.js` `noStems`; and no song waits unless it really joined the line. The Split buttons are gone for pieces and riffs.
-- **No questions over a song** (`roomNow` in `vr.js`): your fingers never raise one. The only one left is the headset's own doubt about the room, once, when you come in or come back, never while a song plays. The Place page offers “Put it on my keys” when your fingers say it's off.
-- **The notes** (`LEANS`, `FALLS` in `pianovr.js`): 8° up from the keys (was 20°) and longer; the old slope is “Sloped”. 0.18 m/s (was 0.28); new line “Coming at you”: Slow, Normal, Fast. Short notes squeeze their name to fit.
-- **Tool bar** (`toolbar.js`): Pause, Menu, Move, Handles, Recalibrate, under the front of the keys. A tap or a pinch presses; a hand going past doesn't. Move: 3 mm steps, held to repeat, while the song plays, still locked (`tweak` in `pianoroom.js`). Pinch the line under it to put it elsewhere (kept in `put.dock.bar`).
-- **Then asked:** music out of the piano's own speakers was out of step with their playing, and no way to make the piano a little louder over it. **Not found for certain:** their piano is on a **cable**, which is hardly ever late (Match keeps 0 when it's under 40 ms). Next suspects: Stagehand making the piano's sound (each key heard late, or twice), more so while the guitar's cable is in with its engine alone on the speakers (about 100 ms). With the piano making its own sound nothing offered could change the balance.
-- **Late speakers** (`songsync.js`, pure part `songlag.js`): kept per speaker (`engine.lag`), the notes wait for the music on the PC and in the headset. **Match**: beats out of the song's speakers, any key pressed with each, six that agree set it. By hand in 10 ms steps.
-- **Piano louder / Song louder**: one press, always does something (a piano with its own sound: the song comes down). Mixer on the PC, new **Sound** on the headset's tool bar.
-**Checked:** `test/songlag.test.mjs`, `test/companion-toolbar.test.mjs`, `companion-room`, `-vr`, `-find`, `-playing`. **After the merge, before any release:** the pretend Quest (`companion-grab.js`, all 33 pass) found that drawing the bar stopped the headset's picture (`drawBelt` in `vr.js`); fixed, and it now taps every kind of button on the bar. Run it after any change to `vr.js` or `toolbar.js`: the unit tests can't see this.
-**Ask the user:** with the song paused, is one key heard once, at once; is the guitar's cable in too; is it in step after Match; is the bar where a hand finds it; flat and slow enough; does Pause take every tap.
