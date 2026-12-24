@@ -213,7 +213,7 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
       if (gone()) return;
       const pcm = new Int16Array(d.frames * 2);
       for (let i = 0; i < d.frames; i++) (pcm[i * 2] = d.l[i]), (pcm[i * 2 + 1] = d.r[i]);
-      const part = await api.drumparts.write(song.id, { rate: d.rate, pcm: pcm.buffer, online: prefs.online !== false, beats: (beats() || []).map((b) => [b.t, b.m >= 0 ? 1 : 0]) });
+      const part = await api.drumparts.write(song.id, { rate: d.rate, pcm: pcm.buffer, online: prefs.online !== false });
       if (!part || !Array.isArray(part.notes)) throw new Error('nothing came back');
       making.delete(song.id);
       await api.pianoparts.put(song.id, 'drums', REV, part).then(() => had.add(song.id)).catch(() => {});

@@ -1,10 +1,10 @@
 """Teaches the network that hears the drum hits (engine/drumsep/ear.py). Not part of the app: needs PyTorch, soundfile, scikit-learn.
 
   python tools/drums/ear_train.py test  SONGS.json     every song heard by a network that never learned from it, with the score
-  python tools/drums/ear_train.py write SONGS.json     learns from all of them and writes engine/drumsep/ear.npz
+  python tools/drums/ear_train.py write SONGS.json     learns from them and writes engine/drumsep/ear.npz (four networks that vote; hours on a processor)
 
-SONGS.json: [{"name", "set", "pieces": file.npz (the six split pieces as int16, 44.1 kHz mono), "mix": the drums stem (wav),
-  "marks": file.json [[seconds, drum, strength 0-1 or -1, 1 when open], ...], "beats": [[seconds, 1 for a bar's first], ...] or none}]
+SONGS.json: [{"name", "set", "weight" (MDB 2, the others 1), "pieces": file.npz (the six split pieces as int16, 44.1 kHz mono), "mix": the drums stem (wav),
+  "marks": file.json [[seconds, drum, strength 0-1 or -1, 1 when open], ...]}]
   drum is one of kick snare tom1 tom2 floor hat ride crash. A song whose marks don't say which tom it is has "toms": false.
 
 Learned from (4.65.0): MDB Drums (23 whole songs), STAR Drums (112 clips), E-GMD (112 clips: real drummers, laid over the
@@ -25,7 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "engine"))
 from drumsep import ear, reader  # noqa: E402
 
-ROUNDS, LONG, BATCH, FOLDS = 18, 500, 12, 3
+ROUNDS, LONG, BATCH, FOLDS = 16, 1000, 8, 3
 WEIGHT = torch.tensor([1.0, 1.2, 3, 3, 3, 1.0, 1.5, 2.5, 1.2, 2.5])[:, None]  # the rarer a drum, the more a missed one counts
 TOMS = ("tom1", "tom2", "floor")
 KIND = {t: "tom" for t in TOMS}
@@ -54,7 +54,7 @@ def load(path):
 
 
 def clip(song, R):
-    """Five seconds of a song, changed a little each time: speed, loudness, tone, and one piece leaking into another."""
+    """Ten seconds of a song, changed a little each time: speed, loudness, tone, a piece half lost, one leaking into another."""
     speed = R.uniform(0.9, 1.12) if R.rand() < 0.6 else 1.0
     n = int(LONG * speed)
     a = R.randint(0, max(1, song["x"].shape[2] - n))
@@ -66,8 +66,12 @@ def clip(song, R):
     x = torch.clamp(x + torch.tensor(R.normal(0, 0.22, (7, 1, 1)) + R.normal(0, 0.35), dtype=torch.float32), min=-7.0)
     if R.rand() < 0.5:
         x = torch.roll(x, int(R.randint(-2, 3)), 1)
-    if R.rand() < 0.5:
-        x = x + torch.linspace(-1, 1, ear.MELS)[None, :, None] * float(R.normal(0, 0.25))
+    if R.rand() < 0.7:  # another room, other microphones
+        band = np.arange(ear.MELS)
+        bend = lambda n, k: sum(R.normal(0, k, (n, 1)) * np.exp(-(((band - R.uniform(0, ear.MELS, (n, 1))) / R.uniform(5, 14, (n, 1))) ** 2)) for _ in range(3))
+        x = torch.clamp(x + torch.tensor(bend(7, 0.18) + bend(1, 0.25), dtype=torch.float32)[:, :, None], min=-7.0)
+    if R.rand() < 0.15:
+        x[R.randint(0, 6)] -= float(R.uniform(0.5, 2))
     if R.rand() < 0.25:
         x[R.randint(0, 6)] = torch.maximum(x[R.randint(0, 6)], x[6] - float(R.uniform(1.5, 3)))
     k = torch.ones(len(ear.OUT), 1)
@@ -78,7 +82,8 @@ def clip(song, R):
 def teach(songs, seed=0):
     torch.manual_seed(seed)
     R = np.random.RandomState(seed)
-    m = ear.net()
+    m = ear.net().to(memory_format=torch.channels_last)
+    torch.set_flush_denormal(True)
     much = np.array([s["x"].shape[2] * s.get("weight", 1) for s in songs], float)
     steps = max(1, int(much.sum()) // LONG // BATCH)
     op = torch.optim.AdamW(m.parameters(), 2e-3, weight_decay=2e-2)
@@ -89,7 +94,7 @@ def teach(songs, seed=0):
         m.train()
         for _ in range(steps):
             x, y, k = map(torch.stack, zip(*(clip(songs[i], R) for i in R.choice(len(songs), BATCH, p=much / much.sum()))))
-            p = m(x)  # (in full precision: with bfloat16 the processor gets some of the corrections wrong, a thousand times over)
+            p = m(x.contiguous(memory_format=torch.channels_last))  # (in full precision: with bfloat16 the processor gets some of the corrections wrong, a thousand times over)
             far = ((torch.sigmoid(p) - y).abs() ** 0.5).detach()  # what it already knows counts less
             loss = (F.binary_cross_entropy_with_logits(p, y, reduction="none") * (1 + (4 * WEIGHT - 1) * y) * far * k).mean()
             op.zero_grad()
@@ -147,7 +152,7 @@ def score(songs, parts):
 def play(song, m):
     with np.load(song["pieces"], allow_pickle=False) as z:
         pieces = {k: z[k].astype(np.float32) / 32768 for k in ear.PIECES}
-    return reader.from_ear(dict(zip(ear.OUT, ear.hear([m], song["x"]))), pieces, song.get("beats"))
+    return reader.from_ear(dict(zip(ear.OUT, ear.hear([m], song["x"]))), pieces)
 
 
 if __name__ == "__main__":
@@ -160,7 +165,7 @@ if __name__ == "__main__":
             heard += [(s, play(s, m)) for s in back]
         score(*zip(*heard))
     else:
-        m = teach(songs)
-        np.savez_compressed(ear.FILE, count=1, width=m.o.weight.shape[1],
-                            **{f"0/{n}": v.numpy().astype(np.float16 if v.is_floating_point() else np.int64) for n, v in m.state_dict().items()})
+        nets = [teach(songs)] + [teach([s for i, s in enumerate(songs) if i % FOLDS != f]) for f in range(FOLDS)]  # they vote
+        np.savez_compressed(ear.FILE, count=len(nets), width=nets[0].l.weight.shape[0],
+                            **{f"{k}/{n}": v.numpy().astype(np.float16 if v.is_floating_point() else np.int64) for k, m in enumerate(nets) for n, v in m.state_dict().items()})
         print("written", ear.FILE, os.path.getsize(ear.FILE) // 1024, "KB")

@@ -1,7 +1,7 @@
 """Hears the drum hits: a small network that looks at the six split pieces and the drums stem together, 100 times a second,
 and says how likely a hit of each drum is right there. Its numbers (ear.npz) are made by tools/drums/ear_train.py.
 
-  listen(pieces, mix)   {drum: how likely, one value every 10 ms}, or None when the numbers aren't there
+  listen(pieces, mix)   {drum: how likely, one value every 10 ms}
 """
 import os
 
@@ -89,19 +89,17 @@ def net(width=128):
 _EARS = {}
 
 
-def ears(path=None):
-    """The trained networks (several, asked together), or [] without their file."""
-    path = path or FILE
+def ears(path=FILE):
+    """The trained networks: several, asked together."""
     if path not in _EARS:
         import torch
 
         got = []
-        if os.path.exists(path):
-            with np.load(path, allow_pickle=False) as z:
-                for k in range(int(z["count"])):
-                    m = net(int(z["width"]))
-                    m.load_state_dict({n[len(str(k)) + 1 :]: torch.from_numpy(np.asarray(z[n])).to(torch.int64 if n.endswith("tracked") else torch.float32) for n in z.files if n.startswith("%d/" % k)})
-                    got.append(m.eval())
+        with np.load(path, allow_pickle=False) as z:
+            for k in range(int(z["count"])):
+                m = net(int(z["width"]))
+                m.load_state_dict({n[len(f"{k}/") :]: torch.from_numpy(z[n].astype(np.int64 if n.endswith("tracked") else np.float32)) for n in z.files if n.startswith(f"{k}/")})
+                got.append(m.eval())
         _EARS[path] = got
     return _EARS[path]
 
@@ -121,6 +119,5 @@ def hear(models, x):
     return out
 
 
-def listen(pieces, mix, path=None):
-    m = ears(path)
-    return dict(zip(OUT, hear(m, look(pieces, mix)))) if m else None
+def listen(pieces, mix):
+    return dict(zip(OUT, hear(ears(), look(pieces, mix))))

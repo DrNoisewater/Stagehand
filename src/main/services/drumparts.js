@@ -32,13 +32,13 @@ class DrumParts extends EventEmitter {
     this.emit('update', { songId: job.songId, ...job.news });
   }
 
-  /** pcm: Int16 left/right taking turns. beats: the song's beats, [seconds, 1 for a bar's first] each. Resolves to the part { rev, seconds, notes }. */
-  write(songId, { rate, pcm, beats = null }) {
+  /** pcm: Int16 left/right taking turns. Resolves to the part { rev, seconds, notes }. */
+  write(songId, { rate, pcm }) {
     const had = this.current && this.current.songId === songId ? this.current : this.jobs.find((x) => x.songId === songId);
     if (had) return had.promise;
     const buf = Buffer.from(pcm instanceof ArrayBuffer ? new Uint8Array(pcm) : pcm);
     if (!(rate >= 8000 && rate <= 192000) || buf.length < 4) return Promise.reject(new Error('No sound to listen to'));
-    const job = { songId, rate, buf, beats: Array.isArray(beats) ? beats.filter((b) => Array.isArray(b) && Number.isFinite(b[0])).map((b) => [b[0], b[1] ? 1 : 0]) : [], news: { state: 'queued', progress: 0, message: 'Waiting' } };
+    const job = { songId, rate, buf, news: { state: 'queued', progress: 0, message: 'Waiting' } };
     job.promise = new Promise((resolve, reject) => Object.assign(job, { resolve, reject }));
     this.jobs.unshift(job); // the newest is the one on screen
     this._tell(job, {});
@@ -122,12 +122,10 @@ class DrumParts extends EventEmitter {
       await f.close();
     }
     job.buf = null;
-    const beats = `${base}.beats.json`;
-    await fsp.writeFile(beats, JSON.stringify(job.beats));
     if (this.playing) this._ease(job);
     this._tell(job, { state: 'running', message: 'Starting' });
     const s = this.settings.get().stems || {};
-    const args = ['-u', this.script, '--input', wav, '--out', job.out, '--beats', beats, '--device', s.device || 'auto', '--cpu-load', s.cpuLoad || 'full', '--gpu-load', s.gpuLoad === 'gentle' ? 'gentle' : 'full', '--priority', 'normal'];
+    const args = ['-u', this.script, '--input', wav, '--out', job.out, '--device', s.device || 'auto', '--cpu-load', s.cpuLoad || 'full', '--gpu-load', s.gpuLoad === 'gentle' ? 'gentle' : 'full', '--priority', 'normal'];
     try {
       await new Promise((resolve, reject) => {
         const child = track(spawn(python, args, { env: { ...process.env, ...this.tools.engineEnv() }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }));
@@ -171,7 +169,7 @@ class DrumParts extends EventEmitter {
       });
       return JSON.parse(await fsp.readFile(job.out, 'utf8'));
     } finally {
-      for (const x of [wav, beats, job.out, `${job.out}.part`, `${job.out}.gentle`]) fsp.rm(x, { force: true }).catch(() => {});
+      for (const x of [wav, job.out, `${job.out}.part`, `${job.out}.gentle`]) fsp.rm(x, { force: true }).catch(() => {});
     }
   }
 }
