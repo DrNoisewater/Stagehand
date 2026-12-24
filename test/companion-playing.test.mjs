@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PianoHits, chordsOf, Delay, LASTS, EARLY, LATE } from '../src/companion/pianohits.js';
-import { Comeback } from '../src/companion/comeback.js';
+import { Comeback, Worn } from '../src/companion/comeback.js';
 import { KeysJudge } from '../src/renderer/js/piano-arrange.js';
 
 const N = [[1, 0.5, 60, 1], [1, 0.5, 64, 1], [1, 0.5, 67, 1], [1.02, 2, 48, 0], [2, 0.2, 60, 1], [2.25, 0.2, 60, 1], [4, 1, 72, 1]];
@@ -121,4 +121,30 @@ test('its own menu up for a moment leaves the song alone; longer pauses it; a st
   c.see('visible', 10000, true);
   assert.equal(c.tick(11000, { playing: true }), null);
   assert.equal(c.tick(12000, { playing: false }), null);
+});
+
+test('4.65: a headset that wakes up on a desk is never on a head; a real head is, within a few seconds', () => {
+  const q = (a) => [0, Math.sin(a / 2), 0, Math.cos(a / 2)];
+  const run = (w, from, to, at) => {
+    let turned = 0;
+    for (let t = from; t < to; t += 14) if (w.frame(t, ...at(t))) turned = turned || t;
+    return turned;
+  };
+  // on the desk for two minutes: its own trembling (a third of a millimetre), and it finds the room again every few seconds
+  const desk = new Worn();
+  run(desk, 0, 120000, (t) => [[0.3 * Math.floor(t / 6000) + 0.00015 * Math.sin(t / 9), 0.8, 0], q(0.001 * Math.sin(t / 13))]);
+  assert.equal(desk.on, false);
+  // sitting still with a guitar, a head sways a little
+  const head = (t) => [[0.012 * Math.sin(t / 900), 1.2, 0.006 * Math.sin(t / 700)], q(0.03 * Math.sin(t / 800))];
+  const w = new Worn();
+  const at = run(w, 0, 60000, head);
+  assert.ok(w.on && at < 4000, `after ${at} ms`);
+  // put down without a word: it stops counting
+  run(w, 60000, 85000, () => [[0, 0.8, 0], q(0)]);
+  assert.equal(w.on, false);
+  // and taken off
+  run(w, 85000, 90000, head);
+  assert.equal(w.on, true);
+  w.off();
+  assert.equal(w.on, false);
 });

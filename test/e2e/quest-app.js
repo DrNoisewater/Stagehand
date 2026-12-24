@@ -67,6 +67,7 @@ const KIND = { '.js': 'text/javascript', '.html': 'text/html', '.json': 'applica
     D.installRuntime({ forceInstall: true });
     D.stereoEnabled = false;
     D.position.set(0, 1.6, 0);
+    setInterval(() => (D.position.x += 0.004 * Math.sin(performance.now() / 300)), 100); // (on a head: it moves a little)
     // as in the app: no worklets; and nothing here looks round a real network
     Object.defineProperty(BaseAudioContext.prototype, 'audioWorklet', { get: () => undefined });
     const Real = window.WebSocket;

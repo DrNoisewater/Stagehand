@@ -15,6 +15,7 @@ import { pianoSound } from './pianosound.js';
 import { songSync } from './songsync.js';
 import { pieces, playPiece } from './pieces.js';
 import { lyricsLate } from './lyricstage.js';
+import { toast } from './ui.js';
 
 const r3 = (x) => Math.round((Number(x) || 0) * 1000) / 1000; // to a thousandth: the headset doesn't need more
 
@@ -360,7 +361,11 @@ async function command(c) {
       clearTimeout(waitPlay);
       waitPlay = 0;
     }
-    if (engine && engine.playing) stage.toggle();
+    if (engine && engine.playing) {
+      stage.toggle();
+      // 4.65: never a song that stops for no reason you can see
+      toast({ title: 'Paused by your Quest headset', message: c.gone ? 'It came off or went to sleep. Space goes on.' : 'Space goes on.', kind: 'info', timeout: 5000 });
+    }
     return;
   }
   if (c.type === 'seek') return stage.seekTo(c.t);

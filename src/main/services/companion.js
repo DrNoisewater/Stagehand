@@ -650,7 +650,7 @@ exit 0`;
   _gone(c) {
     if (!c.vr) return;
     c.vr = false;
-    if (this.last && this.last.playing && ![...this.conns].some((x) => x.vr)) this.emit('cmd', { type: 'pause' });
+    if (this.last && this.last.playing && ![...this.conns].some((x) => x.vr)) this.emit('cmd', { type: 'pause', gone: true });
   }
   /** Looks for that while a headset is in the song (it says something at least once a second). */
   _watch() {

@@ -14,7 +14,7 @@ import { createPianoView, LEANS, FALLS } from './pianovr.js';
 import { PianoRoom, compose, relative } from './pianoroom.js';
 import { RoomAnchor } from './roomanchor.js';
 import { HeadSpace } from './headspace.js';
-import { Comeback } from './comeback.js';
+import { Comeback, Worn } from './comeback.js';
 import { layout as barLayout, at as barButton, draw as drawBarOn, Tap, W as BAR_W, ROW as BAR_ROW, WIDE as BAR_WIDE, TALL as BAR_TALL, SPOT as BAR_SPOT, IDLE as BAR_IDLE } from './toolbar.js';
 import { PianoHits, Delay } from './pianohits.js';
 import { sizeOf } from './pianomark.js';
@@ -744,6 +744,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   const hits = new PianoHits(); // what your keys did, decided here the moment they arrive
   const delay = new Delay(); // from your key to its light, measured
   const back = new Comeback(); // the headset coming off and going back on
+  const worn = new Worn(); // on a head, not just awake on a desk: only then may it stop the song by itself
   let goAt = 0; // Keep playing pressed: when the song starts
   let quick = null; // ▶ pressed on a song: it's opening on the PC, and starts by itself { id, song, pos, at, ready }
   let checkMiss = false; // the last notes couldn't say where the piano is
@@ -2029,7 +2030,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       space.frame(v && (good || !sure) ? { t, p: [o.x, o.y, o.z], q: [q.x, q.y, q.z, q.w] } : null);
       if (good || !sure) blindAt = 0;
       else if (!blindAt) blindAt = wall;
-      if (blindAt && wall - blindAt > 1500 && isPlaying()) stopSong(), back.stop(wall);
+      if (v && worn.frame(wall, [o.x, o.y, o.z], [q.x, q.y, q.z, q.w])) send({ type: 'vr', on: worn.on });
+      if (blindAt && wall - blindAt > 1500 && isPlaying() && worn.on) stopSong(), back.stop(wall);
     }
     if (p) pianoRoom.range = [p.lo, p.hi];
     else pianoRoom.queue.length = 0;
@@ -2047,7 +2049,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     if (inVr) {
       const seen = !blindAt && (!pianoRoom.at || wall - spot.heard < 300);
       const what = back.tick(wall, { playing: isPlaying(), ready: seen });
-      if (what === 'pause') stopSong();
+      if (what === 'pause' && worn.on) stopSong();
       if (what === 'card' || what === 'back') comeHere();
       // nothing was playing: whatever you had open is in front of you again, or else the way to go on
       if (what === 'card' || what === 'back') doubted = false;
@@ -2590,7 +2592,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
         goAt = 0;
       } else if (linkGone) {
         linkGone = false;
-        if (session) send({ type: 'vr', on: true });
+        if (session && worn.on) send({ type: 'vr', on: true });
         linkAt = performance.now() + 700; // (once it has said what the song is doing)
       }
     },
@@ -2652,7 +2654,9 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
         const view = session === s ? s.visibilityState : 'hidden';
         if (view !== 'visible') space.away();
         if (view === 'hidden') (goAt = 0), (quick = null), noteLeft();
-        if (back.see(view, performance.now(), isPlaying()) === 'pause') stopSong();
+        if (back.see(view, performance.now(), isPlaying() && worn.on) === 'pause') stopSong();
+        if (view === 'hidden' && worn.on) send({ type: 'vr', on: false });
+        if (view === 'hidden') worn.off();
         if (session === s) onView(view);
       };
       session.addEventListener('visibilitychange', see);
@@ -2662,7 +2666,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
         endNow = null;
         // ended by the headset, not by Leave VR: you've put it down
         const cut = !leaving;
-        if (cut) stopSong();
+        if (cut && worn.on) stopSong();
+        worn.off();
         noteLeft(cut);
         quick = null;
         openSoon = null;
@@ -2694,7 +2699,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       pianoRoom.begin();
       back.clear();
       space.away();
-      send({ type: 'vr', on: true });
+      worn.off(); // (it says so itself, once your head moves)
       spot.start(session, pianoRoom.uuid).catch(() => {});
       const ref = renderer.xr.getReferenceSpace();
       if (ref && ref.addEventListener)
