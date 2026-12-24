@@ -5,7 +5,7 @@
  *
  * The buttons themselves are in playmodes.js.
  */
-import { state, songModes, setPage } from './store.js';
+import { state, songModes } from './store.js';
 
 /** [id, its name, on the Play button, icon] */
 export const INSTRUMENTS = [
@@ -13,22 +13,9 @@ export const INSTRUMENTS = [
   ['rhythm', 'Rhythm guitar', 'Play Guitar', 'guitar'],
   ['bass', 'Bass', 'Play Bass', 'guitar'],
   ['piano', 'Piano', 'Play Piano', 'piano'],
+  ['drums', 'Drums', 'Play Drums', 'drums'],
   ['voice', 'Vocals only', 'Sing it', 'music'],
 ];
-/**
- * The Ocarina, last in the lists the instrument buttons open. It has a page and songs of its own, so it isn't a way to
- * play the song you're on. song: the one that's open on the play screen, to come back to. before: runs first.
- */
-export const ocarinaItem = (song = null, before = null) => ({
-  label: 'Ocarina',
-  icon: 'ocarina',
-  sub: 'Its own page, with Zelda songs',
-  onClick() {
-    if (before) before();
-    state.ocarinaFrom = song ? song.id : null;
-    setPage('ocarina');
-  },
-});
 export const instrumentOf = (i) => INSTRUMENTS.find((x) => x[0] === i) || INSTRUMENTS[0];
 
 const KEY = 'stagehand.pick';
@@ -51,14 +38,14 @@ function first() {
     part = JSON.parse(read('stagehand.highway') || '{}').part || 'lead';
   } catch (_) {}
   if (!['lead', 'rhythm', 'bass'].includes(part)) part = 'lead';
-  return { i: was === 'piano' ? 'piano' : was === 'karaoke' ? 'voice' : part, v: was === 'sing' };
+  return { i: was === 'piano' || was === 'drums' ? was : was === 'karaoke' ? 'voice' : part, v: was === 'sing' };
 }
 let pick = first();
 let now = null; // what the open play screen is on (a Coach drill can differ from your own choice)
 const mark = () => typeof document !== 'undefined' && document.documentElement && (document.documentElement.dataset.pick = pick.i);
 mark();
 
-/** Your choice: { i: 'lead' | 'rhythm' | 'bass' | 'piano' | 'voice', v: singing too }. */
+/** Your choice: { i: 'lead' | 'rhythm' | 'bass' | 'piano' | 'drums' | 'voice', v: singing too }. */
 export const picked = () => pick;
 /** What a song opens as: what the play screen is on, or your choice. */
 export const want = () => now || pick;
@@ -84,10 +71,11 @@ export function canPlay(s, i) {
   const m = songModes(s);
   if (m.noAudio) return false;
   if (i === 'piano') return m.lead || m.rhythm || m.bass || m.words; // a piano part is written from the song
+  if (i === 'drums') return !s.piece; // any song with audio (sheet music has none)
   if (i === 'voice') return m.words;
   return !!m[i];
 }
-const NONE = { lead: 'This file has no guitar part.', rhythm: 'This file has no guitar part.', bass: 'This file has no bass part.', piano: 'This file has nothing to write a piano part from.', voice: 'This file has no words to sing.' };
+const NONE = { lead: 'This file has no guitar part.', rhythm: 'This file has no guitar part.', bass: 'This file has no bass part.', piano: 'This file has nothing to write a piano part from.', drums: 'Sheet music has no drums to play.', voice: 'This file has no words to sing.' };
 
 /**
  * Your choice on this song: { i, v, ok, why, words }. Lead stands in for a missing rhythm part and the other way
@@ -106,14 +94,14 @@ export function pickFor(s, p = pick) {
 export function modeOf(s, p = pick) {
   const r = pickFor(s, p);
   if (r.ok && r.i === 'voice') return { id: s.id, mode: 'karaoke' };
-  if (r.ok && r.i === 'piano') return { id: s.id, mode: 'piano', vocals: r.v };
+  if (r.ok && (r.i === 'piano' || r.i === 'drums')) return { id: s.id, mode: r.i, vocals: r.v };
   return { id: s.id, mode: 'guitar', part: r.ok ? r.i : null, vocals: !!p.v && r.words };
 }
 /** A request like that, as a choice. */
-export const pickOf = (m) => ({ i: m.mode === 'piano' ? 'piano' : m.mode === 'karaoke' ? 'voice' : m.part || 'lead', v: m.vocals ?? (m.mode === 'sing' || pick.v) });
+export const pickOf = (m) => ({ i: m.mode === 'piano' || m.mode === 'drums' ? m.mode : m.mode === 'karaoke' ? 'voice' : m.part || 'lead', v: m.vocals ?? (m.mode === 'sing' || pick.v) });
 /** Is this song opened (or showing) with the guitar aside? */
 export function guitarAsideFor(id) {
   if (state.karaokeNext === id) return true;
   const i = state.modeNext && state.modeNext.id === id ? pickOf(state.modeNext).i : want().i;
-  return i === 'piano' || i === 'voice';
+  return i === 'piano' || i === 'drums' || i === 'voice';
 }

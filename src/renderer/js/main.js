@@ -25,7 +25,9 @@ import './coach.js';
 import './room.js';
 import './greenroom.js';
 import './pianopage.js'; // 4.44: the Piano tab
-import './ocarinapage.js'; // 4.65: the Ocarina page (opened from the instrument button)
+import './drumspage.js'; // 4.65: the Drums page
+import './windpage.js'; // 4.65: the wind instruments
+import './ocarinapage.js'; // 4.65: the Ocarina page (opened from Wind instruments)
 import './stemformat.js';
 import { rig } from './rig.js';
 import { nudgeSpeed } from './speedpop.js';

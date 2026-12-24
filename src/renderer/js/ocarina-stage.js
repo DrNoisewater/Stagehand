@@ -208,7 +208,7 @@ const VIEWS = {
   front: { yaw: Math.PI, pitch: 0.79, far: 29.8, look: [0.4, 0, 0.4] },
 };
 
-export function createOcarinaStage(host) {
+export function createOcarinaStage(host, { thumbs = true } = {}) {
   const canvas = document.createElement('canvas');
   canvas.className = 'oc-canvas';
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
@@ -405,6 +405,7 @@ export function createOcarinaStage(host) {
   const peek = document.createElement('div');
   peek.className = 'oc-peek';
   peek.innerHTML = '<span>Your thumbs, from underneath</span>';
+  peek.hidden = !thumbs;
   host.append(peek);
 
   let sharp = 1.5; // how fine it's drawn on an ordinary screen; less when the computer can't keep up
@@ -623,6 +624,7 @@ export function createOcarinaStage(host) {
     const arrows = (side) => Object.values(holes).forEach((x) => (x.arrow.visible = x.a > 0.02 && x.o.side === side));
     arrows(eye.pitch < 0 ? -1 : 1);
     renderer.render(scene, cam);
+    if (!thumbs) return;
     // underneath: left stays on the left
     const s = view === 'front' ? -1 : 1;
     low.up.set(0, 0, s);

@@ -48,6 +48,16 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
+### 4.65.0, still being built — Drums (2026-12-24; not tried with a real kit, nor heard on the user's PC)
+
+**Asked:** drums, as good as the guitar highway and with the same looks; the part read from the drum stem, accurately and fast; easy to sight-read before looking like Guitar Hero; learning help (slow down, levels); all of it in the headset too. Songs are played on the **main highway**, picked with the instrument button and a drum icon on each song; the **Drums** item on the left is like the Piano page (kit, USB, freestyle, own beats). **Wind instruments** gets its own item, the ocarina is in it. Then: make the reading as accurate as the piano parts, look for a real chart online first, and check that every core and the whole graphics card are used (heat is solved).
+**In:**
+- **Playing** (`drumplay.js`, `drumroad.js`, `drumlevels.js`): the song waits while its part is read (once, then saved). Until your first hit the song's drummer plays and the notes light by themselves; your first hit makes it yours: the song's drums step aside (`engine.setAside`), Stagehand's kit plays what your level leaves out, and you're scored from there (0.1 s either way, in real time, so slowing down isn't easier on your hands; a ride played on the hi-hat counts). 8 s without a hit gives it back. Corner: score, streak, each hit on an early/late line. Menu: levels, hands only / kick only, Practise the hard part (two bars, 60%, faster each time), reading aids, which hand.
+- **Space** is the kick while the song plays and starts it while it's stopped; P always plays or pauses. With a USB kit the keys are free again.
+- **Reading** (`engine/stagehand_drums.py`): the drum stem split into kick, snare, toms, hi-hat, ride and crash (DrumSep, 437 MB the first time), then a learned pick of the real hits (`engine/drumsep/hits.json`). On 23 hand-marked songs it hadn't seen: 0.81 (kick .94, snare .81, hats .81, toms .58, cymbals .38).
+- Scores are kept apart from the guitar's, like the piano's (part `drums`).
+**Checks:** `test/drumlevels.test.mjs`, `kitinput`, `drumjam`; in the page: `SH_AUDIT=test/e2e/drums-audit.js` (docs/checks.md). Never run: the reading on a real Windows PC with a graphics card.
+
 ### 4.65.0 — An Ocarina page (2026-12-24; not tried with a real ocarina)
 
 **Asked:** a page for learning the ocarina like the others: a picture of it with detailed hands, live from what the microphone hears; basic songs, Zelda first; slowly, waiting for each note; then the whole song, scored. Whatever the layout, a music bar at the bottom like the one in the Zelda games. Theirs has **12 holes**.

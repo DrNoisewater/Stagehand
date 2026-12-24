@@ -2524,7 +2524,7 @@ button.sg-label:hover { color: var(--ink); }
 @keyframes pick-breathe { from { opacity: 0.45; } to { opacity: 1; } }
 html[data-calm='true'] .pick-state > i { animation: none; }
 /* on every row, the one you last picked is lit */
-html[data-pick='lead'] .pm-lead:not(.none), html[data-pick='rhythm'] .pm-rhythm:not(.none), html[data-pick='bass'] .pm-bass:not(.none), html[data-pick='piano'] .pm-piano:not(.none), html[data-pick='voice'] .pm-voice:not(.none) { background: color-mix(in srgb, currentColor 20%, #211d18); border-color: currentColor; }
+html[data-pick='lead'] .pm-lead:not(.none), html[data-pick='rhythm'] .pm-rhythm:not(.none), html[data-pick='bass'] .pm-bass:not(.none), html[data-pick='piano'] .pm-piano:not(.none), html[data-pick='drums'] .pm-drums:not(.none), html[data-pick='voice'] .pm-voice:not(.none) { background: color-mix(in srgb, currentColor 20%, #211d18); border-color: currentColor; }
 
 /* the mixer on the play screen: the song and what you play (mixer.js) */
 .hw-mixer { position: absolute; z-index: 6; width: 344px; padding: 14px 16px 12px; border-radius: 8px; background: linear-gradient(180deg, #2b2621f7, #191613f7); border: 1px solid #6d5d44; box-shadow: 0 18px 44px #000c; color: var(--ink); font-size: 12.5px; }

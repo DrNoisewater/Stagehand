@@ -23,10 +23,17 @@ test('an instrument and the voice are two choices: changing one leaves the other
 });
 test('there and back: what a choice opens says the same choice', () => {
   const s = song('lead', 'rhythm', 'bass', 'vocals');
-  for (const i of ['lead', 'rhythm', 'bass', 'piano', 'voice']) for (const v of [true, false]) {
+  for (const i of ['lead', 'rhythm', 'bass', 'piano', 'drums', 'voice']) for (const v of [true, false]) {
     const back = pick.pickOf(pick.modeOf(s, { i, v }));
     assert.equal(back.i, i, `${i} ${v} came back as ${back.i}`);
   }
+});
+
+test('drums: any song with audio, and sheet music has none', () => {
+  assert.equal(pick.canPlay(song('lead'), 'drums'), true);
+  assert.equal(pick.canPlay({ ...song('lead'), piece: 'x' }, 'drums'), false);
+  assert.equal(pick.modeOf(song(), { i: 'drums', v: false }).mode, 'drums');
+  assert.equal(pick.guitarAsideFor('nothing-open'), false);
 });
 
 const N = (t, d, midi, hand = 'R') => ({ t, d, midi, hand });

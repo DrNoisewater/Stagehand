@@ -19,6 +19,7 @@ const { ClipSessions } = require('./services/clip-sessions');
 const { AudioFinder } = require('./services/audiofind');
 const { StemService, MODELS } = require('./services/stems');
 const { PianoCover } = require('./services/pianocover');
+const { DrumParts } = require('./services/drumparts');
 const { SavedParts } = require('./services/savedparts');
 const { vocalDifficulty } = require('./core/vocaldiff');
 const { ArtService } = require('./services/art');
@@ -60,6 +61,7 @@ const IS_WIN = process.platform === 'win32';
 const BLANK_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 const ROOT = path.join(__dirname, '..', '..');
 const RENDERER = path.join(__dirname, '..', 'renderer');
+const DRUMS_SCRIPT = path.join(ROOT, 'engine', 'stagehand_drums.py').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
 const P2P_SCRIPT = path.join(ROOT, 'engine', 'stagehand_pop2piano.py').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
 const ENGINE_SCRIPT = path.join(ROOT, 'engine', 'stagehand_stems.py').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
 const ICON = path.join(ROOT, 'build', IS_WIN ? 'icon.ico' : 'icon.png');
@@ -83,6 +85,7 @@ let tools;
 let audio;
 let finder;
 let stems;
+let drumParts;
 let pianoCover;
 let savedParts; // finished piano parts, kept so each is written once
 let art;
@@ -145,6 +148,7 @@ function makeDirs() {
     stems: path.join(local, 'Stems'),
     pianoCover: path.join(local, 'PianoCover'),
     pianoParts: path.join(local, 'PianoParts'),
+    drumWork: path.join(local, 'Cache', 'drums'),
     tools: path.join(local, 'Tools'),
     engine: path.join(local, 'Engine'),
     backups: path.join(local, 'Backups'),
@@ -1098,7 +1102,10 @@ function registerIpc() {
   handle('stems:request', (songIds, opts) => stems.request(songIds, opts || {}));
   handle('stems:prioritize', (songId, opts) => stems.prioritize(songId, opts || {}));
   handle('stems:ahead', (songId) => stems.ahead(songId));
-  handle('stems:playing', (on) => stems.setPlaying(on));
+  handle('stems:playing', (on) => {
+    stems.setPlaying(on);
+    drumParts.setPlaying(on);
+  });
   handle('stems:note', (text) => log(`Stems: ${String(text).slice(0, 300)}`));
   handle('stems:cancel', (songId) => stems.cancel(songId));
   handle('stems:remove', (songId) => stems.remove(library.get(songId)));
@@ -1128,6 +1135,10 @@ function registerIpc() {
   handle('pianoparts:get', (songId, kind) => savedParts.get(String(songId), String(kind)));
   handle('pianoparts:put', (songId, kind, rev, value) => savedParts.put(String(songId), String(kind), rev, value));
   handle('pianocover:make', (songId, beats, opts) => pianoCover.cover(songId, beats, opts || {}, (value) => send('pianocover:progress', { songId, value })));
+  // a song's drum part, read off its drums stem (drumparts.js); kept with the piano parts
+  handle('drumparts:write', (songId, sound) => drumParts.write(String(songId), sound || {}));
+  handle('drumparts:status', (songId) => drumParts.status(String(songId)));
+  handle('drumparts:cancel', (songId) => drumParts.cancel(String(songId)));
   handle('singer:status', () => tools.singerStatus());
   handle('singer:get', () => tools.getSinger((p) => send('singer:progress', p)));
   handle('singer:remove', () => tools.removeSinger());
@@ -1444,6 +1455,7 @@ app.whenReady().then(async () => {
   audio = new AudioService({ cacheDir: D.audio, tools, library, settings, finder, onSong: (s) => send('library:songs', [withStems(s)]), onSearch: (p) => send('audio:search', { state: p.state, songId: p.song.id }), log });
   stems = new StemService({ stemsDir: D.stems, audio, tools, settings, library, engineScript: ENGINE_SCRIPT, log });
   savedParts = new SavedParts({ dir: D.pianoParts, library, log });
+  drumParts = new DrumParts({ tools, settings, dir: D.drumWork, script: DRUMS_SCRIPT, log });
   pianoCover = new PianoCover({ tools, audio, library, dir: D.pianoCover, script: P2P_SCRIPT, log });
   await stems.startup();
   art = new ArtService({ cacheDir: D.art });
@@ -1587,6 +1599,7 @@ app.whenReady().then(async () => {
       setTimeout(() => finder.index().catch((err) => log(`Audio search: ${err.message}`)), 3000);
     }
   });
+  drumParts.on('update', (p) => send('drumparts:update', p));
   stems.on('update', (p) => send('stems:update', p));
   stems.on('done', (p) => send('stems:done', p));
   stems.on('upgrade', (p) => send('stems:upgrade', p));
@@ -1641,6 +1654,7 @@ app.on('before-quit', async (e) => {
     if (pieces) pieces.stop();
     discover.cancelGaps();
     stems.stopAll();
+    drumParts.stopAll();
     killTracked();
     // every save gets to finish even if one fails (one failing used to let the app close on the others)
     const ends = await Promise.allSettled([helperGone, questGone, room ? room.close() : null, library.save(), settings.save(), discover.save(), importer.save(), toneStore.flush(), multiFxStore ? multiFxStore.flush() : null, stats.flush(), pieces ? pieces.saving : null, toneIndex ? toneIndex.flush() : null]);

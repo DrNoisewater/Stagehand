@@ -18,7 +18,7 @@ const { writeTextAtomic } = require('../core/files');
 const gzip = promisify(zlib.gzip);
 const gunzip = promisify(zlib.gunzip);
 const NAME = /^([\w-]{1,64})-([0-9a-f]{10})\.([a-z0-9]{1,20})\.r(\d{1,4})\.json\.gz$/;
-const KINDS = new Set(['pianist', 'melody', 'stagehand', 'solo', 'mix', 'pop2piano', 'singer']);
+const KINDS = new Set(['pianist', 'melody', 'stagehand', 'solo', 'mix', 'pop2piano', 'singer', 'drums']);
 const MOST = 40e6; // bytes unpacked: far more than any song needs
 
 class SavedParts {

@@ -169,7 +169,7 @@ class Stats {
       }
       if (o[k] === undefined || s.accuracy > o[k]) o[k] = s.accuracy;
       // 4.12: a singing score has its own best (vocals), and so does piano (keys, 4.15); the song's best stays about the guitar
-      if (k !== 'vocals' && k !== 'vocalsOld' && k !== 'keys' && (o.best === undefined || s.accuracy > o.best)) o.best = s.accuracy;
+      if (k !== 'vocals' && k !== 'vocalsOld' && k !== 'keys' && k !== 'drums' && (o.best === undefined || s.accuracy > o.best)) o.best = s.accuracy;
     }
     return out;
   }

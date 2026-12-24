@@ -6,16 +6,16 @@
 import { state, setSelection, songModes, missingParts } from './store.js';
 import { h, icon, esc, toast, showMenu } from './ui.js';
 import * as actions from './actions.js';
-import { INSTRUMENTS, instrumentOf, ocarinaItem, picked, setPick, canPlay, pickFor } from './pick.js';
+import { INSTRUMENTS, instrumentOf, picked, setPick, canPlay, pickFor } from './pick.js';
 
 const findBetter = (s) => import('./discover.js').then((d) => d.findBetter(s, missingParts(s)));
 
 /**
- * Each song's instruments in the middle of its row: Lead, Rhythm, Bass, Piano, and only the words. Each is a button
+ * Each song's instruments in the middle of its row: Lead, Rhythm, Bass, Piano, Drums, and only the words. Each is a button
  * that starts it, and makes it your choice. What the file doesn't have is crossed out (it says why, and offers to
  * find a better version). On a narrow window they fold into one button (CSS).
  */
-const MARK = { lead: 'L', rhythm: 'R', bass: 'B', piano: icon('piano'), voice: icon('mic') };
+const MARK = { lead: 'L', rhythm: 'R', bass: 'B', piano: icon('piano'), drums: icon('drums'), voice: icon('mic') };
 export function modesHtml(s) {
   const m = songModes(s);
   const btns = INSTRUMENTS.map(([k, label]) => {
@@ -49,19 +49,18 @@ export function runMode(id, k) {
 /** Plays a song on what you last picked. */
 export const runPicked = (id) => runMode(id, picked().i);
 
-/** The list the instrument button opens. s: the song it's for (null: any). at: what's lit. go(i): one was picked. all: the Ocarina too. */
-export function instrumentMenu(x, y, { s = null, at = picked().i, go = (i) => setPick({ i }), all = true } = {}) {
+/** The list the instrument button opens. s: the song it's for (null: any). at: what's lit. go(i): one was picked. */
+export function instrumentMenu(x, y, { s = null, at = picked().i, go = (i) => setPick({ i }) } = {}) {
   const items = INSTRUMENTS.map(([k, label, , ic]) => {
     const ok = !s || canPlay(s, k);
     return { label: ok ? label : `${label} (not in this file)`, icon: ic, hint: k === at ? '✓' : '', disabled: !ok, onClick: () => go(k) };
   });
-  if (all) items.push('-', ocarinaItem());
   if (s && missingParts(s).length) items.push('-', { label: 'Find a better version', icon: 'search', onClick: () => findBetter(s) });
   return showMenu(x, y, [{ heading: true, label: 'Play on' }, ...items]);
 }
 export function modesMenu(id, x, y) {
   const s = state.songs.get(id);
-  if (s) instrumentMenu(x, y, { s, at: pickFor(s).i, go: (k) => runMode(id, k), all: false });
+  if (s) instrumentMenu(x, y, { s, at: pickFor(s).i, go: (k) => runMode(id, k) });
 }
 
 const under = (el) => {
@@ -102,7 +101,7 @@ async function missingGear(p) {
   if (p.i === 'piano') {
     const { keyboard } = await import('./midi.js');
     if (!keyboard.input && !(await keyboard.devices().catch(() => [])).length) return 'No piano found. Plug it in by USB and switch it on. You can open the part and look at it without one.';
-  } else if (p.i !== 'voice') {
+  } else if (p.i !== 'voice' && p.i !== 'drums') {
     const { rig } = await import('./rig.js');
     if (!rig.on) return `Your ${p.i === 'bass' ? 'bass' : 'guitar'} isn’t connected. Plug in its cable, then switch it on at the bottom of the window. The song plays without it.`;
   }
@@ -113,8 +112,18 @@ async function missingGear(p) {
   return null;
 }
 
+/** How a song's drum part is doing: '' (not yet), 'making' or 'ready'. null: nothing can say. */
+export async function drumState(id) {
+  try {
+    const d = await import('./drumplay.js');
+    return d.drumPartState ? (await d.drumPartState(id)) || '' : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 /**
- * A song's details: the selector, how its piano part is doing, the Play button that says what it plays, and what to do
+ * A song's details: the selector, how its piano or drum part is doing, the Play button that says what it plays, and what to do
  * when something is missing. extra: more buttons beside Play.
  */
 export function songPick(s, ...extra) {
@@ -142,7 +151,14 @@ export function songPick(s, ...extra) {
       part = saved.partState(s.id, keys.keysPrefs().arranger);
       if (token !== asked) return;
     }
-    line.hidden = !part;
+    const drums = p.i === 'drums' ? await drumState(s.id) : null;
+    if (token !== asked) return;
+    line.hidden = !part && drums === null;
+    if (drums !== null) {
+      line.dataset.state = drums === 'ready' ? 'ready' : drums === 'making' ? 'creating' : 'none';
+      line.replaceChildren(h('i'), h('span', { text: drums === 'ready' ? 'Drum part ready' : drums === 'making' ? 'Reading the drums' : 'No drum part yet' }));
+      if (!drums) line.append(h('small', { text: 'It’s read from the song the first time you open it.' }));
+    }
     if (part) {
       const NAME = { ready: 'Arrangement ready', creating: 'Creating the arrangement', attention: 'Needs attention', none: 'No arrangement yet' };
       line.dataset.state = part.state;
@@ -165,12 +181,13 @@ export function songPick(s, ...extra) {
   }
   paint();
   const heard = (e) => {
-    if (!el.isConnected && el.__shown) return window.removeEventListener('play-pick', heard), window.removeEventListener('piano-part', heard);
-    if (e.type === 'piano-part' && e.detail && e.detail.songId && e.detail.songId !== s.id) return;
+    if (!el.isConnected && el.__shown) return window.removeEventListener('play-pick', heard), window.removeEventListener('piano-part', heard), window.removeEventListener('drum-part', heard);
+    if (e.type !== 'play-pick' && e.detail && e.detail.songId && e.detail.songId !== s.id) return;
     paint();
   };
   window.addEventListener('play-pick', heard);
   window.addEventListener('piano-part', heard);
+  window.addEventListener('drum-part', heard);
   requestAnimationFrame(() => (el.__shown = true));
   return el;
 }

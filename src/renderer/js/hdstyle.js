@@ -120,6 +120,7 @@ uniform float uLaneN;
 uniform vec2 uBeats[MAXB]; // z, 1 = bar / 0.4 = beat
 uniform float uBeatN;
 uniform float uRatio;      // the fret spacing (each fret this much narrower)
+uniform vec2 uGrid;        // drums: the road's left edge and a lane's width (0: a neck's frets)
 varying vec3 vW;
 struct HDFloor {
   vec2 p;        // world x across, z ahead (time ahead × uZs)
@@ -158,6 +159,7 @@ void main() {
   f.fretN = floor(fr + 0.5);
   float xf = f.fretN < 0.0 ? f.fretN : (1.0 - pow(uRatio, f.fretN)) / (1.0 - uRatio);
   f.fret = vW.x - xf;
+  if (uGrid.y > 0.0) { f.fretN = floor((vW.x - uGrid.x) / uGrid.y + 0.5); f.fret = vW.x - uGrid.x - f.fretN * uGrid.y; }
   f.beat = 0.0;
   for (int i = 0; i < MAXB; i++) {
     if (float(i) >= uBeatN) break;
@@ -697,6 +699,7 @@ const STYLES = {}; // loaded style modules by id
  * spacing. Nothing is drawn until a style with `hd` is in use and every program is compiled.
  */
 export function createHD(R3, { ratio }) {
+  const grid = new THREE.Vector2(0, 0); // drums: the road's left edge and a lane's width (0: a neck's frets)
   const { scene, renderer, camera } = R3;
   const U = {
     uTime: { value: 0 }, uSong: { value: 0 }, uZs: { value: 16 }, uPulse: { value: 0 }, uHeat: { value: 0 },
@@ -707,7 +710,7 @@ export function createHD(R3, { ratio }) {
   };
   const lanes = Array.from({ length: 8 }, () => new THREE.Vector4());
   const beats = Array.from({ length: 40 }, () => new THREE.Vector2());
-  const floorU = { uLanes: { value: lanes }, uLaneN: { value: 0 }, uBeats: { value: beats }, uBeatN: { value: 0 }, uRatio: { value: ratio } };
+  const floorU = { uLanes: { value: lanes }, uLaneN: { value: 0 }, uBeats: { value: beats }, uBeatN: { value: 0 }, uRatio: { value: ratio }, uGrid: { value: grid } };
   const skyU = { uInvVP: { value: new THREE.Matrix4() }, uRes: { value: new THREE.Vector2(1, 1) }, uVp: { value: 300 }, uVx: { value: 0 } };
   const partU = { uNow: { value: 0 }, uScale: { value: 1 } };
   const t0 = performance.now();
@@ -1042,6 +1045,7 @@ export function createHD(R3, { ratio }) {
   }
 
   const E = {
+    grid,
     /** The style in use, built and compiled (null: draw the usual way). */
     get on() {
       return !!cur;
@@ -1263,8 +1267,8 @@ export function createHD(R3, { ratio }) {
       if (p.floor) {
         const fl = p.floor;
         // the highway's whole width, from just behind the neck to the far end
-        const x0 = -6;
-        const x1 = 30;
+        const x0 = grid.y ? -34 : -6;
+        const x1 = grid.y ? 34 : 30;
         const z0 = -F.zPast - 1;
         const z1 = F.zFar;
         fl.scale.set(x1 - x0, 1, z1 - z0);

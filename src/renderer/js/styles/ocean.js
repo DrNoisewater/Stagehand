@@ -126,7 +126,7 @@ vec4 hdFloor(HDFloor f) {
   float a = 1.0;
   if (uOwn < 0.5) a = edge < 50.0 ? max(inL * 0.94, exp(-max(edge, 0.0) * 1.3) * 0.8) : 0.0;
   // the sides melt into the water behind, so the floor picture's edge never shows
-  a *= smoothstep(-6.0, 1.0, f.p.x) * (1.0 - smoothstep(18.0, 30.0, f.p.x));
+  a *= (uGrid.y > 0.0 ? smoothstep(-32.0, -20.0, f.p.x) : smoothstep(-6.0, 1.0, f.p.x)) * (1.0 - smoothstep(18.0, 30.0, f.p.x));
   return vec4(c, a);
 }
 `;

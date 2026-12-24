@@ -1,6 +1,10 @@
-# Drums: the plan (nothing in the app yet)
+# Drums: the plan (the highway, the kit, the page and the reading are in the app since 4.65; HANDOFF.md says how)
 
 The user (2026-12-24): drums with the same look as the guitar highway, the part read off the drum stem; accuracy, fun and playability are key; smart features and recording your own beats. They have no drum kit and don't play drums. A playable mockup was made with `highway3d.js`; waiting for their verdict on it.
+
+**Where (the user, 2026-12-24):** songs are played on the main highway, switched to like guitar, bass and piano; the Drums page is the kit, USB things, freestyle and your own beats.
+
+**A real chart first (the user's idea):** look the song up on Chorus Encore (community charts for Clone Hero; notes only, never the audio), line it up with the recording using the hits read off the stem, and fall back to the reading alone.
 
 **The road (mockup):** one lane per piece in the order you see them from the stool: crash, hi-hat, snare, tom 1, tom 2, floor tom, ride. Drums and cymbals are drawn as themselves, all on one plane (raised cymbals were rejected: notes played together must line up). The kick is a bar right across, split left/right for two feet. Size = how hard (ghost notes small, accents ringed). Lanes light up half a bar at a time where they're needed, so a fill is seen coming. An open hi-hat has a tail until it closes. The count (1 & 2 &) runs down the left. The Guitar Hero layout (5 shared colours) stays as an option.
 

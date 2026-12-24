@@ -60,7 +60,7 @@ function lifetime({ sessions = [], archive = null, songs = {}, now = Date.now() 
   for (const s of list) {
     T.seconds += Number(s.seconds) || 0;
     // 4.19: sung words and piano keys are not guitar notes: their time counts, their notes don't
-    const played = s.part !== 'vocals' && s.part !== 'keys';
+    const played = s.part !== 'vocals' && s.part !== 'keys' && s.part !== 'drums';
     if (played) {
       T.notes += Number(s.notes) || 0;
       T.hit += Number(s.hit) || 0;

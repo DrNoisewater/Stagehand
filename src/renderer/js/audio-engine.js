@@ -551,7 +551,15 @@ export class AudioEngine extends EventTarget {
     if (this.mode !== 'stems') return 0;
     const anySolo = this.tracks.some((x, j) => j > 0 && x.loaded && x.solo);
     const audible = anySolo ? t.solo : !t.muted;
-    return audible ? AudioEngine.faderGain(t.volume) : 0;
+    return audible ? AudioEngine.faderGain(t.volume) * (t.aside ?? 1) : 0;
+  }
+
+  /** One track steps aside for you (0 silent, 1 as it was) without touching its fader or its on/off. */
+  setAside(i, k) {
+    const t = this.tracks[i];
+    if (!t || (t.aside ?? 1) === k) return;
+    t.aside = k;
+    if (this.ctx) t.gain.gain.setTargetAtTime(this.effectiveGain(i), this.ctx.currentTime, k ? 0.25 : 0.06);
   }
 
   _applyGains(instant = false) {

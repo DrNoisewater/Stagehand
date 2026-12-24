@@ -5,6 +5,8 @@ import { ART, PLACEMENTS } from './identity-art.js';
 // 4.6: the Gear page borrows the Tones page's pictures
 if (!PLACEMENTS.gear) PLACEMENTS.gear = ['amp-imp', 'amp-cherub', 'roadie-cable', 'glass-cherub', 'winged-imp'];
 if (!PLACEMENTS.ocarina) PLACEMENTS.ocarina = ['lute-serenade', 'eleven-cherub', 'stained-glass-celestial-band']; // 4.65
+if (!PLACEMENTS.drums) PLACEMENTS.drums = ['temple-of-rock', 'winged-imp', 'amp-imp', 'temple-of-jam']; // 4.65
+if (!PLACEMENTS.wind) PLACEMENTS.wind = PLACEMENTS.ocarina;
 if (!PLACEMENTS.piano) PLACEMENTS.piano = ['jazz-cat', 'stained-glass-celestial-band', 'skull-choir', 'lute-serenade', 'eleven-cherub']; // 4.44: the Piano tab
 import { director, storage, appearancePrefs as prefs, APPEARANCE_KEY as KEY, advancePageArt, refreshDecorations } from './menu-art.js';
 const roadshowMoods = {
@@ -88,6 +90,17 @@ operaLines.ocarina = [['THE SWEET POTATO SESSIONS', 'Ten big holes, two tiny one
 mythologyLines.ocarina = [['THE SONG OF THE CLAY', 'Play three notes twice. Something will open.'], ['THE WIND’S APPRENTICE', 'The storm only comes if you play it right.']];
 operaLines.ocarina.push(...mythologyLines.ocarina);
 PAGE_NOTES.ocarina = PAGE_NOTES.play;
+// 4.65: Drums and the wind instruments
+roadshowMoods.drums = ['Drums', 'HIT THINGS. ON PURPOSE.', 'Your songs, on the kit.'];
+operaLines.drums = [['THE ENGINE ROOM', 'Everyone else is just decoration.'], ['COUNT IT IN', 'One, two, you know the rest.']];
+mythologyLines.drums = [['THE HAMMER OF THE GODS', 'Now with a kick pedal.'], ['THE HEARTBEAT', 'Lose it and they all look at you.']];
+operaLines.drums.push(...mythologyLines.drums);
+PAGE_NOTES.drums = PAGE_NOTES.play;
+roadshowMoods.wind = ['Wind instruments', 'SAVE YOUR BREATH', 'Actually, don’t. You’ll need it.'];
+operaLines.wind = [['FULL OF HOT AIR', 'For once that’s the point.'], ['THE WIND SECTION', 'Small, but it can carry a tune.']];
+mythologyLines.wind = [['THE BREATH OF THE WILD ONES', 'Blow gently. Something will answer.']];
+operaLines.wind.push(...mythologyLines.wind);
+PAGE_NOTES.wind = PAGE_NOTES.play;
 const noteFile = (n) => (ART.find((a) => a.id === `scrap-${n}`) || {}).file;
 // the marks on the flyer, the tape that holds it up, and what else is stuck on the wall
 const MARKS = ['highlight', 'underline', 'star', 'circle', 'none', 'none'];
@@ -101,7 +114,7 @@ const pick = (list, avoid) => { const opts = list.length > 1 ? list.filter(x => 
 const lastPick = {};
 const pickFor = (key, list) => (lastPick[key] = pick(list, lastPick[key]));
 const operaMoods = new Proxy({}, { get: (_t, k) => {
-  const names = { play: 'Jam', songs: 'Songs', tones: 'Tones', gear: 'Gear', discover: 'Discover', progress: 'Progress', coach: 'Coach', piano: 'Piano', ocarina: 'Ocarina', greenroom: 'Backstage', karaoke: 'Karaoke' };
+  const names = { play: 'Jam', songs: 'Songs', tones: 'Tones', gear: 'Gear', discover: 'Discover', progress: 'Progress', coach: 'Coach', piano: 'Piano', ocarina: 'Ocarina', drums: 'Drums', wind: 'Wind instruments', greenroom: 'Backstage', karaoke: 'Karaoke' };
   if (!names[k]) return undefined;
   const [kicker, text] = pickFor('line:' + k, operaLines[k]);
   return [names[k], kicker, text];

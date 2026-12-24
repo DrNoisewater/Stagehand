@@ -135,16 +135,9 @@ function build() {
 }
 
 // ------------------------------------------------------------- the way back --
-// it's opened from the instrument button (pick.js), so it says where it goes back to: that song, or that page
-const PLACES = { songs: 'Songs', play: 'Jam', piano: 'Piano', tones: 'Tones', gear: 'Gear', coach: 'Coach', progress: 'Progress', discover: 'Discover', greenroom: 'Backstage' };
-const cameFrom = () => (state.ocarinaFrom && state.songs.get(state.ocarinaFrom)) || null;
-const paintBack = () => (el.back.innerHTML = `${icon('back')}<span>Back to ${esc(cameFrom()?.title || PLACES[state.lastPage] || 'Songs')}</span>`);
-function goBack() {
-  const s = cameFrom();
-  // (paused where you left it: you're picking your guitar up again)
-  if (s) return import('./actions.js').then((a) => a.playAlong(s.id, { autoplay: false }));
-  setPage(PLACES[state.lastPage] ? state.lastPage : 'songs');
-}
+// it lives under Wind instruments (windpage.js)
+const paintBack = () => (el.back.innerHTML = `${icon('back')}<span>Back to Wind instruments</span>`);
+const goBack = () => setPage('wind');
 
 // ------------------------------------------------------------- songbook --
 const allMine = () => P.mine.map((m, i) => ({ id: `my:${m.id}`, piece: m.id, title: m.title, tell: 'Your own tune.', gel: MINE_GELS[i % MINE_GELS.length], mood: 'stars', shelf: 'mine' }));
@@ -913,9 +906,14 @@ function enter() {
   if (!built) {
     build();
     newEar();
-    const last = P.last === 'free' ? null : P.last.startsWith('my:') || songById(P.last) ? P.last : 'lullaby';
-    pick(last);
+    if (!state.ocarinaSong) {
+      const last = P.last === 'free' ? null : P.last.startsWith('my:') || songById(P.last) ? P.last : 'lullaby';
+      pick(last);
+    }
   }
+  // a song picked on the Wind instruments page
+  if (state.ocarinaSong) pick(state.ocarinaSong);
+  state.ocarinaSong = null;
   if (engine.playing) engine.pause(); // the microphone would hear it
   paintBack();
   shownKey = '';
