@@ -1,0 +1,2 @@
+// lays the real chart onto a reading and writes what it says should be there: chartfit.cjs hits.json chart.json out.json
+const fs=require('fs');const{fit}=require('../../../src/main/core/drumfit');const[h,c,o]=process.argv.slice(2).map(String);const H=JSON.parse(fs.readFileSync(h)),C=JSON.parse(fs.readFileSync(c));const f=fit(C.notes,H.notes||H,{});if(!f){console.log('does not fit');process.exit(0)}console.log(`fits: ${f.good} of kick and snare agree, speed ${f.speed.toFixed(5)}, shift ${f.shift.toFixed(2)} s, own ${f.own}`);fs.writeFileSync(o,JSON.stringify(f.notes));

@@ -138,7 +138,7 @@ export class PcLink {
     } else if (m.type === 'sheets') this.sheets = readSheets(m.list);
     else if (m.type === 'library') this.songs = m.songs || [];
     else if (m.type === 'chart') {
-      this.chart = prepChart(m) || (m.aside ? { song: m.song, aside: true, lyrics: m.lyrics, piano: m.piano && Array.isArray(m.piano.notes) ? m.piano : null } : null);
+      this.chart = prepChart(m) || (m.aside ? { song: m.song, aside: true, lyrics: m.lyrics, piano: m.piano && Array.isArray(m.piano.notes) ? m.piano : null, drums: m.drums && Array.isArray(m.drums.notes) ? m.drums : null } : null);
       this.marks.clear();
     } else if (m.type === 'state') {
       if (m.heard) this.marks.heard(m.heard, performance.now());

@@ -19,6 +19,8 @@ export const TABS = [
 ];
 /** 4.58: with the piano on, a page of its own. */
 const PIANO_TABS = [TABS[0], TABS[1], { id: 'piano', label: 'Piano' }, { id: 'place', label: 'Place' }, TABS[3]];
+/** 4.65: with the drums on. */
+const DRUM_TABS = [TABS[0], TABS[1], { id: 'drums', label: 'Drums' }, TABS[2], TABS[3]];
 export const LEVELS = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['expert', 'Expert']];
 const PARTS = [['pianist', 'Pianist'], ['melody', 'Melody'], ['stagehand', 'Stagehand'], ['solo', 'Solo']];
 /** How your piano's place is, in words: [title, what to do]. */
@@ -46,7 +48,7 @@ export const MISS = {
   order: 'That key is lower than the first one. Press your highest key.',
 };
 /** The things that take over the panel, one at a time, and how tall each is. */
-export const CARDS = { mark: 560, fit: 468, steps: 872, back: 400, check: 520, pc: 616, code: 872 };
+export const CARDS = { kitAsk: 400, kit: 400, mark: 560, fit: 468, steps: 872, back: 400, check: 520, pc: 616, code: 872 };
 /** 4.62.1: how wide the panel is in the room, metres: small enough to stand close to you, its buttons still a thumb wide. */
 export const PANEL_W = 0.5;
 export const PANEL_H = (PANEL_W * H) / W;
@@ -182,7 +184,7 @@ export function layout(m, c) {
   b('nav:home', 228, PAGE + 4, 200, 88, 'btn', 'Home', { on: m.tab === 'songs' && !finds, sub: 'your songs' });
   b('nav:find', 440, PAGE + 4, 200, 88, 'btn', 'Search', { on: finds, sub: 'type a name' });
   b('nav:resume', 652, PAGE + 4, 356, 88, 'primary', c.quick ? 'Opening…' : c.playing ? 'Back to the song' : c.held || c.pos > 0.5 ? 'Keep playing' : 'Play', { off: c.quick || (!song && !c.held), sub: c.held ? c.held.title : '' });
-  const tabs = c.piano ? PIANO_TABS : TABS;
+  const tabs = c.piano ? PIANO_TABS : c.drums ? DRUM_TABS : TABS;
   const tw = Math.floor((916 - tabs.length * 12) / tabs.length);
   tabs.forEach((t, i) => b(`tab:${t.id}`, 16 + i * (tw + 12), 16, tw, 84, 'tab', t.label, { on: m.tab === t.id }));
   b('close', 932, 16, 76, 84, 'btn', '✕', { sub: '' });
@@ -195,6 +197,30 @@ export function layout(m, c) {
     list.forEach(([v, text, on]) => b(`${id}:${v}`, 268 + list.findIndex((x) => x[0] === v) * (w + 12), y, w, h, 'btn', text, { on, ...more }));
   };
   const sounds = [['pc', 'Computer', c.sound !== 'headset'], ['headset', 'This headset', c.sound === 'headset']];
+  if (m.tab === 'drums' && c.drums) {
+    const o = c.drums.opts || {};
+    const lit = (list, v) => list.map(([id, text]) => [id, text, id === v]);
+    pick('dlv', 112, 88, 'How much', 'to play', lit(LEVELS, o.level));
+    pick('dlm', 210, 88, 'Play with', '', lit([['all', 'Hands and kick'], ['hands', 'Hands only'], ['feet', 'Kick only']], o.limbs));
+    pick('drd', 308, 88, 'Reading', '', lit([['on', 'Easy reading'], ['off', 'As played']], o.read === false ? 'off' : 'on'));
+    const k = c.drums;
+    if (k.kit && k.saved) {
+      pick('air', 406, 88, 'Pads', 'your kit is plugged in', [['on', 'Air drums', k.air], ['off', 'Off', !k.air && !k.mine]]);
+      // (your own kit goes first in the row)
+      const two = out.splice(-2);
+      b('kitMine', 268, 406, 236, 88, 'btn', 'My drums', { on: !!k.mine });
+      two.forEach((x, i) => out.push({ ...x, x: 520 + i * 250, w: 238 }));
+    } else pick('air', 406, 88, 'Pads', k.kit ? 'your kit is plugged in' : '', lit([['on', 'Air drums'], ['off', 'Off']], k.air ? 'on' : 'off'));
+    if (k.kit) b('kitFind', 268, 504, 364, 80, 'btn', k.saved ? 'Find my kit again' : 'Put the notes on my kit');
+    if (k.mine) {
+      b('ksize-', 644, 504, 176, 80, 'btn', 'Smaller');
+      b('ksize+', 832, 504, 176, 80, 'btn', 'Bigger');
+    } else if (k.air || !k.kit) b('padsHome', k.kit ? 644 : 268, 504, 364, 80, 'btn', 'Put the pads back', { off: !k.air });
+    const says = k.mine ? ['Play your own kit: the notes land on your drums.', 'Kick twice starts the song'] : k.air ? ['Hit the pads with your controllers. Either trigger is the kick.', 'To move or size the pads, pause and hold the grips'] : ['Play your own kit: the notes come to the line in front of you.', ''];
+    b('padsSay', 16, 590, 992, 62, 'label', says[0], { sub: says[1] });
+    pick('sound', 660, 92, 'Music from', '', sounds);
+    return out;
+  }
   if (m.tab === 'piano' && c.piano) {
     const o = c.opts || {};
     const lit = (list, v) => list.map(([id, text]) => [id, text, id === v]);
@@ -297,7 +323,8 @@ export function layout(m, c) {
     b('speed+', 402, 550, 110, 92, 'btn', '+', { off: !has });
     b('speed1', 524, 550, 160, 92, 'btn', '100%', { off: !has, on: (c.speed || 1) === 1 });
     // 4.48: play this song on piano, straight from the headset (falling notes onto your keys)
-    b('piano', 696, 550, 312, 92, 'primary', 'Play on piano', { off: !has, on: !!c.piano, sub: c.piano ? 'on now' : 'falling notes' });
+    b('piano', 696, 550, 150, 92, 'primary', 'On piano', { off: !has, on: !!c.piano, sub: c.piano ? 'on now' : 'play it' });
+    b('drums', 858, 550, 150, 92, 'primary', 'On drums', { off: !has, on: !!c.drums, sub: c.drums ? 'on now' : 'play it' });
     b('timingLabel', 16, 656, 240, 92, 'label', 'Note timing', { sub: 'for the headset' });
     b('offsetVal', 256, 656, 180, 92, 'value', p.offset ? `${p.offset > 0 ? '+' : ''}${p.offset} ms` : '0 ms');
     b('sooner', 448, 656, 270, 92, 'btn', 'Notes sooner');
@@ -383,6 +410,21 @@ const deg = (r) => `${Math.abs((r * 180) / Math.PI).toFixed(1)}°`;
 function card(m, c, b, out) {
   const say = (y, title, sub, big = true) => b(`say${y}`, 24, y, 976, 100, 'label', title, { sub, big });
   if (m.card === 'pc' || m.card === 'code') return pcCard(m, c, b, out, say);
+  if (m.card === 'kitAsk') {
+    say(20, 'Your drum kit is plugged in', 'see your own drums, with the notes landing on them');
+    b('kitFind', 24, 140, 976, 116, 'primary', 'Put the notes on my kit', { sub: 'you tap each drum once' });
+    b('kitNo', 24, 280, 976, 92, 'btn', 'Not now');
+    return out;
+  }
+  if (m.card === 'kit') {
+    const k = c.drums || {};
+    say(16, 'Tap the middle of each drum', 'with one finger, so the kit hears it. Leave out any you haven’t got');
+    say(132, `${k.found || 0} of 7 found`, k.kick ? 'the kick is heard too' : 'the kick goes on the floor by itself: try the pedal');
+    b('kitDone', 24, 260, 480, 116, 'primary', 'Done', { off: !k.found });
+    b('kitRestart', 520, 260, 232, 116, 'btn', 'Start over');
+    b('kitNo', 768, 260, 232, 116, 'btn', 'Cancel');
+    return out;
+  }
   const on = c.songId ? c : c.held || c;
   const at = on.title ? `${on.title} · ${fmt(on.pos)}` : '';
   if (m.card === 'mark') {

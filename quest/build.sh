@@ -15,7 +15,20 @@ if [ "$(git -C "$kit" rev-parse HEAD 2>/dev/null || true)" != "$commit" ] || [ !
   git -C "$kit" fetch -q --depth 1 https://github.com/Srile/webxr-to-native.git "$commit"
   git -C "$kit" checkout -q FETCH_HEAD
 fi
-(cd "$kit" && npm ci --no-audit --no-fund && bash tools/setup.sh)
+# the machine's own Java 17, where GitHub's has it: the toolkit then doesn't download one (its address started refusing
+# GitHub's machines on 2026-12-24)
+if [ -n "${JAVA_HOME_17_X64:-}" ] && [ -x "$JAVA_HOME_17_X64/bin/javac" ] && [ ! -e "$kit/tools/sdk/jdk" ]; then
+  mkdir -p "$kit/tools/sdk"
+  ln -s "$JAVA_HOME_17_X64" "$kit/tools/sdk/jdk"
+fi
+(cd "$kit" && npm ci --no-audit --no-fund)
+# a download site can be busy ("too many requests"): wait and go on, what's already there is kept
+for wait in 30 90 180 0; do
+  if (cd "$kit" && bash tools/setup.sh); then break; fi
+  [ "$wait" != 0 ] || exit 1
+  echo "Not all of the tools came down: again in $wait seconds"
+  sleep "$wait"
+done
 
 node "$here/stage.js"
 

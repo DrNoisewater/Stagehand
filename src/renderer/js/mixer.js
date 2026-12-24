@@ -19,13 +19,14 @@ const dB = (x) => 20 * Math.log10(Math.max(1e-6, x));
 
 /** Which is louder, in words. a, b: how loud each has been lately (0 to 1); '' until both were heard. */
 export function balanceWords(piano, song, who = 'Your piano') {
+  const is = who.endsWith('drums') ? 'are' : 'is';
   if (!(piano > 0.0005) || !(song > 0.0005)) return '';
   const d = dB(piano) - dB(song);
-  if (Math.abs(d) < 3) return `${who} is about as loud as the song.`;
-  return `${who} is ${Math.abs(d) < 9 ? 'a little' : 'much'} ${d > 0 ? 'louder' : 'quieter'} than the song.`;
+  if (Math.abs(d) < 3) return `${who} ${is} about as loud as the song.`;
+  return `${who} ${is} ${Math.abs(d) < 9 ? 'a little' : 'much'} ${d > 0 ? 'louder' : 'quieter'} than the song.`;
 }
 
-/** who(): 'piano' | 'guitar' | 'bass' | null (only the words). */
+/** who(): 'piano' | 'drums' | 'guitar' | 'bass' | null (only the words). */
 export function createMixer(root, { who }) {
   const { engine } = stage;
   const chip = h('button.hw-chip.hw-mixer-chip', { type: 'button', 'aria-expanded': 'false', title: 'Mixer: the song and what you play, how loud and on which speakers', html: `${icon('volume')}<span>Mixer</span>` });
@@ -108,18 +109,44 @@ export function createMixer(root, { who }) {
 
   // ---- what you play
   const piano = () => who() === 'piano';
+  const drums = () => who() === 'drums';
+  const nameOfYours = (w) => (w === 'piano' ? 'Your piano' : w === 'drums' ? 'Your drums' : w === 'bass' ? 'Your bass' : 'Your guitar');
+  // the drums' sound (drumsound.js): fetched the first time you're on them
+  let drumSound = null;
+  let drumsAsked = false;
+  const loadDrums = () => {
+    if (drumsAsked) return;
+    drumsAsked = true;
+    import('./drumsound.js')
+      .then((m) => {
+        drumSound = m.drumSound || null;
+        if (drumSound && drumSound.addEventListener) drumSound.addEventListener('change', again);
+        again();
+      })
+      .catch(() => {});
+  };
+  let drumsWere = 0.8;
   you.level.setAttribute('aria-label', 'Your volume');
   you.level.oninput = () => {
     const v = Number(you.level.value);
     if (piano()) pianoSound.setVolume(v);
+    else if (drums()) drumSound && drumSound.setVolume(v);
     else stage.setYou(v);
     levels();
   };
   you.mute.onclick = () => {
     if (piano()) pianoSound.setMuted(!(pianoSound.muted || pianoSound.volume <= 0.005)), pianoSound.volume <= 0.005 && pianoSound.setVolume(0.8);
+    else if (drums()) muteDrums();
     else if (rig.on) rig.setMuted(!rig.muted);
     levels();
   };
+  function muteDrums() {
+    if (!drumSound) return;
+    const silent = drumSound.muted || drumSound.volume <= 0.005;
+    if (drumSound.setMuted) drumSound.setMuted(!silent);
+    else if (!silent) (drumsWere = drumSound.volume), drumSound.setVolume(0);
+    if (silent && drumSound.volume <= 0.005) drumSound.setVolume(drumsWere || 0.8);
+  }
   you.out.onclick = () => (piano() ? pick(you.out, pianoOuts, setPianoOut) : pick(you.out, songOuts, setSongOut));
   you.test.onclick = () => pianoSound.demo();
   for (const [on, label] of [[false, 'The piano itself'], [true, 'Stagehand']]) {
@@ -157,6 +184,7 @@ export function createMixer(root, { who }) {
     setLevel(song, stage.songLevel(), false);
     const w = who();
     if (w === 'piano') setLevel(you, pianoSound.volume, pianoSound.muted);
+    else if (w === 'drums') drumSound ? setLevel(you, drumSound.volume, !!drumSound.muted) : loadDrums();
     else if (w) setLevel(you, rig.knobs.volume ?? 0.7, !rig.on || !!rig.muted);
   }
 
@@ -219,14 +247,20 @@ export function createMixer(root, { who }) {
     song.out.title = s.name;
     say(
       song,
-      s.lost ? `${s.lost} isn’t there now, so the song plays here. It goes back by itself when it’s there again.` : s.how === 'engine' && w !== 'piano' ? 'Your guitar plays through the same speakers.' : w === 'piano' && !songSync.ms && (isPiano(s.name) || lateKind(s.name)) ? 'Out of step with you here? Press Match once: these speakers can play late, and the notes then wait for them.' : '',
+      s.lost ? `${s.lost} isn’t there now, so the song plays here. It goes back by itself when it’s there again.` : s.how === 'engine' && w !== 'piano' && w !== 'drums' ? 'Your guitar plays through the same speakers.' : w === 'piano' && !songSync.ms && (isPiano(s.name) || lateKind(s.name)) ? 'Out of step with you here? Press Match once: these speakers can play late, and the notes then wait for them.' : '',
       !!s.lost,
     );
     you.el.hidden = !w;
     balance.hidden = !w;
     if (!w) return;
-    you.name.textContent = w === 'piano' ? 'Your piano' : w === 'bass' ? 'Your bass' : 'Your guitar';
+    you.name.textContent = nameOfYours(w);
     you.from.hidden = keysIn.hidden = w !== 'piano';
+    if (w === 'drums') {
+      // no speaker choice of their own
+      you.plays.hidden = true;
+      you.row.hidden = !drumSound;
+      return say(you, drumSound ? 'A kit that makes its own sound? Turn this down, or you hear every hit twice.' : '');
+    }
     if (w !== 'piano') {
       you.row.hidden = you.plays.hidden = !rig.on;
       you.test.hidden = true;
@@ -283,13 +317,13 @@ export function createMixer(root, { who }) {
     at = now;
     const w = who();
     const a = engine.playing && engine.masterLevel ? engine.masterLevel() : 0;
-    const b = w === 'piano' ? (pianoSound.on ? pianoSound.level() : 0) : w && rig.on && !rig.muted ? (rig.levels() || {}).output || 0 : 0;
+    const b = w === 'piano' ? (pianoSound.on ? pianoSound.level() : 0) : w === 'drums' ? (drumSound && drumSound.level ? drumSound.level() || 0 : 0) : w && rig.on && !rig.muted ? (rig.levels() || {}).output || 0 : 0;
     song.live.style.transform = `scaleX(${Math.min(1, Math.sqrt(a) * 1.4).toFixed(3)})`;
     you.live.style.transform = `scaleX(${Math.min(1, Math.sqrt(b) * 1.4).toFixed(3)})`;
     heard.song = loud(a, heard.song);
     heard.you = loud(b, heard.you);
-    const name = w === 'piano' ? 'Your piano' : w === 'bass' ? 'Your bass' : 'Your guitar';
-    const text = w === 'piano' && !pianoSound.on ? 'Stagehand can’t hear the piano’s own speakers, so set the two by ear.' : balanceWords(heard.you, heard.song, name) || 'Play along for a moment to see which is louder.';
+    const name = nameOfYours(w);
+    const text = w === 'piano' && !pianoSound.on ? 'Stagehand can’t hear the piano’s own speakers, so set the two by ear.' : w === 'drums' && !(drumSound && drumSound.level) ? '' : balanceWords(heard.you, heard.song, name) || 'Play along for a moment to see which is louder.';
     if (balance.textContent !== text) balance.textContent = text;
   }
 

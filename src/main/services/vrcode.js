@@ -18,6 +18,8 @@ async function codeFiles({ staticDir, rendererDir }) {
     ...own.map((f) => [`/${f}`, path.join(staticDir, f)]),
     ['/three/three.module.min.js', path.join(rendererDir, 'vendor', 'three', 'three.module.min.js')],
     ['/renderer/js/searchmatch.js', path.join(rendererDir, 'js', 'searchmatch.js')],
+    ['/renderer/js/drumsound.js', path.join(rendererDir, 'js', 'drumsound.js')], // the drum kit's sounds
+    ['/renderer/js/drumlevels.js', path.join(rendererDir, 'js', 'drumlevels.js')], // (which the sounds use)
     ...['pianovoices', 'pianogrand', 'pianofunny'].map((f) => [`/sound/${f}.js`, path.join(rendererDir, 'js', `${f}.js`)]),
   ];
 }

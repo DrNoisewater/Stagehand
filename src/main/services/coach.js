@@ -22,7 +22,7 @@ function coachRuns(sessions) {
   for (const s of sessions || []) {
     if (!s || !s.songId || s.accuracy === null || s.accuracy === undefined || (s.notes || 0) < 10) continue;
     const part = s.part || 'lead';
-    if (part === 'vocals' || part === 'vocalsOld' || part === 'keys') continue;
+    if (part === 'vocals' || part === 'vocalsOld' || part === 'keys' || part === 'drums') continue;
     const k = `${s.songId}|${part}`;
     let o = by.get(k);
     if (!o) by.set(k, (o = { songId: s.songId, part, runs: 0, best: null, bestSlow: null, bestSlowSpeed: null, last: null, lastAt: 0, firstAt: s.at || 0, recent: [], secRuns: [] }));
@@ -165,7 +165,7 @@ function coachSkills(sessions, now = Date.now()) {
   for (const s of sessions || []) {
     if (!s || !s.kinds || (s.at || 0) < from || !s.songId) continue;
     const part = s.part || 'lead';
-    if (part === 'vocals' || part === 'vocalsOld' || part === 'keys') continue;
+    if (part === 'vocals' || part === 'vocalsOld' || part === 'keys' || part === 'drums') continue;
     const o = (out[part] = out[part] || {});
     for (const [k, v] of Object.entries(s.kinds)) {
       if (!Array.isArray(v)) continue;

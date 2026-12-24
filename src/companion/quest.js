@@ -70,6 +70,7 @@ export async function start(boot) {
   function heard(what, m) {
     if (what === 'sound') return headAudio.onSong(m);
     if (what === 'key') return void (stage && stage.pianoKey(m));
+    if (what === 'drumhit') return void (stage && stage.drumHit(m));
     if (what === 'voice') return void headAudio.onVoice(m).catch(() => {});
     if (what === 'lost') {
       asks = false;
@@ -172,6 +173,7 @@ export async function start(boot) {
       pcNow: () => link.clock.pcNow(),
       pcOffset: () => link.clock.offset || 0,
       send,
+      speakers: () => (headAudio.ctx ? { ctx: headAudio.ctx, node: headAudio.out } : null), // the drum pads sound here
       setSound: (to) => {
         if (to === 'headset') headAudio.unlock().catch(() => {});
         if (link.state) link.state.sound = to;

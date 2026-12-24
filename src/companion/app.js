@@ -65,6 +65,7 @@ function heard(what, m) {
     if (stage) stage.link(false);
     setLink('bad', pcName ? `Lost ${pcName}: trying again…` : 'Looking for Stagehand…');
   } else if (what === 'key') stage && stage.pianoKey(m); // 4.58: a key on your piano just moved
+  else if (what === 'drumhit') stage && stage.drumHit(m); // 4.65: a hit on the PC's drum kit
   else if (what === 'voice') headAudio.onVoice(m).catch(() => {}); // a piano note to sound here
   else if (what === 'pong') {
     if (paired) setLink('ok', `${pcName}${clock.rtt != null ? ` · ${Math.max(1, Math.round(clock.rtt))} ms` : ''}`);
@@ -354,6 +355,7 @@ async function getStage() {
     marks,
     pcNow: () => clock.pcNow(),
     send,
+    speakers: () => (headAudio.ctx ? { ctx: headAudio.ctx, node: headAudio.out } : null), // the drum pads sound here
     setSound,
     pcOffset: () => clock.offset || 0,
     onExit: ({ cut } = {}) => {
@@ -447,6 +449,7 @@ function drawVrNote() {
   if (!id) t = 'Pick a song, then step into the highway.';
   else if (!chart || chart.song !== id) t = 'Open the highway on the PC (it opens by itself when you pick here) to get the notes.';
   else if (chart.piano) t = `Piano: ${chart.piano.notes.length} notes ready. In the headset you set your piano up once: your lowest key, then your highest.`;
+  else if (chart.drums) t = `Drums: ${chart.drums.notes.length} notes ready. In the headset, hit the pads with your controllers.`;
   else if (chart.aside) t = 'The PC is playing karaoke: the guitar notes are off.';
   else t = `${chart.targets.length} notes ready${chart.part ? ` · ${chart.part}` : ''}`;
   $('vrNote').textContent = t;

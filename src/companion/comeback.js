@@ -50,3 +50,43 @@ export class Comeback {
     return this.view !== 'visible' || this.stopped || this.away;
   }
 }
+
+const LOOK = 250; // ms per look
+const MOVES = 5; // looks with a little movement in them before it's on a head
+const PAUSE = 1000; // ms between two of them at most, or it starts counting again
+const STILL = 20000; // ms without any: it's lying somewhere
+
+/**
+ * 4.65: is it on a head? One on a desk wakes up now and then, all by itself, and used to count as being in the song: when
+ * it fell asleep again the song on the computer stopped (the user: “the song randomly pauses”). A head always moves a
+ * little; a desk doesn't. One jump (the headset finding the room again) isn't a head.
+ */
+export class Worn {
+  constructor() {
+    this.off();
+  }
+  off() {
+    this.on = false;
+    this.was = null;
+    this.moves = 0;
+    this.still = 0;
+  }
+  /** Every picture: t ms, p where it is in metres, q how it's turned. → true when `on` changed. */
+  frame(t, p, q) {
+    const w = this.was;
+    if (!w) return (this.was = { t, p, q }), (this.still = t), false;
+    if (t - w.t < LOOK) return false;
+    const by = Math.hypot(p[0] - w.p[0], p[1] - w.p[1], p[2] - w.p[2]);
+    const turn = 2 * Math.acos(Math.min(1, Math.abs(q[0] * w.q[0] + q[1] * w.q[1] + q[2] * w.q[2] + q[3] * w.q[3])));
+    this.was = { t, p, q };
+    if (by > 0.002 || turn > 0.005) {
+      this.moves = t - this.still > PAUSE ? 1 : this.moves + 1;
+      this.still = t;
+      if (this.on || this.moves < MOVES) return false;
+      return (this.on = true);
+    }
+    if (!this.on || t - this.still <= STILL) return false;
+    this.on = false;
+    return true;
+  }
+}

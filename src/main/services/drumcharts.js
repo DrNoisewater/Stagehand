@@ -1,0 +1,299 @@
+'use strict';
+/**
+ * Drum charts made by players, from Chorus Encore (enchor.us). Only the notes
+ * file is ever fetched, never the song or video. Only the song's title, artist
+ * and length leave this PC (length stays here: it is matched after the search).
+ */
+const crypto = require('crypto');
+const fsp = require('fs/promises');
+const path = require('path');
+const { fit } = require('../core/drumfit');
+const { readJson, writeJsonAtomic } = require('../core/files');
+const { sngIndex, sngUnmask, parseNotes } = require('../core/drumchart');
+
+// Every address and field of the site is here.
+const SITE = {
+  search: 'https://api.enchor.us/v1/search/advanced',
+  file: (md5, video) => `https://files.enchor.us/${md5}${video ? '_novideo' : ''}.sng`,
+  body: (title, artist, reviewed) => ({
+    instrument: 'drums',
+    difficulty: 'expert',
+    drumType: 'fourLanePro',
+    drumsReviewed: reviewed, // true: only charts the site has checked
+    name: { value: title, exact: false, exclude: false },
+    artist: { value: artist, exact: false, exclude: false },
+    per_page: 25,
+    page: 1,
+  }),
+  rows: (json) => json && json.data,
+  row: (r) => ({
+    md5: String(r.md5 || ''),
+    name: String(r.name || ''),
+    artist: String(r.artist || ''),
+    charter: plain(r.charter),
+    seconds: r.song_length > 0 ? r.song_length / 1000 : 0,
+    video: !!r.hasVideoBackground,
+  }),
+};
+
+const AGENT = 'Stagehand';
+const FROM = 'Chorus Encore';
+const TRIES = 2;
+const MAX_WAIT = 30000;
+const TIMEOUT = 20000;
+const CLOSE = 12; // seconds
+const FOUND_TTL = 1000 * 60 * 60 * 24 * 30;
+const NONE_TTL = 1000 * 60 * 60 * 24 * 14;
+const FIRST = 64 * 1024;
+const MAX_DOWNLOAD = 32 * 1024 * 1024;
+const MAX_NOTES_FILE = 8 * 1024 * 1024;
+const MAX_ANSWER = 4 * 1024 * 1024;
+
+/** Charter names can carry colour tags. */
+function plain(s) {
+  return String(s || '').replace(/<[^>]*>/g, '').trim();
+}
+
+// ---------------------------------------------------------------- matching --
+const VERSIONS = ['live', 'acoustic', 'remix', 'instrumental', 'demo'];
+const EXTRA = /\b(live|acoustic|remix|instrumental|demo|remaster|remastered|version|edit|mix|mono|stereo|deluxe)\b/i;
+
+/** A name without "(Live)", "- Remastered 2011", "feat. X", punctuation and "The". */
+function clean(s) {
+  return short(s)
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/['’]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .replace(/^the /, '');
+}
+
+/** The name as typed, minus the bracketed and "feat." parts (what is searched for). */
+function short(s) {
+  const all = String(s || '').trim();
+  const cut = all
+    .replace(/\s*[([{][^)\]}]*[)\]}]/g, '')
+    .replace(/\s+-\s+(.*)$/, (m, tail) => (EXTRA.test(tail) ? '' : m))
+    .replace(/\s+(feat|ft|featuring)\b\.?.*$/i, '')
+    .trim();
+  return cut || all;
+}
+
+/** "live", "remix"... only where it names the version, never "Live and Let Die". */
+function version(s) {
+  const all = String(s || '');
+  const tags = [...(all.match(/[([{][^)\]}]*[)\]}]/g) || []), ...(all.match(/\s-\s.*$/) || [])].join(' ');
+  return VERSIONS.filter((v) => new RegExp(`\\b${v}\\b`, 'i').test(tags)).join(' ');
+}
+
+const sameArtist = (a, b) => a === b || a.startsWith(`${b} and `) || b.startsWith(`${a} and `);
+const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+
+/** null when the chart is not this song, else { score }: higher is better. */
+function judge(song, chart) {
+  if (!clean(chart.name) || clean(song.title) !== clean(chart.name)) return null;
+  if (!sameArtist(clean(song.artist), clean(chart.artist))) return null;
+  if (version(song.title) !== version(chart.name)) return null;
+  const exact = same(song.title, chart.name) && same(song.artist, chart.artist);
+  const known = song.seconds > 0 && chart.seconds > 0;
+  const off = known ? Math.abs(song.seconds - chart.seconds) : CLOSE;
+  if (off > CLOSE && !exact) return null;
+  return { score: (chart.reviewed ? 1000 : 0) + Math.max(0, 500 - off * 10) + (exact ? 1 : 0) };
+}
+
+// ----------------------------------------------------------------- service --
+class DrumCharts {
+  constructor({ dir, log = () => {}, fetch = globalThis.fetch, wait = null, now = () => Date.now() }) {
+    this.dir = dir;
+    this.log = log;
+    this.fetch = fetch;
+    this.wait = wait || ((t) => new Promise((r) => setTimeout(r, t)));
+    this.now = now;
+  }
+
+  async _keep(name, data) {
+    try {
+      await fsp.mkdir(this.dir, { recursive: true });
+      await writeJsonAtomic(path.join(this.dir, name), data);
+    } catch (err) {
+      this.log(`Drum charts: could not save: ${err.message}`);
+    }
+  }
+
+  /** One search. Answers the site's rows, or throws. */
+  async _search(body) {
+    for (let attempt = 1; ; attempt++) {
+      const res = await this.fetch(SITE.search, {
+        method: 'POST',
+        headers: { 'User-Agent': AGENT, 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(TIMEOUT),
+      });
+      if (res.status === 503 || res.status === 429) {
+        const ms = Number(res.headers.get('x-search-backoff-ms')) || Number(res.headers.get('retry-after')) * 1000 || 1000;
+        if (attempt >= TRIES || ms > MAX_WAIT) throw new Error('Chorus Encore is busy');
+        await this.wait(ms);
+        continue;
+      }
+      if (!res.ok) throw new Error(`Chorus Encore answered ${res.status}`);
+      const text = await res.text();
+      if (text.length > MAX_ANSWER) throw new Error('Chorus Encore sent too much');
+      const rows = SITE.rows(JSON.parse(text));
+      if (!Array.isArray(rows)) throw new Error('Chorus Encore sent an unexpected answer');
+      return rows.filter((r) => r && typeof r === 'object');
+    }
+  }
+
+  /** Up to 3 charts of this song, best first. Never throws: no answer is an empty list. */
+  async find({ title, artist, seconds } = {}) {
+    const song = { title: String(title || ''), artist: String(artist || ''), seconds: Number(seconds) || 0 };
+    if (!clean(song.title) || !clean(song.artist)) return [];
+    const key = crypto.createHash('sha1').update(JSON.stringify([song.title, song.artist, Math.round(song.seconds)])).digest('hex');
+    const name = `find-${key}.json`;
+    const old = await readJson(path.join(this.dir, name), null);
+    if (old && Array.isArray(old.found) && this.now() - old.at < (old.found.length ? FOUND_TTL : NONE_TTL)) return old.found;
+
+    let found = [];
+    try {
+      // checked charts first; any chart only if none of those fits
+      for (const reviewed of [true, false]) {
+        const rows = await this._search(SITE.body(short(song.title), short(song.artist), reviewed));
+        const seen = new Set();
+        for (const r of rows) {
+          const c = { ...SITE.row(r), reviewed };
+          if (!/^[a-f0-9]{32}$/.test(c.md5) || seen.has(c.md5)) continue;
+          seen.add(c.md5);
+          const j = judge(song, c);
+          if (j) found.push({ ...c, score: j.score });
+        }
+        if (found.length) break;
+      }
+    } catch (err) {
+      this.log(`Drum charts: search failed: ${err.message}`);
+      return [];
+    }
+    found = found.sort((a, b) => b.score - a.score).slice(0, 3);
+    await this._keep(name, { at: this.now(), found });
+    return found;
+  }
+
+  /**
+   * Read parts of one chart file. read(start, end) asks for just those bytes;
+   * if the server sends the whole file instead, it is read only as far as needed.
+   */
+  _reader(url) {
+    let stream = null; // the whole-file answer, when Range was ignored
+    let have = Buffer.alloc(0);
+    const stop = () => stream && Promise.resolve(stream.cancel()).catch(() => {});
+    const readUpTo = async (end) => {
+      if (end > MAX_DOWNLOAD) throw new Error('This chart file is too big.');
+      const parts = [have];
+      let size = have.length;
+      while (size < end) {
+        const { done, value } = await stream.read();
+        if (done) break;
+        parts.push(Buffer.from(value));
+        size += value.length;
+      }
+      have = Buffer.concat(parts, size);
+    };
+    const read = async (start, end) => {
+      if (!stream) {
+        const res = await this.fetch(url, {
+          headers: { 'User-Agent': AGENT, Range: `bytes=${start}-${end - 1}` },
+          signal: AbortSignal.timeout(TIMEOUT * 3),
+        });
+        if (res.status !== 200 && res.status !== 206) {
+          throw Object.assign(new Error(`The chart didn’t download (Chorus Encore answered ${res.status}).`), { status: res.status });
+        }
+        if (!res.body) throw new Error('The chart didn’t download.');
+        stream = res.body.getReader();
+        if (res.status === 206) {
+          have = Buffer.alloc(0);
+          await readUpTo(end - start);
+          await stop();
+          stream = null;
+          return have.subarray(0, end - start);
+        }
+      }
+      await readUpTo(end);
+      return have.subarray(start, end);
+    };
+    return { read, stop };
+  }
+
+  async _notesFrom(url) {
+    const file = this._reader(url);
+    try {
+      let head = await file.read(0, FIRST);
+      let index = sngIndex(head);
+      while (index.need) {
+        const next = await file.read(0, index.need);
+        if (next.length < index.need) throw new Error('This chart file is cut off.');
+        head = next;
+        index = sngIndex(head);
+      }
+      const entry = ['notes.mid', 'notes.chart'].map((n) => index.files.find((f) => f.name.toLowerCase() === n)).find(Boolean);
+      if (!entry) throw new Error('This chart has no notes file.');
+      if (!entry.size || entry.size > MAX_NOTES_FILE) throw new Error('This chart’s notes file is too big or empty.');
+      const bytes = await file.read(entry.offset, entry.offset + entry.size);
+      if (bytes.length !== entry.size) throw new Error('This chart file is cut off.');
+      return { ...parseNotes(entry.name, sngUnmask(bytes, index.mask), index.meta), meta: index.meta };
+    } finally {
+      await file.stop();
+    }
+  }
+
+  /** The drum notes of one candidate from find(). Throws a plain message if it can't be used. */
+  async get(candidate) {
+    const md5 = String((candidate && candidate.md5) || '');
+    if (!/^[a-f0-9]{32}$/.test(md5)) throw new Error('That chart can’t be downloaded.');
+    const name = `chart-${md5}.json`;
+    const old = await readJson(path.join(this.dir, name), null);
+    if (old && Array.isArray(old.notes) && old.notes.length) return old;
+
+    let got;
+    try {
+      got = await this._notesFrom(SITE.file(md5, candidate.video));
+    } catch (err) {
+      if (err.status !== 404) throw err;
+      got = await this._notesFrom(SITE.file(md5, !candidate.video)); // the other file name
+    }
+    if (!got.pro) throw new Error('This chart doesn’t say which hits are cymbals, so it isn’t used.');
+    const charter = plain(candidate.charter || got.meta.charter || got.meta.frets);
+    const out = { notes: got.notes, beats: got.beats, charter, from: FROM };
+    await this._keep(name, out);
+    return out;
+  }
+
+  /** Charts for a song, opened and ready to try: at most three, the likeliest first. Never throws. */
+  async open(song) {
+    const out = [];
+    for (const c of await this.find(song)) {
+      try {
+        out.push(await this.get(c));
+      } catch (err) {
+        this.log(`Drum charts: ${c.md5}: ${err.message}`);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * The part read off the recording, with the best chart laid onto it: { …part, notes, read (what was read), by, good }.
+   * No chart fits this recording: the part as it was.
+   */
+  static lay(part, charts) {
+    let best = null;
+    for (const c of charts || []) {
+      const f = fit(c.notes, part.notes);
+      if (f && (!best || f.good > best.good + 0.02)) best = { ...f, by: c.charter || '', from: c.from };
+    }
+    return best ? { ...part, notes: best.notes, read: part.notes, by: best.by, from: best.from, good: best.good } : part;
+  }
+}
+
+module.exports = { DrumCharts, SITE };

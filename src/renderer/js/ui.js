@@ -6,6 +6,12 @@ const ICONS = {
   highway: '<path d="M9.5 3 4 21M14.5 3 20 21M12 4.5v2.2M12 10.3v2.8M12 16.8V20"/>',
   // a piano keyboard: the case, the keys, three black keys
   piano: '<rect x="2.5" y="5" width="19" height="14" rx="1.5"/><path d="M7.25 19v-5M12 19v-5M16.75 19v-5M5.8 5v9h2.9V5M10.6 5v9h2.8V5M15.3 5v9h2.9V5"/>',
+  // a snare drum and its two sticks
+  drums: '<ellipse cx="12" cy="12.5" rx="8.5" ry="3"/><path d="M3.5 12.5v5c0 1.7 3.8 3 8.5 3s8.5-1.3 8.5-3v-5M8 15.2v4.8M16 15.2v4.8M4 3l7.5 7.5M20 3l-7.5 7.5"/>',
+  // pan pipes
+  wind: '<path d="M3.500 4.500h3.500v16h-3.500zM8 4.500h3.500v13h-3.500zM12.500 4.500h3.500v10.500h-3.500zM17 4.500h3.500v8h-3.500zM2.500 8.500h19"/>',
+  // a sweet-potato ocarina: the round body, the mouthpiece and a few holes
+  ocarina: '<path d="M2.5 13.5C3.5 9 8 6.5 13 6.5c5 0 9 2 8.5 5.2-.6 3.6-6 5.8-11 5.8-4.5 0-8-1.4-8-4z"/><path d="M9.5 7 8 3.5l3.5-.8 1.2 3.8"/><path d="M7 13h.01M11 11h.01M11.5 14.5h.01M15.5 10.5h.01M16.500 13.5h.01"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>',
   play: '<path d="M7 4.8v14.4c0 .8.9 1.3 1.6.9l11.3-7.2c.6-.4.6-1.4 0-1.8L8.6 3.9C7.9 3.5 7 4 7 4.8z"/>',
   pause: '<rect x="6" y="4.5" width="4.2" height="15" rx="1.2"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2"/>',

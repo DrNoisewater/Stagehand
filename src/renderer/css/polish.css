@@ -104,7 +104,7 @@ html[data-look='roadshow'] .gchip-tuner { border-left-color:#77644e; }
 html[data-look='roadshow'] .gchip-pop .guitar-card { background:#211d17; border:1px solid #77644e; border-radius:1px; }
 html[data-look='opera'] .gchip-pop .guitar-card { border-radius:3px; background:#151311; border:1px solid #2f2a25; }
 
-/* 4.23: each song's ways to play it, in the middle of its row (Lead, Rhythm, Bass, Piano, only the words).
+/* 4.23: each song's ways to play it, in the middle of its row (Lead, Rhythm, Bass, Piano, Drums, only the words).
    What the file hasn't got is crossed out, not hidden; on a narrower list they fold into one Modes button. */
 @container (min-width:1101px) {
   .cols { grid-template-columns:52px minmax(150px,2.2fr) minmax(100px,1.4fr) minmax(90px,1.2fr) 46px 112px 198px 92px 48px 50px 84px; }
@@ -117,6 +117,7 @@ html[data-look='opera'] .gchip-pop .guitar-card { border-radius:3px; background:
 .pm-lead { color:#ffb79e; } .pm-rhythm { color:#ffd58f; } .pm-bass { color:#c9bfff; }
 .pm-voice { color:var(--gel-vocals,#33c8e0); border-color:#2f5f66; }
 .pm-piano { color:#c9a6ff; border-color:#4f3f6b; }
+.pm-drums { color:#ff9cc0; border-color:#6b3550; }
 .pm.none { color:#8a8172; border-style:dashed; border-color:#4a4236; background:transparent; position:relative; opacity:.7; }
 .pm.none::after { content:''; position:absolute; left:4px; right:4px; top:50%; height:1.5px; background:#8a8172; transform:rotate(-24deg); }
 .pm-more { display:none; gap:4px; grid-auto-flow:column; padding:0 8px; }

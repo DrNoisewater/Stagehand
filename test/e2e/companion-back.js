@@ -58,6 +58,7 @@ const NAMES = [['Enter Sandman', 'Metallica'], ['Back in Black', 'AC/DC'], ['One
     D.installRuntime({ forceInstall: true });
     D.stereoEnabled = false;
     D.position.set(0, 1.6, 0);
+    setInterval(() => (D.position.x += 0.004 * Math.sin(performance.now() / 300)), 100); // (on a head: it moves a little)
   });
   const page = await ctx.newPage();
   page.setDefaultTimeout(6000);

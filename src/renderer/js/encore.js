@@ -788,6 +788,8 @@ export function hide({ force = false } = {}) {
  * the last release or two, so a fresh install isn't toured through history).
  */
 export const FEATURES = [
+  { id: '4.65-drums', at: '.nav-section[data-page="drums"]', acts: ['present'], open: 'drums', text: '<em>Drums</em>! Press the drum on any song and play it on the <em>highway</em>, on an electronic kit, your computer keys, or as air drums in the Quest headset. Set up your kit and freestyle on the new <em>Drums</em> page.' },
+  { id: '4.65-ocarina', at: '.nav-section[data-page="wind"]', acts: ['present'], open: 'wind', text: 'Got an <em>ocarina</em> gathering dust? It has a home now, under <em>Wind instruments</em> on the left. It <em>listens</em>, shows your fingers live, and waits for you note by note. Know a Zelda song by heart? <em>Just play</em> it and see what happens. Bring an umbrella.' },
   { id: '4.64-questapp', acts: ['present'], text: 'Got a <em>Quest 3</em>? Stagehand has its own <em>app</em> for it now. Settings, Quest headset, <em>Put it on my Quest</em>: one cable, one time. After that it finds this computer by itself. If I’m not open, it tells you to wake me.' },
   { id: '4.63.1-vrbar', acts: ['present'], text: 'At the piano in the <em>headset</em>, look down: a <em>tool bar at your waist</em>. Tap Pause and it pauses. Tap <em>Move</em> and nudge the notes onto your keys while the song plays. Lost? <em>Recalibrate</em>.' },
   { id: '4.63.1-match', acts: ['conduct'], text: 'Is the music <em>out of step</em> with your piano? Open the <em>Mixer</em> and press <em>Match</em>: press any key with each beat, and the notes wait for those speakers from then on. <em>Piano louder</em> is there too, and both are under Sound on the headset’s tool bar.' },
@@ -957,6 +959,7 @@ const SAYINGS = {
   gear: [['Go on, touch the knobs. They don’t bite.', 'beckon'], ['Every amp has a secret.', 'nod'], ['That one goes to eleven.', 'fistpump']],
   progress: [['Look how far you’ve come.', 'bow'], ['Streaks are made one evening at a time.', 'nod'], ['Every hour counts. I counted.', 'conduct']],
   coach: [['Small fixes. Big encores.', 'conduct']],
+  ocarina: [['Hey! Listen! Sorry. Had to.', 'beckon'], ['Blow gently. The neighbours are Gorons.', 'laugh']],
   discover: [['Your next obsession is out there.', 'beckon'], ['Dig deeper. The good stuff’s in the B-sides.', 'spin']],
   greenroom: [['Backstage. Mind the cables.', 'wave'], ['Show them what you’ve got.', 'fistpump']],
 };
@@ -964,6 +967,8 @@ const PLACES = ['peek-right', 'peek-bottom', 'corner', 'peek-left'];
 let lastCameo = 0;
 const lastLine = {};
 export function ambient(page) {
+  // the Ocarina page is all hands: if he's out and about as it opens, he steps off
+  if (page === 'ocarina' && E && !E.s.docked && E.dir > 0 && !touring) hide();
   const lines = SAYINGS[page];
   if (!lines || level() !== 'often' || engine.playing || guideOpen() || touring || windowOpen()) return;
   if (document.documentElement.dataset.decoration === 'reduced') return;
@@ -979,6 +984,7 @@ export function ambient(page) {
   setTimeout(() => {
     if (engine.playing || (E && E.dir > 0 && !E.s.docked)) return;
     if (E && E.s.docked && E.p > 0.5 && Math.random() < 0.6) return moment({ text, acts: [move], hold: 5000 });
+    if (onOcarina()) return; // never over the hands
     show({ peek: place.replace('peek-', ''), size: 0.7, text, acts: [move], hold: 6500, shadow: Math.random() < 0.35 });
   }, 1600);
 }
@@ -992,6 +998,7 @@ export function ambient(page) {
 const guideOpen = () => !!document.querySelector('.gs-enc-home');
 // a window open (Settings, a lesson sheet…): his own pop-ups wait
 const windowOpen = () => !!document.querySelector('.modal-backdrop');
+const onOcarina = () => !!document.getElementById('app')?.classList.contains('page-ocarina');
 // 4.37: while the App tour runs, nothing else of his interrupts it
 let touring = false;
 export function setTouring(v) {
@@ -1074,6 +1081,7 @@ export function moment({ text, acts = ['nod'], options = [], mood = 'calm', hold
     say(text, options, options.length ? 0 : hold);
     return true;
   }
+  if (onOcarina()) return false; // from home only: never over the hands (it waits)
   return !!show({ peek: 'corner', size: 0.7, text, acts, options, mood, hold: options.length ? 0 : hold });
 }
 

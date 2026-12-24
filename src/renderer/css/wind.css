@@ -1,0 +1,31 @@
+/* 4.65: the Wind instruments page (js/windpage.js). */
+#app.page-wind #page-wind { display: flex !important; }
+.wp-inner { width: 100%; max-width: 1400px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.wp-head { margin: 0; color: var(--ink-2); font-size: 16px; }
+.wp-tile { --gel: var(--gel-wind, #5cc8ff); display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(280px, 1fr); border: 1px solid color-mix(in srgb, var(--gel) 35%, var(--card-line)); border-radius: 18px; background: var(--card); overflow: hidden; }
+.wp-art { position: relative; min-height: clamp(350px, calc(100vh - 360px), 560px); border: 0; padding: 0; cursor: pointer; background: radial-gradient(ellipse 70% 62% at 50% 48%, #2b4a6e, #101b2e 68%, #0a101c); }
+.wp-art:focus-visible { outline: 2px solid var(--gel); outline-offset: -4px; }
+.wp-host { position: absolute; inset: 0; pointer-events: none; }
+.wp-art.wp-flat { display: grid; place-items: center; color: #cfe6ff; }
+.wp-flat svg { width: min(360px, 70%); height: auto; fill: none; stroke: currentColor; stroke-width: 0.7; stroke-linecap: round; stroke-linejoin: round; }
+.wp-about { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 24px; min-width: 0; }
+.wp-about h2 { margin: 0; font-size: 34px; letter-spacing: -0.02em; }
+.wp-about p { margin: 0; color: var(--ink-2); line-height: 1.5; max-width: 46ch; }
+.wp-about h3 { margin: 10px 0 0; font-size: 13px; color: var(--ink-3); font-weight: 650; }
+.wp-open { min-height: 44px; }
+.wp-songs { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; align-self: stretch; }
+.wp-song { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border: 1px solid var(--card-line); border-radius: 10px; background: color-mix(in srgb, var(--gel) 9%, transparent); color: var(--ink); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.wp-song:hover { border-color: var(--gel); background: color-mix(in srgb, var(--gel) 18%, transparent); }
+.wp-song i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--gel); box-shadow: 0 0 8px var(--gel); }
+.wp-more { margin: 0; color: var(--ink-3); font-size: 13px; }
+@media (max-width: 1000px) {
+  .wp-tile { grid-template-columns: minmax(0, 1fr); }
+  .wp-art { min-height: 340px; }
+}
+/* the long name fits the left menu, in every theme */
+#app #sidebar .nav-section[data-page='wind'] { gap: 8px; }
+#app #sidebar .nav-section[data-page='wind'] .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-stretch: 68%; font-size: 12.5px; letter-spacing: 0; }
+/* (the little pin on the lit one would sit on the last letter) */
+#app #sidebar .nav-section[data-page='wind'][aria-current='page']::after { display: none; }
+/* the long name stays on one line in the banner */
+html[data-look] #app[data-mood='wind'] #identity-banner .identity-title { font-size: clamp(30px, 3.6vw, 52px); white-space: nowrap; }

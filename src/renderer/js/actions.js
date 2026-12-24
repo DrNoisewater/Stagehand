@@ -32,7 +32,7 @@ export async function playAlong(id, { autoplay = true } = {}) {
   // couldn't see; 4.0.3: official DLC looks for its audio in Rocksmith's folder instead
   // 4.11: a file without audio inside isn't a song without audio: official songs (Rocksmith 1 DLC
   // above all) keep it in Rocksmith's own folder, so every song gets its audio looked for
-  // what you last picked: guitar, bass, piano or only the words, and your voice with it (pick.js)
+  // what you last picked: guitar, bass, piano, drums or only the words, and your voice with it (pick.js)
   if (!song.piece && state.karaokeNext !== id && !(state.modeNext && state.modeNext.id === id)) state.modeNext = modeOf(song);
   const cur = stageApi.current && stageApi.current();
   // the same song carries on, unless it failed to open: then picking it again tries again
@@ -65,7 +65,7 @@ export async function playKaraoke(id) {
 
 /**
  * 4.18: open a song straight into one way of playing it, from anywhere in Stagehand:
- * 'guitar', 'sing' (beside your part), 'karaoke' or 'piano'. The highway picks this up when it opens.
+ * 'guitar', 'sing' (beside your part), 'karaoke', 'piano' or 'drums'. The highway picks this up when it opens.
  */
 export async function playAs(id, mode, part = null) {
   if (mode === 'karaoke') return playKaraoke(id);

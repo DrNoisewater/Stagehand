@@ -1,0 +1,7 @@
+The hand (hand.bin, skin-*.webp, skin-relief.jpg)
+
+Shape: the left hand of the MakeHuman base body, with its male, young and muscle shapes blended in, smoothed and packed.
+Skin colours: MakeHuman's own skins, with the folds, veins, pores, nails and hairs worked out for Stagehand on top.
+
+MakeHuman (http://www.makehumancommunity.org) releases its base body and shapes, and everything made with the program,
+skins included, under CC0 1.0 Universal: no rights reserved. https://creativecommons.org/publicdomain/zero/1.0/

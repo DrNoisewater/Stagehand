@@ -1,0 +1,75 @@
+/* Setting up your drums (js/kitsetup.js). The kit stands on a dark stage in every theme. */
+.ks-root { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 1100px; margin: 0 auto; color: var(--ink); }
+
+.ks-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.ks-conn { display: flex; align-items: center; gap: 10px; flex: 1 1 260px; min-width: 0; }
+.ks-status { margin: 0; font-weight: 600; }
+.ks-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--ink-3); }
+.ks-has-kit .ks-dot { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.ks-pick { min-height: 36px; max-width: 260px; padding: 0 10px; border-radius: var(--r-md); border: 1px solid var(--rule); background: var(--deck-2); color: var(--ink); font: inherit; }
+.ks-sense { display: flex; align-items: center; gap: 8px; }
+.ks-label { color: var(--ink-2); font-size: 12.5px; }
+.ks-root .ks-step { width: 36px; height: 36px; padding: 0; font-size: 18px; }
+.ks-pips { display: inline-flex; align-items: flex-end; gap: 3px; height: 18px; }
+.ks-pips i { width: 5px; height: 6px; border-radius: 2px; background: var(--rule); }
+.ks-pips i:nth-child(2) { height: 8px; }
+.ks-pips i:nth-child(3) { height: 10px; }
+.ks-pips i:nth-child(4) { height: 12px; }
+.ks-pips i:nth-child(5) { height: 14px; }
+.ks-pips i:nth-child(6) { height: 16px; }
+.ks-pips i:nth-child(7) { height: 18px; }
+.ks-pips i.on { background: var(--gel-drums); }
+.ks-root .ks-hears { height: 36px; }
+.ks-root .ks-hears[hidden] { display: none; }
+.ks-root .ks-over { height: 36px; }
+.ks-root .ks-over.ks-sure { color: var(--danger); border-color: var(--danger); }
+
+.ks-stage {
+  border-radius: 18px;
+  border: 1px solid #343b44;
+  background: radial-gradient(70% 62% at 50% 38%, #2b2f3d, transparent 100%), linear-gradient(180deg, #14161d 0%, #191b24 68%, #0f1015 100%);
+  box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.45), 0 14px 34px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+}
+.ks-kit { display: block; width: 100%; height: auto; max-height: max(280px, calc(100vh - 340px)); user-select: none; }
+
+.ks-piece { cursor: pointer; outline: none; }
+.ks-lit, .ks-halo { opacity: 0; pointer-events: none; }
+.ks-ring { fill: none; stroke: var(--c); stroke-width: 4; opacity: 0; pointer-events: none; }
+.ks-piece:hover .ks-ring { opacity: 0.55; }
+.ks-piece:focus-visible .ks-ring { opacity: 1; stroke: #fff; }
+.ks-piece.ks-got .ks-ring { opacity: 0.9; }
+.ks-piece.ks-wait .ks-ring { opacity: 1; stroke-width: 7; stroke-dasharray: 18 12; animation: ksRing 0.9s linear infinite; }
+.ks-piece.ks-wait .ks-halo { animation: ksCall 1.4s ease-in-out infinite; }
+.ks-listening .ks-piece:not(.ks-wait) .ks-body { filter: brightness(0.45) saturate(0.7); }
+.ks-body { transition: filter 0.2s; }
+@keyframes ksRing { to { stroke-dashoffset: -60; } }
+@keyframes ksCall { 0%, 100% { opacity: 0.3; } 50% { opacity: 0.85; } }
+
+.ks-tags { pointer-events: none; }
+.ks-tag text { fill: #f2f4f8; font-size: 17px; font-weight: 650; font-family: var(--font); }
+.ks-tag-bg { fill: #0d0f14; fill-opacity: 0.86; stroke: #ffffff; stroke-opacity: 0.18; }
+.ks-tag .ks-cap { fill: #f2f4f8; }
+.ks-tag .ks-cap-t { fill: #14161d; font-size: 14px; font-weight: 800; text-anchor: middle; }
+.ks-tag-pad { display: none; }
+.ks-has-kit .ks-tag-pad { display: inline; }
+.ks-has-kit .ks-tag-key { display: none; }
+
+.ks-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; min-height: 76px; padding: 12px 18px; border-radius: 16px; border: 1px solid var(--rule); background: var(--deck); }
+.ks-words { display: flex; flex-direction: column; gap: 3px; flex: 1 1 280px; min-width: 0; }
+.ks-say { font-size: 21px; font-weight: 750; letter-spacing: -0.01em; }
+.ks-listening .ks-say { font-size: 25px; }
+.ks-sub { color: var(--ink-2); }
+.ks-steps { display: flex; gap: 5px; margin-bottom: 4px; }
+.ks-steps i { width: 26px; height: 5px; border-radius: 3px; background: var(--rule); }
+.ks-steps i.past { background: var(--c); opacity: 0.6; }
+.ks-steps i.on { background: var(--c); box-shadow: 0 0 8px var(--c); }
+.ks-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.ks-acts .btn { height: 44px; padding: 0 20px; font-size: 14px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ks-piece.ks-wait .ks-ring, .ks-piece.ks-wait .ks-halo { animation: none; }
+  .ks-piece.ks-wait .ks-halo { opacity: 0.7; }
+}
+html[data-calm='true'] .ks-piece.ks-wait .ks-ring, html[data-calm='true'] .ks-piece.ks-wait .ks-halo { animation: none; }
+html[data-calm='true'] .ks-piece.ks-wait .ks-halo { opacity: 0.7; }

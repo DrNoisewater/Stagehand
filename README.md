@@ -117,6 +117,27 @@ Play along in a Meta Quest headset: the highway in front of you and the venue al
 
 **Piano in the headset:** plug your piano into the PC by USB, put the controllers down and play a few notes, low and high. The falling notes settle onto your real keys and stay there as you play.
 
+### 🥁 Drums
+
+Press the drum icon on any song: Stagehand listens to its drums, writes the part and rolls it down the highway, with real drums and cymbals coming at you.
+- **Play on anything:** an electronic kit by USB, a game kit, or your computer’s keys (A S D J K L ; and Space for the kick).
+- **Join in when you like:** the song’s drummer plays until your first hit, then steps aside for you.
+- **Learn it:** four levels, hands only or kick only, slow it down, and *Practise the hard part* goes round the two hardest bars, a little faster each time.
+- **Easy to read:** it counts along, says when the groove stays the same or changes, and warns you of fills.
+- **Made for a real kit:** plug in an electronic kit by USB, or a Rock Band or Guitar Hero drum set. Kick twice to start a song, so your sticks stay in your hands.
+- **Every song you have:** the drum part is made from the song itself, like the piano’s. If players have made a chart for it online, you can pick that instead in the drums menu.
+- **In the Quest headset:** tap each of your real drums once, and the notes land right on them. No kit? Play air drums, with your controllers as sticks and a trigger as the kick.
+- **The Drums page:** set up your kit, play freely, and record your own beats.
+
+### 🏺 Ocarina
+
+Got a 12-hole ocarina? Open **Wind instruments** on the left, pick the ocarina and blow: Stagehand hears the note through your microphone and shows your hands on the ocarina, live.
+- **Zelda songs:** all twelve from Ocarina of Time and seven from Majora’s Mask, plus a few old tunes to start on.
+- **Note by note:** it shows which fingers to lift or put down and waits until you have the note.
+- **Slowly, then Play it:** in time, with a score and stars at the end.
+- **Just play:** play a Zelda song from memory and Stagehand recognises it.
+- **Your own tunes:** open a MIDI or MusicXML file and it’s fitted to your ocarina.
+
 The Quest must be on the same home network as the PC, and the switch is off until you turn it on.
 
 ---
@@ -199,6 +220,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 
 ## What's new
 
+- **4.65.0:** New: **drums**! Press the drum icon on any song: its drum part is written from the recording and played on the highway, on an electronic kit or your computer’s keys, with levels, slow practice and scoring. A Drums page to set up your kit, play freely and record beats. New: Wind instruments, with an ocarina to start. For a 12-hole ocarina and any microphone: see your hands on it as you play, learn 19 Zelda songs note by note (it waits for you), then play them in time for stars. Play a song from memory and Stagehand knows which one it is. Your own tunes too, from any MIDI or MusicXML file Fixed: a Quest headset lying on your desk no longer pauses your song when it wakes up and goes back to sleep.
 - **4.64.0:** An app for the Quest 3. Settings › Quest headset puts it on by USB cable, once; from then on it opens straight into VR and finds Stagehand on your PC by itself, over Wi-Fi. If Stagehand isn’t open, it says so and connects the moment it is.
 - **4.63.1:** At the piano in the Quest headset, nothing stops your song to ask about your keys any more. The notes lie nearly flat and come slower (you can change both), and a tool bar at your waist has Pause, small steps to move the piano, and Recalibrate. Piano louder and Song louder are one press, in the headset and in the Mixer, and Match lines the notes up with speakers that play late. Sheet music starts straight away: it never waits for stems.
 - **4.63.0:** In the Quest headset there’s a real search with its own keys, for songs and sheet music, and a ▶ beside every song that opens and plays it. Take the headset off or walk away, and one card brings you back to the same second of the song. The Piano page shows its sheet music again, and Stagehand has its own icon on the taskbar.
@@ -295,7 +317,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 
 ## Credits
 
-[vgmstream](https://github.com/vgmstream/vgmstream) (ISC) · [Demucs](https://github.com/facebookresearch/demucs) (MIT, Meta AI) · sheet music from [PDMX](https://zenodo.org/records/15571083) (CC BY 4.0; public-domain and CC0 scores by the MuseScore community) · [uv](https://github.com/astral-sh/uv) (MIT/Apache-2.0) · [Electron](https://www.electronjs.org) (MIT) · Archivo typeface (SIL OFL, Omnibus-Type) · NAM engine ported from [NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore) (MIT, Steven Atkinson) · guitar cabinet IRs from zoyd's "650 Assorted Cabinet Impulses" (public domain, via [0xFX](https://github.com/averagenative/0xFX)) · bass cabinet IRs downloaded from [Shift Line](https://shift-line.com/irpackbass) (free pack, personal use) · Fluid venue from Pavel Dobryakov's [WebGL Fluid Simulation](https://github.com/PavelDoGreat/WebGL-Fluid-Simulation) (MIT) · grand piano: the [Salamander Grand Piano](https://github.com/sfzinstruments/SalamanderGrandPiano) by Alexander Holm (CC BY 3.0, trimmed and packed) · funny piano sounds: recordings from [Freesound](https://freesound.org), among them dobroide’s duck and Kyster’s sproing (CC BY 3.0); the full list is in the app’s `sounds/funny/CREDITS.txt`
+[vgmstream](https://github.com/vgmstream/vgmstream) (ISC) · [Demucs](https://github.com/facebookresearch/demucs) (MIT, Meta AI) · sheet music from [PDMX](https://zenodo.org/records/15571083) (CC BY 4.0; public-domain and CC0 scores by the MuseScore community) · [uv](https://github.com/astral-sh/uv) (MIT/Apache-2.0) · [Electron](https://www.electronjs.org) (MIT) · Archivo typeface (SIL OFL, Omnibus-Type) · NAM engine ported from [NeuralAmpModelerCore](https://github.com/sdatkinson/NeuralAmpModelerCore) (MIT, Steven Atkinson) · guitar cabinet IRs from zoyd's "650 Assorted Cabinet Impulses" (public domain, via [0xFX](https://github.com/averagenative/0xFX)) · bass cabinet IRs downloaded from [Shift Line](https://shift-line.com/irpackbass) (free pack, personal use) · Fluid venue from Pavel Dobryakov's [WebGL Fluid Simulation](https://github.com/PavelDoGreat/WebGL-Fluid-Simulation) (MIT) · grand piano: the [Salamander Grand Piano](https://github.com/sfzinstruments/SalamanderGrandPiano) by Alexander Holm (CC BY 3.0, trimmed and packed) · the ocarina’s hands: [MakeHuman](http://www.makehumancommunity.org) (CC0) · funny piano sounds: recordings from [Freesound](https://freesound.org), among them dobroide’s duck and Kyster’s sproing (CC BY 3.0); the full list is in the app’s `sounds/funny/CREDITS.txt`
 
 Artist and album data from [MusicBrainz](https://musicbrainz.org) (CC0), covers from the Cover Art Archive. Rocksmith save format as documented by rsrtools (MIT) and [Rocksmith2014.NET](https://github.com/iminashi/Rocksmith2014.NET) (MIT), whose test archives are used in `test/fixtures`. Real amp captures are made by their creators and shared on [TONE3000](https://www.tone3000.com).
 

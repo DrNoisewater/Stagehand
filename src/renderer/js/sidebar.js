@@ -158,6 +158,8 @@ const PAGE_TAGS = {
   songs: ['ONE MORE SONG. THEN BED.', 'REQUESTS: NO. OKAY, ONE.', 'SKIP THE INTRO. WE ALL DO.'],
   karaoke: ['THE MIC IS LIVE.', 'HUM THE BITS YOU DON’T KNOW.', 'NO FREEBIRD. OKAY, ONE VERSE.'],
   tones: ['EVERYTHING ON 7. EXCEPT THAT ONE.', 'ONE MORE PEDAL. FINE.', 'IT’S THE FINGERS. MOSTLY.'],
+  drums: ['COUNT IT IN.', 'THE NEIGHBORS HEARD THAT.', 'KEEP THE BEAT. ANY BEAT.'],
+  wind: ['BREATHE FIRST.', 'BLOW GENTLY.', 'LONG NOTES BUILD LUNGS.'],
   gear: ['TOUCH EVERYTHING.', 'NOBODY’S COUNTING PEDALS.', 'GOES TO 11. ASK WHY LATER.'],
   progress: ['CALLUSES DON’T GROW THEMSELVES.', 'SLOW IS SMOOTH. SMOOTH IS FAST.', 'THE BRIDGE AGAIN. FROM THE TOP.'],
   discover: ['DIG DEEPER.', 'THE NEXT OBSESSION IS IN HERE.', 'CRATE DIGGERS WELCOME.'],
@@ -203,7 +205,8 @@ function build(root) {
   const songs = [...state.songs.values()];
   const count = (f) => songs.filter(f).length;
   const recentCut = Date.now() - 1000 * 60 * 60 * 24 * 30;
-  const page = state.page === 'now' ? state.backPage || 'songs' : state.page;
+  // (the Ocarina is one of the wind instruments: Wind stays lit)
+  const page = state.page === 'now' ? state.backPage || 'songs' : state.page === 'ocarina' ? 'wind' : state.page;
   const top = h('div.nav-sections');
   // 4.1.4: a newer Stagehand is out: one button at the top of the menu updates it
   const upd = updateLabel();
@@ -233,6 +236,9 @@ function build(root) {
   // 4.23: Karaoke is no longer a page of its own: it's a list under Songs (and a button on every song)
   // 4.44: Piano: your keyboard live, its sound, recording, songs to play on it
   top.append(section({ page: 'piano', label: 'Piano', iconName: 'piano', gel: 'var(--gel-piano)' }));
+  // 4.65: Drums, then the wind instruments (the Ocarina is the first)
+  top.append(section({ page: 'drums', label: 'Drums', iconName: 'drums', gel: 'var(--gel-drums)' }));
+  top.append(section({ page: 'wind', label: 'Wind instruments', iconName: 'wind', gel: 'var(--gel-wind, #5cc8ff)' }));
   top.append(section({ page: 'tones', label: 'Tones', iconName: 'tones', gel: 'var(--gel-bass)' }));
   top.append(section({ page: 'gear', label: 'Gear', iconName: 'amp', gel: 'var(--gel-lead, #ff6b3d)' }));
   // 4.37: Coach: today's practice, the songs you nearly have, what to play next

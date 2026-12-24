@@ -145,5 +145,10 @@ await test('a stretch of the singer’s line as notes', () => {
   const notes = sungNotes({ from: 0.5, to: 0.6, midi: Float32Array.from(midi) }, 4);
   assert.deepEqual(notes.map((x) => [x.midi, Math.round(x.start * 100) / 100, Math.round(x.duration * 100) / 100]), [[62, 2.05, 0.15], [64, 2.2, 0.1]]);
 });
+await test('a drum part is a kind of its own', async () => {
+  const before = (await parts.list()).length;
+  await parts.put('a', 'drums', 1, { hits: [] });
+  assert.equal((await parts.list()).length, before + 1);
+});
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(`savedparts: ${n} passed`);

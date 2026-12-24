@@ -13,8 +13,10 @@ import { keyboard } from './midi.js';
 import { headSound } from './headsound.js';
 import { pianoSound } from './pianosound.js';
 import { songSync } from './songsync.js';
+import { kitInput } from './kitinput.js';
 import { pieces, playPiece } from './pieces.js';
 import { lyricsLate } from './lyricstage.js';
+import { toast } from './ui.js';
 
 const r3 = (x) => Math.round((Number(x) || 0) * 1000) / 1000; // to a thousandth: the headset doesn't need more
 
@@ -68,6 +70,49 @@ const pianoScore = () => {
   return { ...(k.score() || { acc: 0, streak: 0, judged: 0 }), waiting: k.waiting() };
 };
 
+// 4.65: drums: the score, whether a kit is plugged in, and how far the time they're scored in is from the song's
+const drumKit = () => (HW() && HW().drums && HW().drums() && HW().drumkit && HW().drumkit()) || null;
+const drumScore = () => {
+  const k = drumKit();
+  return k ? k.score() || { acc: 0, streak: 0, judged: 0 } : undefined;
+};
+function drumLag() {
+  const S = drumKit() && drumKit().state;
+  const engine = stage.engine;
+  if (!S || !S.playing || !engine || !engine.playing) return 0;
+  const lag = S.vis + ((performance.now() - S.at) / 1000) * S.speed - (engine.position || 0);
+  return Math.abs(lag) < 0.5 ? lag : 0;
+}
+/** A hit from the headset: its time is the PC's clock's; the drums score it where it was on the headset. */
+function drumHit(c) {
+  const k = drumKit();
+  if (!k) return;
+  const t = performance.now();
+  const at = Math.max(t - 500, Math.min(t, Number(c.at) - performance.timeOrigin || t));
+  const speed = (stage.engine && stage.engine.speed) || 1;
+  k.strike({ piece: c.piece, vel: c.vel, at: at - (drumLag() / speed) * 1000, from: 'headset', open: !!c.open, quiet: !!c.quiet }); // (quiet: the headset has sounded it)
+}
+/** The lines and words beside the drum road: [from, to, same as before, a fill, how many more the same]. */
+function groove() {
+  const P = drumKit() && drumKit().state.part;
+  if (!P) return [];
+  return P.bars.filter((q) => !q.empty).map((q) => [r3(P.clock.at(q.b)), r3(P.clock.at(q.b + q.n)), q.same ? 1 : 0, q.fill ? 1 : 0, q.left]);
+}
+
+/** Which lanes each half bar needs, the rest go dark: [from, to, one bit a lane]. */
+function lanes() {
+  const P = drumKit() && drumKit().state.part;
+  if (!P || !P.use || !P.notes.length) return [];
+  const names = ['crash', 'hat', 'snare', 'tom1', 'tom2', 'floor', 'ride'];
+  const out = [];
+  const last = Math.floor(P.clock.of(Math.max(P.end, P.notes[P.notes.length - 1].t)) / 2) + 1;
+  for (let s = Math.floor(P.clock.of(0) / 2); s <= last; s++) {
+    const mask = names.reduce((m, p, i) => (P.use.has(`${p}|${s}`) ? m | (1 << i) : m), 0);
+    out.push([r3(P.clock.at(s * 2)), r3(P.clock.at(s * 2 + 2)), mask]);
+  }
+  return out;
+}
+
 /** 4.63.1: how loud the song and the piano are, how late the song is, and how Match is going (the bar at the waist). */
 const mixNow = () => {
   const k = HW() && HW().keys;
@@ -103,7 +148,10 @@ function snapshot() {
     sound: headSound.want ? 'headset' : 'pc',
     pscore: pianoScore(),
     mix: mixNow(),
-    lag: pianoLag(engine),
+    dscore: drumScore(),
+    kit: (drumKit() && kitInput.connected) ? true : undefined,
+    lag: drumKit() ? r3(drumLag()) : pianoLag(engine),
+    dprompt: (drumKit() && drumKit().state.prompt) || undefined,
     at: now(),
   };
 }
@@ -113,6 +161,7 @@ const HW = () => window.__shHighway || null;
 let chartKey = null;
 let chartTargets = null;
 let chartPiano = null;
+let chartDrums = null;
 const FLAG = { mute: 1, hopo: 2, bend: 4, slide: 8, harmonic: 16, vibrato: 32, palmMute: 64, tremolo: 128, accent: 256, tap: 512 };
 function flags(n) {
   let f = 0;
@@ -193,20 +242,23 @@ function sendChart() {
   const song = stage.current();
   const tab = hw && hw.tab && hw.tab();
   const targets = hw && hw.targets && hw.targets();
-  if (!song || !tab || !targets || (hw.open && !hw.open())) return;
+  if (!song || (hw.open && !hw.open())) return;
+  const drums = hw.aside && hw.aside() && hw.drums ? hw.drums() : null;
+  if (!drums && (!tab || !targets)) return;
   const venue = hw.venue ? hw.venue() : null;
   const lowTop = hw.lowTop ? hw.lowTop() : true;
   const aside = hw.aside ? hw.aside() : false;
   const piano = aside && hw.piano ? hw.piano() : null;
   const lines = hw.lyrics ? hw.lyrics() : [];
   const lyrics = linesFor(lines);
-  const key = `${song.id}|${tab.type}|${tab.name}|${targets.length}|${venue}|${lowTop}|${aside}|${lines.length}`;
-  if (key === chartKey && targets === chartTargets && piano === chartPiano) return;
+  const key = `${song.id}|${tab && tab.type}|${tab && tab.name}|${targets && targets.length}|${venue}|${lowTop}|${aside}|${lines.length}`;
+  if (key === chartKey && targets === chartTargets && piano === chartPiano && drums === chartDrums) return;
   chartKey = key;
   chartPiano = piano; // (the same one comes back until something about it changed)
+  chartDrums = drums;
   chartTargets = targets;
   try {
-    api.companion.chart(aside ? { song: song.id, aside: true, piano: piano || undefined, lyrics } : { ...chartOf(song, tab, targets, { venue, lowTop }), lyrics });
+    api.companion.chart(aside ? { song: song.id, aside: true, piano: piano || undefined, drums: drums ? { ...drums, groove: groove(), lanes: lanes() } : undefined, lyrics } : { ...chartOf(song, tab, targets, { venue, lowTop }), lyrics });
   } catch (_) {}
 }
 
@@ -261,7 +313,7 @@ function tick() {
   const p = sent;
   // while paused, only when something changed (a seek, a new song) or once a second
   const moved = p && p.playing && s.playing ? Math.abs(s.pos - (p.pos + ((s.at - p.at) / 1000) * p.speed)) > 0.002 : true;
-  const changed = !p || s.playing || p.playing !== s.playing || (p.song && p.song.id) !== (s.song && s.song.id) || Math.abs(p.pos - s.pos) > 0.01 || p.phase !== s.phase || p.part !== s.part || p.partId !== s.partId || !!s.parts || p.notice !== s.notice || p.speed !== s.speed || p.sound !== s.sound || JSON.stringify(p.mix) !== JSON.stringify(s.mix) || (p.pscore || {}).streak !== (s.pscore || {}).streak || (p.pscore || {}).waiting !== (s.pscore || {}).waiting || s.at - p.at > 1000;
+  const changed = !p || s.playing || p.playing !== s.playing || (p.song && p.song.id) !== (s.song && s.song.id) || Math.abs(p.pos - s.pos) > 0.01 || p.phase !== s.phase || p.part !== s.part || p.partId !== s.partId || !!s.parts || p.notice !== s.notice || p.speed !== s.speed || p.sound !== s.sound || JSON.stringify(p.mix) !== JSON.stringify(s.mix) || (p.pscore || {}).streak !== (s.pscore || {}).streak || (p.pscore || {}).waiting !== (s.pscore || {}).waiting || JSON.stringify(p.dscore) !== JSON.stringify(s.dscore) || p.kit !== s.kit || p.dprompt !== s.dprompt || s.at - p.at > 1000;
   if (changed || moved || heard.length || (jn && ((jn.ev && jn.ev.length) || jn.reset || jn.off || !p || !p.judge || p.judge.streak !== jn.streak))) {
     sent = s;
     try {
@@ -277,6 +329,15 @@ keyboard.addEventListener('note', (e) => {
   if (clients <= 0) return;
   try {
     api.companion.live({ type: 'key', on: !!e.on, m: e.midi, v: e.vel, at: performance.timeOrigin + e.at });
+  } catch (_) {}
+});
+
+// 4.65: every hit on the drum kit (or keys) here goes to the headset at once, to light its drum
+kitInput.addEventListener('hit', (e) => {
+  if (clients <= 0) return;
+  const h = e.detail;
+  try {
+    api.companion.live({ type: 'drumhit', p: h.piece, v: h.vel, at: performance.timeOrigin + h.at });
   } catch (_) {}
 });
 
@@ -325,6 +386,8 @@ function playWhenReady() {
 
 async function command(c) {
   if (!c || !c.type) return;
+  if (c.type === 'drum-hit') return drumHit(c);
+  if (c.type === 'drum-set') return void (HW() && HW().drumkit && HW().drumkit() && HW().drumkit().setPref(c.k, c.v));
   const engine = stage.engine;
   const ready = !stage.loadInfo || stage.loadInfo().phase === 'ready';
   if (c.type === 'pick') {
@@ -337,10 +400,10 @@ async function command(c) {
     return actions.playAlong(c.id, { autoplay: false });
   }
   // 4.48: the headset's Play on piano: the song opens in piano mode (falling notes onto your keys)
-  if (c.type === 'mode' && c.mode === 'piano') {
+  if (c.type === 'mode' && (c.mode === 'piano' || c.mode === 'drums')) {
     clearTimeout(waitPlay);
     waitPlay = 0;
-    return (await import('./playmodes.js')).runMode(c.id, 'piano');
+    return (await import('./playmodes.js')).runMode(c.id, c.mode);
   }
   const wantPlay = c.type === 'play' || (c.type === 'toggle' && !(engine && engine.playing) && !waitPlay);
   if (wantPlay) {
@@ -360,7 +423,11 @@ async function command(c) {
       clearTimeout(waitPlay);
       waitPlay = 0;
     }
-    if (engine && engine.playing) stage.toggle();
+    if (engine && engine.playing) {
+      stage.toggle();
+      // 4.65: never a song that stops for no reason you can see
+      toast({ title: 'Paused by your Quest headset', message: c.gone ? 'It came off or went to sleep. Space goes on.' : 'Space goes on.', kind: 'info', timeout: 5000 });
+    }
     return;
   }
   if (c.type === 'seek') return stage.seekTo(c.t);

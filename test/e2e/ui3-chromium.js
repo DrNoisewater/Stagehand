@@ -225,6 +225,28 @@ class FakePortMain extends EventEmitter {
   const { SavedParts } = require('../../src/main/services/savedparts');
   let savedParts = new SavedParts({ dir: path.join(tmp, 'PianoParts'), library, log: () => {} });
   const API = {
+    // a drum part in the song's own bars: a rock beat with a crash, ghost notes, an open hi-hat and a fill (drums-audit.js)
+    'drumparts.write': async (id, sound) => {
+      const send = (x) => global.__page && global.__page.evaluate((p) => window.__shEmit('drumparts:update', p), { songId: id, state: 'running', ...x }).catch(() => {});
+      await send({ progress: 0.3, message: 'Splitting the drums' });
+      await new Promise((r) => setTimeout(r, 1500));
+      await send({ progress: 0.8, message: 'Writing the part' });
+      await new Promise((r) => setTimeout(r, 500));
+      const s = library.snapshot().songs.find((x) => x.id === id);
+      const tab = await tabs.load(library.get(id), s.arrangements.find((a) => a.type !== 'vocals').id);
+      const starts = tab.beats.map((b, i) => (b.m >= 0 ? i : -1)).filter((i) => i >= 0);
+      const notes = [];
+      starts.forEach((i, k) => {
+        const n = (starts[k + 1] ?? i + 4) - i;
+        const at = (q) => { const j = Math.min(tab.beats.length - 2, i + Math.floor(q)); return tab.beats[j].t + (q % 1) * (tab.beats[j + 1].t - tab.beats[j].t); };
+        const add = (q, p, v, o) => notes.push({ t: at(q), p, v, c: 1, ...(o ? { o: 1 } : {}) });
+        if (k % 4 === 3) return void Array.from({ length: n * 4 }, (_, q) => add(q / 4, ['snare', 'tom1', 'tom2', 'floor'][Math.min(3, Math.floor(q / n))], 0.85));
+        for (let q = 0; q < n; q += 0.5) add(q, q === 0 && k % 4 === 0 ? 'crash' : k % 8 > 4 ? 'ride' : 'hat', q % 1 ? 0.5 : 0.7, q === n - 0.5);
+        for (let q = 0; q < n; q += 2) add(q, 'kick', 0.9), add(q + 0.5, 'kick', 0.6);
+        for (let q = 1; q < n; q += 2) add(q, 'snare', 0.95), add(q + 0.75, 'snare', 0.25);
+      });
+      return { rev: 1, seconds: sound ? 30 : 0, notes: notes.sort((a, b) => a.t - b.t) };
+    },
     'pianoparts.list': () => savedParts.list(),
     'pianoparts.get': (id, kind) => savedParts.get(id, kind),
     'pianoparts.put': (id, kind, rev, value) => savedParts.put(id, kind, rev, value),

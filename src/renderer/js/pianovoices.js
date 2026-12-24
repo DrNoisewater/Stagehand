@@ -26,6 +26,7 @@ export const SOUNDS = [
   ['trumpet', 'Trumpet', 'wind'],
   ['sax', 'Saxophone', 'wind'],
   ['flute', 'Flute', 'wind'],
+  ['ocarina', 'Ocarina', 'wind'],
   ['choir', 'Choir', 'wind'],
   ['synth', 'Synth lead', 'synth'],
   ['pad', 'Warm pad', 'synth'],
@@ -557,6 +558,21 @@ export function makeVoice(S, kind, midi, vel, start = 0) {
     vibrato(o, 5, 12, 0.35);
     hold(peak * 0.8, 0.07);
     rel = 0.1;
+  } else if (kind === 'ocarina') {
+    // clay: almost nothing but the note itself, a puff of breath as it's tongued, and a slow warm wobble
+    const o = osc('sine', f);
+    osc('sine', f * 2).connect(gain(0.05)).connect(g);
+    osc('sine', f * 3).connect(gain(0.025)).connect(g);
+    o.connect(g);
+    o.frequency.setValueAtTime(f * 0.965, t);
+    o.frequency.setTargetAtTime(f, t, 0.018);
+    const bg = gain(0);
+    bg.gain.setValueAtTime(0.2, t);
+    bg.gain.setTargetAtTime(0.035, t + 0.03, 0.05);
+    noise().connect(filt('bandpass', Math.min(9000, f * 1.5), 1.5)).connect(bg).connect(g);
+    vibrato(o, 4.6, 10, 0.45);
+    hold(peak * 0.8, 0.045);
+    rel = 0.09;
   } else if (kind === 'choir') {
     // voices singing "aah": three a little out of step, through the shape of the mouth
     const src = gain(1);

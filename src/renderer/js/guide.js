@@ -156,7 +156,7 @@ export function offerGuide() {
     if (encoreLevel() !== 'never') return;
     toast({
       title: 'Getting started has a new tour',
-      message: 'Everything in Stagehand on one page, then a short page for each: singing with auto-tune, piano, the Quest headset and more. Dip in any time.',
+      message: 'Everything in Stagehand on one page, then a short page for each: singing with auto-tune, piano, drums, the Quest headset and more. Dip in any time.',
       kind: 'info',
       timeout: 16000,
       actions: [{ label: 'Take the tour', onClick: () => openGuide({ step: TOUR }) }],
@@ -249,6 +249,7 @@ const OVERVIEW = [
   ['wand', 'Looks', 'Highway styles, moving backgrounds, app looks.', 'Looks'],
   ['mic', 'Sing and Karaoke', 'Sing any song, with auto-tune and funny voices.', 'Sing and Karaoke'],
   ['piano', 'Piano', 'Play any song on a USB keyboard, with sheet music.', 'Piano'],
+  ['drums', 'Drums', 'Play any song on an electronic kit or your computer keys.', 'Drums'],
   ['chart', 'Progress', 'Levels, streaks and what to practise next.', 'Progress'],
   ['compass', 'Discover', 'Find new songs and keep a Wanted list.', 'Discover'],
   ['people', 'Backstage', 'Record clips and show them to other players.', 'Backstage'],
@@ -634,6 +635,23 @@ const PAGES = [
           ['Take it easy', 'Easy, Medium or Hard; one hand or both. Every note is scored.']
         ),
         h('div.gs-actions', null, btn('Pick my keyboard in Settings', { iconName: 'piano', onClick: () => (close(), openSettings('guitar')) }))
+      ),
+  },
+  {
+    group: 'Read more: extras',
+    title: 'Drums',
+    says: ['A drummer! Somebody warn the neighbours.', 'laugh'],
+    draw: ({ close }) =>
+      h(
+        'div',
+        null,
+        p('Play any song’s drum part on the highway, on an electronic kit or your computer keys.'),
+        steps(
+          ['Set up your kit', 'On the Drums page, on the left. Hit each drum once so Stagehand knows which is which.'],
+          ['Pick a song', 'Press Drums on its row. One lane a drum, and the kick goes right across.'],
+          ['Just play', 'The Drums page is yours to make noise on, too.']
+        ),
+        h('div.gs-actions', null, btn('Open Drums', { iconName: 'drums', onClick: () => (close(), setPage('drums')) }))
       ),
   },
   {
