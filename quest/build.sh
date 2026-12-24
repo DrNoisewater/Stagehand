@@ -21,7 +21,14 @@ if [ -n "${JAVA_HOME_17_X64:-}" ] && [ -x "$JAVA_HOME_17_X64/bin/javac" ] && [ !
   mkdir -p "$kit/tools/sdk"
   ln -s "$JAVA_HOME_17_X64" "$kit/tools/sdk/jdk"
 fi
-(cd "$kit" && npm ci --no-audit --no-fund && bash tools/setup.sh)
+(cd "$kit" && npm ci --no-audit --no-fund)
+# a download site can be busy ("too many requests"): wait and go on, what's already there is kept
+for wait in 30 90 180 0; do
+  if (cd "$kit" && bash tools/setup.sh); then break; fi
+  [ "$wait" != 0 ] || exit 1
+  echo "Not all of the tools came down: again in $wait seconds"
+  sleep "$wait"
+done
 
 node "$here/stage.js"
 
