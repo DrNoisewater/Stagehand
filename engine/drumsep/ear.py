@@ -52,7 +52,7 @@ def look(pieces, mix):
     return torch.stack(out).numpy()
 
 
-def net(width=112):
+def net(width=128):
     import torch
     import torch.nn as nn
     import torch.nn.functional as F
@@ -69,7 +69,8 @@ def net(width=112):
                 )
                 for d in (1, 2, 4, 8, 16, 32)
             )
-            s.o = nn.Conv1d(width, len(OUT), 1)
+            s.g = nn.GRU(width, width // 2, batch_first=True, bidirectional=True)  # what goes on around it: a drummer stays on the hi-hat or the ride for a while
+            s.o = nn.Conv1d(width * 2, len(OUT), 1)
             s.o.bias.data.fill_(-3.0)
 
         def forward(s, x):
@@ -79,7 +80,8 @@ def net(width=112):
             x = s.l(F.max_pool2d(F.gelu(s.n2(s.b(x))), (2, 1)).flatten(1, 2))
             for b in s.t:
                 x = x + b(x)
-            return s.o(F.gelu(x))
+            x = F.gelu(x)
+            return s.o(torch.cat([x, s.g(x.transpose(1, 2))[0].transpose(1, 2)], 1))
 
     return Ear()
 
@@ -108,7 +110,7 @@ def hear(models, x):
     """(10, frames) of how likely each drum is; a long song a minute at a time, with room either side."""
     import torch
 
-    T, step, pad = x.shape[2], 6000, 200
+    T, step, pad = x.shape[2], 6000, 1000
     out = np.zeros((len(OUT), T), np.float32)
     with torch.inference_mode():
         for a in range(0, T, step):
