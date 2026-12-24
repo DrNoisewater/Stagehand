@@ -66,7 +66,11 @@ module.exports = async ({ page, outDir, check }) => {
     await wait(gap);
   };
 
-  await page.locator('.nav-section[data-page="ocarina"]').click();
+  // it's in the instrument button's list, not on the left
+  check((await page.locator('#sidebar .nav-section[data-page="ocarina"]').count()) === 0, 'the Ocarina isn’t on the left');
+  await page.locator('.nav-section[data-page="songs"]').click();
+  await page.locator('#library .pick-inst').click();
+  await page.locator('.menu button', { hasText: 'Ocarina' }).click();
   await wait(1500);
   await hands(false);
   check((await page.locator('#page-ocarina .oc-card.cal').count()) === 1, 'the first time, it asks for a note');

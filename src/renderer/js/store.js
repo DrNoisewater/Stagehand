@@ -426,8 +426,10 @@ export function setView(view, { keepSearch = false } = {}) {
 export function setPage(page, { quiet = false, keepSearch = false } = {}) {
   // 4.23: Karaoke is a list in Songs now (one library, one search); the old page's links land there
   if (page === 'karaoke') return setView({ kind: 'karaoke' }, { keepSearch });
-  if (page !== 'now' && state.page !== 'now') state.lastPage = state.page;
-  if (page === 'now' && state.page !== 'now') state.backPage = state.page;
+  // (the Ocarina is a side step, opened from the instrument button: never the page to go back to)
+  const side = state.page === 'now' || state.page === 'ocarina';
+  if (page !== 'now' && !side) state.lastPage = state.page;
+  if (page === 'now' && !side) state.backPage = state.page;
   const changed = state.page !== page;
   if (changed) remember();
   // playing a song from your results and coming back keeps them; going to another page doesn't

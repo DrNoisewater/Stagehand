@@ -119,7 +119,7 @@ Play along in a Meta Quest headset: the highway in front of you and the venue al
 
 ### 🏺 Ocarina
 
-Got a 12-hole ocarina? Open **Ocarina** and blow: Stagehand hears the note through your microphone and shows your hands on the ocarina, live.
+Got a 12-hole ocarina? Press the instrument button (where it says Lead guitar, Bass or Piano, in Songs or while a song plays), pick **Ocarina** and blow: Stagehand hears the note through your microphone and shows your hands on the ocarina, live.
 - **Zelda songs:** all twelve from Ocarina of Time and seven from Majora’s Mask, plus a few old tunes to start on.
 - **Note by note:** it shows which fingers to lift or put down and waits until you have the note.
 - **Slowly, then Play it:** in time, with a score and stars at the end.
@@ -208,7 +208,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 
 ## What's new
 
-- **4.65.0:** New: an Ocarina page. For a 12-hole ocarina and any microphone: see your hands on it as you play, learn 19 Zelda songs note by note (it waits for you), then play them in time for stars. Play a song from memory and Stagehand knows which one it is. Your own tunes too, from any MIDI or MusicXML file Fixed: a Quest headset lying on your desk no longer pauses your song when it wakes up and goes back to sleep.
+- **4.65.0:** New: an Ocarina page, in the instrument button’s list. For a 12-hole ocarina and any microphone: see your hands on it as you play, learn 19 Zelda songs note by note (it waits for you), then play them in time for stars. Play a song from memory and Stagehand knows which one it is. Your own tunes too, from any MIDI or MusicXML file Fixed: a Quest headset lying on your desk no longer pauses your song when it wakes up and goes back to sleep.
 - **4.64.0:** An app for the Quest 3. Settings › Quest headset puts it on by USB cable, once; from then on it opens straight into VR and finds Stagehand on your PC by itself, over Wi-Fi. If Stagehand isn’t open, it says so and connects the moment it is.
 - **4.63.1:** At the piano in the Quest headset, nothing stops your song to ask about your keys any more. The notes lie nearly flat and come slower (you can change both), and a tool bar at your waist has Pause, small steps to move the piano, and Recalibrate. Piano louder and Song louder are one press, in the headset and in the Mixer, and Match lines the notes up with speakers that play late. Sheet music starts straight away: it never waits for stems.
 - **4.63.0:** In the Quest headset there’s a real search with its own keys, for songs and sheet music, and a ▶ beside every song that opens and plays it. Take the headset off or walk away, and one card brings you back to the same second of the song. The Piano page shows its sheet music again, and Stagehand has its own icon on the taskbar.

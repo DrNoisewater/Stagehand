@@ -7,8 +7,8 @@
  * The rules are in ocarina.js, the songs in ocarina-songs.js, the hands in ocarina-stage.js, the bar in ocarina-bar.js.
  */
 import { api } from './api.js';
-import { state, on } from './store.js';
-import { h, icon, toast, showMenu, isTyping, topModal } from './ui.js';
+import { state, on, setPage } from './store.js';
+import { h, icon, esc, toast, showMenu, isTyping, topModal } from './ui.js';
 import { mic } from './mic.js';
 import { ocarinaEar } from './ocarina-mic.js';
 import { engine } from './stage.js';
@@ -99,7 +99,8 @@ function build() {
   el.freeBtn = h('button.oc-free', { type: 'button', html: `${icon('ocarina')}<span><b>Just play</b><small>Play, and see it</small></span>`, onclick: () => pick(null) });
   el.add = h('button.btn.soft.oc-add', { type: 'button', html: `${icon('download')}<span>Add a tune</span>`, onclick: openPicker });
   el.picker = h('div.oc-picker', { hidden: true });
-  const book = h('aside.oc-book', null, el.freeBtn, el.list, el.add, el.picker);
+  el.back = h('button.oc-back', { type: 'button', onclick: goBack });
+  const book = h('aside.oc-book', null, el.back, el.freeBtn, el.list, el.add, el.picker);
 
   el.air = h('canvas.oc-air', { 'aria-hidden': 'true' });
   el.host = h('div.oc-host');
@@ -131,6 +132,18 @@ function build() {
   hands.setSkin(P.skin);
   bar.labels(P.labels);
   paintChips();
+}
+
+// ------------------------------------------------------------- the way back --
+// it's opened from the instrument button (pick.js), so it says where it goes back to: that song, or that page
+const PLACES = { songs: 'Songs', play: 'Jam', piano: 'Piano', tones: 'Tones', gear: 'Gear', coach: 'Coach', progress: 'Progress', discover: 'Discover', greenroom: 'Backstage' };
+const cameFrom = () => (state.ocarinaFrom && state.songs.get(state.ocarinaFrom)) || null;
+const paintBack = () => (el.back.innerHTML = `${icon('back')}<span>Back to ${esc(cameFrom()?.title || PLACES[state.lastPage] || 'Songs')}</span>`);
+function goBack() {
+  const s = cameFrom();
+  // (paused where you left it: you're picking your guitar up again)
+  if (s) return import('./actions.js').then((a) => a.playAlong(s.id, { autoplay: false }));
+  setPage(PLACES[state.lastPage] ? state.lastPage : 'songs');
 }
 
 // ------------------------------------------------------------- songbook --
@@ -903,6 +916,8 @@ function enter() {
     const last = P.last === 'free' ? null : P.last.startsWith('my:') || songById(P.last) ? P.last : 'lullaby';
     pick(last);
   }
+  if (engine.playing) engine.pause(); // the microphone would hear it
+  paintBack();
   shownKey = '';
   hands.start();
   bar.start();

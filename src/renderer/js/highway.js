@@ -56,7 +56,7 @@ import { paintSpeedChip, openSpeedPopover, createRepeatBar } from './speedpop.js
 import { openToneMenu } from './tonemenu.js';
 import { createSing, notesFromStem, singerTrack, readerPace } from './singlane.js';
 import { createKeys } from './keys.js';
-import { want, picked, setPick, playingAs, pickOf, instrumentOf, canPlay, INSTRUMENTS } from './pick.js';
+import { want, picked, setPick, playingAs, pickOf, instrumentOf, canPlay, INSTRUMENTS, ocarinaItem } from './pick.js';
 import { marksBody } from './showing.js';
 import { loadPianoParts } from './piano-solo.js';
 
@@ -370,7 +370,7 @@ export function createHighway(stage) {
       const ok = canPlay(s, k);
       return { label: ok ? name : `${name} (not in this file)`, icon: ic, hint: at === k ? '✓' : '', disabled: !ok, onClick: () => choose({ i: k }) };
     });
-    showMenu(r.left, r.bottom + 6, [{ heading: true, label: 'Play on' }, ...strings, ...gone, ...rest]);
+    showMenu(r.left, r.bottom + 6, [{ heading: true, label: 'Play on' }, ...strings, ...gone, ...rest, '-', ocarinaItem(s, close)]);
   };
   let wasAside = false;
   /** Karaoke or Piano came on or went away. */

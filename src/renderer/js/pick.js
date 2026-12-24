@@ -5,7 +5,7 @@
  *
  * The buttons themselves are in playmodes.js.
  */
-import { state, songModes } from './store.js';
+import { state, songModes, setPage } from './store.js';
 
 /** [id, its name, on the Play button, icon] */
 export const INSTRUMENTS = [
@@ -15,6 +15,20 @@ export const INSTRUMENTS = [
   ['piano', 'Piano', 'Play Piano', 'piano'],
   ['voice', 'Vocals only', 'Sing it', 'music'],
 ];
+/**
+ * The Ocarina, last in the lists the instrument buttons open. It has a page and songs of its own, so it isn't a way to
+ * play the song you're on. song: the one that's open on the play screen, to come back to. before: runs first.
+ */
+export const ocarinaItem = (song = null, before = null) => ({
+  label: 'Ocarina',
+  icon: 'ocarina',
+  sub: 'Its own page, with Zelda songs',
+  onClick() {
+    if (before) before();
+    state.ocarinaFrom = song ? song.id : null;
+    setPage('ocarina');
+  },
+});
 export const instrumentOf = (i) => INSTRUMENTS.find((x) => x[0] === i) || INSTRUMENTS[0];
 
 const KEY = 'stagehand.pick';

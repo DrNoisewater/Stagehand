@@ -5,6 +5,10 @@
 
 /* the songbook */
 .oc-book { position: relative; display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 10px; border-radius: 16px; background: var(--card); border: 1px solid var(--card-line); color: var(--ink); }
+.oc-back { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border: 0; border-radius: 8px; background: transparent; color: var(--ink-2); font-size: 12.5px; cursor: pointer; text-align: left; }
+.oc-back:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.oc-back .i { flex: none; width: 15px; height: 15px; }
+.oc-back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .oc-free, .oc-row { border: 1px solid transparent; background: transparent; color: var(--ink); cursor: pointer; text-align: left; }
 .oc-free { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; border-color: var(--card-line); }
 .oc-free .i { width: 24px; height: 24px; color: #5cc8ff; }

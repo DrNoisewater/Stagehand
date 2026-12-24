@@ -6,7 +6,7 @@
 import { state, setSelection, songModes, missingParts } from './store.js';
 import { h, icon, esc, toast, showMenu } from './ui.js';
 import * as actions from './actions.js';
-import { INSTRUMENTS, instrumentOf, picked, setPick, canPlay, pickFor } from './pick.js';
+import { INSTRUMENTS, instrumentOf, ocarinaItem, picked, setPick, canPlay, pickFor } from './pick.js';
 
 const findBetter = (s) => import('./discover.js').then((d) => d.findBetter(s, missingParts(s)));
 
@@ -49,18 +49,19 @@ export function runMode(id, k) {
 /** Plays a song on what you last picked. */
 export const runPicked = (id) => runMode(id, picked().i);
 
-/** The list the instrument button opens. s: the song it's for (null: any). at: what's lit. go(i): one was picked. */
-export function instrumentMenu(x, y, { s = null, at = picked().i, go = (i) => setPick({ i }) } = {}) {
+/** The list the instrument button opens. s: the song it's for (null: any). at: what's lit. go(i): one was picked. all: the Ocarina too. */
+export function instrumentMenu(x, y, { s = null, at = picked().i, go = (i) => setPick({ i }), all = true } = {}) {
   const items = INSTRUMENTS.map(([k, label, , ic]) => {
     const ok = !s || canPlay(s, k);
     return { label: ok ? label : `${label} (not in this file)`, icon: ic, hint: k === at ? '✓' : '', disabled: !ok, onClick: () => go(k) };
   });
+  if (all) items.push('-', ocarinaItem());
   if (s && missingParts(s).length) items.push('-', { label: 'Find a better version', icon: 'search', onClick: () => findBetter(s) });
   return showMenu(x, y, [{ heading: true, label: 'Play on' }, ...items]);
 }
 export function modesMenu(id, x, y) {
   const s = state.songs.get(id);
-  if (s) instrumentMenu(x, y, { s, at: pickFor(s).i, go: (k) => runMode(id, k) });
+  if (s) instrumentMenu(x, y, { s, at: pickFor(s).i, go: (k) => runMode(id, k), all: false });
 }
 
 const under = (el) => {
