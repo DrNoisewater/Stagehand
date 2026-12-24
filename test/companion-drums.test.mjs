@@ -1,4 +1,5 @@
 // 4.65: the headset's drums, without a headset: stick hits, the pads, moving them, and what goes to and from the PC.
+import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -115,7 +116,7 @@ test('what the headset may ask of the PC about drums', () => {
 test('the headset gets the drum kit’s sounds, and the app carries them', async () => {
   const { codeFiles } = require('../src/main/services/vrcode');
   const root = new URL('../src/', import.meta.url);
-  const list = await codeFiles({ staticDir: new URL('companion', root).pathname, rendererDir: new URL('renderer', root).pathname });
+  const list = await codeFiles({ staticDir: fileURLToPath(new URL('companion', root)), rendererDir: fileURLToPath(new URL('renderer', root)) });
   assert.ok(list.some(([at]) => at === '/renderer/js/drumsound.js'));
 });
 
