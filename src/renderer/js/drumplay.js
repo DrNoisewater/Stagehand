@@ -29,7 +29,7 @@ export { drumSound };
 
 export const REV = 1; // raise it when the reader gets noticeably better: every part is then read again when it's next opened
 const KEY = 'stagehand.drumkit';
-const DEF = { level: 'easy', limbs: 'all', read: true, count: true, names: true, hands: false, aside: true, online: true, from: 'chart', shift: {}, offered: {} };
+const DEF = { level: 'easy', limbs: 'all', read: true, count: true, names: true, hands: false, aside: true, online: true, from: 'read', shift: {}, offered: {} };
 const ALONE = 8; // seconds without a hit before the song's own drummer takes over again
 
 function readPrefs() {
@@ -164,10 +164,10 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
     }
     return lo;
   }
-  /** The part to play: the chart someone made, laid onto this recording, or only what was read off it. */
+  /** The part to play: what was read off your song (the main way, like the piano), or, picked in the menu, a chart someone made, laid onto it. */
   function take(part) {
     S.raw = part;
-    S.part = makeSong(part.read && prefs.from === 'read' ? part.read : part.notes, beats() || [], stage.engine.duration || part.seconds);
+    S.part = makeSong(part.read && prefs.from !== 'chart' ? part.read : part.notes, beats() || [], stage.engine.duration || part.seconds);
     pick();
   }
 
@@ -591,7 +591,7 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
     import('./kitsetup.js').then(({ kitSetup }) => box.isConnected && (made = kitSetup(box, { onDone: () => m && m.close && m.close() }))).catch(() => toast({ title: 'Kit set-up couldn’t be opened', kind: 'info' }));
   }
   function source(from) {
-    if ((prefs.from === 'read') === (from === 'read')) return;
+    if ((prefs.from === 'chart') === (from === 'chart')) return;
     log(false);
     setPref('from', from);
     if (S.raw) take(S.raw);
@@ -645,11 +645,11 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
         ? {
             label: 'Notes from',
             submenu: [
-              { label: 'An online chart', sub: `${S.raw.by ? `By ${S.raw.by}, ` : ''}${S.raw.from}`, hint: tick(() => prefs.from !== 'read'), keep: true, onClick: () => source('chart') },
-              { label: 'The recording', sub: 'What Stagehand heard', hint: tick(() => prefs.from === 'read'), keep: true, onClick: () => source('read') },
+              { label: 'Your song', sub: 'What Stagehand hears in it', hint: tick(() => prefs.from !== 'chart'), keep: true, onClick: () => source('read') },
+              { label: 'An online chart', sub: `${S.raw.by ? `By ${S.raw.by}, ` : ''}${S.raw.from}`, hint: tick(() => prefs.from === 'chart'), keep: true, onClick: () => source('chart') },
             ],
           }
-        : flip('online', 'Look for a chart online', 'Drum charts made by players (Chorus Encore). Only the song’s name, artist and length are sent. Used when it matches your recording'),
+        : flip('online', 'Look for a chart online', 'Drum charts made by players (Chorus Encore). Only the song’s name, artist and length are sent. When one fits your song, you can pick it here'),
       { label: 'Read this part again', disabled: S.loading || !S.part, onClick: () => ((S.part = S.judge = null), prepare({ fresh: true })) },
     ]);
   };

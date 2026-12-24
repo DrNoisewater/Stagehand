@@ -11,6 +11,8 @@ import os
 
 import numpy as np
 
+from . import ear
+
 RATE, HOP, N = 44100, 220, 1024
 FPS = RATE / HOP
 PIECES = ("kick", "snare", "toms", "hh", "ride", "crash")
@@ -238,8 +240,74 @@ def rules(path=None):
     return _RULES[path]
 
 
+def tops(p, th, gap=4):
+    """The peaks of a likeliness track: (seconds, how likely), nothing closer than gap frames to a likelier one."""
+    q = np.pad(p, 1)
+    i = np.nonzero((p >= th) & (p >= q[:-2]) & (p > q[2:]))[0]
+    got = []
+    for k in i[np.argsort(-p[i], kind="stable")]:
+        if all(abs(k - o) >= gap for o in got):
+            got.append(int(k))
+    got = np.array(sorted(got), int)
+    if not len(got):
+        return np.zeros(0), np.zeros(0)
+    a, b, c = q[got], q[got + 1], q[got + 2]
+    return (got + np.clip((c - a) / (2 * np.maximum(2 * b - a - c, 1e-6)), -0.5, 0.5)) / ear.FPS, p[got]
+
+
+def strength(x, t, kind):
+    """How hard each hit was, 0.2 to 1, against this song's own full hits."""
+    lev = np.array([np.sqrt((x[max(0, int((q - 0.004) * RATE)) : int((q + 0.056) * RATE)] ** 2).mean() + 1e-12) for q in t])
+    lev = np.log(lev + 1e-6)
+    return np.clip(0.78 + (lev - np.percentile(lev, 75)) * SOFT[kind], 0.2, 1.0)
+
+
+SOFT = {"kick": 0.25, "snare": 0.27, "tom": 0.25, "hat": 0.22, "ride": 0.22, "crash": 0.2}
+FROM = {"kick": "kick", "snare": "snare", "tom": "toms", "hat": "hh", "ride": "ride", "crash": "crash"}
+SURE = {"kick": 0.5, "snare": 0.5, "tom": 0.5, "hat": 0.5, "ride": 0.5, "crash": 0.5, "open": 0.4}
+
+
+def from_ear(P, pieces, sure=None):
+    """The part out of what the ear heard."""
+    sure = {**SURE, **(sure or {})}
+    out = []
+    for kind in FROM:
+        t, p = tops(P[kind], sure[kind])
+        if not len(t):
+            continue
+        v = strength(pieces[FROM[kind]], t, kind)
+        for a, q, w in zip(t, p, v):
+            f = int(round(a * ear.FPS))
+            near = lambda k, r=2: float(P[k][max(0, f - r) : f + r + 1].max())
+            h = {"t": round(float(a), 4), "p": kind, "v": round(float(w), 2), "c": round(float(q), 2)}
+            if kind == "tom":
+                h["p"] = max(("tom1", "tom2", "floor"), key=near)
+            elif kind == "hat" and near("open") >= sure["open"] * near("hat"):
+                h["o"] = 1
+            out.append(h)
+    out.sort(key=lambda h: h["t"])
+    # two hands: a third hit at the very same spot (the kick apart) is the least likely one, and one stick isn't on two metals
+    hands = [h for h in out if h["p"] != "kick"]
+    drop = set()
+    for i, h in enumerate(hands):
+        same = [q for q in hands[i : i + 5] if q["t"] - h["t"] < 0.03 and id(q) not in drop]
+        metal = [q for q in same if q["p"] in ("hat", "ride")]
+        if len(metal) > 1:
+            w = min(metal, key=lambda q: q["c"])
+            drop.add(id(w))
+            same.remove(w)
+        while len(same) > 2:
+            w = min(same, key=lambda q: q["c"])
+            drop.add(id(w))
+            same.remove(w)
+    return [h for h in out if id(h) not in drop]
+
+
 def read(pieces, mix, path=None):
     """pieces: {name: mono float32 at 44.1 kHz}, mix: the drums stem the same way."""
+    heard = ear.listen(pieces, mix) if path is None else None
+    if heard:
+        return from_ear(heard, pieces)
     R, lim, _ = rules(path)
     fl, en = tracks(pieces, mix)
     out = []

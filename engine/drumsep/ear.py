@@ -10,7 +10,7 @@ import numpy as np
 RATE, HOP, NFFT, WIN, MELS = 44100, 441, 2048, 1024, 40
 FPS = RATE / HOP
 PIECES = ("kick", "snare", "toms", "hh", "ride", "crash")
-OUT = ("kick", "snare", "tom1", "tom2", "floor", "hat", "ride", "crash", "open")
+OUT = ("kick", "snare", "tom1", "tom2", "floor", "hat", "ride", "crash", "open", "tom")  # open: a hi-hat, open; tom: any of the three
 FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ear.npz")
 
 
@@ -105,7 +105,7 @@ def ears(path=None):
 
 
 def hear(models, x):
-    """(9, frames) of how likely each drum is; a long song a minute at a time, with room either side."""
+    """(10, frames) of how likely each drum is; a long song a minute at a time, with room either side."""
     import torch
 
     T, step, pad = x.shape[2], 6000, 200
