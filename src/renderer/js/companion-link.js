@@ -150,7 +150,8 @@ function snapshot() {
     mix: mixNow(),
     dscore: drumScore(),
     kit: (drumKit() && kitInput.connected) ? true : undefined,
-    lag: pianoLag(engine),
+    lag: drumKit() ? r3(drumLag()) : pianoLag(engine),
+    dprompt: (drumKit() && drumKit().state.prompt) || undefined,
     at: now(),
   };
 }
@@ -312,7 +313,7 @@ function tick() {
   const p = sent;
   // while paused, only when something changed (a seek, a new song) or once a second
   const moved = p && p.playing && s.playing ? Math.abs(s.pos - (p.pos + ((s.at - p.at) / 1000) * p.speed)) > 0.002 : true;
-  const changed = !p || s.playing || p.playing !== s.playing || (p.song && p.song.id) !== (s.song && s.song.id) || Math.abs(p.pos - s.pos) > 0.01 || p.phase !== s.phase || p.part !== s.part || p.partId !== s.partId || !!s.parts || p.notice !== s.notice || p.speed !== s.speed || p.sound !== s.sound || JSON.stringify(p.mix) !== JSON.stringify(s.mix) || (p.pscore || {}).streak !== (s.pscore || {}).streak || (p.pscore || {}).waiting !== (s.pscore || {}).waiting || JSON.stringify(p.dscore) !== JSON.stringify(s.dscore) || p.kit !== s.kit || s.at - p.at > 1000;
+  const changed = !p || s.playing || p.playing !== s.playing || (p.song && p.song.id) !== (s.song && s.song.id) || Math.abs(p.pos - s.pos) > 0.01 || p.phase !== s.phase || p.part !== s.part || p.partId !== s.partId || !!s.parts || p.notice !== s.notice || p.speed !== s.speed || p.sound !== s.sound || JSON.stringify(p.mix) !== JSON.stringify(s.mix) || (p.pscore || {}).streak !== (s.pscore || {}).streak || (p.pscore || {}).waiting !== (s.pscore || {}).waiting || JSON.stringify(p.dscore) !== JSON.stringify(s.dscore) || p.kit !== s.kit || p.dprompt !== s.dprompt || s.at - p.at > 1000;
   if (changed || moved || heard.length || (jn && ((jn.ev && jn.ev.length) || jn.reset || jn.off || !p || !p.judge || p.judge.streak !== jn.streak))) {
     sent = s;
     try {

@@ -23,6 +23,12 @@ ok(k.pickDevice([dev('p', 'USB Device'), dev('n', 'Alesis Nitro')], {}, piano).i
 ok(k.pickDevice([dev('x', 'USB MIDI Interface')], {}, {}).id === 'x', 'an unnamed box is taken for a kit');
 ok(k.pickDevice([dev('p', 'USB Device')], { id: 'p' }, piano).id === 'p', 'and you can still choose the piano');
 
+for (const name of ['USB2.0-MIDI', 'UM-ONE', 'CH345']) ok(k.pickDevice([dev('x', name)], {}, piano).id === 'x', `a plain cable: ${name}`);
+ok(k.pickDevice([dev('c', 'USB MIDI Interface')], {}, { id: 'c', name: 'USB MIDI Interface' }) === null, "not the cable your piano is on");
+ok(k.pickDevice([dev('a', 'Alesis Recital')], {}, { id: 'a' }) === null, 'nor a piano from a drum maker');
+ok(k.pickDevice([dev('t', 'TD-17')], {}, { id: 't' }).id === 't', 'a kit stays a kit');
+ok(map[78] === 'hat' && map[79] === 'hat' && k.isOpen(79, 127) && !k.isOpen(78, 0), 'Yamaha hi-hat edges');
+
 // a pretend kit, straight through the shared object
 const kit = dev('n', 'Alesis Nitro');
 const listeners = {};
@@ -64,7 +70,29 @@ ok(hits.length === n, 'a forgotten piece has no pads');
 kitInput.resetMap();
 send(0x99, 36, 100, 5000);
 ok(hits.at(-1).piece === 'kick', 'start over brings the usual pads back');
+send(0x99, 44, 90, 6000);
+ok(hits.at(-1).foot === true && hits.at(-1).piece === 'hat', 'the pedal on its own is marked as the foot');
+send(0x99, 42, 90, 6100);
+ok(hits.at(-1).foot === false, 'a stick on the hi-hat is not');
+const strange = [];
+kitInput.addEventListener('unknown', (e) => strange.push(e.detail));
+send(0x99, 70, 90, 7000);
+ok(strange.length === 1 && strange[0].pad === '70' && strange[0].device === 'midi:Alesis Nitro', 'a pad it has never heard of is announced');
+kitInput.tie(strange[0].device, strange[0].pad, 'tom2');
+send(0x99, 70, 90, 7100);
+ok(hits.at(-1).piece === 'tom2' && strange.length === 1, 'and plays what you picked');
+kitInput.tie('midi:Alesis Nitro', '71', '');
+send(0x99, 71, 90, 7200);
+ok(strange.length === 1, 'an ignored pad stays quiet');
 kitInput.stop('test');
 ok(!listeners.midimessage && !kitInput.connected, 'lets go of the kit');
+const { drumSound } = await import('../src/renderer/js/drumsound.js');
+ok(drumSound.ownOf('A') === undefined && drumSound.sounds('midi', 'A'), 'a new kit: not asked yet, Stagehand sounds it');
+drumSound.setMuted(true);
+drumSound.setOwn('A', false);
+ok(!drumSound.muted, 'saying Stagehand’s drums turns them back on');
+drumSound.setOwn('A', true);
+ok(!drumSound.sounds('midi', 'A') && drumSound.sounds('midi', 'B') && drumSound.sounds('keys', 'A'), 'your own kit is quiet, keys and other kits sound');
+ok(JSON.parse(m['stagehand.drumsound']).own.A === true, 'one setting, saved');
 if (bad) process.exit(1);
 console.log('all ok');

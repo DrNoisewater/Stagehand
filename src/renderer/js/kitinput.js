@@ -3,8 +3,9 @@
  * drum set or other controller, or the computer keys. Opened only while
  * somebody needs it.
  *
- * Events: 'hit' { piece, vel 0–1, at (page time in ms, as performance.now()), from 'midi' | 'pad' | 'keys', open },
- * sent the moment the input arrives; 'change' (kits plugged, unplugged or picked, or the pads re-taught).
+ * Events: 'hit' { piece, vel 0–1, at (page time in ms, as performance.now()), from 'midi' | 'pad' | 'keys', open, foot
+ * (the hi-hat pedal pressed on its own) }, sent the moment the input arrives; 'unknown' { pad, device, label } for a pad
+ * nothing is tied to; 'change' (kits plugged, unplugged or picked, or the pads re-taught).
  */
 import { PIECES, pieceOf } from './kitpieces.js';
 
@@ -13,8 +14,11 @@ const POLL = 4; // ms between looks at a game controller (they don't announce pr
 const DOUBLE_MS = 25;
 const KIT_WORDS = /drum|kit|td-|dtx|alesis|nitro|roland td|yamaha dtx|percussion|pad/i;
 const PIANO_WORDS = /piano|keyboard|clavinova|casio|keystation|arturia keylab|launchkey|\bkeys\b/i;
-const OPEN_NOTES = [46, 26];
-const CLOSED_NOTES = [42, 22];
+// 26 and 22: Roland and Alesis hi-hat edges; 79 and 78: Yamaha's
+const OPEN_NOTES = [46, 26, 79];
+const CLOSED_NOTES = [42, 22, 78];
+// names that can only be drums, so a kit is still a kit if the piano was once set to it
+const SURE_DRUMS = /drum|\bkit\b|td-|dtx|nitro|percussion/i;
 const PEDAL_NOTES = [44, 21];
 
 /* ------------------------------------------------ the rules (plain, testable) -- */
@@ -64,15 +68,16 @@ const clampSense = (s) => Math.min(2, Math.max(0.5, Number(s) || 1));
 /** A piano: no drum word in its name, and it is the piano's keyboard or calls itself one. */
 export function looksLikePiano(dev, piano = {}) {
   const name = dev.name || '';
-  if (KIT_WORDS.test(name)) return false;
-  return (!!piano.id && dev.id === piano.id) || (!!piano.name && name === piano.name) || PIANO_WORDS.test(name);
+  const chosen = (!!piano.id && dev.id === piano.id) || (!!piano.name && name === piano.name);
+  if (chosen && !SURE_DRUMS.test(name)) return true;
+  return !KIT_WORDS.test(name) && PIANO_WORDS.test(name);
 }
 
 /** Which MIDI device plays the drums: the one you picked, else one that sounds like a kit, else any that isn't a piano. */
 export function pickDevice(all, { id = '', label = '' } = {}, piano = {}) {
   const picked = all.find((d) => d.id === id) || (label && all.find((d) => d.name === label));
   if (picked) return picked;
-  return all.find((d) => KIT_WORDS.test(d.name || '')) || all.find((d) => !looksLikePiano(d, piano)) || null;
+  return all.find((d) => KIT_WORDS.test(d.name || '') && !looksLikePiano(d, piano)) || all.find((d) => !looksLikePiano(d, piano)) || null;
 }
 
 /* ------------------------------------------------------------- what's saved -- */
@@ -231,9 +236,12 @@ export const kitInput = new (class extends EventTarget {
     if (this._learn && !this._teach({ from: 'midi', device: `midi:${name}`, pad: String(note), label: `Pad ${note}`, input })) return;
     if (input !== this.input) return;
     const piece = this._map(`midi:${name}`)[note];
+    // '' is a pad you told to stay quiet; nothing at all is one we've never heard of
+    if (piece === undefined) this._unknown(`midi:${name}`, String(note), `Pad ${note}`);
     if (!piece) return;
     const open = piece === 'hat' && isOpen(note, this._pedal.has(name) ? this._pedal.get(name) : 127);
-    this._emit(piece, d[2] / 127, at, 'midi', open);
+    const foot = piece === 'hat' && PEDAL_NOTES.includes(note);
+    this._emit(piece, d[2] / 127, at, 'midi', open, true, foot);
   }
 
   /* ---- game drums and other controllers ---- */
@@ -281,6 +289,7 @@ export const kitInput = new (class extends EventTarget {
     const at = performance.now();
     if (this._learn && !this._teach({ from: 'pad', device, pad: String(i), label: `Button ${i + 1}` })) return;
     const piece = (saved().maps?.[device] || {})[i];
+    if (piece === undefined) this._unknown(device, String(i), `Button ${i + 1}`);
     if (!piece) return;
     const v = gp.buttons[i].value;
     this._emit(piece, v > 0 && v < 1 ? v : 0.8, at, 'pad', false);
@@ -321,13 +330,18 @@ export const kitInput = new (class extends EventTarget {
 
   /* ---- a hit ---- */
 
-  _emit(piece, raw, at, from, open, shape = true) {
+  _emit(piece, raw, at, from, open, shape = true, foot = false) {
     const vel = shape ? curve(raw, this.sensitivity) : raw;
-    if (from !== 'keys') {
+    if (from !== 'keys' && !foot) {
       if (isDouble(this._last.get(piece), at, vel)) return;
       this._last.set(piece, { at, vel });
     }
-    this.dispatchEvent(Object.assign(new Event('hit'), { detail: { piece, vel, at, from, open } }));
+    this.dispatchEvent(Object.assign(new Event('hit'), { detail: { piece, vel, at, from, open, foot } }));
+  }
+
+  _unknown(device, pad, label) {
+    if (this._learn) return;
+    this.dispatchEvent(Object.assign(new Event('unknown'), { detail: { pad, device, label } }));
   }
 
   /* ---- teaching it your pads ---- */
@@ -335,6 +349,13 @@ export const kitInput = new (class extends EventTarget {
   _map(device) {
     const mine = saved().maps?.[device] || {};
     return device.startsWith('midi:') ? noteMap(mine) : mine;
+  }
+
+  /** Ties one pad on one device to a piece ('' = it plays nothing). */
+  tie(device, pad, piece) {
+    const maps = saved().maps || {};
+    save({ maps: { ...maps, [device]: assign(maps[device] || {}, pad, piece || '') } });
+    this._changed();
   }
 
   /**

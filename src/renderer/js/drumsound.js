@@ -6,7 +6,12 @@
  * drumSound.hit(piece, vel, { open, at, always }): `at` is a time on the audio
  * clock (none: now); `always` sounds even with the kit's sounds switched off
  * (recordings, the click, computer keys). Event: 'change'.
+ *
+ * A kit that makes its own sound is remembered here, by its name, for the whole app: sounds(from, kit) says whether
+ * a hit you play on it is for Stagehand to sound.
  */
+import { stagehandSounds } from './drumlevels.js';
+
 const KEY = 'stagehand.drumsound';
 
 function saved() {
@@ -206,6 +211,7 @@ export const drumSound = new (class extends EventTarget {
     const s = saved();
     this.volume = Math.max(0, Math.min(1, s.volume ?? 0.8));
     this.muted = !!s.muted;
+    this.own = { ...(s.own || {}) }; // kit name → true: you hear its own sound
     this.ctx = null;
     this._voices = null;
     this._gain = null;
@@ -277,7 +283,7 @@ export const drumSound = new (class extends EventTarget {
 
   _save() {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ volume: this.volume, muted: this.muted }));
+      localStorage.setItem(KEY, JSON.stringify({ volume: this.volume, muted: this.muted, own: this.own }));
     } catch (_) {}
     this.dispatchEvent(new Event('change'));
   }
@@ -293,9 +299,41 @@ export const drumSound = new (class extends EventTarget {
     this._save();
   }
 
+  /** Yes (true), no (false) or never answered (undefined). */
+  ownOf(kit) {
+    return this.own[kit];
+  }
+  /** Saying you don't hear your kit also turns Stagehand's drums back on. */
+  setOwn(kit, yes) {
+    if (!kit) return;
+    this.own = { ...this.own, [kit]: !!yes };
+    if (!yes) this.muted = false;
+    this._save();
+  }
+  /** Is a hit of yours (from 'midi', 'pad', 'keys', 'touch') Stagehand's to sound? */
+  sounds(from, kit) {
+    return stagehandSounds(from, kit, this.own);
+  }
+
   /** How long after the audio clock says so the sound reaches your ears, in seconds. */
   get latency() {
     return this.ctx ? (this.ctx.outputLatency || 0) + (this._engine?.extraLatency || 0) : 0;
+  }
+
+  /** A count-in click, at a time on the audio context's clock. Returns { stop() }, or null before the kit is made. */
+  click(at, accent = false) {
+    const ctx = this.ctx;
+    if (!ctx || !ctx.createOscillator) return null;
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+    const osc = ctx.createOscillator();
+    osc.frequency.value = accent ? 1760 : 1175;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.5, at);
+    gain.gain.exponentialRampToValueAtTime(0.001, at + 0.06);
+    osc.connect(gain).connect(this._gain);
+    osc.start(at);
+    osc.stop(at + 0.07);
+    return { stop: () => at > ctx.currentTime && gain.disconnect() };
   }
 
   /** Plays one piece. Returns { stop() } for one set for later, else null. */

@@ -8,6 +8,10 @@
  * Until you join in, the song's own drummer plays and every note lights by itself. Your first hit makes it yours: the
  * drums in the song step aside, Stagehand's kit plays what your level leaves out, and you're scored from there.
  *
+ * With a real kit you stay on the stool: two kicks start a stopped song, a pad it doesn't know asks what it is, it asks
+ * once whether you hear your kit's own sound, and it can line up hits that always land early or late. While the song is
+ * stopped its questions can be answered by hitting a drum.
+ *
  * 'drum-part' is sent to the window when a song's part state changes (drumPartState), for the song's page.
  */
 import { api } from './api.js';
@@ -18,14 +22,14 @@ import { readStem } from './stemformat.js';
 import { createDrumRoad } from './drumroad.js';
 import { kitInput } from './kitinput.js';
 import { drumSound } from './drumsound.js';
-import { PIECES, LANES } from './kitpieces.js';
-import { LEVELS, LIMBS, levelOf, makeSong, setPart, sticking, toughest, DrumJudge, feel } from './drumlevels.js';
+import { PIECES, LANES, pieceOf } from './kitpieces.js';
+import { LEVELS, LIMBS, levelOf, makeSong, setPart, sticking, toughest, DrumJudge, feel, kickStart, timingOff, lineUp, cardAnswer } from './drumlevels.js';
 
 export { drumSound };
 
 export const REV = 1; // raise it when the reader gets noticeably better: every part is then read again when it's next opened
 const KEY = 'stagehand.drumkit';
-const DEF = { level: 'easy', limbs: 'all', read: true, count: true, names: true, hands: false, aside: true, online: true, from: 'chart' };
+const DEF = { level: 'easy', limbs: 'all', read: true, count: true, names: true, hands: false, aside: true, online: true, from: 'chart', shift: {}, offered: {} };
 const ALONE = 8; // seconds without a hit before the song's own drummer takes over again
 
 function readPrefs() {
@@ -73,8 +77,11 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
   };
   const hands = meter('Hands');
   const feet = meter('Kick');
-  const hud = h('div.dp-hud', { hidden: true }, h('div.dp-nums', null, acc, h('span', null, run, ' in a row')), hands.box, feet.box);
-  root.append(wait, badge, hud);
+  const nums = h('div.dp-nums', null, acc, h('span', null, run, ' in a row'));
+  const ask = h('div.dp-prompt', { hidden: true, role: 'status' });
+  const hud = h('div.dp-hud', { hidden: true }, ask, nums, hands.box, feet.box);
+  const card = h('div.dp-card', { hidden: true, role: 'dialog' });
+  root.append(wait, badge, hud, card);
 
   let prefs = readPrefs();
   const S = {
@@ -106,6 +113,12 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
     result: null,
     news: null, // how the reading is going
     sent: null,
+    prompt: '', // "Kick twice to start", while it would
+    kick: null, // the last kick while stopped, in ms
+    counting: null, // the count-in: { timer, clicks, at }
+    over: 0, // performance.now() when the song ended, 0 once it plays again
+    offsets: [], // how early or late this song's kit hits were, in ms
+    advice: null, // { dev, ms }: your kit lands this far off
   };
   const live = () => S.on && S.open;
   const now = () => performance.now() / 1000;
@@ -132,6 +145,7 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
     S.judge = new DrumJudge(S.part.notes);
     S.slips.clear();
     S.sent = null;
+    S.offsets = [];
     from(S.vis);
   }
   /** Carry on from t: a jump, a repeat, or a new part. */
@@ -288,20 +302,39 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
     S.words.push({ text, lane, at: now(), color });
     if (S.words.length > 12) S.words.shift();
   };
-  /** A drum was hit: { piece, vel, at (performance.now ms), from, open, quiet (it already sounded, in the headset) }. */
-  function strike({ piece, vel, at, open, quiet = false }) {
+  /** The kit plugged in, as its settings are kept: 'midi:name', 'pad:name', or ''. */
+  const device = () => {
+    const c = kitInput.connected;
+    return c ? `${c.kind}:${c.name}` : '';
+  };
+  /** A window, menu or the timing check is up: the kit starts nothing and nothing new is asked. */
+  const busy = () => !!document.querySelector('.menu[role="menu"], .modal-backdrop, .hw-syncbox:not([hidden])');
+
+  /** A drum was hit: { piece, vel, at (performance.now ms), from, open, foot, quiet (it already sounded, in the headset) }. */
+  function strike({ piece, vel, at, from: by, open, foot = false, quiet = false }) {
     if (!live()) return;
     let v = vel;
     let landed = !S.playing;
-    if (S.playing && S.judge && !watching()) {
+    const real = by === 'midi' || by === 'pad';
+    const answered = real && answer({ piece, at, foot });
+    if (answered) S.kick = null;
+    if (by === 'midi') askSound();
+    if (!answered && real && piece === 'kick') {
+      const k = kickStart(S.kick, at, stage.engine.playing);
+      S.kick = k.last;
+      if (k.start) countIn();
+    }
+    // the pedal on its own never makes the song yours: drummers keep time with that foot
+    if (S.playing && S.judge && !watching() && (S.mine || !foot)) {
+      const t = S.vis + ((at - (real ? prefs.shift[device()] || 0 : 0) - S.at) / 1000) * S.speed;
       if (!S.mine) {
-        S.judge.skip(S.vis - 0.02);
+        S.judge.skip(Math.min(S.vis, t) - 0.02);
         join(true);
       }
-      S.lastHit = now();
-      const t = S.vis + ((at - S.at) / 1000) * S.speed;
-      const r = S.judge.hit(piece, t, S.speed);
+      const r = S.judge.hit(piece, t, S.speed, { foot });
+      if (r || !foot) S.lastHit = now();
       if (r) {
+        if (real && !foot) S.offsets.push(r.ms);
         landed = true;
         if (r.note.open && piece === 'hat') open = true;
         if (Math.abs(r.ms) > 35) word(piece === 'kick' ? -1 : LANES.findIndex((l) => l.piece === r.note.p || l.id === r.note.p), r.ms < 0 ? 'early' : 'late', r.ms < 0 ? '#8fdcff' : '#ffb066');
@@ -309,14 +342,176 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
         v = Math.max(v, 0.5);
       }
     }
-    if (!quiet) drumSound.hit(piece, vel, { open });
-    road.hit(piece, Math.max(0.45, v), now(), landed);
+    if (!quiet && drumSound.sounds(by, kitInput.name)) drumSound.hit(piece, vel, { open });
+    if (landed || !foot) road.hit(piece, Math.max(0.45, v), now(), landed);
   }
   const onHit = (e) => strike(e.detail);
   kitInput.addEventListener('hit', onHit);
   // Space starts the song while it's stopped (it's the kick once it plays), and it's Space again for good with a real kit
   const listen = () => live() && kitInput.start('highway', { keys: !kitInput.connected, spare: (p) => p === 'kick' && !stage.engine.playing });
   kitInput.addEventListener('change', listen);
+
+  // ------------------------------------------------------------ from the stool --
+  function stopCount() {
+    const c = S.counting;
+    if (!c) return;
+    S.counting = null;
+    clearTimeout(c.timer);
+    for (const k of c.clicks) k && k.stop();
+  }
+  /** Four clicks in the song's tempo at this spot, then it plays. After the end it starts from the top. */
+  async function countIn() {
+    const e = stage.engine;
+    if (S.counting || e.playing || (S.loading && S.hold) || busy()) return;
+    // a last flourish as the song ends mustn't start it again
+    if (S.over && performance.now() - S.over < 1500) return;
+    if (asking && asking.kind !== 'pad') closeCard(); // left for later
+    const count = (S.counting = { timer: 0, clicks: [], at: 0 });
+    if (S.over || (e.duration && e.position >= e.duration - 0.25)) stage.seek(0);
+    count.at = e.position || 0;
+    const clock = (S.part || S.blank)?.clock;
+    const b = clock ? clock.of(count.at) : 0;
+    const beat = Math.max(0.25, Math.min(1.5, (clock ? clock.at(b + 1) - clock.at(b) : 0.5) / (e.speed || 1)));
+    await Promise.resolve(drumSound.ensure()).catch(() => {});
+    if (S.counting !== count) return;
+    const t0 = drumSound.ctx ? drumSound.ctx.currentTime + 0.08 : 0;
+    for (let i = 0; i < 4; i++) count.clicks.push(drumSound.click(t0 + i * beat, i === 0));
+    count.timer = setTimeout(() => {
+      S.counting = null;
+      if (live() && !e.playing) stage.toggle();
+    }, (0.08 + 4 * beat) * 1000);
+  }
+  function prompt() {
+    const kit = kitInput.connected;
+    const can = live() && !!kit && !stage.engine.playing && !S.counting && !(S.loading && S.hold) && !S.failed;
+    S.prompt = can ? 'Kick twice to start' : '';
+  }
+
+  // ------------------------------------------------------------ its questions --
+  let asking = null; // the one question up: { kind: 'sound' | 'pad' | 'time', since, ... }
+  let newPad = null; // a pad it doesn't know, hit while the song played
+  let wantSound = ''; // a kit still to be asked about its own sound
+  function closeCard() {
+    if (asking?.kind === 'time') asking.row.remove();
+    asking = null;
+    card.hidden = true;
+    card.innerHTML = '';
+  }
+  /** A button, with the drum that presses it from the stool. */
+  function choice(label, act, piece = null, named = false) {
+    const p = piece && pieceOf(piece);
+    const b = h('button.btn', { type: 'button', style: p ? { '--c': p.hex } : {} }, p && named ? h('b', { text: `${p.name}: ` }) : null, label);
+    if (p) b.classList.add('dp-by');
+    b.onclick = () => {
+      b.blur();
+      closeCard();
+      act();
+    };
+    return b;
+  }
+  function showCard(q, text, buttons, hint = null) {
+    asking = { ...q, since: performance.now() };
+    card.innerHTML = '';
+    card.setAttribute('aria-label', text);
+    card.append(...[h('p', { text }), hint, h(`div.dp-picks.${q.kind}`, null, ...buttons)].filter(Boolean));
+    card.hidden = false;
+  }
+  function ownSound(yes, name = kitInput.name) {
+    drumSound.setOwn(name, yes);
+    if (name === wantSound) wantSound = '';
+  }
+  /** Once for each kit: does it make its own sound? Both at once would sound like every hit twice. Never over a song. */
+  function askSound() {
+    const name = kitInput.name;
+    if (name && drumSound.ownOf(name) === undefined && !drumSound.muted) wantSound = name;
+    tryAsk();
+  }
+  function tryAsk() {
+    const name = wantSound;
+    if (!name || asking || stage.engine.playing || S.counting || busy() || !live()) return;
+    if (name !== kitInput.name || drumSound.ownOf(name) !== undefined || drumSound.muted) return;
+    showCard({ kind: 'sound', yes: () => ownSound(true, name), no: () => ownSound(false, name) }, 'Do you hear your kit’s own sound?', [
+      choice('Yes, use my kit’s sound', () => ownSound(true, name), 'snare', true),
+      choice('No, use Stagehand’s drums', () => ownSound(false, name), 'floor', true),
+    ]);
+  }
+  /** A hit while a question is up. True: it was the answer. */
+  function answer({ piece, at, foot = false }) {
+    const q = asking;
+    if (!q || busy()) return false;
+    const a = cardAnswer(q.kind, { piece, at, since: q.since, pick: q.pick, foot, playing: stage.engine.playing });
+    if (!a) return false;
+    const act = q.kind === 'pad' ? q.acts[q.pick] : q[a];
+    closeCard();
+    act();
+    return true;
+  }
+  const onUnknown = (e) => {
+    const { pad, device: dev } = e.detail;
+    if (!live() || busy()) return;
+    if (asking) {
+      // the same new pad again: the next choice
+      if (asking.kind !== 'pad' || asking.pad !== `${dev}|${pad}`) return;
+      const at = performance.now();
+      if (cardAnswer('pad', { at, stepped: asking.stepped, playing: stage.engine.playing }) !== 'step') return;
+      asking.stepped = at;
+      asking.pick = (asking.pick + 1) % asking.acts.length;
+      asking.buttons.forEach((b, i) => b.classList.toggle('on', i === asking.pick));
+      return;
+    }
+    if (stage.engine.playing || S.counting) return void (newPad = e.detail); // asked once the song stops
+    askPad(e.detail);
+  };
+  function askPad({ pad, device: dev }) {
+    newPad = null;
+    const tie = (piece) => () => kitInput.tie(dev, pad, piece);
+    const acts = [...PIECES.map((p) => tie(p.id)), tie('')];
+    const buttons = [...PIECES.map((p, i) => choice(p.name, acts[i], p.id)), choice('Ignore this pad', acts[PIECES.length])];
+    const hint = h('span.dp-how', { text: 'Hit it again to change. Any other drum says yes.' });
+    showCard({ kind: 'pad', pad: `${dev}|${pad}`, acts, buttons, hint, pick: -1, stepped: performance.now() }, 'New pad! What is it?', buttons, hint);
+  }
+  kitInput.addEventListener('unknown', onUnknown);
+  /** Every frame: questions wait out the song. */
+  function cards(playing) {
+    if (asking?.kind === 'time' && (asking.end.hidden || !asking.row.isConnected)) closeCard();
+    if (playing || S.counting) {
+      if (asking) closeCard();
+    } else if (newPad && !asking && !busy()) askPad(newPad);
+    else if (!asking && kitInput.connected) askSound();
+  }
+
+  // ------------------------------------------------------------ timing --
+  /** What to offer about the kit plugged in: { dev, ms } or null. */
+  function advice() {
+    const dev = device();
+    const ms = timingOff(S.offsets);
+    // a full song's worth of hits replaces what was said before, even with "you're fine"
+    if (dev && S.offsets.length >= 40) S.advice = ms ? { dev, ms } : null;
+    return S.advice && S.advice.dev === dev ? S.advice : null;
+  }
+  const lands = (a) => `Your hits land about ${Math.abs(a.ms)} ms ${a.ms > 0 ? 'late' : 'early'}.`;
+  function shiftBy(dev, ms) {
+    const shift = { ...readPrefs().shift };
+    if (ms) shift[dev] = ms;
+    else delete shift[dev];
+    setPref('shift', shift);
+    S.advice = null;
+    S.offsets = [];
+  }
+  const apply = (a) => shiftBy(a.dev, lineUp(prefs.shift[a.dev], a.ms));
+  /** Offered once on the end card (highway.js builds it just after ended()); it stays in the menu. */
+  function offerOnCard() {
+    const a = advice();
+    const end = root.querySelector('.hw-card');
+    if (!a || !end || end.hidden || prefs.offered[a.dev]) return;
+    closeCard(); // one question at a time; anything else is asked again later
+    const yes = () => apply(a);
+    const no = () => {};
+    const row = h('div.dp-offer', null, h('span', { text: lands(a) }), choice('Line them up', yes, 'snare', true), choice('Not now', no, 'floor', true));
+    end.insertBefore(row, end.querySelector('.hw-card-actions'));
+    asking = { kind: 'time', since: performance.now(), row, end, yes, no };
+    setPref('offered', { ...readPrefs().offered, [a.dev]: true });
+  }
 
   /** What your level leaves out is still played, by Stagehand's kit, a moment ahead so it's in time. */
   function fillIn() {
@@ -338,6 +533,8 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
   function log(full) {
     const j = S.judge;
     if (!j || !S.song || watching()) return;
+    advice(); // kept for the menu
+    S.offsets = [];
     if (j.judged >= 12 && S.secs >= 5 && j.hits > 0) {
       const acc = j.accuracy;
       const all = full && j.judged >= S.part.notes.length * 0.8;
@@ -357,6 +554,8 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
     S.slowest = 1;
     S.since = Date.now();
     S.mine = false;
+    S.over = 0;
+    S.kick = null;
     S.vis = stage.engine.position || 0;
     drumSound.ensure && Promise.resolve(drumSound.ensure()).catch(() => {});
     listen();
@@ -366,6 +565,9 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
     if (api.app.activity) api.app.activity(`Drums: ${S.song.title}`).catch(() => {});
   }
   function end() {
+    stopCount();
+    closeCard();
+    S.prompt = '';
     log(false);
     join(false);
     kitInput.stop('highway');
@@ -427,7 +629,16 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
         ],
       },
       { ...flip('aside', 'The song’s drums step aside for you', 'They stop when you join in and come back when you stop'), onClick: () => (setPref('aside', !prefs.aside), aside(S.mine)) },
-      { label: 'Stagehand’s drum sounds', hint: tick(() => !drumSound.muted), keep: true, title: 'Turn them off if your kit makes its own sound', onClick: () => drumSound.setMuted(!drumSound.muted) },
+      kitInput.connected?.kind === 'midi'
+        ? {
+            label: 'Your hits sound from',
+            submenu: [
+              { label: 'Your kit', hint: tick(() => !!drumSound.muted || drumSound.ownOf(kitInput.name) === true), keep: true, onClick: () => ownSound(true) },
+              { label: 'Stagehand', hint: tick(() => !drumSound.muted && drumSound.ownOf(kitInput.name) !== true), keep: true, onClick: () => ownSound(false) },
+            ],
+          }
+        : { label: 'Stagehand’s drum sounds', hint: tick(() => !drumSound.muted), keep: true, title: 'Turn them off if your kit makes its own sound', onClick: () => drumSound.setMuted(!drumSound.muted) },
+      ...timingItems(),
       { label: 'Your kit…', icon: 'drums', sub: kitInput.connected ? kitInput.name : 'Computer keys', onClick: openKit },
       '-',
       S.raw && S.raw.read
@@ -443,11 +654,24 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
     ]);
   };
 
+  function timingItems() {
+    const dev = device();
+    const a = advice();
+    return [
+      ...(a ? [{ label: `${lands(a)} Line them up`, onClick: () => apply(a) }] : []),
+      ...(dev && prefs.shift[dev] ? [{ label: 'Put timing back', onClick: () => shiftBy(dev, 0) }] : []),
+    ];
+  }
+
   let shown = '';
   function paintHud() {
     const j = S.judge;
     const on = live() && !!j && !watching() && j.judged > 0;
-    if (hud.hidden === on) hud.hidden = !on;
+    const tip = live() ? S.prompt : '';
+    if (ask.textContent !== tip) ask.textContent = tip;
+    ask.hidden = !tip;
+    nums.hidden = hands.box.hidden = feet.box.hidden = !on;
+    hud.hidden = !on && !tip;
     const key = on ? `${j.hits}|${j.judged}|${j.extra}` : '';
     if (!on || key === shown) return;
     shown = key;
@@ -515,6 +739,8 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
       S.raw = S.part = S.judge = S.result = S.news = S.sent = null;
       S.loading = S.hold = S.stemsFirst = false;
       S.failed = '';
+      S.blank = S.advice = null;
+      S.offsets = [];
       S.best = undefined;
       S.slips.clear();
       S.on = !!(song && !song.piece && want().i === 'drums');
@@ -553,6 +779,11 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
       S.playing = playing;
       S.vis = vis;
       if (jump) from(vis);
+      if (playing) (S.over = 0), (S.kick = null);
+      // started or moved some other way: the count-in is over
+      if (S.counting && (playing || Math.abs((stage.engine.position || 0) - S.counting.at) > 0.5)) stopCount();
+      cards(playing);
+      prompt();
       paintHud();
       const j = S.judge;
       if (!j || !playing) return;
@@ -601,7 +832,15 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
       });
     },
     ended() {
-      if (live()) log(true);
+      if (!live()) return;
+      S.over = performance.now();
+      const off = S.offsets;
+      log(true);
+      S.offsets = off;
+      queueMicrotask(() => {
+        offerOnCard();
+        S.offsets = [];
+      });
     },
     result: () => S.result,
     /** Pressed on the road itself: touch or mouse. */

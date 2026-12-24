@@ -271,7 +271,8 @@ export function drumJam(box) {
 
   function onHit(e) {
     const { piece, vel, at, from, open } = e.detail;
-    drumSound.hit(piece, vel, { open, always: from === 'keys' });
+    // a kit you hear for itself isn't sounded again (your recorded beat still is)
+    if (drumSound.sounds(from, kitInput.name)) drumSound.hit(piece, vel, { open, always: from === 'keys' });
     if (!running || !drumSound.ctx) return;
     // where you meant it: on the clock you were hearing when you hit
     const t = drumSound.ctx.currentTime - (performance.now() - at) / 1000 - drumSound.latency;
@@ -485,7 +486,10 @@ export function drumJam(box) {
     h('option', { value: '', text: 'No groove' }),
     ...PATTERNS.filter((p) => p.id !== 'click').map((p) => h('option', { value: p.id, text: p.name })),
   );
-  const soundBtn = button('dj-sound', '', () => drumSound.setMuted(!drumSound.muted), { title: 'Turn off if your kit makes its own sound' });
+  const midiKit = () => (kitInput.connected?.kind === 'midi' ? kitInput.name : '');
+  const ownNow = (kit) => drumSound.muted || drumSound.ownOf(kit) === true;
+  const flipSound = () => (midiKit() ? drumSound.setOwn(midiKit(), !ownNow(midiKit())) : drumSound.setMuted(!drumSound.muted));
+  const soundBtn = button('dj-sound', '', flipSound, { title: 'Turn off if your kit makes its own sound' });
   const volume = h('input.dj-vol', { type: 'range', min: '0', max: '1', step: '0.05', 'aria-label': 'Kit volume', oninput: () => drumSound.setVolume(volume.value) });
   const dots = h('div.dj-dots', { 'aria-hidden': 'true' });
   const word = h('strong.dj-word', { role: 'status' });
@@ -586,8 +590,10 @@ export function drumJam(box) {
       word.textContent = 'Turn on the click to see your timing';
       word.classList.remove('dj-good');
     } else if (word.textContent.startsWith('Turn')) word.textContent = 'Play along';
-    soundBtn.innerHTML = label(drumSound.muted ? 'volumeOff' : 'volume', `Kit sounds from Stagehand: ${drumSound.muted ? 'off' : 'on'}`);
-    soundBtn.setAttribute('aria-pressed', String(!drumSound.muted));
+    const kit = midiKit();
+    const quiet = kit ? ownNow(kit) : drumSound.muted;
+    soundBtn.innerHTML = label(quiet ? 'volumeOff' : 'volume', kit ? `Your hits sound from: ${quiet ? 'your kit' : 'Stagehand'}` : `Kit sounds from Stagehand: ${quiet ? 'off' : 'on'}`);
+    soundBtn.setAttribute('aria-pressed', String(!quiet));
     volume.value = String(drumSound.volume);
     paintLanes();
     paintButtons();
@@ -625,6 +631,7 @@ export function drumJam(box) {
 
   const onSound = () => paint();
   kitInput.addEventListener('hit', onHit);
+  kitInput.addEventListener('change', onSound);
   drumSound.addEventListener('change', onSound);
   kitInput.start('jam', { keys: true });
   paint();
@@ -648,6 +655,7 @@ export function drumJam(box) {
         if (groove) drums.stop();
       }
       kitInput.removeEventListener('hit', onHit);
+      kitInput.removeEventListener('change', onSound);
       drumSound.removeEventListener('change', onSound);
       kitInput.stop('jam');
       root.remove();

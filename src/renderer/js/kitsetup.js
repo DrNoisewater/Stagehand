@@ -5,6 +5,7 @@
 import { h } from './ui.js';
 import { kitInput } from './kitinput.js';
 import { PIECES, pieceOf } from './kitpieces.js';
+import { drumSound } from './drumsound.js';
 
 const WALK = ['kick', 'snare', 'hat', 'tom1', 'tom2', 'floor', 'crash', 'ride'];
 const FLOOR = 592; // where the stands stand, in the drawing's own units
@@ -234,7 +235,9 @@ export function kitSetup(box, { onDone } = {}) {
   const done = onDone ? h('button.btn.ks-done', { type: 'button', text: 'Done', onclick: () => onDone() }) : null;
   const bar = h('div.ks-bar', null, h('div.ks-words', null, steps, say, sub), h('div.ks-acts', null, skip, stop, go, done));
 
-  const root = h('div.ks-root', null, h('div.ks-head', null, h('div.ks-conn', null, dot, status), picker, sense, over), stage, bar);
+  const own = () => drumSound.muted || drumSound.ownOf(kitInput.name) === true;
+  const hears = h('button.btn.ks-hears', { type: 'button', title: 'Choose your kit if you hear its own sound, or every hit sounds twice', onclick: () => (drumSound.setOwn(kitInput.name, !own()), hears.blur()) });
+  const root = h('div.ks-root', null, h('div.ks-head', null, h('div.ks-conn', null, dot, status), picker, sense, hears, over), stage, bar);
   box.append(root);
 
   const el = (id) => svg.querySelector(`[data-piece="${id}"]`);
@@ -246,6 +249,8 @@ export function kitSetup(box, { onDone } = {}) {
   function paint() {
     const conn = kitInput.connected;
     root.classList.toggle('ks-has-kit', !!conn);
+    hears.hidden = conn?.kind !== 'midi';
+    hears.textContent = `Your hits sound from: ${own() ? 'your kit' : 'Stagehand'}`;
     status.textContent = conn ? `${conn.name} is connected` : kitInput.error || 'No kit plugged in. You can play with your computer keys.';
     const at = Math.round((kitInput.sensitivity - 0.5) / 0.25) + 1;
     [...pips.children].forEach((i, k) => i.classList.toggle('on', k < at));
@@ -434,6 +439,7 @@ export function kitSetup(box, { onDone } = {}) {
   };
   kitInput.addEventListener('hit', onHit);
   kitInput.addEventListener('change', onChange);
+  drumSound.addEventListener('change', paint);
 
   svg.addEventListener('click', (e) => {
     const g = e.target.closest('.ks-piece');
@@ -464,6 +470,7 @@ export function kitSetup(box, { onDone } = {}) {
       window.removeEventListener('keydown', onEscape, true);
       kitInput.removeEventListener('hit', onHit);
       kitInput.removeEventListener('change', onChange);
+      drumSound.removeEventListener('change', paint);
       clearTimeout(sureTimer);
       clearTimeout(noteTimer);
       walk = null;

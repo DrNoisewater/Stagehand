@@ -77,6 +77,8 @@ PART=1 SH_NO_PICS=1 SH_AUDIT=test/e2e/mixer-audit.js node test/e2e/ui3-chromium.
 CYCLES=2 SH_NO_PICS=1 SH_AUDIT=test/e2e/piano-cycle-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir>
 # 4.65: drums on the highway in the full page: read, saved, joined in, scored, levels, repeat, back to the guitar (~45 s; PIC=1 for pictures, HWTHEME=neon for another style)
 SH_NO_PICS=1 SH_AUDIT=test/e2e/drums-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir>
+# 4.65: a pretend USB kit on the highway: its questions, two kicks to start, scored, a new pad (~45 s; PIC=1 for pictures)
+SH_NO_PICS=1 SH_AUDIT=test/e2e/drumkit-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir>
 # 4.37 Jam riffs in the full page: Record riff over the drums, the take card, Play my riff on its own highway, My riffs on Songs, rename, Learn it, the edit screen (a fret up, checked, saved) (~1.5 min); writes riff-*.png
 SH_AUDIT=test/e2e/riff-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir>
 # Sing along's settings in the full page (the microphone picker, the look) and the Karaoke page

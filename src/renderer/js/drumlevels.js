@@ -249,6 +249,7 @@ export class DrumJudge {
   reset() {
     this.result = new Int8Array(this.notes.length); // 0 to come, 1 hit, -1 missed
     this.next = 0; // the first that isn't settled
+    this.byFoot = new Set(); // hi-hat notes only the pedal has played so far
     this.hits = this.judged = this.streak = this.bestStreak = this.extra = 0;
     this.off = { hands: [], feet: [] }; // how early or late, in ms, the newest last
   }
@@ -256,6 +257,7 @@ export class DrumJudge {
   rewind(t) {
     const i = lower(this.T, t - 0.02);
     for (let k = 0; k < this.notes.length; k++) this.result[k] = k < i ? this.result[k] || 2 : 0; // 2: skipped, never counted
+    for (const k of this.byFoot) if (k >= i) this.byFoot.delete(k);
     this.next = i;
     this.streak = 0;
   }
@@ -280,8 +282,11 @@ export class DrumJudge {
       this.next++;
     }
   }
-  /** A drum was hit at t. Returns { note, ms } when it was one of the part's, or null. */
-  hit(piece, t, speed = 1) {
+  /**
+   * A drum was hit at t. Returns { note, ms } when it was one of the part's, or null.
+   * foot: the hi-hat pedal on its own. It can play a hi-hat note but is never a wrong hit.
+   */
+  hit(piece, t, speed = 1, { foot = false } = {}) {
     const w = this.window * speed;
     const find = (ok) => {
       let best = -1;
@@ -293,9 +298,18 @@ export class DrumJudge {
       return best;
     };
     let k = find((p) => p === piece);
-    if (k < 0 && FAMILY[piece]) k = find((p) => FAMILY[piece].includes(p));
+    if (k < 0 && !foot && FAMILY[piece]) k = find((p) => FAMILY[piece].includes(p));
+    // the pedal closed just as the stick landed: the note is the stick's, and it isn't counted twice
+    if (!foot && (piece === 'hat' || FAMILY[piece]?.includes('hat')))
+      for (const f of this.byFoot) {
+        const d = Math.abs(this.T[f] - t);
+        if (d <= w && (k < 0 || d < Math.abs(this.T[k] - t))) {
+          this.byFoot.delete(f);
+          return { note: this.notes[f], ms: Math.round(((t - this.T[f]) / speed) * 1000) };
+        }
+      }
     if (k < 0) {
-      this.extra++;
+      if (!foot) this.extra++;
       return null;
     }
     const ms = Math.round(((t - this.T[k]) / speed) * 1000);
@@ -304,6 +318,10 @@ export class DrumJudge {
     this.judged++;
     this.streak++;
     this.bestStreak = Math.max(this.bestStreak, this.streak);
+    if (foot) {
+      this.byFoot.add(k);
+      return { note: this.notes[k], ms };
+    }
     const list = this.off[piece === 'kick' ? 'feet' : 'hands'];
     list.push(ms);
     if (list.length > 24) list.shift();
@@ -376,4 +394,49 @@ export function sticking(notes) {
     n.h = run ? (near(feet[i - 1], n) && feet[i - 1].h === 'R' ? 'L' : 'R') : '';
   });
   return notes;
+}
+
+/* ------------------------------------------------------- a real kit -- */
+
+/** Does Stagehand sound your own hit? Not when it came from a kit you said you hear for itself. own: { kit name: true }. */
+export function stagehandSounds(from, kit, own = {}) {
+  return !(from === 'midi' && own[kit] === true);
+}
+
+/** Two kicks close together start a stopped song. last: the kick before, in ms (null: none). Returns { start, last }. */
+export function kickStart(last, at, playing) {
+  if (playing) return { start: false, last: null };
+  const gap = last === null ? Infinity : at - last;
+  if (gap >= 80 && gap <= 700) return { start: true, last: null };
+  return { start: false, last: at };
+}
+
+const median = (list) => {
+  const s = [...list].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+/** How far off your hits are (ms, late is more than 0), when there are enough and they agree. Else 0. */
+export function timingOff(list) {
+  if (list.length < 40) return 0;
+  const m = median(list);
+  if (median(list.map((x) => Math.abs(x - m))) >= 28) return 0;
+  return Math.abs(m) > 12 ? Math.round(m) : 0;
+}
+/** The shift to take off every hit: what was there plus what's still off, never more than 90 ms either way. */
+export const lineUp = (shift, off) => Math.max(-90, Math.min(90, (shift || 0) + off));
+
+/**
+ * What a hit on the kit answers when Stagehand has a question up, while the song is stopped.
+ * 'sound' and 'time': snare is yes, floor tom is no, once it has been up a second (so playing on doesn't answer it).
+ * 'pad': the unknown pad again (piece null) is 'step', to the next piece; any known pad then says yes.
+ */
+export function cardAnswer(kind, { piece = null, at, since = 0, pick = -1, stepped = 0, foot = false, playing = false }) {
+  if (playing || foot) return null;
+  if (kind === 'pad') {
+    if (piece === null) return at - stepped >= 250 ? 'step' : null;
+    return pick >= 0 ? 'yes' : null;
+  }
+  if (at - since < 1000) return null;
+  return piece === 'snare' ? 'yes' : piece === 'floor' ? 'no' : null;
 }

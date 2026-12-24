@@ -19,6 +19,8 @@
 .ks-pips i:nth-child(6) { height: 16px; }
 .ks-pips i:nth-child(7) { height: 18px; }
 .ks-pips i.on { background: var(--gel-drums); }
+.ks-root .ks-hears { height: 36px; }
+.ks-root .ks-hears[hidden] { display: none; }
 .ks-root .ks-over { height: 36px; }
 .ks-root .ks-over.ks-sure { color: var(--danger); border-color: var(--danger); }
 

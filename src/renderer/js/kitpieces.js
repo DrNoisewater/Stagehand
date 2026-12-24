@@ -4,7 +4,7 @@
  */
 export const PIECES = [
   { id: 'crash', name: 'Crash', kind: 'cym', hex: '#ff8f3a', key: 'A', code: 'KeyA', gm: [49, 57, 55, 52] },
-  { id: 'hat', name: 'Hi-hat', kind: 'cym', hex: '#ffd640', key: 'S', code: 'KeyS', gm: [42, 46, 44, 22, 26, 23, 21] },
+  { id: 'hat', name: 'Hi-hat', kind: 'cym', hex: '#ffd640', key: 'S', code: 'KeyS', gm: [42, 46, 44, 22, 26, 23, 21, 78, 79] },
   { id: 'snare', name: 'Snare', kind: 'drum', hex: '#ff4458', key: 'D', code: 'KeyD', gm: [38, 40, 37, 39] },
   { id: 'tom1', name: 'Tom 1', kind: 'drum', hex: '#4a8dff', key: 'J', code: 'KeyJ', gm: [48, 50] },
   { id: 'tom2', name: 'Tom 2', kind: 'drum', hex: '#22cfa4', key: 'K', code: 'KeyK', gm: [45, 47] },

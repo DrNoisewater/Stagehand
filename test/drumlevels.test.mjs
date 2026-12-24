@@ -1,6 +1,6 @@
 // The drum part's levels, easy reading, loop finder and scoring (drumlevels.js).
 import assert from 'node:assert/strict';
-import { makeClock, makeSong, setPart, toughest, DrumJudge, feel, sticking, LEVELS } from '../src/renderer/js/drumlevels.js';
+import { makeClock, makeSong, setPart, toughest, DrumJudge, feel, sticking, stagehandSounds, kickStart, timingOff, lineUp, cardAnswer, LEVELS } from '../src/renderer/js/drumlevels.js';
 
 const ok = (name, f) => (f(), console.log('  ok', name));
 const beats = (n, s = 0.5, per = 4, from = 1) => Array.from({ length: n }, (_, i) => ({ t: from + i * s, m: i % per ? -1 : i / per }));
@@ -140,5 +140,60 @@ ok('a word on your timing', () => {
   assert.equal(feel([1, 2]), '');
   assert.equal(feel([-40, -38, -42, -35, -44, -41]), 'a little early');
   assert.equal(feel([2, -4, 3, 0, 5, -2]), 'locked in');
+});
+ok('the pedal on its own is never a wrong hit, and can play a hi-hat note', () => {
+  const j = new DrumJudge([{ t: 1, p: 'hat' }, { t: 2, p: 'ride' }, { t: 3, p: 'hat' }]);
+  assert.equal(j.hit('hat', 0.5, 1, { foot: true }), null);
+  assert.equal(j.hit('hat', 2, 1, { foot: true }), null);
+  assert.equal(j.extra, 0);
+  assert.ok(j.hit('hat', 1, 1, { foot: true }));
+  assert.equal(j.streak, 1);
+  j.hit('hat', 1.5, 1, { foot: true });
+  assert.equal(j.streak, 1);
+  assert.equal(j.extra, 0);
+  assert.ok(j.hit('hat', 1.02)); // the stick takes the same note over
+  assert.deepEqual([j.hits, j.extra, j.off.hands.length], [1, 0, 0]);
+});
+ok('whose hits Stagehand sounds', () => {
+  assert.equal(stagehandSounds('midi', 'A', { A: true }), false);
+  assert.equal(stagehandSounds('midi', 'B', { A: true }), true);
+  assert.equal(stagehandSounds('midi', 'A', { A: false }), true);
+  for (const from of ['keys', 'pad', 'touch']) assert.equal(stagehandSounds(from, 'A', { A: true }), true);
+});
+ok('two kicks start it: not one, not too slow, not a bounce, not while playing', () => {
+  const one = kickStart(null, 1000, false);
+  assert.equal(one.start, false);
+  assert.equal(kickStart(one.last, 1500, false).start, true);
+  assert.equal(kickStart(one.last, 1800, false).start, false);
+  assert.equal(kickStart(one.last, 1030, false).start, false);
+  assert.deepEqual(kickStart(one.last, 1400, true), { start: false, last: null });
+});
+ok('hits that always land late are noticed, scattered or few ones are not', () => {
+  const late = Array.from({ length: 40 }, (_, i) => 25 + ((i % 5) - 2) * 4);
+  assert.equal(timingOff(late), 25);
+  assert.equal(timingOff(late.map((x) => -x)), -25);
+  assert.equal(timingOff(late.slice(1)), 0);
+  assert.equal(timingOff(late.map((x) => x - 20)), 0);
+  assert.equal(timingOff(Array.from({ length: 60 }, (_, i) => (i % 3) * 60 - 40)), 0);
+  assert.equal(lineUp(0, 25), 25);
+  assert.equal(lineUp(80, 25), 90);
+  assert.equal(lineUp(-80, -25), -90);
+});
+ok('a question answered from the stool: snare yes, floor tom no, not at once, never over a song', () => {
+  for (const kind of ['sound', 'time']) {
+    const a = (piece, o) => cardAnswer(kind, { piece, at: 5000, since: 1000, ...o });
+    assert.deepEqual([a('snare'), a('floor'), a('kick'), a('tom1')], ['yes', 'no', null, null]);
+    assert.equal(a('snare', { playing: true }), null);
+    assert.equal(a('snare', { since: 4500 }), null);
+  }
+});
+ok('a new pad from the stool: itself again steps on, a known pad says yes', () => {
+  const a = (o) => cardAnswer('pad', { at: 1000, ...o });
+  assert.equal(a({ stepped: 0 }), 'step');
+  assert.equal(a({ stepped: 900 }), null);
+  assert.equal(a({ piece: 'snare' }), null);
+  assert.equal(a({ piece: 'kick', pick: 2 }), 'yes');
+  assert.equal(a({ piece: 'hat', pick: 2, foot: true }), null);
+  assert.equal(a({ piece: 'kick', pick: 2, playing: true }), null);
 });
 console.log('drumlevels: all good');
