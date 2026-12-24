@@ -214,6 +214,11 @@ export const drumSound = new (class extends EventTarget {
     this._open = []; // open hi-hats still ringing: { gain, at }
   }
 
+  /** Another way out than the song's bus (the headset's own speakers): { extraOut(), addEventListener() } as the engine has. */
+  useBus(engine) {
+    this._engine = engine;
+  }
+
   /** Ready to play on the song's bus; safe to call often. */
   async ensure() {
     if (this._making) return this._making;
@@ -236,13 +241,15 @@ export const drumSound = new (class extends EventTarget {
     const voices = await render(ctx);
     const gain = ctx.createGain();
     gain.connect(node);
-    const room = ctx.createConvolver();
-    room.buffer = roomFor(ctx);
-    const wet = ctx.createGain();
-    wet.gain.value = 0.22;
     const dry = ctx.createGain();
     dry.connect(gain);
-    dry.connect(room).connect(wet).connect(gain);
+    if (ctx.createConvolver) {
+      const room = ctx.createConvolver();
+      room.buffer = roomFor(ctx);
+      const wet = ctx.createGain();
+      wet.gain.value = 0.22;
+      dry.connect(room).connect(wet).connect(gain);
+    }
     this._voices = voices;
     this._out = dry;
     this._gain = gain;
@@ -309,9 +316,10 @@ export const drumSound = new (class extends EventTarget {
     tone.Q.value = 0.5;
     const gain = ctx.createGain();
     gain.gain.value = v.level * (0.15 + 0.85 * vel ** 1.6) * (name === 'ghost' ? 1.6 : 1);
-    const pan = ctx.createStereoPanner();
-    pan.pan.value = v.pan;
-    src.connect(tone).connect(gain).connect(pan).connect(this._out);
+    const pan = ctx.createStereoPanner && ctx.createStereoPanner();
+    if (pan) pan.pan.value = v.pan;
+    const end = src.connect(tone).connect(gain);
+    (pan ? end.connect(pan) : end).connect(this._out);
     src.start(when);
     if (piece === 'hat') {
       // closing the hi-hat (or the pedal) stops the open one ringing

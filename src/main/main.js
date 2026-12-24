@@ -20,6 +20,7 @@ const { AudioFinder } = require('./services/audiofind');
 const { StemService, MODELS } = require('./services/stems');
 const { PianoCover } = require('./services/pianocover');
 const { DrumParts } = require('./services/drumparts');
+const { DrumCharts } = require('./services/drumcharts');
 const { SavedParts } = require('./services/savedparts');
 const { vocalDifficulty } = require('./core/vocaldiff');
 const { ArtService } = require('./services/art');
@@ -86,6 +87,7 @@ let audio;
 let finder;
 let stems;
 let drumParts;
+let drumCharts;
 let pianoCover;
 let savedParts; // finished piano parts, kept so each is written once
 let art;
@@ -1136,7 +1138,15 @@ function registerIpc() {
   handle('pianoparts:put', (songId, kind, rev, value) => savedParts.put(String(songId), String(kind), rev, value));
   handle('pianocover:make', (songId, beats, opts) => pianoCover.cover(songId, beats, opts || {}, (value) => send('pianocover:progress', { songId, value })));
   // a song's drum part, read off its drums stem (drumparts.js); kept with the piano parts
-  handle('drumparts:write', (songId, sound) => drumParts.write(String(songId), sound || {}));
+  // 4.65: ...and a chart someone made for it, looked up while it's read and laid onto the recording (drumcharts.js, core/drumfit.js)
+  handle('drumparts:write', async (songId, sound) => {
+    const s = library.get(String(songId));
+    const seconds = sound && sound.rate ? (sound.pcm.byteLength || 0) / 4 / sound.rate : (s && s.duration) || 0;
+    const charts = s && sound && sound.online !== false ? drumCharts.open({ title: s.title, artist: s.artist, seconds }).catch(() => []) : Promise.resolve([]);
+    const part = await drumParts.write(String(songId), sound || {});
+    const found = await Promise.race([charts, new Promise((go) => setTimeout(go, 20000, []))]); // (a slow site never holds the song up)
+    return DrumCharts.lay(part, found);
+  });
   handle('drumparts:status', (songId) => drumParts.status(String(songId)));
   handle('drumparts:cancel', (songId) => drumParts.cancel(String(songId)));
   handle('singer:status', () => tools.singerStatus());
@@ -1599,6 +1609,7 @@ app.whenReady().then(async () => {
       setTimeout(() => finder.index().catch((err) => log(`Audio search: ${err.message}`)), 3000);
     }
   });
+  drumCharts = new DrumCharts({ dir: path.join(D.drumWork, 'charts'), log });
   drumParts.on('update', (p) => send('drumparts:update', p));
   stems.on('update', (p) => send('stems:update', p));
   stems.on('done', (p) => send('stems:done', p));

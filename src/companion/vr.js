@@ -18,6 +18,7 @@ import { Comeback, Worn } from './comeback.js';
 import { layout as barLayout, at as barButton, draw as drawBarOn, Tap, W as BAR_W, ROW as BAR_ROW, WIDE as BAR_WIDE, TALL as BAR_TALL, SPOT as BAR_SPOT, IDLE as BAR_IDLE } from './toolbar.js';
 import { PianoHits, Delay } from './pianohits.js';
 import { sizeOf } from './pianomark.js';
+import { createDrumsVr } from './drumsvr.js';
 import { roomWindow } from './roomwindow.js';
 import { menuModel, layout as menuLayout, panelHeight, goTo, goBack, goHome, goFind, typeKey, FINDING, PANEL_W, PANEL_H, panelAt, REACH, hit as menuHit, sortSongs, jumpTo, clampTop, ROWS, FOUND, W as MW, H as MH } from './menu.js';
 import { SongFinder } from './findsong.js';
@@ -319,7 +320,7 @@ function paintMenu({ g, c, t }, buttons, hoverId, tall = c.height, step = 0) {
   t.needsUpdate = true;
 }
 
-export function createStage({ canvas, getState, getChart, getSongs = () => [], getSheets = () => [], getParts = () => null, arOk = () => false, marks, pcNow, pcOffset = () => 0, setSound = () => {}, send, onExit, onView = () => {}, app = false, waiting = () => null, onWaiting = () => {} }) {
+export function createStage({ canvas, getState, getChart, getSongs = () => [], getSheets = () => [], getParts = () => null, arOk = () => false, marks, pcNow, pcOffset = () => 0, setSound = () => {}, send, onExit, onView = () => {}, app = false, waiting = () => null, onWaiting = () => {}, speakers = () => null }) {
   const prefs = loadPrefs();
   const savePrefs = () => {
     try {
@@ -713,6 +714,14 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   const piano = createPianoView(THREE);
   piano.root.visible = false;
   scene.add(piano.root); // (in the room itself: it stays on your piano when the highway is put somewhere else)
+  // 4.65: the drums, when the PC plays drums: their road, and pads round you to hit (drumsvr.js)
+  const drums = createDrumsVr({ base, hw, send, pcNow, offset: () => prefs.offset || 0, speakers });
+  /** The drum part the PC plays for the song that's on, or null. */
+  const drumPart = () => {
+    const ch = getChart();
+    const st = getState();
+    return ch && ch.drums && st && st.song && st.song.id === ch.song ? ch.drums : null;
+  };
   // 4.62: where your piano is: set once and locked (pianoroom.js), hung on a spot in the room the headset holds on to
   const pianoRoom = new PianoRoom({
     saved: (() => {
@@ -820,7 +829,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const ch = getChart();
     const its = ch && ch.song === quick.id;
     // its piano part is still being written: however long that takes, the song starts when it's done
-    if (here && !st.playing && st.phase !== 'error' && its && ch.piano && ch.piano.writing) return void (quick.at = wall);
+    if (here && !st.playing && st.phase !== 'error' && its && ((ch.piano && ch.piano.writing) || (ch.drums && ch.drums.writing))) return void (quick.at = wall);
     if (wall - quick.at > QUICK || (here && (st.playing || (st.phase === 'error' && wall - quick.at > 1500)))) {
       quick = null;
       menuSig = '';
@@ -1035,6 +1044,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       phase: st && st.phase,
       aside: !!(ch && ch.aside),
       piano: !!(ch && ch.piano),
+      drums: ch && ch.drums ? { air: drums.air, kit: !!(st && st.kit), opts: ch.drums.opts || {} } : null,
       opts: ch && ch.piano ? ch.piano.opts : null,
       room: ch && ch.piano ? pianoIs() : null,
       trim: pianoRoom.moved,
@@ -1059,7 +1069,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const c = menuCtx();
     const left = matchUntil ? Math.ceil((matchUntil - performance.now()) / 1000) : 0;
     const step = waits && waits.kind !== 'code' ? Math.floor(performance.now() / 220) : 0; // (the light on its way to the computer)
-    const sig = `${step}|${waits ? JSON.stringify(waits) : ''}|${mm.search}|${mm.q}|${mm.ftop}|${mm.digits}|${finder.version}|${finder.busy}|${!!quick}|${c.held && c.held.id}|${mm.tab}|${mm.sort}|${mm.top}|${mm.letters}|${mm.sheets}|${c.sheets}|${mm.placeWhat}|${hoverId}|${c.songId}|${c.title}|${c.playing}|${Math.floor(c.pos)}|${c.len}|${c.partId}|${c.parts.map((p) => p.id).join(',')}|${c.speed}|${c.phase}|${c.aside}|${JSON.stringify(prefs)}|${c.canPassthrough}|${passthrough}|${c.handsSeen}|${c.list.length}|${left}|${c.piano}|${c.leaving}|${c.sound}|${mm.card}|${mm.after}|${mm.been.length}|${JSON.stringify([c.opts, c.trim, c.room && { ...c.room, share: 0 }, c.locked, c.counting, c.missed, c.waiting, c.linkLost, mm.tab === 'place' && c.locked ? [Math.round(c.report.drift ?? -1), Math.round(c.report.fixed), c.delay && Math.round(c.delay.all)] : 0])}`;
+    const sig = `${step}|${waits ? JSON.stringify(waits) : ''}|${mm.search}|${mm.q}|${mm.ftop}|${mm.digits}|${finder.version}|${finder.busy}|${!!quick}|${c.held && c.held.id}|${mm.tab}|${mm.sort}|${mm.top}|${mm.letters}|${mm.sheets}|${c.sheets}|${mm.placeWhat}|${hoverId}|${c.songId}|${c.title}|${c.playing}|${Math.floor(c.pos)}|${c.len}|${c.partId}|${c.parts.map((p) => p.id).join(',')}|${c.speed}|${c.phase}|${c.aside}|${JSON.stringify(c.drums)}|${JSON.stringify(prefs)}|${c.canPassthrough}|${passthrough}|${c.handsSeen}|${c.list.length}|${left}|${c.piano}|${c.leaving}|${c.sound}|${mm.card}|${mm.after}|${mm.been.length}|${JSON.stringify([c.opts, c.trim, c.room && { ...c.room, share: 0 }, c.locked, c.counting, c.missed, c.waiting, c.linkLost, mm.tab === 'place' && c.locked ? [Math.round(c.report.drift ?? -1), Math.round(c.report.fixed), c.delay && Math.round(c.delay.all)] : 0])}`;
     if (sig === menuSig) return;
     menuSig = sig;
     buttons = menuLayout(mm, c);
@@ -1073,6 +1083,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     mm.card = null;
     if (tab) mm.tab = tab;
     if (mm.tab === 'piano' && !pianoOn()) mm.tab = 'play';
+    if (mm.tab === 'drums' && !drumPart()) mm.tab = 'play';
     openPanel();
   }
   /** One thing over everything else: 'mark' and 'fit' (setting the piano up), 'back' and 'check' (coming back to the song). */
@@ -1122,7 +1133,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const cam = viewCam();
     cam.getWorldPosition(headP);
     cam.getWorldDirection(fwd);
-    const down = mm.card ? 14 * DEG : Math.min(pianoOn() ? 18 : 32, Math.max(10, (-Math.asin(Math.max(-1, Math.min(1, fwd.y))) * 180) / Math.PI)) * DEG;
+    const down = mm.card ? 14 * DEG : Math.min(pianoOn() || drumPart() ? 18 : 32, Math.max(10, (-Math.asin(Math.max(-1, Math.min(1, fwd.y))) * 180) / Math.PI)) * DEG;
     fwd.y = 0;
     if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, -1);
     fwd.normalize();
@@ -1248,7 +1259,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const len = st && st.song ? st.song.length : 0;
     // (anything but looking round or setting it up means: not that song after all)
     if (quick && (k === 'play' || id === 'nav:resume')) return; // (it starts by itself, once it's open)
-    if (quick && !/^(part|speed.?|sooner|later|bar|back10|fwd10|up|down|scroll|key|lvl|hnd|arr|wait|names|dial|board|fall|sound)$/.test(k)) quick = null;
+    if (quick && !/^(part|speed.?|dlv|dlm|drd|air|padsHome|sooner|later|bar|back10|fwd10|up|down|scroll|key|lvl|hnd|arr|wait|names|dial|board|fall|sound)$/.test(k)) quick = null;
     const speedTo = (s) => send({ type: 'speed', to: Math.round(Math.max(0.25, Math.min(1.5, s)) * 100) / 100 });
     if (k === 'pc') onWaiting(v);
     else if (k === 'tab') goTo(mm, { tab: v, letters: false, search: false, ...(v === 'place' && pianoOn() ? { placeWhat: 'piano' } : {}) });
@@ -1324,6 +1335,16 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     else if (k === 'bar') len && send({ type: 'seek', t: Math.max(0, Math.min(1, fx)) * len });
     else if (k === 'part') send({ type: 'part', id: v });
     else if (k === 'piano' && st && st.song && st.song.id) send({ type: 'mode', mode: 'piano', id: st.song.id });
+    else if (k === 'drums' && st && st.song && st.song.id) send({ type: 'mode', mode: 'drums', id: st.song.id });
+    else if (k === 'dlv' || k === 'dlm' || k === 'drd') {
+      // how much to play, hands or kick only, easy reading: the PC answers with the new part
+      const opts = getChart()?.drums?.opts;
+      const key = k === 'dlv' ? 'level' : k === 'dlm' ? 'limbs' : 'read';
+      const val = k === 'drd' ? v === 'on' : v;
+      if (opts) opts[key] = val;
+      send({ type: 'drum-set', k: key, v: val });
+    } else if (k === 'air') drums.setAir(v === 'on', !!(st && st.kit));
+    else if (k === 'padsHome') drums.padsHome();
     else if (k === 'speed-') speedTo(((st && st.speed) || 1) - 0.05);
     else if (k === 'speed+') speedTo(((st && st.speed) || 1) + 0.05);
     else if (k === 'speed1') speedTo(1);
@@ -1482,6 +1503,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       p.source = null;
       p.isHand = false;
       if (carry && carry.p === p) putDown();
+      drums.release(i);
     });
     ctrl.addEventListener('selectstart', () => {
       if (back.quiet) return;
@@ -1489,6 +1511,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       if ((carry && carry.p === p) || (p.isHand && nearPanel(p))) return; // (a pinch at a panel holds it: read in pulling())
       const a = aim(p);
       if (a && !a.blank) return a.move ? lift(p, a) : a.press();
+      if (!a && drums.trigger(p)) return; // (away from every button: the kick)
       if (mm.card === 'mark' && !p.isHand && pianoRoom.marker) pianoRoom.marker.point(ball.getWorldPosition(new THREE.Vector3()).toArray());
       else if (a) lift(p, a); // (no button there: the panel itself)
     });
@@ -1498,6 +1521,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       if (nearPanel(p)) return lift(p);
       const a = aim(p);
       if (a && a.what) lift(p, a);
+      else drums.squeeze(p, isPlaying());
     });
     const open = () => {
       if (carry && carry.p === p && (carry.far || !p.isHand)) putDown();
@@ -1505,6 +1529,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     };
     ctrl.addEventListener('selectend', open);
     ctrl.addEventListener('squeezeend', open);
+    ctrl.addEventListener('squeezeend', () => drums.release(i));
     scene.add(ctrl, grip, hand);
     return p;
   });
@@ -1952,6 +1977,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   // report that arrives a little early or late never makes the notes stutter; a real jump (a seek) snaps
   let shown = null;
   let shownAt = 0;
+  let pillAside = false; // the floating buttons are out of the drums' way
   const songNow = () => {
     const st = getState();
     const want = rawNow();
@@ -2186,9 +2212,10 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const now = songNow() - (prefs.offset || 0) / 1000;
     const show = !!(ch && !ch.aside && st && st.song && st.song.id === ch.song);
     const onPiano = pianoOn();
-    hw.visible = !onPiano;
+    const drumming = drumPart();
+    hw.visible = !onPiano && !drumming;
     piano.root.visible = onPiano;
-    hudMesh.visible = !onPiano; // (the piano has its own sign)
+    hudMesh.visible = !onPiano && !drumming; // (the piano and the drums have their own sign)
     const sung = show && !!(ch.lyrics && ch.lyrics.length);
     if (sung !== hasWords) (hasWords = sung), place();
     lyricMesh.visible = sung && lyricPane.update(ch.lyrics, now - wordsLate(st));
@@ -2394,8 +2421,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     sparks.instanceMatrix.needsUpdate = true;
     if (sparks.instanceColor) sparks.instanceColor.needsUpdate = true;
     // the guitar outline (full VR only: in passthrough you see your own guitar)
-    guitar.root.visible = !waits && !passthrough && prefs.guitar.on && !onPiano;
-    realGuitar.visible = !passthrough && sessionMode === 'immersive-ar' && !onPiano;
+    guitar.root.visible = !waits && !passthrough && prefs.guitar.on && !onPiano && !drumming;
+    realGuitar.visible = !passthrough && sessionMode === 'immersive-ar' && !onPiano && !drumming;
     if (guitar.root.visible) {
       let k = 0;
       for (const x of near) {
@@ -2413,7 +2440,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       guitar.update(n, a, nowNotes, k);
     }
     // the score, the menu, your hands (redrawn only when they change)
-    if (!onPiano) drawHud(Math.max(0, now));
+    if (!onPiano && !drumming) drawHud(Math.max(0, now));
     const playing = !!(st && st.playing);
     if (playing && !wasPlaying) {
       // the song started: out of the way (a piano being set up is locked as it stands)
@@ -2435,6 +2462,14 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     }
     pointing(wall, playing);
     pulling(dt, playing);
+    drums.frame({ part: waits ? null : drumming, st, now, wall, dt, pointers, hands: handData, playing, menuOpen, quiet: back.quiet });
+    // (the two floating buttons stand clear of the pads)
+    const aside = !!drumming && drums.air;
+    if (aside !== pillAside) {
+      pillAside = aside;
+      if (aside) pill.position.set(-0.5, -0.22, -0.62), pill.lookAt(base.localToWorld(headP.set(0, 0, 0)));
+      else place();
+    }
     roomNow(onPiano ? ch.piano : null, dt, wall, xr);
     drawPiano(onPiano ? ch.piano : null, st, now, dt, wall, xr, ch && ch.lyrics);
     if (menuOpen && mm.search && !mm.card) finder.ask(mm.q, getSongs(), getSheets(), recent), finder.step(3);
@@ -2572,6 +2607,14 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     get guitar() {
       return guitar;
     },
+    /** 4.65: a hit on the drum kit plugged into the PC. */
+    drumHit(m) {
+      drums.pcHit(m);
+    },
+    /** For tests: the headset's drums. */
+    get drums() {
+      return drums;
+    },
     /** 4.58: a key on your piano moved (from the PC): { on, m, v, at (the PC's clock) }. */
     pianoKey(m) {
       if (!pianoOn()) return;
@@ -2677,6 +2720,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
         asked = doubted = false;
         dockSpot = null;
         moving = 0;
+        drums.release(0);
+        drums.release(1);
         sure = false;
         blindAt = goAt = 0;
         session = null;

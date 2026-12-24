@@ -19,6 +19,8 @@ export const TABS = [
 ];
 /** 4.58: with the piano on, a page of its own. */
 const PIANO_TABS = [TABS[0], TABS[1], { id: 'piano', label: 'Piano' }, { id: 'place', label: 'Place' }, TABS[3]];
+/** 4.65: with the drums on. */
+const DRUM_TABS = [TABS[0], TABS[1], { id: 'drums', label: 'Drums' }, TABS[2], TABS[3]];
 export const LEVELS = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['expert', 'Expert']];
 const PARTS = [['pianist', 'Pianist'], ['melody', 'Melody'], ['stagehand', 'Stagehand'], ['solo', 'Solo']];
 /** How your piano's place is, in words: [title, what to do]. */
@@ -182,7 +184,7 @@ export function layout(m, c) {
   b('nav:home', 228, PAGE + 4, 200, 88, 'btn', 'Home', { on: m.tab === 'songs' && !finds, sub: 'your songs' });
   b('nav:find', 440, PAGE + 4, 200, 88, 'btn', 'Search', { on: finds, sub: 'type a name' });
   b('nav:resume', 652, PAGE + 4, 356, 88, 'primary', c.quick ? 'Opening…' : c.playing ? 'Back to the song' : c.held || c.pos > 0.5 ? 'Keep playing' : 'Play', { off: c.quick || (!song && !c.held), sub: c.held ? c.held.title : '' });
-  const tabs = c.piano ? PIANO_TABS : TABS;
+  const tabs = c.piano ? PIANO_TABS : c.drums ? DRUM_TABS : TABS;
   const tw = Math.floor((916 - tabs.length * 12) / tabs.length);
   tabs.forEach((t, i) => b(`tab:${t.id}`, 16 + i * (tw + 12), 16, tw, 84, 'tab', t.label, { on: m.tab === t.id }));
   b('close', 932, 16, 76, 84, 'btn', '✕', { sub: '' });
@@ -195,6 +197,18 @@ export function layout(m, c) {
     list.forEach(([v, text, on]) => b(`${id}:${v}`, 268 + list.findIndex((x) => x[0] === v) * (w + 12), y, w, h, 'btn', text, { on, ...more }));
   };
   const sounds = [['pc', 'Computer', c.sound !== 'headset'], ['headset', 'This headset', c.sound === 'headset']];
+  if (m.tab === 'drums' && c.drums) {
+    const o = c.drums.opts || {};
+    const lit = (list, v) => list.map(([id, text]) => [id, text, id === v]);
+    pick('dlv', 112, 88, 'How much', 'to play', lit(LEVELS, o.level));
+    pick('dlm', 210, 88, 'Play with', '', lit([['all', 'Hands and kick'], ['hands', 'Hands only'], ['feet', 'Kick only']], o.limbs));
+    pick('drd', 308, 88, 'Reading', '', lit([['on', 'Easy reading'], ['off', 'As played']], o.read === false ? 'off' : 'on'));
+    pick('air', 406, 88, 'Pads', c.drums.kit ? 'your kit is plugged in' : '', lit([['on', 'Air drums'], ['off', 'Off']], c.drums.air ? 'on' : 'off'));
+    b('padsHome', 268, 504, 364, 80, 'btn', 'Put the pads back', { off: !c.drums.air });
+    b('padsSay', 16, 590, 992, 62, 'label', c.drums.air ? 'Hit the pads with your controllers. Either trigger is the kick.' : 'Play your own kit: the notes come to the line in front of you.', { sub: c.drums.air ? 'To move or size the pads, pause and hold the grips' : '' });
+    pick('sound', 660, 92, 'Music from', '', sounds);
+    return out;
+  }
   if (m.tab === 'piano' && c.piano) {
     const o = c.opts || {};
     const lit = (list, v) => list.map(([id, text]) => [id, text, id === v]);
@@ -297,7 +311,8 @@ export function layout(m, c) {
     b('speed+', 402, 550, 110, 92, 'btn', '+', { off: !has });
     b('speed1', 524, 550, 160, 92, 'btn', '100%', { off: !has, on: (c.speed || 1) === 1 });
     // 4.48: play this song on piano, straight from the headset (falling notes onto your keys)
-    b('piano', 696, 550, 312, 92, 'primary', 'Play on piano', { off: !has, on: !!c.piano, sub: c.piano ? 'on now' : 'falling notes' });
+    b('piano', 696, 550, 150, 92, 'primary', 'On piano', { off: !has, on: !!c.piano, sub: c.piano ? 'on now' : 'play it' });
+    b('drums', 858, 550, 150, 92, 'primary', 'On drums', { off: !has, on: !!c.drums, sub: c.drums ? 'on now' : 'play it' });
     b('timingLabel', 16, 656, 240, 92, 'label', 'Note timing', { sub: 'for the headset' });
     b('offsetVal', 256, 656, 180, 92, 'value', p.offset ? `${p.offset > 0 ? '+' : ''}${p.offset} ms` : '0 ms');
     b('sooner', 448, 656, 270, 92, 'btn', 'Notes sooner');

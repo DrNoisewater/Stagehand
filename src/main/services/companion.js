@@ -368,6 +368,9 @@ class Companion extends EventEmitter {
       const q = mx.match;
       s.mix = { song: Number(mx.song) || 0, piano: Number(mx.piano) || 0, own: !!mx.own, ms: Number(mx.ms) || 0, match: q && /^(tap|done|fail)$/.test(q.step) ? { step: q.step, n: Number(q.n) || 0, of: Number(q.of) || 0 } : null };
     }
+    const ds = st.dscore; // 4.65: how the drums are going
+    if (ds && typeof ds === 'object') s.dscore = { acc: Number(ds.acc) || 0, streak: Number(ds.streak) || 0, judged: Number(ds.judged) || 0 };
+    if (st.kit) s.kit = true; // (a drum kit is plugged into this computer)
     // 4.19: the song's parts (sent when they change; kept for a headset joining late)
     if (st.parts) {
       const pl = partList(st.parts);
@@ -412,9 +415,9 @@ class Companion extends EventEmitter {
       for (const c of this.conns) if (c.device) c.send(all);
       return;
     }
-    if (!m || (m.type !== 'key' && m.type !== 'voice')) return;
+    if (!m || (m.type !== 'key' && m.type !== 'voice' && m.type !== 'drumhit')) return;
     const text = JSON.stringify(m);
-    for (const c of this.conns) if (c.device && (m.type === 'key' || c.sound)) c.send(text);
+    for (const c of this.conns) if (c.device && (m.type !== 'voice' || c.sound)) c.send(text);
   }
 
   /** 4.48: the highway's Enter VR: every connected headset shows its big Enter VR (one tap there starts it). */
@@ -572,9 +575,9 @@ exit 0`;
       // 4.58: the piano's sounds, so the headset can make them itself (only these files)
       base = path.join(this.rendererDir, 'js');
       rel = parts.length === 2 && /^piano(voices|grand|funny)\.js$/.test(parts[1]) ? [parts[1]] : ['..'];
-    } else if (parts.join('/') === 'renderer/js/searchmatch.js' && this.rendererDir) {
-      base = path.join(this.rendererDir, 'js'); // the search box's matching, so the headset finds songs the same way
-      rel = ['searchmatch.js'];
+    } else if (/^renderer\/js\/(searchmatch|drumsound)\.js$/.test(parts.join('/')) && this.rendererDir) {
+      base = path.join(this.rendererDir, 'js'); // the search box's matching, and the drum kit's sounds: as the PC has them
+      rel = [parts[2]];
     } else if (parts[0] === 'sounds' && this.rendererDir) {
       base = path.join(this.rendererDir, 'sounds');
       rel = parts.slice(1);
@@ -774,7 +777,10 @@ exit 0`;
     if (m.type === 'seek' && Number.isFinite(Number(m.t))) return this.emit('cmd', { type: 'seek', t: Math.max(0, Number(m.t)) });
     // 4.19: everything from inside the headset: start over, the part, the speed
     if (m.type === 'restart') return this.emit('cmd', { type: 'seek', t: 0 });
-    if (m.type === 'mode' && m.mode === 'piano' && typeof m.id === 'string' && this.library.get(m.id)) return this.emit('cmd', { type: 'mode', mode: 'piano', id: m.id });
+    if (m.type === 'mode' && (m.mode === 'piano' || m.mode === 'drums') && typeof m.id === 'string' && this.library.get(m.id)) return this.emit('cmd', { type: 'mode', mode: m.mode, id: m.id });
+    // 4.65: air drums in the headset: a hit (its time on this computer's clock), and the drums' choices
+    if (m.type === 'drum-hit' && /^(crash|hat|snare|tom1|tom2|floor|ride|kick)$/.test(m.piece) && Number.isFinite(m.at)) return this.emit('cmd', { type: 'drum-hit', piece: m.piece, vel: Math.max(0, Math.min(1, Number(m.vel) || 0.7)), at: m.at, open: !!m.open, quiet: !!m.quiet });
+    if (m.type === 'drum-set' && ((m.k === 'level' && /^(easy|medium|hard|expert)$/.test(m.v)) || (m.k === 'limbs' && /^(all|hands|feet)$/.test(m.v)) || (m.k === 'read' && typeof m.v === 'boolean'))) return this.emit('cmd', { type: 'drum-set', k: m.k, v: m.v });
     if (m.type === 'part' && typeof m.id === 'string' && this.parts && this.parts.list.some((p) => p.id === m.id)) return this.emit('cmd', { type: 'part', id: m.id });
     if (m.type === 'speed' && Number.isFinite(Number(m.to))) return this.emit('cmd', { type: 'speed', to: Math.max(0.25, Math.min(1.5, Number(m.to))) });
     // 4.62: it's in the song now, or has left it

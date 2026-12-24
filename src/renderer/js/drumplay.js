@@ -25,7 +25,7 @@ export { drumSound };
 
 export const REV = 1; // raise it when the reader gets noticeably better: every part is then read again when it's next opened
 const KEY = 'stagehand.drumkit';
-const DEF = { level: 'easy', limbs: 'all', read: true, count: true, names: true, hands: false, aside: true };
+const DEF = { level: 'easy', limbs: 'all', read: true, count: true, names: true, hands: false, aside: true, online: true, from: 'chart' };
 const ALONE = 8; // seconds without a hit before the song's own drummer takes over again
 
 function readPrefs() {
@@ -81,6 +81,7 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
     song: null, // the song on the highway
     on: false,
     open: false,
+    raw: null, // its drum part, as saved: { notes, read?, by?, from? }
     part: null, // its drum part, on its beats, at the level picked (drumlevels.js)
     judge: null,
     loading: false,
@@ -149,8 +150,10 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
     }
     return lo;
   }
+  /** The part to play: the chart someone made, laid onto this recording, or only what was read off it. */
   function take(part) {
-    S.part = makeSong(part.notes, beats() || [], stage.engine.duration || part.seconds);
+    S.raw = part;
+    S.part = makeSong(part.read && prefs.from === 'read' ? part.read : part.notes, beats() || [], stage.engine.duration || part.seconds);
     pick();
   }
 
@@ -196,7 +199,7 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
       if (gone()) return;
       const pcm = new Int16Array(d.frames * 2);
       for (let i = 0; i < d.frames; i++) (pcm[i * 2] = d.l[i]), (pcm[i * 2 + 1] = d.r[i]);
-      const part = await api.drumparts.write(song.id, { rate: d.rate, pcm: pcm.buffer });
+      const part = await api.drumparts.write(song.id, { rate: d.rate, pcm: pcm.buffer, online: prefs.online !== false });
       if (!part || !Array.isArray(part.notes)) throw new Error('nothing came back');
       making.delete(song.id);
       await api.pianoparts.put(song.id, 'drums', REV, part).then(() => had.add(song.id)).catch(() => {});
@@ -285,9 +288,9 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
     S.words.push({ text, lane, at: now(), color });
     if (S.words.length > 12) S.words.shift();
   };
-  /** A drum was hit: { piece, vel, at (performance.now ms), from, open }. */
-  function strike({ piece, vel, at, open }) {
-    if (!live() || S.loading === 'hold') return;
+  /** A drum was hit: { piece, vel, at (performance.now ms), from, open, quiet (it already sounded, in the headset) }. */
+  function strike({ piece, vel, at, open, quiet = false }) {
+    if (!live()) return;
     let v = vel;
     let landed = !S.playing;
     if (S.playing && S.judge && !watching()) {
@@ -306,7 +309,7 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
         v = Math.max(v, 0.5);
       }
     }
-    drumSound.hit(piece, vel, { open });
+    if (!quiet) drumSound.hit(piece, vel, { open });
     road.hit(piece, Math.max(0.45, v), now(), landed);
   }
   const onHit = (e) => strike(e.detail);
@@ -385,6 +388,12 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
     const m = modal({ title: 'Your drum kit', body: box, wide: true, onClose: () => made && made.destroy() });
     import('./kitsetup.js').then(({ kitSetup }) => box.isConnected && (made = kitSetup(box, { onDone: () => m && m.close && m.close() }))).catch(() => toast({ title: 'Kit set-up couldn’t be opened', kind: 'info' }));
   }
+  function source(from) {
+    if ((prefs.from === 'read') === (from === 'read')) return;
+    log(false);
+    setPref('from', from);
+    if (S.raw) take(S.raw);
+  }
   /** Two bars round and round, slower at first: where you slipped, or the busiest. */
   function practise() {
     if (!S.part || !S.part.notes.length || !repeat) return;
@@ -421,6 +430,15 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
       { label: 'Stagehand’s drum sounds', hint: tick(() => !drumSound.muted), keep: true, title: 'Turn them off if your kit makes its own sound', onClick: () => drumSound.setMuted(!drumSound.muted) },
       { label: 'Your kit…', icon: 'drums', sub: kitInput.connected ? kitInput.name : 'Computer keys', onClick: openKit },
       '-',
+      S.raw && S.raw.read
+        ? {
+            label: 'Notes from',
+            submenu: [
+              { label: 'An online chart', sub: `${S.raw.by ? `By ${S.raw.by}, ` : ''}${S.raw.from}`, hint: tick(() => prefs.from !== 'read'), keep: true, onClick: () => source('chart') },
+              { label: 'The recording', sub: 'What Stagehand heard', hint: tick(() => prefs.from === 'read'), keep: true, onClick: () => source('read') },
+            ],
+          }
+        : flip('online', 'Look for a chart online', 'Drum charts made by players (Chorus Encore). Only the song’s name, artist and length are sent. Used when it matches your recording'),
       { label: 'Read this part again', disabled: S.loading || !S.part, onClick: () => ((S.part = S.judge = null), prepare({ fresh: true })) },
     ]);
   };
@@ -494,7 +512,7 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
       if (live()) end();
       S.token++;
       S.song = song || null;
-      S.part = S.judge = S.result = S.news = S.sent = null;
+      S.raw = S.part = S.judge = S.result = S.news = S.sent = null;
       S.loading = S.hold = S.stemsFirst = false;
       S.failed = '';
       S.best = undefined;
