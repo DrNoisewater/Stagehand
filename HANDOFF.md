@@ -56,6 +56,8 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 - **Space** is the kick while the song plays and starts it while it's stopped; P always plays or pauses. With a USB kit the keys are free again.
 - **Reading** (`engine/stagehand_drums.py`): the drum stem split into kick, snare, toms, hi-hat, ride and crash (DrumSep, 437 MB the first time), then a learned pick of the real hits (`engine/drumsep/hits.json`). On 23 hand-marked songs it hadn't seen: 0.81 (kick .94, snare .81, hats .81, toms .58, cymbals .38).
 - Scores are kept apart from the guitar's, like the piano's (part `drums`).
+- **Online charts** (`services/drumcharts.js`, `core/drumchart.js`, `core/drumfit.js`): while a song is read, Chorus Encore is asked for a drum chart (song name, artist and length only; can be switched off in the drums menu). `drumfit` finds its speed and shift from the kicks, snares, toms and crashes, follows drift, keeps what was read where the two disagree, and refuses a chart that isn't this recording. Notes › "Notes from" switches between the chart and the reading. **Never tried on the real site yet** (this environment didn't allow it).
+- **Headset** (`src/companion/drumsvr.js`, `drumhit.js`): the same road, its lanes bending onto pads in the air; controllers or fingers are the sticks, a trigger is the kick, and hits sound in the headset itself (`drumsound.js`). Not tried on a real Quest. The headset has no highway styles, for guitar either.
 **Checks:** `test/drumlevels.test.mjs`, `kitinput`, `drumjam`; in the page: `SH_AUDIT=test/e2e/drums-audit.js` (docs/checks.md). Never run: the reading on a real Windows PC with a graphics card.
 
 ### 4.65.0 — An Ocarina page (2026-12-24; not tried with a real ocarina)

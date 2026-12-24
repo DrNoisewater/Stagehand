@@ -124,6 +124,8 @@ Press the drum icon on any song: Stagehand listens to its drums, writes the part
 - **Join in when you like:** the song’s drummer plays until your first hit, then steps aside for you.
 - **Learn it:** four levels, hands only or kick only, slow it down, and *Practise the hard part* goes round the two hardest bars, a little faster each time.
 - **Easy to read:** it counts along, says when the groove stays the same or changes, and warns you of fills.
+- **Real charts first:** Stagehand looks online for a drum chart made by players and fits it to your recording. You can turn this off in the drums menu.
+- **In the Quest headset:** air drums, with your controllers as sticks and a trigger as the kick.
 - **The Drums page:** set up your kit, play freely, and record your own beats.
 
 ### 🏺 Ocarina

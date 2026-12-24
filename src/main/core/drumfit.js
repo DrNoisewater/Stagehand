@@ -40,16 +40,24 @@ function line(C, R, most) {
   const weight = {};
   for (const k in C) weight[k] = R[k] ? 1 / Math.sqrt(C[k].length * R[k].length) : 0;
   const near = [];
+  // (this runs beside the live sound, so it must be over at once: hi-hats only when there's little else, and up to 400 notes
+  // of each drum, spread over the song)
+  const rest = Object.keys(C).filter((k) => k !== 'hat' && weight[k]).reduce((n, k) => n + C[k].length, 0);
   for (const k in C) {
-    if (!weight[k]) continue;
-    for (const t of C[k]) for (let j = lower(R[k], t - most - 4); j < R[k].length && R[k][j] <= t + most + 4; j++) near.push([t, R[k][j] - t, weight[k]]);
+    if (!weight[k] || (k === 'hat' && rest > 150)) continue;
+    const every = Math.max(1, C[k].length / 400);
+    for (let i = 0; i < C[k].length; i += every) {
+      const t = C[k][Math.floor(i)];
+      for (let j = lower(R[k], t - most - 2); j < R[k].length && R[k][j] <= t + most + 2; j++) near.push(t, R[k][j] - t, weight[k]);
+    }
   }
+  const pairs = Float64Array.from(near);
   const votes = new Float64Array(size);
   const tryAt = (a) => {
     votes.fill(0);
-    for (const [t, d, w] of near) {
-      const i = Math.floor((d - (a - 1) * t + most) / step) + 1;
-      if (i > 0 && i < size - 1) votes[i] += w;
+    for (let q = 0; q < pairs.length; q += 3) {
+      const i = Math.floor((pairs[q + 1] - (a - 1) * pairs[q] + most) / step) + 1;
+      if (i > 0 && i < size - 1) votes[i] += pairs[q + 2];
     }
     for (let i = 2; i < size - 2; i++) {
       const v = votes[i] + 0.8 * (votes[i - 1] + votes[i + 1]) + 0.4 * (votes[i - 2] + votes[i + 2]);
@@ -87,7 +95,7 @@ function local(C, R, a, b, t0, t1, weight) {
   return (w ? m / w : at) * 0.005 - reach;
 }
 
-function fit(chart, hits, { most = 40 } = {}) {
+function fit(chart, hits, { most = 30 } = {}) {
   const src = chart.filter((n) => KINDS[n.p]).sort((x, y) => x.t - y.t);
   const got = hits.filter((n) => KINDS[n.p]).sort((x, y) => x.t - y.t);
   if (src.length < 40 || got.length < 40) return null;
@@ -106,8 +114,9 @@ function fit(chart, hits, { most = 40 } = {}) {
   const known = knots.filter((k) => k[1] !== null);
   if (!known.length) return null;
   const smooth = known.map((k, i) => [k[0], [known[Math.max(0, i - 1)][1], k[1], known[Math.min(known.length - 1, i + 1)][1]].sort((x, y) => x - y)[1]]);
+  const when = smooth.map((k) => k[0]);
   const shift = (t) => {
-    const i = lower(smooth.map((k) => k[0]), t);
+    const i = lower(when, t);
     if (i <= 0) return smooth[0][1];
     if (i >= smooth.length) return smooth[smooth.length - 1][1];
     const [t0, d0] = smooth[i - 1];
