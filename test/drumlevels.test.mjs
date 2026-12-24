@@ -35,6 +35,12 @@ ok('a song without beats still opens', () => {
   const s = setPart(makeSong(rock(4), [], 12), 3);
   assert.equal(s.notes.length, rock(4).length);
 });
+ok('a note the reader isn’t sure of is only on Expert', () => {
+  const N = rock(8).map((n, i) => (n.p === 'snare' && n.v > 0.5 && i % 3 === 0 ? { ...n, c: 0.4 } : { ...n, c: 0.9 }));
+  const s = makeSong(N, beats(40));
+  const shaky = s.all.filter((n) => n.c < 0.5);
+  assert.ok(shaky.length && shaky.every((n) => n.lv === 3));
+});
 ok('every level only adds to the one before', () => {
   const s = makeSong(rock(), beats(70), 34);
   let was = new Set();

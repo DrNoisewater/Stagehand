@@ -5,7 +5,7 @@
  * Levels: each one only adds to the one before and never moves a hit, so what you learn stays right.
  *   Easy    kick and snare on the beat, one thing at a time
  *   Medium  adds the hi-hat or ride, crashes and simple fills
- *   Hard    all but the ghost notes, and runs thinned to what one hand or foot can do
+ *   Hard    all but the ghost notes and the doubtful ones, and runs thinned to what one hand or foot can do
  *   Expert  as played
  */
 export const LEVELS = [
@@ -95,7 +95,7 @@ export function makeSong(part, beats, end) {
   let clock = makeClock(beats, end);
   const by = slide(raw, clock);
   if (Math.abs(by) > 0.004) clock = makeClock((beats || []).map((x) => ({ ...x, t: x.t + by })), end);
-  const all = raw.map((n, i) => ({ i, t: n.t, p: n.p, v: n.v, b: clock.of(n.t), open: n.o && n.p === 'hat' ? 1 : 0, lv: 3 }));
+  const all = raw.map((n, i) => ({ i, t: n.t, p: n.p, v: n.v, c: n.c ?? 1, b: clock.of(n.t), open: n.o && n.p === 'hat' ? 1 : 0, lv: 3 }));
   for (const n of all) n.bar = clock.barAt(n.b);
   // an open hi-hat rings until the next one, a beat at most
   const hats = all.filter((n) => n.p === 'hat');
@@ -105,6 +105,8 @@ export function makeSong(part, beats, end) {
   song.fills = findFills(song);
   return song;
 }
+
+const SURE = 0.62; // how sure the reader must be of a note for Easy, Medium and Hard to ask you for it
 
 function rate(song) {
   const N = song.all;
@@ -126,7 +128,7 @@ function rate(song) {
   for (const p of new Set(N.map((n) => n.p))) {
     const foot = p === 'kick';
     const tick = TIME.test(p);
-    const mine = N.filter((n) => n.p === p && (n.v >= 0.4 || tick));
+    const mine = N.filter((n) => n.p === p && n.c >= SURE && (n.v >= 0.4 || tick)); // (a doubtful one is only on Expert)
     const hard = thin(mine, foot ? 0.19 : tick ? 0.17 : 0.12); // one foot, one hand on the hi-hat
     for (const n of hard) n.lv = 2;
     const medium = thin(hard.filter((n) => spot(n) >= (p === 'crash' ? 3 : 2) || (p === 'crash' && n.v > 0.7)), foot ? 0.28 : tick ? 0.27 : 0.2);

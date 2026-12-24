@@ -255,6 +255,49 @@ def tops(p, th, gap=4):
     return (got + np.clip((c - a) / (2 * np.maximum(2 * b - a - c, 1e-6)), -0.5, 0.5)) / ear.FPS, p[got]
 
 
+def ruler(beats):
+    """The song's beats as (their times, the beat number each bar starts on), or None when there are too few."""
+    b = sorted((float(x[0]), int(x[1])) for x in beats or [])
+    t = np.array([x[0] for x in b])
+    if len(t) < 8:
+        return None
+    ok = np.concatenate([[True], np.diff(t) > 0.05])
+    first = [i for i, x in enumerate(np.array([x[1] for x in b])[ok]) if x]
+    t = t[ok]
+    return t, np.array(first if len(first) > 1 else range(0, len(t), 4))
+
+
+def places(P, k, t, p, song):
+    """What speaks for a possible hit besides its sound: how near the beat's halves, quarters and thirds it is, and
+    whether the same drum is hit at the same spot of the bars around it."""
+    T = P[k].shape[0]
+    B, first = song
+    n = np.arange(len(B))
+    wide = np.lib.stride_tricks.sliding_window_view(np.pad(P[k], 3), 7).max(1)
+    at = np.interp(t, B, n)
+    # (before the first beat and after the last the tempo goes on as it was)
+    at = np.where(t < B[0], (t - B[0]) / (B[1] - B[0]), np.where(t > B[-1], n[-1] + (t - B[-1]) / (B[-1] - B[-2]), at))
+    length = np.gradient(B)[np.clip(at.round().astype(int), 0, len(B) - 1)]
+    near = lambda q: np.exp(-(((at * q - np.round(at * q)) / q * length / 0.02) ** 2))
+    bar = np.clip(np.searchsorted(first, at + 0.02, side="right") - 1, 0, len(first) - 1)
+    back = at - first[bar]
+    size = lambda b: (first[b + 1] if b + 1 < len(first) else len(B)) - first[b]
+    X = np.zeros((len(t), 8))
+    for i in range(len(t)):
+        seen = []
+        for d in (-4, -2, -1, 1, 2, 4):
+            b = bar[i] + d
+            if 0 <= b < len(first) and size(b) == size(bar[i]):
+                f = int(round(np.interp(first[b] + back[i], n, B) * ear.FPS))
+                if 0 <= f < T:
+                    seen.append(wide[f])
+        s = np.sort(seen) if seen else np.array([p[i]])
+        X[i, 4:] = s.mean(), s[0], s[-1], np.median(s)
+    X[:, 0] = np.log((p + 1e-3) / (1 - p + 1e-3))
+    X[:, 1], X[:, 2], X[:, 3] = near(2), near(4), near(3)
+    return X
+
+
 def strength(x, t, kind):
     """How hard each hit was, 0.2 to 1, against this song's own full hits."""
     lev = np.array([np.sqrt((x[max(0, int((q - 0.004) * RATE)) : int((q + 0.056) * RATE)] ** 2).mean() + 1e-12) for q in t])
@@ -303,7 +346,7 @@ def from_ear(P, pieces, sure=None):
     return [h for h in out if id(h) not in drop]
 
 
-def read(pieces, mix, path=None):
+def read(pieces, mix, path=None, beats=None):
     """pieces: {name: mono float32 at 44.1 kHz}, mix: the drums stem the same way."""
     heard = ear.listen(pieces, mix) if path is None else None
     if heard:

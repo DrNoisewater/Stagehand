@@ -2,7 +2,7 @@
 Stagehand: writes a song's drum part from its drums stem.
 
   python stagehand_drums.py --input drums.wav --out part.json [--device auto|cpu|cuda]
-                            [--cpu-load full|half|low] [--gpu-load full|gentle]
+                            [--beats beats.json] [--cpu-load full|half|low] [--gpu-load full|gentle]
   python stagehand_drums.py --prefetch        (downloads the drum splitter and stops)
 
 The kit is split into kick, snare, toms, hi-hat, ride and crash (DrumSep MDX23C by aufr33 and jarredou,
@@ -151,7 +151,11 @@ def write_part(args):
         gentle=lambda: args.gpu_load == "gentle" or os.path.exists(easy), progress=progress, on_gpu_error=gpu_failed,
     )
     S.emit("status", message="Writing down the hits")
-    notes = reader.read(pieces, wav.mean(0).numpy())
+    beats = None
+    if args.beats and os.path.exists(args.beats):
+        with open(args.beats, encoding="utf-8") as f:
+            beats = json.load(f)
+    notes = reader.read(pieces, wav.mean(0).numpy(), beats=beats)
     part = {"rev": reader.rules()[2], "seconds": round(seconds, 2), "notes": notes}
     with open(args.out + ".part", "w", encoding="utf-8") as f:
         json.dump(part, f, separators=(",", ":"))
@@ -165,6 +169,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--input")
     ap.add_argument("--out")
+    ap.add_argument("--beats")  # the song's beats: a json list of [seconds, 1 for a bar's first]
     ap.add_argument("--device", default="auto", choices=["auto", "cpu", "cuda"])
     ap.add_argument("--cpu-load", dest="cpu_load", default="full", choices=["full", "half", "low"])
     ap.add_argument("--gpu-load", dest="gpu_load", default="full", choices=["full", "gentle"])
