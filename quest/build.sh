@@ -15,6 +15,12 @@ if [ "$(git -C "$kit" rev-parse HEAD 2>/dev/null || true)" != "$commit" ] || [ !
   git -C "$kit" fetch -q --depth 1 https://github.com/Srile/webxr-to-native.git "$commit"
   git -C "$kit" checkout -q FETCH_HEAD
 fi
+# the machine's own Java 17, where GitHub's has it: the toolkit then doesn't download one (its address started refusing
+# GitHub's machines on 2026-12-24)
+if [ -n "${JAVA_HOME_17_X64:-}" ] && [ -x "$JAVA_HOME_17_X64/bin/javac" ] && [ ! -e "$kit/tools/sdk/jdk" ]; then
+  mkdir -p "$kit/tools/sdk"
+  ln -s "$JAVA_HOME_17_X64" "$kit/tools/sdk/jdk"
+fi
 (cd "$kit" && npm ci --no-audit --no-fund && bash tools/setup.sh)
 
 node "$here/stage.js"
