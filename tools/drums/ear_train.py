@@ -89,9 +89,7 @@ def teach(songs, seed=0):
         m.train()
         for _ in range(steps):
             x, y, k = map(torch.stack, zip(*(clip(songs[i], R) for i in R.choice(len(songs), BATCH, p=much / much.sum()))))
-            with torch.autocast("cpu", dtype=torch.bfloat16):
-                p = m(x)
-            p = p.float()
+            p = m(x)  # (in full precision: with bfloat16 the processor gets some of the corrections wrong, a thousand times over)
             far = ((torch.sigmoid(p) - y).abs() ** 0.5).detach()  # what it already knows counts less
             loss = (F.binary_cross_entropy_with_logits(p, y, reduction="none") * (1 + (4 * WEIGHT - 1) * y) * far * k).mean()
             op.zero_grad()
