@@ -1,0 +1,2 @@
+const { Psarc } = require('../../../src/main/core/psarc.js'); const { readSongs, readAudio } = require('../../../src/main/core/rocksmith.js'); const fs = require('fs');
+(async () => { for (const [f, out] of [process.argv.slice(2, 4), process.argv.slice(4, 6)]) { const p = await Psarc.open(f); const s = (await readSongs(p))[0]; const a = s.audioEntry || (s.audio && s.audio.entry) || s.audio; console.log(s.title, s.artist, s.duration || s.length, a, Object.keys(s).join(',').slice(0, 400)); fs.writeFileSync(out + '.wem', await readAudio(p, a)); await p.close?.(); } })();
