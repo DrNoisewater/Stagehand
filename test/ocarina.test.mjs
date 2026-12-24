@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CHART, HOLES, LOW, HIGH, covered, change, tellChange, keyFrom, KeyFinder, hearTone, NoteEar, QuickEar, Waiter, Performance, tuneFrom, starsFor, EAR_LAG, ClockMatch, soundOf } from '../src/renderer/js/ocarina.js';
+import { Finger, Knocks, pulled, LAND, HEARD } from '../src/renderer/js/ocarina-moves.js';
 import { SONGS, songById, recognise, wholeSong } from '../src/renderer/js/ocarina-songs.js';
 
 const SR = 48000;
@@ -222,4 +223,51 @@ test('the clocks: late messages don’t move a note, and a hiccup in the sound i
   }
   assert.ok(worst < 0.01, `off by ${worst}`);
   assert.ok(after < 0.01, `still off by ${after}`);
+});
+test('the fingers: every cover and lift ends where it should, in time, also when it changes its mind halfway', () => {
+  for (const f of 'TIMRP') {
+    const x = new Finger(f);
+    assert.equal(x.go(1), true);
+    assert.equal(x.go(1), false);
+    const run = (ms) => {
+      let top = -9;
+      let low = 9;
+      for (let t = 0; t < ms; t += 4) {
+        x.step(0.004);
+        top = Math.max(top, x.root);
+        low = Math.min(low, x.root);
+      }
+      return [low, top];
+    };
+    run(600);
+    assert.deepEqual([x.root, x.mid, x.end, x.press].map((v) => +v.toFixed(3)), [1, 1, 1, 0]);
+    x.go(0);
+    const [low] = run(LAND * x.pace + 4);
+    assert.ok(Math.abs(x.root) < 0.03, `${f} is down when its note starts: ${x.root}`);
+    assert.ok(low > -0.03, 'not into the clay');
+    run(40);
+    assert.ok(x.press > 0.9, 'and presses');
+    // heard: it was already on its way
+    x.go(1);
+    run(30);
+    const at = x.root;
+    x.go(0, HEARD);
+    x.step(0.004);
+    assert.ok(Math.abs(x.root - at) < 0.75);
+    const [, top] = run(500);
+    assert.ok(top <= at + 0.01);
+    assert.equal(+x.root.toFixed(3), 0);
+    assert.equal(x.moving, false);
+  }
+  // the ring finger brings the little one along, and it all dies away
+  const hand = Object.fromEntries([...'TIMRP'].map((f) => [f, new Finger(f)]));
+  hand.R.go(1);
+  hand.R.step(0.1);
+  assert.ok(pulled(hand, 'P') > 0.02 && pulled(hand, 'P') < 0.2 && pulled(hand, 'I') === 0);
+  const k = new Knocks();
+  k.add({ x: 1, z: 1, up: 1, wait: 20 });
+  assert.equal(k.step(0.01).x, 0);
+  assert.ok(k.step(0.03).x > 0.1);
+  for (let i = 0; i < 80; i++) k.step(0.01);
+  assert.equal(k.list.length, 0);
 });

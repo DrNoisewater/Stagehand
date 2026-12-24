@@ -164,22 +164,22 @@ for sid,fn,gain,_ in SK:
     dk=np.clip(1-base.mean()/.3,0,1)
     mott=noise(P,1.6,700,3); mot2=noise(P,.35,705,3); 
     r=np.clip(red,0,1.3)
-    c=c*(1+.10*mott[:,None]*np.array([.6,1,1.05])+.07*mot2[:,None]*np.array([.5,1,1.1]))
-    c=c*(1-r[:,None]*np.array([.02,.30,.27])*(1-.5*dk)) # blood close under the skin
+    c=c*(1+.15*mott[:,None]*np.array([.45,1,1.1])+.11*mot2[:,None]*np.array([.35,1,1.1]))
+    c=c*(1-r[:,None]*np.array([.03,.38,.33])*(1-.5*dk)) # blood close under the skin
     yel=ss(.1,.6,ow)*dors*(1-np.clip(r,0,1)); c=c*(1+yel[:,None]*np.array([.03,.03,-.06]))
-    c=c*(1-vein[:,None]*np.array([.13,.05,.02])*(1-.55*dk))
+    c=c*(1-vein[:,None]*np.array([.21,.085,.05])*(1-.55*dk))
     cc=np.clip(cre,0,1.2); c=c*(1-cc[:,None]*np.array([.15,.24,.25])*(1-.2*dk))
     c=c*(1-(g1*k1)[:,None]*np.array([.03,.05,.055])-(g2[:,None])*np.array([.018,.03,.034]))
     cv=cav[ys,xs]; c=c*(1+np.clip(cv*16,-.16,.12)[:,None])
     # freckles
     fr=np.random.default_rng(9); pk=fr.integers(0,len(P),260); keep=(Nn[pk,1]>.3)&(e[pk]>3); pk=pk[keep]; dd,i=cKDTree(P[pk]).query(P,workers=-1); sz=fr.uniform(.018,.06,len(pk))[i]; st=fr.uniform(.12,.5,len(pk))[i]; q=(1-ss(.6,1.15,dd/sz+.15*noise(P,.03,740)))*st; c=c*(1-q[:,None]*np.array([.42,.6,.72]))
     # nails: pink bed, pale moon, the free edge
-    bed=np.array([.66,.335,.275]) if sid!='dark' else np.array([.42,.235,.185]); 
+    bed=np.array([.60,.285,.235]) if sid!='dark' else np.array([.42,.235,.185]); 
     bedc=bed*(1+.05*noise(np.stack([na*5,0*na,0*na],1),.1,601,2)[:,None])*(1-.16*(np.abs(na)**3)[:,None])*(1+.10*ss(-.2,.5,nbb)[:,None])
-    moon=1-ss(.0,.16,nbb+.84-.26*(1-np.clip(na/.62,-1,1)**2)**.5+.0*na); moon=np.where(nbb<-.2,moon,0)*(own!=4)*(1 if sid!='dark' else .6)
-    bedc=bedc*(1-.42*moon[:,None])+np.array([.80,.60,.53])*(.42*moon[:,None])
-    edge=ss(.70,.80,nbb-.10*na**2+.02*noise(P,.1,610)); bedc=bedc*(1-.82*edge[:,None])+np.array([.80,.69,.57])*(.82*edge[:,None])
-    line=np.exp(-((nbb-.10*na**2-.70)/.035)**2); bedc*=1-.12*line[:,None]
+    moon=1-ss(.0,.16,nbb+.93-.26*(1-np.clip(na/.62,-1,1)**2)**.5+.0*na); moon=np.where(nbb<-.2,moon,0)*(own!=4)*(1 if sid!='dark' else .6)
+    bedc=bedc*(1-.24*moon[:,None])+np.array([.74,.52,.45])*(.24*moon[:,None])
+    edge=ss(.83,.90,nbb-.10*na**2+.02*noise(P,.1,610)); bedc=bedc*(1-.62*edge[:,None])+np.array([.74,.60,.48])*(.62*edge[:,None])
+    line=np.exp(-((nbb-.10*na**2-.83)/.035)**2); bedc*=1-.12*line[:,None]
     c=c*(1-nk[:,None])+bedc*nk[:,None]
     c=c*(1-fold[:,None]*np.array([.04,.18,.16]))
     O=np.zeros((H,W,3),'f4'); O[:]=base*.9; O[ys,xs]=c

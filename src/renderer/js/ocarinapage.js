@@ -18,6 +18,8 @@ import { change, tellChange, soundOf, noteName, noteTell, KEYS, keyOf, KeyFinder
 import { SONGS, SHELVES, BUTTON_AT, songById, wholeSong, recognise } from './ocarina-songs.js';
 import { createOcarinaStage, GLAZES, SKINS } from './ocarina-stage.js';
 import { createMusicBar } from './ocarina-bar.js';
+import { createAir } from './ocarina-air.js';
+import { LAND } from './ocarina-moves.js';
 
 const root = document.getElementById('page-ocarina');
 const KEY = 'stagehand.ocarina';
@@ -840,7 +842,10 @@ function demoFrame(r, t) {
   }
   r.i = i;
   const n = note ? note.n : r.notes[0].n;
-  showHands({ fingers: sounding || !note ? n : null, want: n, mode: 'demo', breath: 0, ok: !!sounding });
+  // the fingers go just before the note, so they're down as it starts, and stay where they are in between
+  const next = r.notes[i + 1];
+  const early = next && next.t * r.spb - at < LAND / 1000 ? next.n : n;
+  showHands({ fingers: early, want: early, mode: 'demo', breath: 0, ok: !!sounding && early === n });
   paintCue(n, null, null, 'Watch and listen');
 }
 function timeFrame(r, t) {
@@ -874,194 +879,6 @@ function timeFrame(r, t) {
   r.prev = i > 0 ? p.notes[i - 1].n : null;
   if (!ocarinaEar.on) paint(null);
   if (p.done && at > p.secs + 0.4) finishTime(r);
-}
-
-// ------------------------------------------------------------- the air --
-/** What's in the air around the ocarina: one quiet canvas, 30 times a second. */
-function createAir(canvas) {
-  const g = canvas.getContext('2d');
-  let kind = 'stars';
-  let colour = '#5cc8ff';
-  let base = ['stars', '#5cc8ff'];
-  let until = 0;
-  let parts = [];
-  let timer = 0;
-  let lively = 0;
-  let flash = 0;
-  let W = 0;
-  let H = 0;
-  const R = (a, b) => a + Math.random() * (b - a);
-  // how many of them, for a middle-sized stage
-  const COUNT = { stars: 110, meadow: 60, forest: 40, sun: 40, time: 30, rain: 150, fire: 90, water: 50, shadow: 22, sand: 180, light: 70, moon: 80, wind: 45 };
-  const make = () => ({ x: R(0, 1), y: R(0, 1), s: R(0.3, 1), p: R(0, 6.3), v: R(0.5, 1.5) });
-  const seed = () => {
-    const n = Math.round(COUNT[kind] * Math.min(1.8, Math.max(0.6, (W * H) / 500000)));
-    parts = Array.from({ length: n || COUNT[kind] }, make);
-  };
-  const dot = (x, y, r, fill, a) => {
-    g.globalAlpha = a;
-    g.fillStyle = fill;
-    g.beginPath();
-    g.arc(x, y, r, 0, 6.3);
-    g.fill();
-  };
-  const glow = (x, y, r, fill, a) => {
-    dot(x, y, r * 3, fill, a * 0.18);
-    dot(x, y, r, fill, a);
-  };
-  function draw(t, dt) {
-    if (canvas.clientWidth !== W || canvas.clientHeight !== H) {
-      W = canvas.width = canvas.clientWidth;
-      H = canvas.height = canvas.clientHeight;
-      seed();
-    }
-    if (!W || !H) return;
-    if (until && t > until) {
-      until = 0;
-      set(...base);
-    }
-    g.globalAlpha = 1;
-    g.clearRect(0, 0, W, H);
-    const boost = 1 + lively * 1.6;
-    const move = calm() ? 0 : dt * boost;
-    lively = Math.max(0, lively - dt / 3);
-    if (kind === 'sun') {
-      for (let i = 0; i < 9; i++) {
-        const a = 0.25 + i * 0.3 + Math.sin(t * 0.1 + i) * 0.05;
-        g.globalAlpha = 0.05 + lively * 0.06;
-        g.fillStyle = colour;
-        g.beginPath();
-        g.moveTo(W * 0.5, -40);
-        g.lineTo(W * 0.5 + Math.cos(a) * W * 1.4, -40 + Math.sin(a) * W * 1.4);
-        g.lineTo(W * 0.5 + Math.cos(a + 0.11) * W * 1.4, -40 + Math.sin(a + 0.11) * W * 1.4);
-        g.fill();
-      }
-    }
-    if (kind === 'moon') {
-      glow(W * 0.82, H * 0.3, 30, '#f4f1dc', 0.85 + lively * 0.15);
-      dot(W * 0.82 - 12, H * 0.3 - 8, 26, '#0b1020', 0.92);
-    }
-    if (kind === 'time') {
-      g.strokeStyle = colour;
-      g.lineWidth = 2;
-      for (let i = 0; i < 5; i++) {
-        const k = (i / 5 + t * 0.04 * (calm() ? 0 : boost)) % 1;
-        g.globalAlpha = (1 - k) * (0.3 + lively * 0.3);
-        g.beginPath();
-        g.ellipse(W / 2, H / 2, k * W * 0.6, k * H * 0.6, 0, 0, 6.3);
-        g.stroke();
-      }
-    }
-    for (const q of parts) {
-      const x = q.x * W;
-      const y = q.y * H;
-      const tw = 0.5 + 0.5 * Math.sin(t * q.v * 2 + q.p);
-      if (kind === 'stars' || kind === 'moon' || kind === 'time') {
-        q.x = (q.x + move * 0.004 * q.s) % 1;
-        dot(x, y, q.s * 1.5, '#fff', (0.15 + 0.55 * tw) * q.s + lively * 0.2);
-      } else if (kind === 'meadow' || kind === 'light') {
-        q.y = (q.y - move * 0.018 * q.v + 1) % 1;
-        q.x = (q.x + Math.sin(t * 0.6 + q.p) * move * 0.02 + 1) % 1;
-        glow(x, y, q.s * 2.4, kind === 'meadow' ? '#f6e58d' : colour, 0.25 + 0.45 * tw);
-      } else if (kind === 'forest' || kind === 'sun') {
-        q.x = (q.x + Math.sin(t * q.v * 0.7 + q.p) * move * 0.03 + 1) % 1;
-        q.y = (q.y + Math.cos(t * q.v * 0.5 + q.p) * move * 0.025 + 1) % 1;
-        glow(x, y, q.s * 2.2, kind === 'forest' ? '#c9ff7a' : colour, tw * tw * 0.85);
-      } else if (kind === 'rain') {
-        q.y = (q.y + move * 0.9 * q.v) % 1;
-        g.globalAlpha = 0.2 + q.s * 0.3;
-        g.strokeStyle = '#a9c8ee';
-        g.lineWidth = 1.2;
-        g.beginPath();
-        g.moveTo(x, y);
-        g.lineTo(x - 3, y + 14 * q.s + 6);
-        g.stroke();
-      } else if (kind === 'fire') {
-        q.y -= move * 0.11 * q.v;
-        q.x += Math.sin(t * 2 + q.p) * move * 0.015;
-        if (q.y < 0) Object.assign(q, make(), { y: 1 });
-        glow(x, y, q.s * 2, tw > 0.5 ? '#ffb347' : '#ff5a36', q.y * 0.9);
-      } else if (kind === 'water') {
-        q.y -= move * 0.05 * q.v;
-        if (q.y < 0) Object.assign(q, make(), { y: 1 });
-        g.globalAlpha = 0.18 + 0.3 * tw;
-        g.strokeStyle = '#9fe8ff';
-        g.lineWidth = 1.2;
-        g.beginPath();
-        g.arc(x + Math.sin(t + q.p) * 6, y, 2 + q.s * 7, 0, 6.3);
-        g.stroke();
-      } else if (kind === 'shadow') {
-        q.x = (q.x + move * 0.012 * q.v) % 1.2;
-        const rr = 50 + q.s * 90;
-        const mist = g.createRadialGradient(x - rr, y, 0, x - rr, y, rr);
-        mist.addColorStop(0, colour);
-        mist.addColorStop(1, 'transparent');
-        g.globalAlpha = 0.07 + 0.06 * tw + lively * 0.06;
-        g.fillStyle = mist;
-        g.fillRect(x - rr * 2, y - rr, rr * 2, rr * 2);
-      } else if (kind === 'sand') {
-        q.x = (q.x + move * 0.22 * q.v) % 1;
-        q.y = (q.y + Math.sin(t * 2 + q.p) * move * 0.02 + 1) % 1;
-        dot(x, y, q.s * 1.5, '#e9c184', 0.2 + 0.4 * q.s);
-      } else if (kind === 'wind') {
-        q.x = (q.x + move * 0.35 * q.v) % 1;
-        g.globalAlpha = 0.08 + 0.2 * tw;
-        g.strokeStyle = '#d6f4ff';
-        g.lineWidth = 1.4;
-        g.beginPath();
-        g.moveTo(x, y);
-        g.quadraticCurveTo(x + 30, y - 6 * q.s, x + 50 + q.s * 60, y);
-        g.stroke();
-      }
-    }
-    if (kind === 'water') {
-      g.strokeStyle = '#bff2ff';
-      g.lineWidth = 2;
-      for (let i = 0; i < 4; i++) {
-        g.globalAlpha = 0.07;
-        g.beginPath();
-        for (let x = 0; x <= W; x += 24) g.lineTo(x, H * (0.08 + i * 0.07) + Math.sin(x / 60 + t * (calm() ? 0 : 1) + i * 2) * 9);
-        g.stroke();
-      }
-    }
-    // lightning, rarely and softly
-    if (kind === 'rain' && !calm()) {
-      if (Math.random() < dt / (lively ? 2 : 11)) flash = 1;
-      if (flash > 0) {
-        g.globalAlpha = flash * 0.13;
-        g.fillStyle = '#dbe8ff';
-        g.fillRect(0, 0, W, H);
-        flash = Math.max(0, flash - dt * 3);
-      }
-    }
-    g.globalAlpha = 1;
-  }
-  function set(k, c) {
-    kind = COUNT[k] ? k : 'stars';
-    colour = c;
-    canvas.dataset.mood = kind;
-    if (W) seed();
-  }
-  return {
-    /** secs: only for a while, then back to what it was. */
-    mood(k, c, secs = 0) {
-      if (secs) until = now() + secs;
-      else {
-        base = [k, c];
-        until = 0;
-      }
-      set(k, c);
-    },
-    cheer: () => (lively = calm() ? 0.3 : 1.4),
-    nudge: () => (lively = Math.min(0.5, lively + 0.2)),
-    start() {
-      if (!timer) timer = setInterval(() => !document.hidden && draw(now(), 1 / 30), 33);
-    },
-    stop() {
-      clearInterval(timer);
-      timer = 0;
-    },
-  };
 }
 
 // ------------------------------------------------------------- in and out --

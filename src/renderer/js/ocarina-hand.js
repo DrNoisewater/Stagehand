@@ -8,6 +8,7 @@
  * pore worked out on this hand (art/ocarina/, LICENSE.txt there). One hand is stored; the right is its mirror.
  */
 import * as THREE from '../vendor/three/three.module.min.js';
+import { TOUCH, TOUCH_AT } from './ocarina-clay.js';
 
 const D = Math.PI / 180;
 export const FINGERS = ['T', 'I', 'M', 'R', 'P'];
@@ -55,12 +56,13 @@ const texture = (name, srgb) =>
  * Skin. Light goes into it and comes out redder a little further on: so the red follows the hand's broad shape, the blue
  * every pore, and shadows end in a warm edge. Folds over a joint smooth out as it bends, and a pressed fingertip goes pale.
  */
-function skinMaterial(map, relief, u) {
+function skinMaterial(map, relief, u, touch) {
   const m = new THREE.MeshPhysicalMaterial({ map, normalMap: relief, roughness: 1, metalness: 0, ior: 1.42, envMapIntensity: 0.8 });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, u);
+    Object.assign(s.uniforms, u, touch);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 extra;\nattribute float pad;\nuniform float uPress[5];\nvarying vec4 vExtra;\nvarying float vPress;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 extra;\nattribute float pad;\nuniform float uPress[5];\nvarying vec4 vExtra;\nvarying float vPress;\nvarying vec3 vAt;')
+      .replace('#include <project_vertex>', `#include <project_vertex>${TOUCH_AT}`)
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
@@ -72,7 +74,7 @@ vPress = pr * abs(pad);
 transformed -= objectNormal * 0.11 * pr * max(pad, 0.0); // the pad gives a little against the clay`
       );
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec4 uLight[5];\nuniform float uBend[5];\nvarying vec4 vExtra;\nvarying float vPress;\nvec3 skinN;')
+      .replace('#include <common>', `#include <common>${TOUCH}\nuniform float uHand;\nuniform vec4 uLight[5];\nuniform float uBend[5];\nvarying vec4 vExtra;\nvarying float vPress;\nvec3 skinN;`)
       .replace(
         '#include <lights_physical_pars_fragment>',
         THREE.ShaderChunk.lights_physical_pars_fragment.replace(
@@ -102,6 +104,21 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.45, 0
   normal = normalize(tbn * mapN);
 }`
       )
+      // the shade between the fingers and against the clay (redder, as light goes through skin), and the glaze's colour on it
+      .replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
+{
+  vec3 wn = inverseTransformDirection(skinN, viewMatrix);
+  float open = byFingers(vAt, wn, (fi + int(uHand + 0.5)) * 3, (fi + int(uHand + 0.5)) * 3 + 3);
+  float by = byClay(vAt, wn);
+  vec3 shade = pow(vec3(max(open, 0.02)), vec3(0.7, 1.05, 1.15));
+  reflectedLight.indirectDiffuse *= shade * (1.0 - 0.8 * by);
+  reflectedLight.indirectDiffuse += material.diffuseColor * uGlaze * by * 0.22 * open;
+  reflectedLight.directDiffuse *= mix(vec3(1.0), shade, 0.4);
+  reflectedLight.indirectSpecular *= open * (1.0 - 0.7 * by);
+}`
+      )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
@@ -114,7 +131,7 @@ for (int i = 0; i < 5; i++) if (i == fi) { vec4 L = uLight[i]; float on = smooth
 }
 
 /** One hand, held as `pose` says (HANDS.left or .right). */
-export async function buildHand(side, { pose, scale, skin = 'warm' }) {
+export async function buildHand(side, { pose, scale, skin = 'warm', touch }) {
   const [{ head, arrays: A }, map, relief] = await Promise.all([loadModel(), texture(`skin-${skin}.webp`, true), texture('skin-relief.jpg')]);
   const flip = side === 'right' ? -1 : 1;
   const n = A.uv.length / 2;
@@ -170,8 +187,8 @@ export async function buildHand(side, { pose, scale, skin = 'warm' }) {
     if (parent[x]) bones[parent[x]].add(bones[x]);
   }
   const tipAt = Object.fromEntries(FINGERS.map((f) => [f, new THREE.Vector3().setFromMatrixPosition(rest[`${f}3`].clone().invert().multiply(rest[`${f}4`]))]));
-  const u = { uLight: { value: FINGERS.map(() => new THREE.Vector4(0, 0, 0, 0)) }, uBend: { value: [0, 0, 0, 0, 0] }, uPress: { value: [0, 0, 0, 0, 0] } };
-  const mesh = new THREE.SkinnedMesh(g, skinMaterial(map, relief, u));
+  const u = { uLight: { value: FINGERS.map(() => new THREE.Vector4(0, 0, 0, 0)) }, uBend: { value: [0, 0, 0, 0, 0] }, uPress: { value: [0, 0, 0, 0, 0] }, uHand: { value: side === 'right' ? 5 : 0 } };
+  const mesh = new THREE.SkinnedMesh(g, skinMaterial(map, relief, u, touch));
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
   const root = new THREE.Group();
@@ -207,7 +224,7 @@ export async function buildHand(side, { pose, scale, skin = 'warm' }) {
       wrist.position.copy(at);
       wrist.position.y += up;
     },
-    /** The palm closes a little on the little finger's side as it reaches. */
+    /** The palm closes a little on the little finger's side (below 0: opens, as that finger lifts). */
     cup(k) {
       turn('R0', -2.2 * k, 0);
       turn('P0', -4.5 * k, 0);

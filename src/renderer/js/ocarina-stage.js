@@ -15,126 +15,25 @@ import { covered, CHART, HOLES } from './ocarina.js';
 import { HOLE_AT, MOUTH, LEFT, RIGHT, halfDepth, halfHeight, middle, faceY, faceNormal } from './ocarina-shape.js';
 import { HANDS } from './ocarina-hands.js';
 import { buildHand, FINGERS, SKINS } from './ocarina-hand.js';
+import { sleeve } from './ocarina-sleeve.js';
+import { Finger, Knocks, pulled, LAND, HEARD } from './ocarina-moves.js';
+import { makeTouch, paintGlaze, clayMaterial, holeMaterial } from './ocarina-clay.js';
 export { SKINS };
 
 const D = Math.PI / 180;
 /** The clay: id, name, the swatch, and how it's glazed. */
 export const GLAZES = [
-  ['blue', 'Lake blue', '#2c6fd6', { base: '#3f86ee', deep: '#123a94', light: '#a9d0ff', trim: '#d9b45a' }],
-  ['clay', 'Bare clay', '#b8693f', { base: '#b0633b', deep: '#5f2c16', light: '#e2a073', trim: '#3c2012', matt: true }],
+  ['blue', 'Lake blue', '#2c6fd6', { base: '#2a63c6', deep: '#0b2569', light: '#7db0f4', trim: '#d9b45a', crack: '#0b2766' }],
+  ['clay', 'Bare clay', '#b8693f', { base: '#b0633b', deep: '#5f2c16', light: '#e2a073', trim: '#3c2012', bare: '#8f4f2d', matt: true }],
   ['forest', 'Forest green', '#2f8a52', { base: '#33955f', deep: '#114a30', light: '#7fd6a0', trim: '#e2c476' }],
   ['night', 'Midnight', '#2a2c45', { base: '#3a3e63', deep: '#12142a', light: '#7f86c9', trim: '#b9c4e6' }],
-  ['bone', 'Bone white', '#e8dfc9', { base: '#ded3b8', deep: '#94835f', light: '#fffaf0', trim: '#2c5f9e' }],
+  ['bone', 'Bone white', '#e8dfc9', { base: '#ded3b8', deep: '#94835f', light: '#fffaf0', trim: '#2c5f9e', crack: '#6b5532' }],
 ];
 const glazeOf = (id) => (GLAZES.find((g) => g[0] === id) || GLAZES[0])[3];
-
-/** A linen sleeve with a leather cuff, from the wrist off towards you. */
-function sleeve(P) {
-  const g = new THREE.Group();
-  g.position.fromArray(P.wrist.p);
-  g.quaternion.fromArray(P.wrist.q);
-  const cloth = new THREE.MeshStandardMaterial({ color: '#3d5b43', roughness: 0.95, side: THREE.DoubleSide, envMapIntensity: 0.4 });
-  const leather = new THREE.MeshStandardMaterial({ color: '#5b3620', roughness: 0.6, side: THREE.DoubleSide, envMapIntensity: 0.6 });
-  const stitch = new THREE.MeshStandardMaterial({ color: '#d8b67c', roughness: 0.7 });
-  const tube = (rings, mat) => {
-    const n = 40;
-    const p = [];
-    const idx = [];
-    rings.forEach(([z, rx, ry, wob = 0], j) => {
-      for (let i = 0; i <= n; i++) {
-        const a = (i / n) * Math.PI * 2;
-        const k = 1 + wob * (Math.sin(a * 3 + j * 1.7) * 0.6 + Math.sin(a * 7 + j * 2.9) * 0.4);
-        p.push(Math.cos(a) * rx * k, Math.sin(a) * ry * k, z);
-      }
-      if (j) for (let i = 0; i < n; i++) {
-        const a = (j - 1) * (n + 1) + i;
-        idx.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1);
-      }
-    });
-    const b = new THREE.BufferGeometry();
-    b.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-    b.setIndex(idx);
-    b.computeVertexNormals();
-    const m = new THREE.Mesh(b, mat);
-    m.castShadow = m.receiveShadow = true;
-    return m;
-  };
-  g.add(tube([[-0.6, 3.15, 2.2], [-0.72, 3.35, 2.4], [-0.6, 3.5, 2.55], [0.6, 3.55, 2.65], [3.6, 3.9, 3.1], [4.6, 4.0, 3.2], [4.75, 3.85, 3.05]], leather));
-  const rings = [];
-  for (let i = 0; i <= 26; i++) rings.push([4.2 + i * 1.1, 4.2 + i * 0.07 + Math.sin(i * 1.9) * 0.09, 3.4 + i * 0.07 + Math.sin(i * 1.4) * 0.09, 0.02]);
-  g.add(tube(rings, cloth));
-  const dot = new THREE.SphereGeometry(0.07, 8, 6);
-  const dots = new THREE.InstancedMesh(dot, stitch, 88);
-  const m = new THREE.Matrix4();
-  for (let i = 0; i < 88; i++) {
-    const a = ((i % 44) / 44) * Math.PI * 2;
-    const far = i >= 44;
-    m.compose(new THREE.Vector3(Math.cos(a) * (far ? 3.93 : 3.56), Math.sin(a) * (far ? 3.14 : 2.66), far ? 4.1 : 0.1), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), a + Math.PI / 2), new THREE.Vector3(2.2, 0.7, 1));
-    dots.setMatrixAt(i, m);
-  }
-  g.add(dots);
-  return g;
-}
 
 // ----------------------------------------------------------- the ocarina --
 const W = 2048;
 const H = 1024;
-/** The glaze, painted: x along the body, y once round it (the face with the holes in the middle of the top half). */
-function paintGlaze(cv, gl) {
-  const x = cv.getContext('2d');
-  const at = (cm) => ((cm - LEFT) / (RIGHT - LEFT)) * W;
-  x.globalAlpha = 1;
-  x.fillStyle = gl.base;
-  x.fillRect(0, 0, W, H);
-  // the glaze runs thin (darker) towards both ends and pools light on the shoulders
-  let gr = x.createLinearGradient(0, 0, W, 0);
-  gr.addColorStop(0, gl.deep);
-  gr.addColorStop(0.16, `${gl.deep}00`);
-  gr.addColorStop(0.72, `${gl.deep}00`);
-  gr.addColorStop(1, gl.deep);
-  x.fillStyle = gr;
-  x.fillRect(0, 0, W, H);
-  let s = 11;
-  const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 260; i++) {
-    const px = r() * W;
-    const py = r() * H;
-    const rad = 30 + r() * 150;
-    gr = x.createRadialGradient(px, py, 0, px, py, rad);
-    const c = r() < 0.5 ? gl.light : gl.deep;
-    gr.addColorStop(0, `${c}1e`);
-    gr.addColorStop(1, `${c}00`);
-    x.fillStyle = gr;
-    x.fillRect(px - rad, py - rad, rad * 2, rad * 2);
-  }
-  for (let i = 0; i < 2600; i++) {
-    x.fillStyle = r() < 0.6 ? `${gl.deep}66` : `${gl.light}55`;
-    x.beginPath();
-    x.arc(r() * W, r() * H, 0.6 + r() * 1.6, 0, 7);
-    x.fill();
-  }
-  // bands of trim at both ends, with a running wave between two lines
-  x.strokeStyle = gl.trim;
-  x.fillStyle = gl.trim;
-  const line = (cm, w) => {
-    x.lineWidth = w;
-    x.beginPath();
-    x.moveTo(at(cm), 0);
-    x.lineTo(at(cm), H);
-    x.stroke();
-  };
-  line(7.75, 10);
-  line(8.1, 4);
-  line(-7.45, 5);
-  const wave = (cm, amp, n) => {
-    x.lineWidth = 5;
-    x.beginPath();
-    for (let y = 0; y <= H; y += 4) x.lineTo(at(cm) + Math.sin((y / H) * Math.PI * 2 * n) * amp, y);
-    x.stroke();
-  };
-  wave(-7.75, 12, 18);
-}
-
 function bodyShape() {
   const nx = 110;
   const na = 88;
@@ -178,7 +77,9 @@ const ease = (t) => t * t * (3 - 2 * t);
 /** The mouthpiece's cross-section at t (0 in the body, 1 at your lips): centre, half-width, half-height. */
 const beak = (t) => {
   const k = ease(Math.min(1, t * 1.05));
-  return { z: MOUTH.z0 + (MOUTH.z1 - MOUTH.z0) * t, y: MOUTH.y0 + (MOUTH.y1 - MOUTH.y0) * k, w: MOUTH.w0 + (MOUTH.w1 - MOUTH.w0) * k, h: MOUTH.h0 + (MOUTH.h1 - MOUTH.h0) * k };
+  // smoothed into the body by a thumb while the clay was wet: it widens where they meet
+  const f = Math.exp(-((t / 0.17) ** 2));
+  return { z: MOUTH.z0 + (MOUTH.z1 - MOUTH.z0) * t, y: MOUTH.y0 + (MOUTH.y1 - MOUTH.y0) * k, w: MOUTH.w0 + (MOUTH.w1 - MOUTH.w0) * k + 1.1 * f, h: MOUTH.h0 + (MOUTH.h1 - MOUTH.h0) * k + 0.44 * f };
 };
 function mouthShape() {
   const nt = 40;
@@ -193,7 +94,7 @@ function mouthShape() {
       const s = Math.sin(a);
       const e = 2 / 2.7; // a little squarer than an ellipse
       p.push(MOUTH.x + Math.sign(c) * Math.pow(Math.abs(c), e) * w, y + Math.sign(s) * Math.pow(Math.abs(s), e) * h, z);
-      uv.push(0.3 + 0.12 * t, k / na);
+      uv.push(t, k / na);
     }
   };
   let n = 0;
@@ -252,6 +153,7 @@ function onClay(o, r0, r1, up, rings = 3) {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
+  g.userData = { X, Z };
   return g;
 }
 
@@ -330,7 +232,8 @@ export function createOcarinaStage(host) {
     room.add(m);
   };
   room.background = new THREE.Color('#0c0f16');
-  panel('#fff1de', 9, 7, 4, -7, 9, 3);
+  // (a window of six panes: it's what the glaze mirrors)
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) panel('#fff1de', 12, 2.1, 1.75, -7 + (i - 1) * 2.5 * 0.4, 9 + (i - 1) * 0.3 + (0.5 - j) * 1.2, 3 + (i - 1) * 2.4 - (0.5 - j) * 1.7);
   panel('#ffe6cb', 3, 3, 9, 11, 6, 1);
   panel('#9cc4ff', 5, 12, 2.4, 1, 6, -12);
   panel('#5f6d86', 0.8, 30, 30, 0, -9, 0);
@@ -364,8 +267,16 @@ export function createOcarinaStage(host) {
   glazeTex.colorSpace = THREE.SRGBColorSpace;
   glazeTex.anisotropy = 8;
   glazeTex.wrapT = THREE.RepeatWrapping;
-  const clay = new THREE.MeshPhysicalMaterial({ map: glazeTex, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 1 });
-  const beakClay = new THREE.MeshPhysicalMaterial({ roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.12 });
+  const felt = makeTouch();
+  const clay = clayMaterial(glazeTex, felt);
+  const beakCv = document.createElement('canvas');
+  beakCv.width = 512;
+  beakCv.height = 1024;
+  const beakTex = new THREE.CanvasTexture(beakCv);
+  beakTex.colorSpace = THREE.SRGBColorSpace;
+  beakTex.anisotropy = 8;
+  beakTex.wrapT = THREE.RepeatWrapping;
+  const beakClay = clayMaterial(beakTex, felt);
   const trim = new THREE.MeshPhysicalMaterial({ roughness: 0.32, metalness: 0.75, clearcoat: 0.4 });
   const dark = new THREE.MeshStandardMaterial({ color: '#070504', roughness: 1, envMapIntensity: 0 });
   const add = (g, m, shadow = true) => {
@@ -389,32 +300,29 @@ export function createOcarinaStage(host) {
     }
     add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 96, w, 10, true), trim);
   }
+  let soft = 1; // how strong a glow is: less on a pale glaze
+  const cuts = []; // the holes' materials
   {
     const b = beak(1);
     const slot = add(new THREE.BoxGeometry(b.w * 1.15, 0.16, 0.05), dark, false);
     slot.position.set(MOUTH.x, b.y, b.z + 0.17);
     // the window underneath, where the sound is made
-    const win = add(onClay({ x: MOUTH.x, z: 1.75, side: -1 }, 0, 0.62, 0.02), dark, false);
-    win.scale.set(1, 1, 1);
+    const w = { x: MOUTH.x, z: 1.75, side: -1, r: 0.6 };
+    const g = onClay(w, 0, 0.72, 0.015, 5);
+    cuts.push(holeMaterial(w, g.userData.X, g.userData.Z, felt, true));
+    add(g, cuts[0], false).renderOrder = 2;
   }
-  // the holes: a soft bevel, the dark inside, and a ring of light that says what to do with it
-  const holeMat = new THREE.MeshBasicMaterial({ map: dotTexture([[0, '#000'], [0.62, '#040302'], [1, '#1d130c']]), toneMapped: false });
-  const lipTex = dotTexture([[0, 'rgba(0,0,0,.9)'], [0.55, 'rgba(0,0,0,.75)'], [0.8, 'rgba(0,0,0,.28)'], [1, 'rgba(0,0,0,0)']]);
+  // the holes, and a ring of light round each that says what to do with it
   const holes = {};
-  const flatUV = (g, o, r) => {
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) g.attributes.uv.setXY(i, 0.5 + (p.getX(i) - o.x) / (2 * r), 0.5 + (p.getZ(i) - o.z) / (2 * r));
-    return g;
-  };
   const arrowTex = arrowTexture();
   for (const id of HOLES) {
     const o = HOLE_AT[id];
-    const lip = add(flatUV(onClay(o, 0, o.r * 1.3, 0.012, 5), o, o.r * 1.3), new THREE.MeshBasicMaterial({ map: lipTex, transparent: true, depthWrite: false }), false);
-    lip.renderOrder = 1;
-    const inside = add(flatUV(onClay(o, 0, o.r, 0.02, 5), o, o.r), holeMat, false);
-    inside.renderOrder = 2;
+    const g = onClay(o, 0, o.r * 1.04, 0.015, 5);
+    const m = holeMaterial(o, g.userData.X, g.userData.Z, felt);
+    cuts.push(m);
+    add(g, m, false).renderOrder = 2;
     const big = Math.max(o.r * 1.2, 0.3);
-    const ring = add(onClay(o, big + (o.r > 0.3 ? 0.36 : 0.06), big + (o.r > 0.3 ? 0.56 : 0.16), 0.035, 2), new THREE.MeshBasicMaterial({ color: OPEN, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }), false);
+    const ring = add(onClay(o, big + (o.r > 0.3 ? 0.38 : 0.06), big + (o.r > 0.3 ? 0.52 : 0.15), 0.035, 2), new THREE.MeshBasicMaterial({ color: OPEN, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }), false);
     ring.renderOrder = 3;
     const glow = add(onClay(o, big * 0.6, big + (o.r > 0.3 ? 1.05 : 0.4), 0.03, 8), new THREE.MeshBasicMaterial({ color: OPEN, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, alphaMap: ringFade() }), false);
     glow.renderOrder = 3;
@@ -424,7 +332,7 @@ export function createOcarinaStage(host) {
     arrow.scale.setScalar(1.5);
     arrow.renderOrder = 20;
     all.add(arrow);
-    holes[id] = { o, ring, glow, arrow, n: new THREE.Vector3(...n), k: 0, a: 0 };
+    holes[id] = { o, cut: m, ring, glow, arrow, n: new THREE.Vector3(...n), k: 0, a: 0 };
   }
   function ringFade() {
     if (ringFade.t) return ringFade.t;
@@ -457,18 +365,31 @@ export function createOcarinaStage(host) {
 
   // ---- hands
   const S = { fingers: null, set: null, want: null, mode: 'demo', breath: 0, ok: false };
-  const fingers = {}; // 'LI' → { hand, f, up, vel, slid, to, lit }
-  for (const id of HOLES) if (!id.startsWith('S')) fingers[id] = { id, f: id[1], up: 0.5, vel: 0, bend: 0.5, bendVel: 0, slid: 0, to: 0.45, toSlid: 0, soon: 0, lit: 0, colour: new THREE.Color() };
+  const fingers = {}; // 'LI' → { move: its animation, slid, wrong, lit, … }
+  const moves = { L: {}, R: {} };
+  for (const id of HOLES) {
+    if (id.startsWith('S')) continue;
+    const move = new Finger(id[1]);
+    fingers[id] = { id, f: id[1], move, slid: 0, toSlid: 0, lit: 0, colour: new THREE.Color() };
+    moves[id[0]][id[1]] = move;
+  }
+  const knocks = new Knocks();
+  let air = 0; // your breath in it, 0 to 1
   const lean = { L: { x: 0, v: 0 }, R: { x: 0, v: 0 } };
   let hands = null;
   let gone = false;
+  let open = false; // ready to be drawn
   let skin = 'warm';
-  const make = (side) => buildHand(side, { pose: HANDS[side], scale: HANDS.scale, skin });
+  const make = (side) => buildHand(side, { pose: HANDS[side], scale: HANDS.scale, skin, touch: felt });
   const ready = Promise.all([make('left'), make('right')]).then(([l, r]) => {
     if (gone) return;
     hands = { L: l, R: r };
     for (const [h, side] of [[l, 'left'], [r, 'right']]) h.root.add(sleeve(HANDS[side]));
     all.add(l.root, r.root);
+    // the graphics card gets it all ready before the first picture, so nothing sticks
+    return renderer.compileAsync(scene, cam).catch(() => {});
+  }).finally(() => {
+    open = true;
     wake();
   });
 
@@ -486,6 +407,8 @@ export function createOcarinaStage(host) {
   peek.innerHTML = '<span>Your thumbs, from underneath</span>';
   host.append(peek);
 
+  let sharp = 1.5; // how fine it's drawn on an ordinary screen; less when the computer can't keep up
+  let slow = 0;
   let size = [0, 0];
   let box = { x: 0, y: 0, w: 0, h: 0 };
   function fit() {
@@ -493,7 +416,7 @@ export function createOcarinaStage(host) {
     const ht = Math.max(2, host.clientHeight);
     if (size[0] === w && size[1] === ht) return;
     size = [w, ht];
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer.setPixelRatio(Math.min(2, (window.devicePixelRatio || 1) * sharp));
     renderer.setSize(w, ht, false);
     cam.aspect = w / ht;
     // both hands always fit across: step back when the window is narrow
@@ -525,15 +448,21 @@ export function createOcarinaStage(host) {
   const tmp = new THREE.Vector3();
   function frame(now) {
     raf = 0;
-    if (!on) return;
+    if (!on || !open) return;
     const quiet = now > awake;
     if (quiet && calm()) return;
     if (quiet && now - last < 45) return void (raf = requestAnimationFrame(frame));
     const dt = Math.min(0.05, (now - last) / 1000 || 0.016);
+    if (!quiet && now - last < 400) slow = slow * 0.97 + Math.min(60, now - last) * 0.03;
+    if (slow > 24 && sharp > 0.8) {
+      sharp = sharp > 1 ? 1 : 0.75;
+      slow = 0;
+      size = [0, 0];
+    }
     last = now;
     step(dt, now / 1000);
     draw();
-    raf = requestAnimationFrame(frame);
+    raf ||= requestAnimationFrame(frame); // (one only: moving the eye may have asked already)
   }
   /** A finger's spring: k is how quick it is (75: there in a twentieth of a second), d a little under 1 lets it land with a bounce. */
   const spring = (x, v, to, k, d, dt) => {
@@ -546,6 +475,7 @@ export function createOcarinaStage(host) {
     return [x, v];
   };
   const pose = [0, 0, 0, 0];
+  const LEAST = [-0.02, -0.03, -0.06, -0.3]; // how far past its hole each joint may go
   function step(dt, t) {
     for (const side of ['L', 'R']) {
       const hand = hands && hands[side];
@@ -553,28 +483,23 @@ export function createOcarinaStage(host) {
       let lifted = 0;
       for (const f of FINGERS) {
         const x = fingers[side + f];
-        // the sound comes after the finger moved: catch up by as much
-        const dd = dt + x.soon;
-        x.soon = 0;
-        // the big knuckle goes first, the finger's end follows it
-        [x.up, x.vel] = spring(x.up, x.vel, x.to, 78, x.to ? 0.82 : 1, dd);
-        [x.bend, x.bendVel] = spring(x.bend, x.bendVel, x.to, 52, 0.9, dd);
-        x.slid += (x.toSlid - x.slid) * Math.min(1, dd * 34);
-        lifted += Math.max(0, x.up);
+        const mv = x.move;
+        mv.step(dt);
+        x.slid += (x.toSlid - x.slid) * Math.min(1, dt * 34);
+        const inAir = Math.min(1, Math.max(0, mv.root));
+        lifted += inAir;
         if (!hand) continue;
-        // a finger in the air is never quite still, and hangs a little lower beside one that's pressing
+        // a finger in the air is never quite still, and comes along with the one beside it
         const c = x.id.charCodeAt(1);
-        const live = calm() ? 0 : (Math.sin(t * 1.3 + c) + 0.6 * Math.sin(t * 2.9 + c * 2.1)) * 0.022 * Math.max(0, x.up);
+        const live = calm() ? 0 : (Math.sin(t * 1.3 + c) + 0.6 * Math.sin(t * 2.9 + c * 2.1)) * 0.022 * inAir;
+        const along = pulled(moves[side], f) * (0.12 + 0.88 * inAir);
         const P = H.fingers[f];
-        const down = 1 - Math.min(1, Math.max(0, x.up));
-        for (let i = 0; i < 4; i++) {
-          const k = i < 2 ? x.up + live : x.bend + live * 0.5;
-          pose[i] = P.down[i] + (P.up[i] - P.down[i]) * Math.max(-0.03, k) + (P.slide ? (P.slide[i] - P.down[i]) * x.slid * down : 0);
-        }
+        const k = [mv.root + live + along, mv.root + live + along, mv.mid + live * 0.5 + along * 0.7, mv.end + along * 0.4];
+        for (let i = 0; i < 4; i++) pose[i] = P.down[i] + (P.up[i] - P.down[i]) * Math.max(LEAST[i], k[i]) + (P.slide ? (P.slide[i] - P.down[i]) * x.slid * (1 - inAir) : 0);
         hand.set(f, pose);
-        hand.press(f, down * down * down * (S.fingers === null && !S.set ? 0.3 : 1));
+        hand.press(f, mv.press * (S.fingers === null && !S.set ? 0.3 : 1));
         const pulse = 0.72 + 0.28 * Math.sin(t * 7);
-        const lit = x.wrong ? pulse : S.ok ? 0.2 : x === over ? 0.3 : 0;
+        const lit = x.wrong ? pulse : S.ok ? 0 : x === over ? 0.3 : 0;
         x.lit += (lit - x.lit) * Math.min(1, dt * 26);
         if (x.wrong) x.colour.copy(x.wrong === 'up' ? LIFT : DOWN);
         else if (S.ok) x.colour.copy(GOOD);
@@ -587,7 +512,7 @@ export function createOcarinaStage(host) {
       if (hand) {
         const alive = calm() ? 0 : Math.sin(t * 0.8 + (side === 'L' ? 0 : 2)) * 0.12;
         hand.sway(l.x * 0.9 + alive, 0, (side === 'L' ? 1 : -1) * l.x * 0.7);
-        hand.cup(1 - Math.min(1, Math.max(0, fingers[`${side}P`].up)));
+        hand.cup(-0.6 * Math.min(1, Math.max(0, moves[side].P.root)));
       }
     }
     for (const [id, x] of Object.entries(holes)) {
@@ -602,8 +527,9 @@ export function createOcarinaStage(host) {
       const pulse = bad ? 0.6 + 0.4 * Math.sin(t * 7) : 1;
       m.color.copy(col);
       g.color.copy(col);
-      m.opacity = x.k * (want === 'cover' || bad ? 0.95 * pulse : 0.8);
-      g.opacity = (want === 'cover' || bad ? 0.55 : 0.12) * x.k * pulse;
+      const quiet = S.ok && !bad ? 0.45 : 1; // right: step back, so you see the fingers
+      m.opacity = x.k * (want === 'cover' || bad ? 0.95 * pulse : 0.8) * quiet;
+      g.opacity = (want === 'cover' || bad ? 0.36 : 0.08) * x.k * pulse * (quiet < 1 ? 0.22 : 1) * soft;
       x.ring.visible = x.glow.visible = x.k > 0.01;
       x.a += ((bad ? 1 : 0) - x.a) * Math.min(1, dt * 30);
       x.arrow.visible = x.a > 0.02;
@@ -635,10 +561,14 @@ export function createOcarinaStage(host) {
     flash = Math.max(0, flash - dt * 1.6);
     wash.color.copy(flashCol);
     wash.intensity = flash * flash * 420;
+    // it gives a little under every pad that lands, and comes up as you breathe into it
+    const kn = knocks.step(dt);
+    const blowing = S.mode === 'live' ? (S.fingers === null && !S.set ? 0 : 0.6 + 0.4 * Math.min(1, S.breath || 0)) : S.ok ? 0.8 : 0;
+    air += (blowing - air) * Math.min(1, dt * (blowing > air ? 9 : 3.5));
     if (!calm()) {
-      all.position.y = Math.sin(t * 0.9) * 0.1;
-      all.rotation.z = Math.sin(t * 0.55) * 0.006;
-      all.rotation.x = Math.sin(t * 0.7) * 0.008;
+      all.position.y = Math.sin(t * 0.9) * 0.1 + kn.up + air * 0.16;
+      all.rotation.z = Math.sin(t * 0.55) * 0.006 + kn.z * D;
+      all.rotation.x = Math.sin(t * 0.7) * 0.008 + kn.x * D - air * 0.022;
     }
     // the eye goes round it, never through it
     const V = VIEWS[view];
@@ -653,11 +583,38 @@ export function createOcarinaStage(host) {
     look.lerp(tmp.set(...V.look), k);
     if (Math.abs(da) + Math.abs(dp) + Math.abs(dz) > 0.004) wake(200);
   }
+  /** Where the fingers are now, for the shade and the mirror (ocarina-clay.js). */
+  const THICK = [0.86, 0.76, 0.66, 0.56];
+  function feel() {
+    all.updateMatrixWorld(true);
+    felt.uBody.value.copy(all.matrixWorld).invert();
+    if (!hands) return;
+    let i = 0;
+    for (const side of ['L', 'R']) for (const f of FINGERS) {
+      const hand = hands[side];
+      const end = hand.tipOf(f, ends);
+      const fat = f === 'T' ? 1.18 : f === 'P' ? 0.86 : 1;
+      for (let k = 1; k < 4; k++) {
+        const from = felt.uA.value[i].setFromMatrixPosition(hand.bones[f + k].matrixWorld);
+        from.w = THICK[k - 1] * fat;
+        if (k > 1) felt.uB.value[i - 1].copy(from);
+        // (the last one stops inside the fingertip, not at its end)
+        else felt.uB.value[i + 2].set(end.x, end.y, end.z, THICK[3] * fat);
+        i++;
+      }
+      const last3 = felt.uB.value[i - 1];
+      const w = last3.w;
+      last3.lerp(felt.uA.value[i - 1], 0.24).w = w;
+    }
+    for (const [id, x] of Object.entries(holes)) x.cut.userData.uOpen.value = id[0] === 'S' ? 1 : 0.2 + 0.8 * Math.min(1, Math.max(0, fingers[id].move.root) * 1.4);
+  }
+  const ends = new THREE.Vector3();
   function draw() {
     fit();
     const [w, ht] = size;
     cam.position.set(look.x + Math.sin(eye.yaw) * Math.cos(eye.pitch) * eye.far, look.y + Math.sin(eye.pitch) * eye.far, look.z + Math.cos(eye.yaw) * Math.cos(eye.pitch) * eye.far);
     cam.lookAt(look);
+    feel();
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, w, ht);
     renderer.clear();
@@ -807,8 +764,14 @@ export function createOcarinaStage(host) {
     for (const x of Object.values(fingers)) {
       const down = on1 ? on1.has(x.id) : null;
       const to = down === null ? 0.45 : down ? 0 : 1;
-      if (to !== x.to && S.mode === 'live') x.soon = 0.022;
-      x.to = to;
+      // (heard: the finger was already on its way)
+      const was = x.move.root;
+      const early = S.mode === 'live' ? HEARD : 0;
+      if (x.move.go(to, early) && to === 0 && was > 0.2) {
+        const o = HOLE_AT[x.id];
+        const k = (0.5 + was * 0.5) * o.side;
+        knocks.add({ wait: (LAND - early) * x.move.pace, x: 0.22 * k * (o.z + 0.6), z: -0.075 * k * o.x, up: -0.035 * k });
+      }
       const small = on1 && x.f === 'M' && on1.has(`S${x.id[0]}`);
       x.toSlid = small ? 1 : 0;
       x.wrong = judge && down !== want.has(x.id) ? (down ? 'up' : 'down') : null;
@@ -847,6 +810,7 @@ export function createOcarinaStage(host) {
     },
     async setSkin(id) {
       skin = SKINS.some((x) => x[0] === id) ? id : 'warm';
+      felt.uSkin.value.set(SKINS.find((x) => x[0] === skin)[2]);
       await ready;
       if (hands) await Promise.all([hands.L.skin(skin), hands.R.skin(skin)]);
       wake();
@@ -854,13 +818,16 @@ export function createOcarinaStage(host) {
     setGlaze(id) {
       const g = glazeOf(id);
       paintGlaze(cv, g);
-      glazeTex.needsUpdate = true;
+      paintGlaze(beakCv, g, true);
+      glazeTex.needsUpdate = beakTex.needsUpdate = true;
+      felt.uGlaze.value.set(g.base);
+      soft = id === 'bone' ? 0.45 : 1;
+      for (const m of cuts) m.userData.uBare.value.set(g.bare || '#b98a5e');
       const matt = !!g.matt;
       for (const m of [clay, beakClay]) {
         m.clearcoat = matt ? 0.12 : 1;
-        m.roughness = matt ? 0.78 : 0.42;
+        m.roughness = matt ? 0.82 : 0.55;
       }
-      beakClay.color.set(g.base);
       trim.color.set(g.trim);
       trim.metalness = matt || id === 'bone' ? 0 : 0.75;
       wake();

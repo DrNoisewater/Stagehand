@@ -20,7 +20,7 @@ for (const k of ['I', 'M', 'R', 'P']) FINGERS[k] = [0, 1, 2, 3, 4].map((x) => k 
 
 /** Every joint of a hand relative to the one before it, in centimetres. */
 const file = fs.readFileSync(path.join(ROOT, 'art/ocarina/hand.bin'));
-const { head } = openHand(file.buffer.slice(file.byteOffset, file.byteOffset + file.length));
+const { head, arrays: A } = openHand(file.buffer.slice(file.byteOffset, file.byteOffset + file.length));
 function skeleton(side) {
   const at = restOf(head, side, HAND);
   const rel = {};
@@ -92,6 +92,102 @@ const mouthDist = (q) => {
   return Math.hypot(Math.max(0, Math.abs(q.x - MOUTH.x) - MOUTH.w0 * 0.8), Math.max(0, Math.abs(q.y - 0.3) - 1.1), q.z - z);
 };
 
+/**
+ * The skin itself over a hole: fingertips are soft and round, so the pad has to sink in a little before its edge closes
+ * the hole all round. Gives, for a finger held by the matrices M, how far the skin stands off the clay at spots in and
+ * round the hole (below 0: pressed in).
+ */
+function skinOf(side, f) {
+  const flip = side === 'right' ? -1 : 1;
+  const rest = restOf(head, side, HAND);
+  const k = (head.scale / 32767) * HAND;
+  const list = head.bones.map((b) => b[0]);
+  const mine = names.indexOf(f);
+  const vs = new Map(); // corner → [[bone, weight, its place on that bone]]
+  const tris = [];
+  const tip = V([0, 0, 0]).setFromMatrixPosition(rest[`${f}4`]);
+  for (let i = 0; i < A.index.length; i += 3) {
+    const t = flip < 0 ? [A.index[i], A.index[i + 2], A.index[i + 1]] : [A.index[i], A.index[i + 1], A.index[i + 2]];
+    if (t.some((v) => A.extra[v * 4] !== mine)) continue;
+    const ps = t.map((v) => V([A.position[v * 3] * k * flip, A.position[v * 3 + 1] * k, A.position[v * 3 + 2] * k]));
+    if (ps[0].distanceTo(tip) > 3) continue;
+    t.forEach((v, j) => {
+      if (vs.has(v)) return;
+      const on = [];
+      for (let b = 0; b < 4; b++) {
+        const w = A.skinWeight[v * 4 + b] / 255;
+        if (w) on.push([list[A.skinIndex[v * 4 + b]], w, ps[j].clone().applyMatrix4(rest[list[A.skinIndex[v * 4 + b]]].clone().invert())]);
+      }
+      vs.set(v, on);
+    });
+    tris.push(t);
+  }
+  return { vs, tris };
+}
+const SPOTS = [[0, 0]];
+for (const r of [0.5, 0.85, 1.08]) for (let i = 0; i < 12; i++) SPOTS.push([Math.cos((i * Math.PI) / 6) * r, Math.sin((i * Math.PI) / 6) * r]);
+function standOff(skin, f, M, wrist, holes) {
+  const at = { wrist };
+  FINGERS[f].forEach((n, i) => (at[n] = M[i]));
+  const p = new Map();
+  for (const [v, on] of skin.vs) {
+    const q = V([0, 0, 0]);
+    for (const [b, w, l] of on) q.addScaledVector(l.clone().applyMatrix4(at[b] || at[FINGERS[f][0]]), w);
+    p.set(v, q);
+  }
+  return holes.map((h) => {
+    const N = V(faceNormal(h.x, h.z, h.side));
+    const X = V([1, 0, 0]).addScaledVector(N, -N.x).normalize();
+    const Z = new THREE.Vector3().crossVectors(N, X);
+    const spots = SPOTS.map(([a, b]) => {
+      const x = h.x + (X.x * a + Z.x * b) * h.r;
+      const z = h.z + (X.z * a + Z.z * b) * h.r;
+      return V([x, faceY(x, z, h.side), z]);
+    });
+    const off = spots.map(() => 1.5);
+    for (const t of skin.tris) {
+      const [a, b, c] = t.map((v) => p.get(v));
+      const e = [b.clone().sub(a), c.clone().sub(a)];
+      const n = new THREE.Vector3().crossVectors(...e);
+      const d = n.dot(N);
+      if (d > -1e-6) continue; // (the side that looks at the clay)
+      spots.forEach((s, i) => {
+        const u = n.dot(a.clone().sub(s)) / d;
+        if (u >= off[i] || u < -0.9) return;
+        const q = s.clone().addScaledVector(N, u);
+        for (const [g, l] of [[a, b], [b, c], [c, a]]) if (new THREE.Vector3().crossVectors(l.clone().sub(g), q.clone().sub(g)).dot(n) < -1e-7) return;
+        off[i] = u;
+      });
+    }
+    return off;
+  });
+}
+/** Presses a finger down until its hole is closed all round: turns its joints a little from `a`. */
+function seat(skin, f, a, make, wrist, holes) {
+  const cost = (v) => {
+    let c = 0;
+    for (const off of standOff(skin, f, make(v), wrist, holes)) {
+      off.forEach((u) => (c += Math.max(0, u + 0.05) ** 2 * 40 + Math.max(0, -0.3 - u) ** 2 * 40));
+      c += Math.max(0, -0.24 - off[0]) ** 2 * 60;
+    }
+    return c + v.reduce((s, q, i) => s + (q - a[i]) ** 2 * [0.004, 0.0025, 0.002, 0.002][i], 0) + over(v[3], -14, 60) ** 2 * 0.05;
+  };
+  let v = [...a];
+  let c = cost(v);
+  for (let step = 6; step > 0.2; step *= 0.62) {
+    for (let again = true; again; ) {
+      again = false;
+      for (const d of [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1], [0, 1, -1, 0], [0, 0, 1, -1], [0, 1, 0, -1]]) for (const g of [step, -step]) {
+        const w = v.map((q, i) => q + d[i] * g);
+        const k = cost(w);
+        if (k < c - 1e-5) [v, c, again] = [w, k, true];
+      }
+    }
+  }
+  return v;
+}
+const open = (off) => Math.max(...off).toFixed(2);
+
 const names = ['T', 'I', 'M', 'R', 'P'];
 function solve(side) {
   const S = side === 'left' ? 'L' : 'R';
@@ -142,8 +238,13 @@ function solve(side) {
   const out = { wrist: { p: w.elements.slice(12, 15), q: new THREE.Quaternion().setFromRotationMatrix(w).toArray() }, fingers: {} };
   let worst = 0;
   names.forEach((f, i) => {
-    const down = [0, 1, 2, 3].map((k) => best.x[6 + i * 4 + k]);
     const flip = (a) => [a[0] * -sgn, a[1], a[2], a[3]];
+    const skin = skinOf(side, f);
+    const press = (a, holes) => seat(skin, f, a, (v) => reach(rel, w, f, flip(v)), w, holes);
+    const gap = (a, holes) => standOff(skin, f, reach(rel, w, f, flip(a)), w, holes).map(open).join(' ');
+    const first = [0, 1, 2, 3].map((k) => best.x[6 + i * 4 + k]);
+    const down = press(first, [HOLE_AT[S + f]]);
+    console.log('   ', S + f, 'highest gap round its hole, cm:', gap(first, [HOLE_AT[S + f]]), '→', gap(down, [HOLE_AT[S + f]]));
     const err = pad(reach(rel, w, f, flip(down))[f === 'T' ? 3 : 4], f).distanceTo(goal[f].at);
     worst = Math.max(worst, err);
     const near = (a, target, o) => minimise((v) => fingerCost(reach(rel, w, f, flip(v)), f, v, target, goal[f].n, o) + v.reduce((s, q, k) => s + (q - a[k]) ** 2 * (o.lift ? [0.002, 0.0001, 0.0016, 0.0022] : [0.0006, 0.0006, 0.0006, 0.0006])[k], 0), a, [3, 8, 8, 5]).x;
@@ -159,7 +260,12 @@ function solve(side) {
       const s = HOLE_AT[`S${S}`];
       const h = HOLE_AT[S + f];
       const [mx, mz] = [h.x * 0.45 + s.x * 0.55, h.z * 0.45 + s.z * 0.55];
-      out.fingers[f].slide = flip(near(down, V([mx, faceY(mx, mz) + 0.02, mz]), {}));
+      const flat = near(down, V([mx, faceY(mx, mz) + 0.02, mz]), {});
+      const leak = (a) => standOff(skin, f, reach(rel, w, f, flip(a)), w, [h, s]).flat().reduce((q, u) => q + Math.max(0, u) ** 2, 0);
+      // (from a few ways of laying it flatter: the best of them)
+      const both = [[0, 0, 0, 0], [0, 8, -8, -4], [3, 4, 4, -8], [-3, 4, 4, -8], [0, -4, 14, 0]].map((d) => press(flat.map((v, k) => v + d[k]), [h, s])).sort((a, b) => leak(a) - leak(b))[0];
+      console.log('   ', S + f, 'over both:', gap(both, [h, s]));
+      out.fingers[f].slide = flip(both);
     }
   });
   const arm = new THREE.Vector3(0, 0, 1).transformDirection(w);
