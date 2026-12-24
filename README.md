@@ -126,7 +126,7 @@ Press the drum icon on any song: Stagehand listens to its drums, writes the part
 - **Easy to read:** it counts along, says when the groove stays the same or changes, and warns you of fills.
 - **Made for a real kit:** plug in an electronic kit by USB, or a Rock Band or Guitar Hero drum set. Kick twice to start a song, so your sticks stay in your hands.
 - **Real charts first:** Stagehand looks online for a drum chart made by players and fits it to your recording. You can turn this off in the drums menu.
-- **In the Quest headset:** air drums, with your controllers as sticks and a trigger as the kick.
+- **In the Quest headset:** tap each of your real drums once, and the notes land right on them. No kit? Play air drums, with your controllers as sticks and a trigger as the kick.
 - **The Drums page:** set up your kit, play freely, and record your own beats.
 
 ### 🏺 Ocarina

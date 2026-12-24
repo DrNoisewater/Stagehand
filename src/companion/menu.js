@@ -48,7 +48,7 @@ export const MISS = {
   order: 'That key is lower than the first one. Press your highest key.',
 };
 /** The things that take over the panel, one at a time, and how tall each is. */
-export const CARDS = { mark: 560, fit: 468, steps: 872, back: 400, check: 520, pc: 616, code: 872 };
+export const CARDS = { kitAsk: 400, kit: 400, mark: 560, fit: 468, steps: 872, back: 400, check: 520, pc: 616, code: 872 };
 /** 4.62.1: how wide the panel is in the room, metres: small enough to stand close to you, its buttons still a thumb wide. */
 export const PANEL_W = 0.5;
 export const PANEL_H = (PANEL_W * H) / W;
@@ -203,9 +203,21 @@ export function layout(m, c) {
     pick('dlv', 112, 88, 'How much', 'to play', lit(LEVELS, o.level));
     pick('dlm', 210, 88, 'Play with', '', lit([['all', 'Hands and kick'], ['hands', 'Hands only'], ['feet', 'Kick only']], o.limbs));
     pick('drd', 308, 88, 'Reading', '', lit([['on', 'Easy reading'], ['off', 'As played']], o.read === false ? 'off' : 'on'));
-    pick('air', 406, 88, 'Pads', c.drums.kit ? 'your kit is plugged in' : '', lit([['on', 'Air drums'], ['off', 'Off']], c.drums.air ? 'on' : 'off'));
-    b('padsHome', 268, 504, 364, 80, 'btn', 'Put the pads back', { off: !c.drums.air });
-    b('padsSay', 16, 590, 992, 62, 'label', c.drums.air ? 'Hit the pads with your controllers. Either trigger is the kick.' : 'Play your own kit: the notes come to the line in front of you.', { sub: c.drums.air ? 'To move or size the pads, pause and hold the grips' : '' });
+    const k = c.drums;
+    if (k.kit && k.saved) {
+      pick('air', 406, 88, 'Pads', 'your kit is plugged in', [['on', 'Air drums', k.air], ['off', 'Off', !k.air && !k.mine]]);
+      // (your own kit goes first in the row)
+      const two = out.splice(-2);
+      b('kitMine', 268, 406, 236, 88, 'btn', 'My drums', { on: !!k.mine });
+      two.forEach((x, i) => out.push({ ...x, x: 520 + i * 250, w: 238 }));
+    } else pick('air', 406, 88, 'Pads', k.kit ? 'your kit is plugged in' : '', lit([['on', 'Air drums'], ['off', 'Off']], k.air ? 'on' : 'off'));
+    if (k.kit) b('kitFind', 268, 504, 364, 80, 'btn', k.saved ? 'Find my kit again' : 'Put the notes on my kit');
+    if (k.mine) {
+      b('ksize-', 644, 504, 176, 80, 'btn', 'Smaller');
+      b('ksize+', 832, 504, 176, 80, 'btn', 'Bigger');
+    } else if (k.air || !k.kit) b('padsHome', k.kit ? 644 : 268, 504, 364, 80, 'btn', 'Put the pads back', { off: !k.air });
+    const says = k.mine ? ['Play your own kit: the notes land on your drums.', 'Kick twice starts the song'] : k.air ? ['Hit the pads with your controllers. Either trigger is the kick.', 'To move or size the pads, pause and hold the grips'] : ['Play your own kit: the notes come to the line in front of you.', ''];
+    b('padsSay', 16, 590, 992, 62, 'label', says[0], { sub: says[1] });
     pick('sound', 660, 92, 'Music from', '', sounds);
     return out;
   }
@@ -398,6 +410,21 @@ const deg = (r) => `${Math.abs((r * 180) / Math.PI).toFixed(1)}°`;
 function card(m, c, b, out) {
   const say = (y, title, sub, big = true) => b(`say${y}`, 24, y, 976, 100, 'label', title, { sub, big });
   if (m.card === 'pc' || m.card === 'code') return pcCard(m, c, b, out, say);
+  if (m.card === 'kitAsk') {
+    say(20, 'Your drum kit is plugged in', 'see your own drums, with the notes landing on them');
+    b('kitFind', 24, 140, 976, 116, 'primary', 'Put the notes on my kit', { sub: 'you tap each drum once' });
+    b('kitNo', 24, 280, 976, 92, 'btn', 'Not now');
+    return out;
+  }
+  if (m.card === 'kit') {
+    const k = c.drums || {};
+    say(16, 'Tap the middle of each drum', 'with one finger, so the kit hears it. Leave out any you haven’t got');
+    say(132, `${k.found || 0} of 7 found`, k.kick ? 'the kick is heard too' : 'the kick goes on the floor by itself: try the pedal');
+    b('kitDone', 24, 260, 480, 116, 'primary', 'Done', { off: !k.found });
+    b('kitRestart', 520, 260, 232, 116, 'btn', 'Start over');
+    b('kitNo', 768, 260, 232, 116, 'btn', 'Cancel');
+    return out;
+  }
   const on = c.songId ? c : c.held || c;
   const at = on.title ? `${on.title} · ${fmt(on.pos)}` : '';
   if (m.card === 'mark') {

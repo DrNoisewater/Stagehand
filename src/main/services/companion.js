@@ -371,6 +371,7 @@ class Companion extends EventEmitter {
     const ds = st.dscore; // 4.65: how the drums are going
     if (ds && typeof ds === 'object') s.dscore = { acc: Number(ds.acc) || 0, streak: Number(ds.streak) || 0, judged: Number(ds.judged) || 0 };
     if (st.kit) s.kit = true; // (a drum kit is plugged into this computer)
+    if (typeof st.dprompt === 'string' && st.dprompt) s.dprompt = st.dprompt.slice(0, 120); // what the drums ask of you
     // 4.19: the song's parts (sent when they change; kept for a headset joining late)
     if (st.parts) {
       const pl = partList(st.parts);
@@ -575,7 +576,7 @@ exit 0`;
       // 4.58: the piano's sounds, so the headset can make them itself (only these files)
       base = path.join(this.rendererDir, 'js');
       rel = parts.length === 2 && /^piano(voices|grand|funny)\.js$/.test(parts[1]) ? [parts[1]] : ['..'];
-    } else if (/^renderer\/js\/(searchmatch|drumsound)\.js$/.test(parts.join('/')) && this.rendererDir) {
+    } else if (/^renderer\/js\/(searchmatch|drumsound|drumlevels)\.js$/.test(parts.join('/')) && this.rendererDir) {
       base = path.join(this.rendererDir, 'js'); // the search box's matching, and the drum kit's sounds: as the PC has them
       rel = [parts[2]];
     } else if (parts[0] === 'sounds' && this.rendererDir) {

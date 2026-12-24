@@ -20,7 +20,7 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
  */
 export function layout(air) {
   const lane = air ? 0.14 : 0.13;
-  const out = { air, lane, roadY: air ? -0.66 : 0, start: air ? -1.0 : 0, bend: air ? 0.8 : 0.001, len: air ? 3.4 : 4.2, pads: [] };
+  const out = { air, lane, width: lane * 7, lanes: [0, 1, 2, 3, 4, 5, 6], to: [0, 1, 2, 3, 4, 5, 6, 7], roadY: air ? -0.66 : 0, start: air ? -1.0 : 0, bend: air ? 0.8 : 0.001, len: air ? 3.4 : 4.2, pads: [] };
   const ANGLE = [-63, -42, -21, 0, 21, 42, 63];
   const HIGH = [-0.4, -0.52, -0.6, -0.5, -0.5, -0.62, -0.44];
   for (let i = 0; i < 7; i++) {
@@ -28,16 +28,43 @@ export function layout(air) {
     const c = air ? [Math.sin(a) * 0.55, HIGH[i], 0.08 - Math.cos(a) * 0.55] : [(i - 3) * lane, 0, 0];
     const n = air ? [-Math.sin(a) * 0.3, 1, Math.cos(a) * 0.3] : [0, 1, 0];
     const l = Math.hypot(n[0], n[1], n[2]);
-    out.pads.push({ c, n: [n[0] / l, n[1] / l, n[2] / l], r: air ? (CYM[i] ? 0.096 : 0.09) : 0.06 });
+    out.pads.push({ c, n: [n[0] / l, n[1] / l, n[2] / l], r: air ? (CYM[i] ? 0.096 : 0.09) : 0.06, x: (i - 3) * lane });
   }
   out.pads.push({ c: air ? [0, -0.82, -0.42] : [0, -0.01, 0.1], n: [0, 1, 0], r: air ? 0.13 : 0.06 });
-  return out;
+  return air ? clearLanes(out) : out;
+}
+
+export const SEEN = 1.1; // metres before its pad a note is never behind another (half a second, in a fast song)
+const bump = (u) => (u <= 0 ? 0 : u < 0.12 ? smooth(u / 0.12) : u < SEEN ? 1 : u < SEEN + 0.5 ? 1 - smooth((u - SEEN) / 0.5) : 0);
+
+/** Is something at p behind one of the other pads, seen from your eyes (the layout's middle)? */
+export function hidden(L, i, p) {
+  for (const k of L.lanes) {
+    const q = L.pads[k];
+    if (k === i || q === L.pads[i]) continue;
+    const t = p[1] < 0 ? q.c[1] / p[1] : -1; // how far along the line to it the pad's height is
+    if (t > 0 && t < 0.99 && Math.hypot(p[0] * t - q.c[0], p[2] * t - q.c[2]) < q.r) return true;
+  }
+  return false;
+}
+/** A lane that would pass under another drum on its way rises over it: its last stretch is all in sight. */
+export function clearLanes(L) {
+  const pt = [0, 0, 0];
+  for (const i of L.lanes) {
+    const pad = L.pads[i];
+    for (pad.lift = 0; pad.lift < 0.8; pad.lift += 0.02) {
+      let ok = true;
+      for (let u = 0.1; ok && u <= SEEN; u += 0.02) ok = !hidden(L, i, lanePoint(L, i, u, pt));
+      if (ok) break;
+    }
+  }
+  return L;
 }
 
 /** Where a note of lane i is with `u` metres still to go (under 0: past its pad). Writes into out[0..2]. */
 export function lanePoint(L, i, u, out) {
   const p = L.pads[i].c;
-  const x = (i - 3) * L.lane;
+  const x = L.pads[i].x;
   if (u >= L.bend) {
     out[0] = x;
     out[1] = L.roadY;
@@ -53,13 +80,14 @@ export function lanePoint(L, i, u, out) {
     out[1] = p[1] + (L.roadY - p[1]) * k;
     out[2] = p[2] + (L.start - p[2]) * s;
   }
+  out[1] += (L.pads[i].lift || 0) * bump(u);
   return out;
 }
 
 /** The kick's bar, `u` metres to go: [x of its middle, y, z, how wide]. Right across the road, narrowing into its pad. */
 export function kickPoint(L, u, out) {
   const p = L.pads[KICK].c;
-  const wide = L.lane * 7;
+  const wide = L.width;
   const end = L.air ? L.pads[KICK].r * 2 : wide;
   const s = u >= L.bend ? 1 : Math.max(0, u / L.bend);
   const k = smooth(s);

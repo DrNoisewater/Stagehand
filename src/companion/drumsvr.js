@@ -8,6 +8,8 @@ import * as THREE from '/three/three.module.min.js';
 import { INDEX_TIP } from './handpose.js';
 import { drumSound } from '../renderer/js/drumsound.js'; // (the PC's own kit, served at that address too)
 import { IDS, NAMES, HEX, CYM, KICK, layout, lanePoint, kickPoint, Stick, loadKit, drag, airOn, HOME } from './drumhit.js';
+import { KitFind, keptKit, mineLayout } from './kitfind.js';
+import { RoomAnchor } from './roomanchor.js';
 
 const AT = 'stagehand.vrdrums'; // where you've put the pads, and whether they're on
 const STICK = 0.3; // metres from the hand to the stick's tip
@@ -28,7 +30,9 @@ const VS = `attribute float zone; attribute vec3 iCol; attribute vec4 iFx;
 varying vec3 vN; varying vec3 vW; varying vec3 vL; varying vec3 vCol; varying vec4 vFx; varying float vZone;
 void main(){ vCol = iCol; vFx = iFx; vZone = zone; vL = position;
   mat4 m = modelMatrix * instanceMatrix; vN = normalize(mat3(m) * normal); vec4 w = m * vec4(position, 1.0); vW = w.xyz;
-  gl_Position = projectionMatrix * viewMatrix * w; }`;
+  gl_Position = projectionMatrix * viewMatrix * w;
+  // (a pad never covers a note: all pads lie at the very back, still right among themselves)
+  if (iFx.z > 0.5) gl_Position.z = gl_Position.w * (0.999 + 0.0005 * (gl_Position.z / gl_Position.w + 1.0)); }`;
 // iFx: x how solid, y own light, z 1 = one of the pads, w 1 = missed
 const FS = `varying vec3 vN; varying vec3 vW; varying vec3 vL; varying vec3 vCol; varying vec4 vFx; varying float vZone;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -88,7 +92,7 @@ function lathe(parts) {
 const raw = HEX.map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255));
 
 /** Which way up each thing is, and the score card: all the drawing of the drums. */
-export function createDrumsVr({ base, hw, send, pcNow, offset = () => 0, speakers = () => null }) {
+export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0, offset = () => 0, speakers = () => null }) {
   let calm = false;
   try {
     calm = !!globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -101,13 +105,29 @@ export function createDrumsVr({ base, hw, send, pcNow, offset = () => 0, speaker
   const choice = { kit: saved.withKit, none: saved.without };
   const keep = () => {
     try {
-      localStorage.setItem(AT, JSON.stringify({ kit, withKit: choice.kit, without: choice.none }));
+      localStorage.setItem(AT, JSON.stringify({ kit, withKit: choice.kit, without: choice.none, mine, onMine: choice.mine, size }));
     } catch (_) {}
   };
 
   const root = new THREE.Group();
   root.visible = false;
   base.add(root);
+
+  // ------------------------------------------------------- your own kit --
+  let mine = saved.mine && Array.isArray(saved.mine.pads) ? saved.mine : null; // { pads: in the kit's frame, uuid }
+  choice.mine = saved.onMine;
+  let size = Number(saved.size) >= 0.6 && Number(saved.size) <= 1.5 ? Number(saved.size) : 1;
+  let room = null; // the kit's frame in the room now { x, y, z, yaw }; null: not known
+  let toAnchor = false;
+  let finding = false;
+  let offered = false;
+  const finder = new KitFind();
+  const spot = new RoomAnchor({
+    onMade: (uuid) => {
+      toAnchor = false;
+      if (mine) (mine.uuid = uuid), keep();
+    },
+  });
 
   const mesh = (geo, mat, cap, order = 0) => {
     const m = new THREE.InstancedMesh(geo, mat, cap);
@@ -154,6 +174,9 @@ export function createDrumsVr({ base, hw, send, pcNow, offset = () => 0, speaker
   })();
   const glows = tinted(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), basic({ map: glowTex, blending: THREE.AdditiveBlending, opacity: 0.8 }), 48, 1);
   const shade = tinted(new THREE.BoxGeometry(1, 1, 1), basic({ opacity: 0.66 }), 220, 0); // a resting lane
+  // your own kit's pads: a ring and a faint middle, drawn before the notes
+  const edges = tinted(new THREE.RingGeometry(0.93, 1, 48).rotateX(-Math.PI / 2), basic({ blending: THREE.AdditiveBlending, side: THREE.DoubleSide }), 8, 1);
+  const discs = tinted(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), basic({ opacity: 0.16, side: THREE.DoubleSide }), 8, 0);
   // ---- words: one picture of them all, a little card each
   const sheet = document.createElement('canvas');
   sheet.width = COLS * 128;
@@ -206,6 +229,7 @@ export function createDrumsVr({ base, hw, send, pcNow, offset = () => 0, speaker
   let cardSig = '';
 
   let L = layout(true);
+  let mode = 'air'; // air, flat (a plugged-in kit, not placed), mine (on your kit), find (placing it)
   let air = true;
   let built = null;
   const pt = [0, 0, 0, 0];
@@ -251,19 +275,19 @@ export function createDrumsVr({ base, hw, send, pcNow, offset = () => 0, speaker
     const floor = new THREE.Color('#0c2a3a');
     const rail = new THREE.Color('#50e8ff');
     const w = L.lane;
-    for (let i = 0; i < 7; i++) {
-      strip(i, -w * 0.48, w * 0.48, floor, 0.88, -0.006);
+    L.lanes.forEach((i, k) => {
+      strip(i, -w * 0.48, w * 0.48, floor, L.mine ? 0.7 : 0.88, -0.006);
       strip(i, -w * 0.07, w * 0.07, colour[i], 0.45, -0.003);
-      if (i === 0) strip(i, -w * 0.55, -w * 0.48, rail, 0.9, 0);
-      if (i === 6) strip(i, w * 0.48, w * 0.55, rail, 0.9, 0);
-    }
+      if (k === 0) strip(i, -w * 0.55, -w * 0.48, rail, 0.9, 0);
+      if (k === L.lanes.length - 1) strip(i, w * 0.48, w * 0.55, rail, 0.9, 0);
+    });
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
     g.setIndex(idx);
     road.geometry.dispose();
     road.geometry = g;
-    cardMesh.position.set(0, L.air ? -0.22 : 0.42, L.air ? -2.3 : -2.2);
+    cardMesh.position.set(0, L.mine ? L.roadY + 0.45 : L.air ? -0.22 : 0.42, L.air ? -2.3 : -2.2);
   }
 
   // ---------------------------------------------------------- the part --
@@ -275,7 +299,7 @@ export function createDrumsVr({ base, hw, send, pcNow, offset = () => 0, speaker
   let prev = 0;
   let songT = 0;
   let speed = 1;
-  let mine = -1e9; // when you last hit something (ms)
+  let lastHit = -1e9; // when you last hit something (ms)
   function load(p) {
     part = p;
     N = p.notes || [];
@@ -322,8 +346,8 @@ export function createDrumsVr({ base, hw, send, pcNow, offset = () => 0, speaker
   }
   /** A drum was hit, here or on the PC's kit: light it now, and take the note it belongs to. */
   function struck(i, v, t, wall) {
-    light(i, v, wall);
-    mine = wall;
+    light(L.to[i], v, wall);
+    lastHit = wall;
     const w = WINDOW * speed;
     let best = -1;
     let bd = w;
@@ -331,7 +355,7 @@ export function createDrumsVr({ base, hw, send, pcNow, offset = () => 0, speaker
       for (let k = after(N, t - w); k < N.length && N[k][0] <= t + w; k++) {
         const d = Math.abs(N[k][0] - t);
         if (was[k] || d > bd) continue;
-        if (pass ? !(NEAR_AS[i] || []).includes(N[k][1]) : N[k][1] !== i) continue;
+        if (pass ? !(NEAR_AS[i] || []).includes(N[k][1]) && L.to[N[k][1]] !== L.to[i] : N[k][1] !== i) continue;
         best = k;
         bd = d;
       }
@@ -339,7 +363,7 @@ export function createDrumsVr({ base, hw, send, pcNow, offset = () => 0, speaker
     if (best < 0) return;
     was[best] = 1;
     const ms = ((t - N[best][0]) / speed) * 1000;
-    if (Math.abs(ms) > 35) (word.at = wall), (word.pad = i), (word.early = ms < 0);
+    if (Math.abs(ms) > 35) (word.at = wall), (word.pad = L.to[i]), (word.early = ms < 0);
   }
   // the headset's own speakers, so a pad sounds the moment the stick lands (speakers(): { ctx, node }, once unlocked)
   let wired = false;
@@ -400,16 +424,25 @@ export function createDrumsVr({ base, hw, send, pcNow, offset = () => 0, speaker
     grab = who.length ? { kit: { ...kit }, who, from: who.map(gripAt) } : null;
   }
 
-  function setLayout(on) {
-    air = on;
-    if (built === on) return;
-    built = on;
-    L = layout(on);
+  function setLayout(m) {
+    mode = m;
+    air = m === 'air';
+    const key = m === 'mine' ? `mine ${size} ${JSON.stringify(mine.pads)}` : m === 'air' ? 'air' : 'flat';
+    if (built === key) return;
+    built = key;
+    L = m === 'mine' ? mineLayout(mine.pads, size) : layout(air);
     buildRoad();
     for (const s of sticks) s.armed.fill(0), s.lost();
   }
   function place() {
-    if (air) {
+    const home = mode === 'mine' || mode === 'find' ? scene : base; // (your kit is in the room, wherever the highway is)
+    if (root.parent !== home) home.add(root);
+    if (mode === 'find' || mode === 'mine') {
+      const at = mode === 'mine' ? room : null;
+      root.position.set(at ? at.x : 0, at ? at.y : 0, at ? at.z : 0);
+      root.rotation.set(0, at ? at.yaw : 0, 0);
+      root.scale.setScalar(1);
+    } else if (air) {
       root.position.set(kit.x, kit.y, kit.z);
       root.rotation.set(0, kit.yaw, 0);
       root.scale.setScalar(kit.s);
@@ -442,7 +475,7 @@ export function createDrumsVr({ base, hw, send, pcNow, offset = () => 0, speaker
     cells.array[words.n] = cell;
     item(words, x, y, z, h, h, h, c, k, tilt);
   }
-  const sets = [shade, solid, sheer, lines, rings, glows, words];
+  const sets = [discs, edges, shade, solid, sheer, lines, rings, glows, words];
 
   const ahead = new THREE.Vector3(0, 0, 1);
   const way = new THREE.Vector3();
@@ -452,7 +485,7 @@ export function createDrumsVr({ base, hw, send, pcNow, offset = () => 0, speaker
   /** Darkens a lane from u0 to u1 metres off: in short pieces where it bends. */
   function rest(i, u0, u1) {
     for (let a = u0; a < u1 - 0.005; ) {
-      const b = a < L.bend ? Math.min(u1, a + L.bend / 6) : u1;
+      const b = a < 1.6 ? Math.min(u1, a + 0.12) : u1; // (short where it bends and rises)
       lanePoint(L, i, a, pt);
       lanePoint(L, i, b, end);
       way.set(pt[0] - end[0], pt[1] - end[1], pt[2] - end[2]);
@@ -469,7 +502,7 @@ export function createDrumsVr({ base, hw, send, pcNow, offset = () => 0, speaker
     const sc = st && st.dscore;
     const acc = sc && sc.judged ? Math.round(sc.acc * 100) : -1;
     const run = sc ? sc.streak : 0;
-    const note = !part || part.writing ? 'Reading the drums on the computer…' : !N.length ? 'No drum notes here' : '';
+    const note = st && st.dprompt ? st.dprompt : !part || part.writing ? 'Reading the drums on the computer…' : !N.length ? 'No drum notes here' : '';
     const sig = `${title}|${acc}|${run}|${note}`;
     if (sig === cardSig) return;
     cardSig = sig;
@@ -503,9 +536,9 @@ export function createDrumsVr({ base, hw, send, pcNow, offset = () => 0, speaker
     // easy reading: always the same number of beats in view, however fast the song goes
     const zs = read ? L.len / (((timeOf(bt + 6) - timeOf(bt - 2)) / 8) * 5 || 2.5) : L.len / 2.2;
     const until = t + L.len / zs;
-    const joined = wall - mine < ALONE * 1000;
+    const joined = wall - lastHit < ALONE * 1000;
     const laneW = L.lane;
-    const wide = laneW * 7;
+    const wide = L.width;
 
     // the lanes this half bar doesn't need go dark
     const R = part.lanes || [];
@@ -513,7 +546,12 @@ export function createDrumsVr({ base, hw, send, pcNow, offset = () => 0, speaker
       const [t0, t1, mask] = R[k];
       const a = Math.max(0, (t0 - t) * zs);
       const b = Math.min(L.len, (t1 - t) * zs);
-      if (b > a) for (let i = 0; i < 7; i++) if (!(mask & (1 << i))) rest(i, a, b);
+      if (b <= a) continue;
+      for (const i of L.lanes) {
+        let needed = false;
+        for (let p = 0; p < 7; p++) if (L.to[p] === i && mask & (1 << p)) needed = true;
+        if (!needed) rest(i, a, b);
+      }
     }
 
     // beats across the road, counted down its left side
@@ -601,12 +639,18 @@ export function createDrumsVr({ base, hw, send, pcNow, offset = () => 0, speaker
     // the kit: the pads you hit (or the line the notes land on)
     const next = after(N, t - 0.02);
     for (let i = 0; i < 8; i++) {
+      if (L.to[i] !== i) continue; // (not one you have: its notes go to another)
       const q = L.pads[i];
       const hitAt = pads[i];
       const age = (wall - hitAt.at) / 1000;
       const k = Math.max(0, 1 - age * 5) * (0.4 + 0.6 * hitAt.v);
       const [x, y, z] = q.c;
-      if (i === KICK) {
+      if (L.mine) {
+        // your real drum stays in sight: a ring round it with a faint middle, lit when you hit
+        item(discs, x, y, z, q.r, 1, q.r, colour[i], 0.8 + 0.6 * k);
+        item(edges, x, y + 0.006, z, q.r, 1, q.r, colour[i], 0.8 + 0.6 * k);
+        if (k) item(glows, x, y + 0.004, z, q.r * 1.3, 1, q.r * 1.3, colour[i], k);
+      } else if (i === KICK) {
         const w = L.air ? q.r * 2 : wide;
         item(solid, x, y - 0.02 * (calm ? 0 : k), z, w, 0.022, L.air ? q.r * 0.9 : 0.028, colour[i], 0.45 + 0.55 * k);
         if (k) item(glows, x, y + 0.012, z, w * 0.7, 1, q.r * 1.6, colour[i], k);
@@ -618,7 +662,7 @@ export function createDrumsVr({ base, hw, send, pcNow, offset = () => 0, speaker
       }
       // the next one for this pad: a ring closing on it
       for (let n = next; n < N.length && N[n][0] < t + 0.6; n++) {
-        if (N[n][1] !== i || was[n] || !playing) continue;
+        if (L.to[N[n][1]] !== i || was[n] || !playing) continue;
         const left = Math.max(0, N[n][0] - t) / 0.6;
         item(rings, x, y + 0.004, z, q.r * (1 + left * 0.9), 1, q.r * (1 + left * 0.9), colour[i], 1 - left * 0.7);
         break;
@@ -645,9 +689,111 @@ export function createDrumsVr({ base, hw, send, pcNow, offset = () => 0, speaker
     cells.needsUpdate = true;
   }
 
+  /** Placing the kit: a ring where each drum has been found. */
+  function drawFound(wall) {
+    drum.n = cym.n = 0;
+    for (const s of sets) s.n = 0;
+    for (let i = 0; i < 7; i++) {
+      const p = finder.place(i);
+      if (!p) continue;
+      const k = Math.max(0, 1 - (wall - pads[i].at) / 500);
+      const r = (CYM[i] ? 0.17 : 0.14) * size;
+      item(rings, p[0], p[1], p[2], r, 1, r, colour[i], 0.8 + k);
+      item(glows, p[0], p[1] - 0.004, p[2], r, 1, r, colour[i], 0.25 + 0.75 * k);
+      say(NAME[i], p[0], p[1] + 0.05, p[2], 0.03, PALE, 1);
+    }
+    for (const s of [drum, cym]) s.m.count = 0;
+    for (const s of sets) {
+      s.m.count = s.n;
+      s.m.instanceMatrix.needsUpdate = true;
+      s.m.instanceColor.needsUpdate = true;
+    }
+    cells.needsUpdate = true;
+  }
+  const headAt = [0, 0, 0];
+
   return {
     root,
-    stats: () => ({ air, drums: drum.n, cymbals: cym.n, words: words.n }),
+    /** On your own kit now: only the kit makes hits, and hands holding sticks press nothing. */
+    get mine() {
+      return root.visible && mode === 'mine';
+    },
+    get finding() {
+      return finding;
+    },
+    /** For the menu. */
+    info: () => ({ air, mine: mode === 'mine', saved: !!mine, found: finder.count, kick: finder.kick, finding }),
+    /** True once, when a kit is plugged in and hasn't been placed: time to offer it. */
+    offer(st) {
+      if (offered || !root.visible || !st || !st.kit || finding || choice.mine === false || choice.kit === true || (mine && (room || spot.busy))) return false;
+      return (offered = true);
+    },
+    find() {
+      finder.clear();
+      finding = true;
+      offered = true;
+      choice.mine = true;
+      choice.kit = false;
+    },
+    /** For tests: as if drum i had been tapped at p. */
+    tapped(i, p) {
+      finder.taps[i] = [p];
+    },
+    findAgain() {
+      finder.clear();
+    },
+    /** Done: keeps what was found. → false when nothing was. */
+    finishFind() {
+      if (!finding) return false;
+      finding = false;
+      const k = keptKit(finder.places(), headAt);
+      if (!k) return false;
+      mine = { pads: k.pads, uuid: mine && mine.uuid };
+      room = k.frame;
+      toAnchor = true;
+      built = null;
+      keep();
+      return true;
+    },
+    cancelFind() {
+      finding = false;
+    },
+    /** Air drums, your kit, or neither (a kit plugged in, not placed). */
+    choose(what) {
+      choice.kit = what === 'air';
+      choice.mine = what === 'mine';
+      keep();
+    },
+    size(dir) {
+      size = Math.round(Math.max(0.7, Math.min(1.4, size + dir * 0.1)) * 10) / 10;
+      keep();
+    },
+    /** A new time in the headset: the spot the kit hung on, if the headset still knows it. */
+    session(s) {
+      room = null;
+      offered = false;
+      spot.start(s, mine && mine.uuid).catch(() => {});
+    },
+    sessionEnd() {
+      spot.clear();
+      room = null;
+      finding = false;
+    },
+    /** The headset moved its middle: what's in the room goes along (move: a pose → a pose; none: nobody can say). */
+    moved(move) {
+      if (move && room) room = move(room);
+      else if (!move && !spot.anchor) room = null;
+    },
+    /** Every picture in the headset, for the spot in the room. */
+    anchor(frame, ref, sure) {
+      if (toAnchor) {
+        if (room) spot.make(frame, ref, room);
+        return;
+      }
+      const at = mine && spot.read(frame, ref, sure);
+      if (at) room = at;
+    },
+    stats: () => ({ mode, air, drums: drum.n, cymbals: cym.n, words: words.n }),
     get air() {
       return air;
     },
@@ -658,6 +804,10 @@ export function createDrumsVr({ base, hw, send, pcNow, offset = () => 0, speaker
     padAt(i) {
       root.updateWorldMatrix(true, false);
       return root.localToWorld(new THREE.Vector3(...L.pads[i].c)).toArray();
+    },
+    /** Where the kit's frame is, for tests. */
+    get room() {
+      return room;
     },
     /** Air drums on or off (kept for with a kit, and without). */
     setAir(on, hasKit) {
@@ -679,14 +829,20 @@ export function createDrumsVr({ base, hw, send, pcNow, offset = () => 0, speaker
       }
       const st = o.st || {};
       if (o.part !== part) load(o.part);
+      headAt[0] = o.head.x;
+      headAt[1] = o.head.y;
+      headAt[2] = o.head.z;
+      const onMine = !!st.kit && mine && room && choice.mine !== false && choice.kit !== true;
+      setLayout(finding ? 'find' : onMine ? 'mine' : airOn(choice, !!st.kit) ? 'air' : 'flat');
       if (air) wire();
-      setLayout(airOn(choice, !!st.kit));
+      road.visible = cardMesh.visible = mode !== 'find';
       speed = st.speed || 1;
-      songT = o.now;
+      // (on your kit the notes run by what you hear, which is what your hits are scored by)
+      songT = o.now + (mode === 'mine' && o.playing ? Number(st.lag) || 0 : 0);
       if (songT < prev - 0.05 || songT - prev > 0.5) {
         // a jump: what's ahead is to be played again
         was.fill(0, after(N, songT - 0.02));
-        mine = -1e9;
+        lastHit = -1e9;
       }
       prev = songT;
       if (grab) {
@@ -716,8 +872,23 @@ export function createDrumsVr({ base, hw, send, pcNow, offset = () => 0, speaker
           if (h) play(h.pad, h.vel, null);
         } else h2.lost();
       }
+      if (mode === 'find') {
+        // the tips: your pointing fingers, or your controllers
+        for (const p of o.pointers) {
+          const d = o.hands[p.i];
+          if (d.on) finder.history.add(p.i, o.wall, d.pts[INDEX_TIP * 3], d.pts[INDEX_TIP * 3 + 1] - 0.008, d.pts[INDEX_TIP * 3 + 2]);
+          else if (p.source && !p.isHand) {
+            tipAt.set(0, 0, -0.03).applyMatrix4(p.ctrl.matrixWorld);
+            finder.history.add(2 + p.i, o.wall, tipAt.x, tipAt.y, tipAt.z);
+          }
+        }
+        const got = finder.step(o.wall, headAt);
+        if (got >= 0) light(got, 1, o.wall);
+        drawFound(o.wall);
+        return true;
+      }
       drawCard(st, (st.song && st.song.title) || 'Drums');
-      draw(o.now, o.wall, o.playing);
+      draw(songT, o.wall, o.playing);
       return true;
     },
     /** A trigger pulled away from any button: the kick. */
@@ -745,6 +916,7 @@ export function createDrumsVr({ base, hw, send, pcNow, offset = () => 0, speaker
     pcHit(m) {
       const i = IDS.indexOf(m && m.p);
       if (i < 0 || !root.visible) return;
+      if (finding) return finder.hit(i, (Number(m.at) || 0) - pcOffset() - performance.timeOrigin); // (on this headset's clock)
       const late = Math.max(0, Math.min(400, pcNow() - (Number(m.at) || 0)));
       struck(i, Math.max(0.45, Math.min(1, Number(m.v) || 0.7)), songT - (late / 1000) * speed, performance.now());
     },

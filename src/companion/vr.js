@@ -19,6 +19,7 @@ import { layout as barLayout, at as barButton, draw as drawBarOn, Tap, W as BAR_
 import { PianoHits, Delay } from './pianohits.js';
 import { sizeOf } from './pianomark.js';
 import { createDrumsVr } from './drumsvr.js';
+import { gripping } from './kitfind.js';
 import { roomWindow } from './roomwindow.js';
 import { menuModel, layout as menuLayout, panelHeight, goTo, goBack, goHome, goFind, typeKey, FINDING, PANEL_W, PANEL_H, panelAt, REACH, hit as menuHit, sortSongs, jumpTo, clampTop, ROWS, FOUND, W as MW, H as MH } from './menu.js';
 import { SongFinder } from './findsong.js';
@@ -715,7 +716,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   piano.root.visible = false;
   scene.add(piano.root); // (in the room itself: it stays on your piano when the highway is put somewhere else)
   // 4.65: the drums, when the PC plays drums: their road, and pads round you to hit (drumsvr.js)
-  const drums = createDrumsVr({ base, hw, send, pcNow, offset: () => prefs.offset || 0, speakers });
+  const drums = createDrumsVr({ scene, base, hw, send, pcNow, pcOffset, offset: () => prefs.offset || 0, speakers });
   /** The drum part the PC plays for the song that's on, or null. */
   const drumPart = () => {
     const ch = getChart();
@@ -743,10 +744,12 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   const space = new HeadSpace({
     onShift: (by) => {
       pianoRoom.recentred(by);
+      drums.moved(by);
       viewHome();
     },
     onLost: () => {
       pianoRoom.roomLost();
+      drums.moved(null);
       viewHome();
     },
   });
@@ -1044,7 +1047,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       phase: st && st.phase,
       aside: !!(ch && ch.aside),
       piano: !!(ch && ch.piano),
-      drums: ch && ch.drums ? { air: drums.air, kit: !!(st && st.kit), opts: ch.drums.opts || {} } : null,
+      drums: ch && ch.drums ? { ...drums.info(), kit: !!(st && st.kit), opts: ch.drums.opts || {} } : null,
       opts: ch && ch.piano ? ch.piano.opts : null,
       room: ch && ch.piano ? pianoIs() : null,
       trim: pianoRoom.moved,
@@ -1133,7 +1136,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const cam = viewCam();
     cam.getWorldPosition(headP);
     cam.getWorldDirection(fwd);
-    const down = mm.card ? 14 * DEG : Math.min(pianoOn() || drumPart() ? 18 : 32, Math.max(10, (-Math.asin(Math.max(-1, Math.min(1, fwd.y))) * 180) / Math.PI)) * DEG;
+    const down = mm.card ? (/^kit/.test(mm.card) ? 2 : 14) * DEG : // (the kit's cards sit up out of the way of the drums)
+      Math.min(pianoOn() || drumPart() ? 18 : 32, Math.max(10, (-Math.asin(Math.max(-1, Math.min(1, fwd.y))) * 180) / Math.PI)) * DEG;
     fwd.y = 0;
     if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, -1);
     fwd.normalize();
@@ -1213,7 +1217,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     if (t - toggledAt < 400 || back.quiet) return; // one gesture, one toggle
     toggledAt = t;
     if (waits) return void ((moved = false), openPanel()); // (the card comes to you, but there's nothing else to open)
-    if (mm.card === 'mark' || lining()) return; // (setting the piano up ends with its own buttons)
+    if (mm.card === 'mark' || mm.card === 'kit' || lining()) return; // (setting the piano or the kit up ends with its own buttons)
     if (menuOpen && !mm.card) closeMenu();
     else openMenu();
   }
@@ -1259,7 +1263,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const len = st && st.song ? st.song.length : 0;
     // (anything but looking round or setting it up means: not that song after all)
     if (quick && (k === 'play' || id === 'nav:resume')) return; // (it starts by itself, once it's open)
-    if (quick && !/^(part|speed.?|dlv|dlm|drd|air|padsHome|sooner|later|bar|back10|fwd10|up|down|scroll|key|lvl|hnd|arr|wait|names|dial|board|fall|sound)$/.test(k)) quick = null;
+    if (quick && !/^(part|speed.?|dlv|dlm|drd|air|padsHome|kit\w+|ksize.|sooner|later|bar|back10|fwd10|up|down|scroll|key|lvl|hnd|arr|wait|names|dial|board|fall|sound)$/.test(k)) quick = null;
     const speedTo = (s) => send({ type: 'speed', to: Math.round(Math.max(0.25, Math.min(1.5, s)) * 100) / 100 });
     if (k === 'pc') onWaiting(v);
     else if (k === 'tab') goTo(mm, { tab: v, letters: false, search: false, ...(v === 'place' && pianoOn() ? { placeWhat: 'piano' } : {}) });
@@ -1343,7 +1347,17 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       const val = k === 'drd' ? v === 'on' : v;
       if (opts) opts[key] = val;
       send({ type: 'drum-set', k: key, v: val });
-    } else if (k === 'air') drums.setAir(v === 'on', !!(st && st.kit));
+    } else if (k === 'air') st && st.kit ? drums.choose(v === 'on' ? 'air' : 'off') : drums.setAir(v === 'on', false);
+    else if (k === 'kitMine') drums.choose('mine');
+    else if (k === 'kitFind') {
+      stopSong();
+      drums.find();
+      if (canPass()) (passthrough = true), look(); // (your own kit is to be seen)
+      showCard('kit');
+    } else if (k === 'kitRestart') drums.findAgain();
+    else if (k === 'kitDone') drums.finishFind(), closeMenu();
+    else if (k === 'kitNo') drums.cancelFind(), closeMenu();
+    else if (k === 'ksize-' || k === 'ksize+') drums.size(k === 'ksize+' ? 1 : -1);
     else if (k === 'padsHome') drums.padsHome();
     else if (k === 'speed-') speedTo(((st && st.speed) || 1) - 0.05);
     else if (k === 'speed+') speedTo(((st && st.speed) || 1) + 0.05);
@@ -1506,7 +1520,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       drums.release(i);
     });
     ctrl.addEventListener('selectstart', () => {
-      if (back.quiet) return;
+      if (back.quiet || stickHand(p.i)) return;
       if (p.held || handleBy(p)) return void (p.isHand || take(p)); // (taking hold of a handle; a hand's own pinch is read in pointing())
       if ((carry && carry.p === p) || (p.isHand && nearPanel(p))) return; // (a pinch at a panel holds it: read in pulling())
       const a = aim(p);
@@ -1672,7 +1686,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       if (d.on) {
         // (while a song plays with the menu away, a pinch is a pick being held)
         // (the piano's tool bar is out of the way of anything you play: a pinch there counts then, too)
-        const pin = (!!at || menuOpen || !playing || (carry && carry.p === p) || (dock === belt && nearPanel(p) === 'dock')) && !back.quiet && pinching(d.pts, p.closed);
+        const pin = (!!at || menuOpen || !playing || (carry && carry.p === p) || (dock === belt && nearPanel(p) === 'dock')) && !back.quiet && !stickHand(p.i) && pinching(d.pts, p.closed);
         if (pin && !p.closed) take(p), p.held || (carry && carry.p === p) || lift(p);
         else if (!pin) letGo(p), carry && carry.p === p && !carry.far && putDown();
         p.closed = pin;
@@ -1790,6 +1804,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   }, { passive: true });
 
   const handsSeen = () => handData[0].on || handData[1].on;
+  /** On your own kit, a hand closed round a stick: nothing it does presses anything. */
+  const stickHand = (i) => drums.mine && handData[i].on && gripping(handData[i].pts);
   /** Reads the tracked hands (or the pretend ones) into handData. */
   function readHands() {
     for (let i = 0; i < 2; i++) {
@@ -1847,7 +1863,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       // (while a song plays, your fretting hand faces you on the neck: then only a clearly raised, turned hand counts)
       const high = playing ? -0.25 : -0.42;
       const facing = playing ? 0.85 : 0.6;
-      if (d.on && d.pts[1] - headP.y > high && palmToward(d.pts, d.side, eye) > facing) wrist = i;
+      if (d.on && !stickHand(i) && d.pts[1] - headP.y > high && palmToward(d.pts, d.side, eye) > facing) wrist = i;
     }
     wristBtn.visible = wrist >= 0;
     if (wrist >= 0) {
@@ -1859,7 +1875,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       wristBtn.lookAt(headP);
       // the other hand's fingertip on it, or this hand pinching, opens or closes the menu
       const o = handData[1 - wrist];
-      if (o.on) {
+      if (o.on && !stickHand(1 - wrist)) {
         const dx = o.pts[INDEX_TIP * 3] - wristBtn.position.x;
         const dy = o.pts[INDEX_TIP * 3 + 1] - wristBtn.position.y;
         const dz = o.pts[INDEX_TIP * 3 + 2] - wristBtn.position.z;
@@ -1874,7 +1890,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
         wristTouch = held;
       }
       const busy = carry || nearPanel(pointers[wrist]); // (that pinch holds a panel)
-      const pin = !playing && !busy && pinching(handData[wrist].pts, pointers[wrist].pinch);
+      const pin = !playing && !busy && !stickHand(wrist) && pinching(handData[wrist].pts, pointers[wrist].pinch);
       if (pin && !pointers[wrist].pinch) toggleMenu();
       pointers[wrist].pinch = pin;
     }
@@ -1909,13 +1925,15 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       // the controller drawn when there's no hand
       p.shape.visible = !!(live && !p.isHand);
       let a = null;
-      if (live && !back.quiet && (menuOpen || !playing || !p.isHand || dock === belt)) a = aim(p);
+      if (live && !stuck && !back.quiet && (menuOpen || !playing || !p.isHand || dock === belt)) a = aim(p);
       const d = handData[p.i];
       let poked = null;
+      const stuck = stickHand(p.i);
       // (thumb and finger together take hold of a panel; a finger alone presses)
       const holding = p.held || (carry && carry.p === p) || (d.on && (p.closed || pinching(d.pts) || barFrom(holdAt(p)) < 0.04));
       if (holding) p.rest = 0;
-      if (d.on && menuOpen) {
+      if (stuck) p.rest = 0;
+      else if (d.on && menuOpen) {
         tip[0] = d.pts[INDEX_TIP * 3];
         tip[1] = d.pts[INDEX_TIP * 3 + 1];
         tip[2] = d.pts[INDEX_TIP * 3 + 2];
@@ -1977,6 +1995,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   // report that arrives a little early or late never makes the notes stutter; a real jump (a seek) snaps
   let shown = null;
   let shownAt = 0;
+  let onKit = false;
   let pillAside = false; // the floating buttons are out of the drums' way
   const songNow = () => {
     const st = getState();
@@ -2446,6 +2465,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       // the song started: out of the way (a piano being set up is locked as it stands)
       if (lining()) pianoRoom.lock();
       else if (mm.card === 'mark') pianoRoom.cancel();
+      // (kick twice started it while the kit was being placed: what was found is kept)
+      if (drums.finding) drums.finishFind();
       if (menuOpen) closeMenu();
       goAt = 0;
     }
@@ -2462,12 +2483,21 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     }
     pointing(wall, playing);
     pulling(dt, playing);
-    drums.frame({ part: waits ? null : drumming, st, now, wall, dt, pointers, hands: handData, playing, menuOpen, quiet: back.quiet });
+    drums.frame({ part: waits ? null : drumming, st, now, wall, dt, pointers, hands: handData, playing, menuOpen, quiet: back.quiet, head: headP });
+    if (session && xr) drums.anchor(xr, renderer.xr.getReferenceSpace(), !blindAt);
+    // on your own kit your room shows; off it, your choice again
+    if (drums.mine !== onKit) {
+      onKit = drums.mine;
+      passthrough = onKit ? canPass() : !!prefs.passthrough && (!session || sessionMode === 'immersive-ar');
+      look();
+    }
+    // a kit is plugged in and not placed yet: offered once
+    if (!playing && !waits && !quick && !openSoon && !(menuOpen && mm.card) && drums.offer(st)) showCard('kitAsk');
     // (the two floating buttons stand clear of the pads)
-    const aside = !!drumming && drums.air;
+    const aside = !!drumming && (drums.air || drums.mine);
     if (aside !== pillAside) {
       pillAside = aside;
-      if (aside) pill.position.set(-0.5, -0.22, -0.62), pill.lookAt(base.localToWorld(headP.set(0, 0, 0)));
+      if (aside) pill.position.set(-0.66, -0.04, -0.7), pill.lookAt(base.localToWorld(headP.set(0, 0, 0)));
       else place();
     }
     roomNow(onPiano ? ch.piano : null, dt, wall, xr);
@@ -2722,6 +2752,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
         moving = 0;
         drums.release(0);
         drums.release(1);
+        drums.sessionEnd();
         sure = false;
         blindAt = goAt = 0;
         session = null;
@@ -2739,6 +2770,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       endNow = over;
       session.addEventListener('end', over);
       await renderer.xr.setSession(session);
+      drums.session(session);
       // 4.58: last time's spot in the room, if the headset still knows it; and a recentre moves everything drawn
       // in the room, so your piano is moved back by the same (headspace.js)
       pianoRoom.begin();
