@@ -233,6 +233,8 @@ function build(root) {
   // 4.23: Karaoke is no longer a page of its own: it's a list under Songs (and a button on every song)
   // 4.44: Piano: your keyboard live, its sound, recording, songs to play on it
   top.append(section({ page: 'piano', label: 'Piano', iconName: 'piano', gel: 'var(--gel-piano)' }));
+  // 4.65: Ocarina: your hands on it, live, and the songs to play
+  top.append(section({ page: 'ocarina', label: 'Ocarina', iconName: 'ocarina', gel: '#5cc8ff' }));
   top.append(section({ page: 'tones', label: 'Tones', iconName: 'tones', gel: 'var(--gel-bass)' }));
   top.append(section({ page: 'gear', label: 'Gear', iconName: 'amp', gel: 'var(--gel-lead, #ff6b3d)' }));
   // 4.37: Coach: today's practice, the songs you nearly have, what to play next

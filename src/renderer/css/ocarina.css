@@ -1,0 +1,192 @@
+/* 4.65: the Ocarina page (js/ocarinapage.js): the songbook, the ocarina in its own little night, the music bar. */
+#page-ocarina { --oc-gel: #5cc8ff; }
+#page-ocarina.page { padding: 0; gap: 0; overflow: hidden; }
+.oc-wrap { flex: 1; min-height: 0; width: 100%; display: grid; grid-template-columns: 250px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 12px; padding: 12px 14px; }
+
+/* the songbook */
+.oc-book { position: relative; display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 10px; border-radius: 16px; background: var(--card); border: 1px solid var(--card-line); color: var(--ink); }
+.oc-free, .oc-row { border: 1px solid transparent; background: transparent; color: var(--ink); cursor: pointer; text-align: left; }
+.oc-free { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; border-color: var(--card-line); }
+.oc-free .i { width: 24px; height: 24px; color: #5cc8ff; }
+.oc-free b { display: block; font-size: 14px; }
+.oc-free small { color: var(--ink-3); font-size: 11.5px; }
+.oc-free.sel { border-color: #5cc8ff; box-shadow: 0 0 0 1px #5cc8ff, 0 0 18px rgba(92, 200, 255, 0.35); }
+.oc-list { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -4px; padding: 2px 4px; }
+.oc-list:focus-visible { outline: 2px solid var(--ink-3); outline-offset: -2px; border-radius: 8px; }
+.oc-list h3 { margin: 10px 4px 4px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+.oc-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border-radius: 10px; font-size: 13px; }
+.oc-row:hover, .oc-free:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.oc-row.sel { border-color: var(--gel); background: color-mix(in srgb, var(--gel) 16%, transparent); box-shadow: 0 0 14px color-mix(in srgb, var(--gel) 45%, transparent); }
+.oc-mark { width: 10px; height: 10px; border-radius: 50%; background: var(--gel); box-shadow: 0 0 6px var(--gel); }
+.oc-name { line-height: 1.25; }
+.oc-marks { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.oc-pips { display: flex; gap: 3px; }
+.oc-pips i { width: 6px; height: 6px; border-radius: 50%; border: 1px solid var(--ink-3); }
+.oc-pips i.on { background: var(--gel); border-color: var(--gel); }
+.oc-stars { color: #ffc63d; font-size: 10px; letter-spacing: 1px; }
+.oc-mine { display: flex; align-items: center; gap: 2px; }
+.oc-mine .oc-row { flex: 1; min-width: 0; }
+.oc-x { border: 0; background: none; color: var(--ink-3); font-size: 17px; cursor: pointer; padding: 0 5px; }
+.oc-x:hover { color: var(--ink); }
+.oc-add { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.oc-picker { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 16px; background: var(--card); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4); }
+.oc-picker[hidden] { display: none; }
+.oc-pickhead { display: flex; align-items: center; justify-content: space-between; }
+.oc-find { width: 100%; }
+.oc-found { flex: 1; min-height: 0; overflow-y: auto; }
+.oc-found button { display: block; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: var(--ink); text-align: left; cursor: pointer; }
+.oc-found button:hover { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.oc-found small { display: block; color: var(--ink-3); }
+.oc-picker p { margin: 0; font-size: 12px; color: var(--ink-3); }
+
+.oc-main { position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto clamp(136px, 21vh, 176px); gap: 10px; min-width: 0; min-height: 0; }
+
+/* the scene: always its own night, so its own light colours */
+.oc-scene { position: relative; min-height: 0; overflow: hidden; border-radius: 18px; color: #eef2ff; border: 1px solid rgba(160, 180, 255, 0.22);
+  background: radial-gradient(75% 70% at 50% 100%, color-mix(in srgb, var(--oc-gel) 30%, transparent), transparent 75%), radial-gradient(60% 50% at 50% 45%, color-mix(in srgb, var(--oc-gel) 14%, transparent), transparent 70%), linear-gradient(180deg, #080b18, #111833); }
+.oc-air, .oc-host { position: absolute; inset: 0; width: 100%; height: 100%; }
+.oc-host > * { max-width: 100%; max-height: 100%; }
+.oc-head { position: absolute; left: 16px; top: 12px; max-width: 36%; pointer-events: none; text-shadow: 0 1px 6px #000; }
+.oc-title { margin: 0; font-size: clamp(18px, 1.7vw, 30px); font-weight: 800; letter-spacing: -0.01em; line-height: 1.1; }
+.oc-tell { margin: 3px 0 0; font-size: 13px; color: #b9c2e0; }
+.oc-cue { position: absolute; left: 16px; top: 50%; transform: translateY(-40%); display: flex; align-items: center; gap: 14px; pointer-events: none; }
+.oc-disc { display: flex; flex-direction: column; align-items: center; justify-content: center; width: clamp(76px, 7.5vw, 132px); aspect-ratio: 1; border-radius: 50%; color: #10142a;
+  background: radial-gradient(circle at 34% 28%, #fff, #d7def0 55%, #8f9ab8); box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.25), 0 8px 24px rgba(0, 0, 0, 0.5); }
+.oc-disc.button { background: radial-gradient(circle at 34% 28%, #fff8c4, #f5c531 55%, #a87a06); }
+.oc-disc.a { background: radial-gradient(circle at 34% 28%, #cffff5, #2fc7b4 55%, #0d6f73); }
+.oc-disc.vacant { background: rgba(255, 255, 255, 0.08); color: #aab4d6; box-shadow: none; }
+.oc-disc b { font-size: clamp(32px, 3.4vw, 62px); font-weight: 850; line-height: 1; }
+.oc-disc b .i { width: 1em; height: 1em; }
+.oc-disc small { font-size: 12px; font-weight: 700; }
+.oc-disc.ok { box-shadow: 0 0 0 4px #5be08a, 0 0 28px #5be08a; }
+.oc-disc.pop { animation: oc-pop 0.32s ease-out; }
+.oc-disc.shake { animation: oc-shake 0.36s ease-in-out; }
+@keyframes oc-pop { 40% { transform: scale(1.18); } }
+@keyframes oc-shake { 25% { transform: translateX(-7px); } 60% { transform: translateX(6px); } 85% { transform: translateX(-3px); } }
+.oc-breath { position: relative; display: flex; flex-direction: column; align-items: center; }
+.oc-gauge { position: relative; width: 12px; height: 96px; border-radius: 6px; opacity: 0.45; background: linear-gradient(180deg, #e0913f, #3a3f5c 28%, #2f8f5b 42% 58%, #3a3f5c 72%, #e0913f); }
+.oc-gauge.on { opacity: 1; }
+.oc-mid { position: absolute; left: -3px; right: -3px; top: 47px; height: 2px; background: rgba(255, 255, 255, 0.35); }
+.oc-needle { position: absolute; left: -6px; right: -6px; top: 46px; height: 4px; border-radius: 2px; background: #fff; box-shadow: 0 0 8px #fff; transition: transform 0.05s linear; }
+.oc-blow { position: absolute; top: 102px; white-space: nowrap; font-size: 13px; font-weight: 750; color: #ffc27a; }
+.oc-hint { position: absolute; left: 12px; right: 12px; bottom: 10px; margin: 0 auto; width: fit-content; max-width: 48%; padding: 6px 16px; border-radius: 20px; background: rgba(5, 8, 20, 0.72); border: 1px solid rgba(255, 255, 255, 0.16); font-size: clamp(14px, 1.3vw, 21px); font-weight: 700; text-align: center; pointer-events: none; }
+.oc-hint:empty { display: none; }
+
+.oc-chips { position: absolute; top: 10px; right: 10px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 62%; pointer-events: none; }
+.oc-chips > * { pointer-events: auto; }
+.oc-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 15px; border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(8, 11, 26, 0.7); color: #e3e8fa; font-size: 12.5px; cursor: pointer; }
+.oc-chip .i { width: 15px; height: 15px; }
+.oc-clay { gap: 5px; padding: 0 8px; cursor: default; }
+.oc-clay button { width: 16px; height: 16px; padding: 0; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.4); background: var(--clay); cursor: pointer; }
+.oc-clay button.on { box-shadow: 0 0 0 2px #0b1020, 0 0 0 4px #fff; }
+.oc-micchip i { margin-left: 2px; width: 8px; height: 8px; border-radius: 50%; background: #5be08a; transition: transform 0.05s linear; }
+
+.oc-score { position: absolute; right: 16px; top: 50px; display: flex; flex-direction: column; align-items: flex-end; text-shadow: 0 1px 6px #000; pointer-events: none; }
+.oc-score[hidden], .oc-count[hidden], .oc-card[hidden] { display: none; }
+.oc-score b { font-size: 28px; font-variant-numeric: tabular-nums; }
+.oc-score span { font-size: 13px; font-weight: 750; color: #ffc63d; }
+.oc-count { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.oc-count span { font-size: clamp(80px, 12vw, 190px); font-weight: 900; text-shadow: 0 0 30px var(--oc-gel), 0 4px 20px #000; animation: oc-count 0.5s ease-out; }
+@keyframes oc-count { from { transform: scale(1.5); } }
+.oc-spark { position: absolute; right: 18%; top: 36%; pointer-events: none; }
+.oc-spark span { display: block; font-size: 22px; font-weight: 850; color: #fff3a8; text-shadow: 0 0 14px #f5c531; animation: oc-rise 0.9s ease-out forwards; }
+@keyframes oc-rise { from { transform: translateY(12px); } to { transform: translateY(-26px); opacity: 0; } }
+
+/* cards over the scene */
+.oc-card { position: absolute; z-index: 3; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(360px, calc(100% - 24px)); max-height: calc(100% - 16px); overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 16px 20px; border-radius: 18px; text-align: center; background: rgba(12, 16, 36, 0.95); border: 1px solid rgba(180, 200, 255, 0.3); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6); }
+.oc-card.cal, .oc-card.nomic, .oc-card.found { left: auto; right: 12px; top: auto; bottom: 12px; transform: none; width: min(330px, calc(100% - 24px)); }
+.oc-card h3 { margin: 0; font-size: 17px; }
+.oc-card p { margin: 0; font-size: 13px; color: #c3cbe8; }
+.oc-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.oc-actions .btn.soft { color: #eef2ff; border-color: rgba(255, 255, 255, 0.25); }
+.oc-calstep { display: flex; gap: 12px; text-align: left; opacity: 0.4; }
+.oc-calstep.now, .oc-calstep.ok { opacity: 1; }
+.oc-calstep > b { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 2px solid #5cc8ff; font-size: 13px; }
+.oc-calstep.ok > b { background: #2f8f5b; border-color: #5be08a; }
+.oc-calstep > div { flex: 1; }
+.oc-calstep h3 { font-size: 14.5px; line-height: 26px; }
+.oc-meter { height: 10px; margin-top: 4px; border-radius: 5px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.oc-meter i { display: block; width: 0; height: 100%; background: linear-gradient(90deg, #2f8f5b, #5be08a); }
+.oc-ring { --k: 0; width: 48px; height: 48px; margin: 8px auto 0; border-radius: 50%; background: conic-gradient(#5be08a calc(var(--k) * 1turn), rgba(255, 255, 255, 0.14) 0); -webkit-mask: radial-gradient(transparent 16px, #000 17px); mask: radial-gradient(transparent 16px, #000 17px); }
+.oc-tick { font-size: 34px; color: #5be08a; }
+.oc-big { font-size: 54px; font-weight: 900; line-height: 1; }
+.oc-starrow { display: flex; justify-content: center; gap: 8px; font-size: 34px; line-height: 1; }
+.oc-starrow i { font-style: normal; color: rgba(255, 255, 255, 0.16); }
+.oc-starrow i.on { color: #ffc63d; text-shadow: 0 0 16px #ffb300; animation: oc-star 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) both; animation-delay: calc(var(--i) * 0.25s + 0.2s); }
+@keyframes oc-star { from { transform: scale(0) rotate(-60deg); opacity: 0; } }
+.oc-stats { display: flex; justify-content: space-around; }
+.oc-stats b { display: block; font-size: 18px; }
+.oc-stats small { color: #aab4d6; }
+
+/* the ocarina behind can be touched: only the buttons on top of it take the mouse */
+.oc-scene .oc-card:not(.done) { pointer-events: none; }
+.oc-scene .oc-card button { pointer-events: auto; }
+.oc-scene .oc-gauge { pointer-events: none; }
+
+/* his thumbs, in their own little window (ocarina-stage.js places it) */
+.oc-peek { box-sizing: border-box; border: 2px solid rgba(190, 205, 255, 0.55); border-radius: 6px; box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.55), 0 6px 18px rgba(0, 0, 0, 0.45); }
+.oc-peek span { position: absolute; left: 6px; top: 6px; max-width: calc(100% - 12px); box-sizing: border-box; padding: 2px 8px; border-radius: 9px; background: rgba(5, 8, 20, 0.78); color: #eef2ff; font-size: 11.5px; font-weight: 600; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.oc-skin em { font-style: normal; font-size: 11.5px; color: #b9c2e0; }
+
+/* the three steps */
+.oc-steps { display: flex; align-items: stretch; gap: 10px; min-height: 66px; color: var(--ink); }
+.oc-steps.free { align-items: center; justify-content: center; }
+.oc-freeline { margin: 0; color: var(--ink-2); font-size: 14px; }
+.oc-listen, .oc-mini, .oc-pill { border: 1px solid var(--card-line); background: var(--card); color: var(--ink); cursor: pointer; }
+.oc-listen { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 68px; flex: none; border-radius: 16px; font-size: 12px; font-weight: 700; }
+.oc-listen .i { width: 22px; height: 22px; }
+.oc-path { flex: 1; min-width: 0; display: flex; gap: 8px; }
+.oc-path > * { flex: 1; min-width: 0; }
+.oc-slowbox { display: flex; flex-direction: column; flex: 1.15; }
+.oc-pill { display: flex; align-items: center; gap: 9px; padding: 6px 12px; border-radius: 33px; text-align: left; }
+.oc-slowbox .oc-pill { flex: 1; border-radius: 18px 18px 6px 6px; }
+.oc-pill > i { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--ink-3); font-style: normal; font-weight: 800; }
+.oc-pill b { display: block; font-size: 14.5px; }
+.oc-pill small { display: block; font-size: 11.5px; color: var(--ink-3); line-height: 1.2; }
+.oc-pill.done > i { background: var(--oc-gel); border-color: var(--oc-gel); color: #10142a; }
+.oc-pill.sel { border-color: var(--oc-gel); box-shadow: 0 0 0 1px var(--oc-gel), 0 0 16px color-mix(in srgb, var(--oc-gel) 50%, transparent); }
+.oc-pill.ready { animation: oc-ready 1.4s ease-in-out infinite; }
+.oc-pill.ready small { color: var(--ink); font-weight: 800; }
+@keyframes oc-ready { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--oc-gel) 55%, transparent), 0 0 22px var(--oc-gel); } }
+.oc-speed { display: flex; align-items: center; gap: 6px; padding: 1px 10px; font-size: 11px; color: var(--ink-2); }
+.oc-speed input { flex: 1; min-width: 0; height: 14px; }
+.oc-side { display: flex; flex-direction: column; justify-content: center; gap: 4px; flex: none; }
+.oc-mini { padding: 4px 10px; border-radius: 14px; font-size: 12px; white-space: nowrap; }
+
+.oc-bar { min-height: 0; }
+.oc-barcanvas { display: block; width: 100%; height: 100%; }
+
+/* smaller windows */
+@media (max-width: 1350px) {
+  .oc-wrap { grid-template-columns: 220px minmax(0, 1fr); gap: 10px; padding: 10px; }
+  .oc-pill { padding: 5px 8px; gap: 6px; }
+  .oc-pill small { font-size: 10.5px; }
+  .oc-pill > i { width: 22px; height: 22px; font-size: 12px; }
+  .oc-chips { max-width: 66%; }
+  .oc-chips .oc-chip span { display: none; }
+  .oc-chips .oc-micchip span { display: inline; }
+}
+/* the hands need the room more than the poster does: on this page it's a slim strip with the name */
+html[data-look] #app.page-ocarina .workspace { grid-template-rows: 64px minmax(0, 1fr); }
+html[data-look] #app.page-ocarina .identity-banner { min-height: 0; overflow: hidden; }
+html[data-look] #app.page-ocarina .identity-banner :is(.identity-kicker, .identity-line, .identity-art-wrap, .opera-sticker, .opera-tape, .roadshow-sticker, img, i) { display: none; }
+/* (two ids: it has to beat every paper the banner can be torn from) */
+html[data-look] #app.page-ocarina #identity-banner .identity-copy { position: absolute; left: 18px; top: 9px; bottom: auto; width: auto; height: 46px; min-height: 0; box-sizing: border-box; overflow: hidden; margin: 0; padding: 6px 24px 6px 34px; transform: rotate(-0.8deg); }
+html[data-look] #app.page-ocarina #identity-banner .identity-title { margin: 0; font-size: 26px; line-height: 34px; white-space: nowrap; }
+
+@media (max-height: 760px) {
+  .oc-card.done { gap: 3px; padding: 8px 16px; }
+  .oc-card.done h3 { font-size: 14px; }
+  .oc-card.done .oc-big { font-size: 30px; }
+  .oc-card.done .oc-starrow { font-size: 20px; }
+  .oc-card.done .oc-stats b { font-size: 14px; }
+  .oc-card.done .oc-actions { position: sticky; bottom: 0; }
+  .oc-gauge { height: 72px; }
+  .oc-mid { top: 35px; }
+  .oc-needle { top: 34px; }
+  .oc-blow { top: 76px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .oc-disc.pop, .oc-disc.shake, .oc-pill.ready, .oc-count span, .oc-starrow i.on, .oc-spark span { animation: none; }
+}
+html[data-decoration='reduced'] :is(.oc-disc.pop, .oc-disc.shake, .oc-pill.ready, .oc-count span, .oc-starrow i.on, .oc-spark span) { animation: none; }

@@ -51,6 +51,20 @@ export const noteName = (n) => NAMES[((n % 12) + 12) % 12];
 export const noteTell = (n) => (n < 72 ? 'Low ' : n >= 84 ? 'High ' : '') + noteName(n);
 export const covered = (n) => new Set(CHART[Math.max(LOW, Math.min(HIGH, Math.round(n)))]);
 
+/**
+ * What any fingers at all sound like: an ocarina goes by how much hole is open, not by which ones. How big each hole
+ * is comes from the chart: the step it makes where the scale opens it. holes: the covered ones → a note (69…89).
+ */
+const OPENS = { RP: [72, 74], RR: [74, 76], RM: [76, 77], RI: [77, 79], LR: [79, 81], LM: [81, 83], LI: [83, 84], LT: [84, 86], RT: [86, 88], LP: [88, 89], SR: [71, 72], SL: [70, 72] };
+const air = (n) => 2 ** ((n - 72) / 6);
+export function soundOf(holes) {
+  const step = ([a, b]) => air(b) - air(a);
+  // from the ten covered and the small ones open (72): shut those two, then open what's open
+  let open = air(72) - step(OPENS.SL) - step(OPENS.SR);
+  for (const h of Object.keys(OPENS)) if (!holes.has(h)) open += step(OPENS[h]);
+  return Math.max(LOW, Math.min(HIGH, 72 + 6 * Math.log2(open)));
+}
+
 /** From the fingers on one note to the fingers on another: { down: [holes], up: [holes] }. */
 export function change(from, to) {
   const a = from === null || from === undefined ? new Set() : covered(from);
@@ -62,12 +76,46 @@ export function tellChange({ down, up }) {
   const say = (list) => {
     const names = [...new Set(list.map((x) => FINGER[x]))];
     if (names.length > 3) return `${names.length} fingers`;
-    return names.join(names.length === 2 ? ' and ' : ', ');
+    if (names.length < 2) return names.join('');
+    // several: "left thumb, index and middle", the hand said once
+    let hand = '';
+    const short = names.map((n) => {
+      const [side, ...rest] = n.replace(' finger', '').split(' ');
+      const said = side === hand ? rest.join(' ') : `${side} ${rest.join(' ')}`;
+      hand = side;
+      return said;
+    });
+    return `${short.slice(0, -1).join(', ')} and ${short.at(-1)}`;
   };
   const parts = [];
   if (up.length) parts.push(`Lift ${say(up)}`);
   if (down.length) parts.push(`${parts.length ? 'put' : 'Put'} down ${say(down)}`);
   return parts.join(', ');
+}
+
+/**
+ * When a reading from the sound thread really happened, on this page's clock. The quickest message tells the two clocks
+ * apart; a busy page only makes a message late. When every message has been late for half a second, the sound itself
+ * stood still for a moment, and the clocks are matched afresh.
+ */
+export class ClockMatch {
+  constructor() {
+    this.ahead = null;
+    this.low = Infinity;
+    this.from = 0;
+  }
+  push(at, now) {
+    const gap = now - at;
+    if (this.ahead === null) this.from = now;
+    this.ahead = this.ahead === null ? gap : Math.min(gap, this.ahead + 0.00001);
+    this.low = Math.min(this.low, gap);
+    if (now - this.from > 0.5) {
+      if (this.low > this.ahead + 0.015) this.ahead = this.low;
+      this.low = Infinity;
+      this.from = now;
+    }
+    return at + this.ahead;
+  }
 }
 
 /** What kinds there are: id, name, semitones from alto C. */

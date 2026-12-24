@@ -7,7 +7,7 @@
  *     quick: the note at the very first sign of it (for everything you see); note: the settled one (NoteEar's, for judging)
  */
 import { mic } from './mic.js';
-import { hearTone, levelNow, NoteEar } from './ocarina.js';
+import { hearTone, levelNow, NoteEar, ClockMatch } from './ocarina.js';
 
 const WHO = 'ocarina';
 const now = () => performance.now() / 1000;
@@ -18,21 +18,21 @@ let until = 0;
 let ctx = null; // the microphone's sound engine we're plugged into
 let node = null;
 let timer = 0;
-let ahead = null; // this page's clock minus the sound's
 let wide = false;
 const range = () => (wide ? { lo: 190, hi: 3200 } : { lo: 440 * 2 ** ((key.shift - 3) / 12), hi: 440 * 2 ** ((20 + key.shift + 2) / 12) });
 const out = (x) => x - key.shift - key.cents / 100;
 
-function take(t, q, m, level) {
+/** t: when it happened, on this page's clock; heard: on the sound's own, which never jumps (for how long a note lasts). */
+function take(t, q, m, level, heard = t) {
   const tone = m === null ? null : { midi: m, level };
-  if (self.finding) return self.onReading({ t, quick: null, note: null, tone, level, find: self.finding.push(t, tone) });
+  if (self.finding) return self.onReading({ t, quick: null, note: null, tone, level, find: self.finding.push(heard, tone) });
   if (t < until) {
     ear.reset(); // the app's own sound isn't you
     return self.onReading({ t, quick: null, note: null, tone: null, level });
   }
   // the exact pitch when it agrees with the quick one
   const best = q === null ? null : { midi: m !== null && Math.abs(m - q) < 0.5 ? m : q, level };
-  const note = ear.push(t, best, level);
+  const note = ear.push(heard, best, level);
   self.onReading({ t, quick: q === null ? null : ear.name(out(q)), note, tone: best, level });
 }
 
@@ -46,12 +46,9 @@ async function plug() {
     if (ctx !== c || c.state === 'closed') return;
     node = new AudioWorkletNode(c, 'stagehand-ocarina', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' });
     node.port.postMessage({ range: range() });
-    ahead = null;
+    const clock = new ClockMatch();
     node.port.onmessage = ({ data: d }) => {
-      // the quickest message so far tells the two clocks apart; a little give for clocks that drift
-      const gap = now() - d.at;
-      ahead = ahead === null ? gap : Math.min(gap, ahead + 0.00001);
-      take(d.at + ahead, d.q, d.m, d.level);
+      take(clock.push(d.at, now()), d.q, d.m, d.level, d.at);
     };
     mic.src.connect(node);
   } catch (_) {

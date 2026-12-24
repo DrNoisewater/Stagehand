@@ -2,7 +2,7 @@
 // breath noise, turning other sounds away, waiting note by note, and scoring a whole song. About 5 s.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CHART, HOLES, LOW, HIGH, covered, change, tellChange, keyFrom, KeyFinder, hearTone, NoteEar, QuickEar, Waiter, Performance, tuneFrom, starsFor, EAR_LAG } from '../src/renderer/js/ocarina.js';
+import { CHART, HOLES, LOW, HIGH, covered, change, tellChange, keyFrom, KeyFinder, hearTone, NoteEar, QuickEar, Waiter, Performance, tuneFrom, starsFor, EAR_LAG, ClockMatch, soundOf } from '../src/renderer/js/ocarina.js';
 import { SONGS, songById, recognise, wholeSong } from '../src/renderer/js/ocarina-songs.js';
 
 const SR = 48000;
@@ -52,6 +52,8 @@ test('the chart: every note has its own fingers, and the scale lifts one at a ti
   assert.deepEqual(change(84, 86), { down: [], up: ['LT'] });
   assert.equal(tellChange(change(81, 83)), 'Lift left middle finger');
   assert.equal(tellChange(change(79, 78)), 'Put down right ring finger');
+  assert.equal(tellChange({ up: [], down: ['LT', 'LI', 'LM'] }), 'Put down left thumb, index and middle');
+  assert.equal(tellChange({ up: ['LT', 'RT'], down: [] }), 'Lift left thumb and right thumb');
   assert.ok(covered(89).size === 0 && covered(72).size === 10);
 });
 
@@ -119,6 +121,12 @@ test('fast: a note is seen within 17 ms and the one you were asked for counts wi
       assert.equal(q.push(b).quick, null, f ? `a string at ${f} Hz` : 'a hiss');
     }
   }
+});
+
+test('any fingers make a sound: the chart’s own notes come out right, and one more hole open is always higher', () => {
+  for (let n = LOW; n <= HIGH; n++) assert.ok(Math.abs(soundOf(covered(n)) - n) < 0.6, `${n}: ${soundOf(covered(n))}`);
+  const all = covered(72);
+  for (const h of all) assert.ok(soundOf(new Set([...all].filter((x) => x !== h))) > 72.4, h);
 });
 
 test('which ocarina: its key and how far it is out', () => {
@@ -198,4 +206,20 @@ test('a tune of your own: the top line of a piece, moved to where an ocarina can
   assert.ok(t.notes.every((x) => CHART[x.n] && [0, 2, 4, 5, 7, 9, 11].includes(x.n % 12)), 'no sharps');
   assert.equal(t.bpm, 110);
   assert.equal(tuneFrom({ notes: [] }), null);
+});
+
+test('the clocks: late messages don’t move a note, and a hiccup in the sound is over within a second', () => {
+  const c = new ClockMatch();
+  let worst = 0, after = 0;
+  for (let i = 0; i < 3000; i++) {
+    const at = i / 190;
+    const stall = i >= 1000 ? 0.4 : 0; // the sound stood still for 0.4 s
+    const real = at + 5 + stall;
+    const t = c.push(at, real + 0.004 + Math.abs(rnd()) * 0.02 + (i % 200 < 20 ? 0.1 : 0));
+    const off = Math.abs(t - real);
+    if (i > 100 && i < 1000) worst = Math.max(worst, off);
+    if (i > 1200) after = Math.max(after, off);
+  }
+  assert.ok(worst < 0.01, `off by ${worst}`);
+  assert.ok(after < 0.01, `still off by ${after}`);
 });

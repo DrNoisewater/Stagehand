@@ -25,6 +25,7 @@ import './coach.js';
 import './room.js';
 import './greenroom.js';
 import './pianopage.js'; // 4.44: the Piano tab
+import './ocarinapage.js'; // 4.65: the Ocarina tab
 import './stemformat.js';
 import { rig } from './rig.js';
 import { nudgeSpeed } from './speedpop.js';
