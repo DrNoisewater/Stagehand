@@ -69,5 +69,9 @@ assert all(v[t] > 0.6 for t in backbeat) and all(v[t] < 0.4 for t in ghosts)
 print("  ok ghost notes are soft")
 assert [n["p"] for n in N if n["t"] > 6.3] == ["tom1", "tom1", "tom2", "tom2", "floor", "floor"]
 print("  ok toms are named by their note")
+run = [1 + 0.25 * i for i in range(20)]
+P = heard(8, [(t, "hat", 0.35 if i % 4 == 2 else 0.8) for i, t in enumerate(run)] + [(2.13, "hat", 0.35), (7, "hat", 0.35)])
+assert [round(n["t"], 2) for n in reader.from_ear(P, pieces)] == run
+print("  ok a faint hi-hat counts in an even run, and only there")
 assert reader.from_ear(heard(3, []), pieces) == []
 print("drumreader: all good")

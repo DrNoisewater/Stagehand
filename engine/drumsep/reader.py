@@ -12,7 +12,8 @@ RATE = ear.RATE
 TOMS = ("tom1", "tom2", "floor")
 FROM = {"kick": "kick", "snare": "snare", "tom": "toms", "hat": "hh", "ride": "ride", "crash": "crash"}
 # how likely a hit must be to count, and how fast "how hard" falls with loudness: both set on songs the ear hadn't learned from
-SURE = {"kick": 0.5, "snare": 0.5, "tom": 0.7, "hat": 0.45, "ride": 0.6, "crash": 0.6, "open": 0.4}
+SURE = {"kick": 0.5, "snare": 0.5, "tom": 0.7, "hat": 0.5, "ride": 0.6, "crash": 0.6, "open": 0.5}
+RUN = {"hat": (0.3, 2), "ride": (0.3, 3)}  # in an even run a likeliness of this is enough, with this many of the four hits around it in place
 SOFT = {"kick": 0.25, "snare": 0.27, "tom": 0.25, "hat": 0.22, "ride": 0.22, "crash": 0.2}
 
 
@@ -29,6 +30,25 @@ def tops(p, th, gap=4):
         return np.zeros(0), np.zeros(0)
     a, b, c = q[got], q[got + 1], q[got + 2]
     return (got + np.clip((c - a) / (2 * np.maximum(2 * b - a - c, 1e-6)), -0.5, 0.5)) / ear.FPS, p[got]
+
+
+def steady(t, p, sure, low, need):
+    """Which hits count: the sure ones, and a doubtful one (often hidden under a kick or snare) right where an even run
+    of sure ones has its next."""
+    keep = p >= sure
+    for _ in range(2):
+        k = t[keep]
+        more = np.zeros(len(t), bool)
+        for i in np.nonzero(~keep & (p >= low))[0] if len(k) >= 4 else []:
+            j = np.searchsorted(k, t[i])
+            gaps = np.diff(k[max(0, j - 5) : j + 5])
+            gaps = gaps[(gaps > 0.09) & (gaps < 0.75)]
+            if len(gaps) >= 3:
+                more[i] = any(sum(np.abs(k - t[i] - m * s).min() < 0.08 * s for m in (-2, -1, 1, 2)) >= need for s in np.percentile(gaps, [25, 50]))
+        if not more.any():
+            break
+        keep |= more
+    return keep
 
 
 def pitch(x, t):
@@ -73,7 +93,11 @@ def from_ear(P, pieces, sure=None):
     sure = {**SURE, **(sure or {})}
     out = []
     for kind in FROM:
-        t, p = tops(P[kind], sure[kind])
+        low, need = RUN.get(kind, (sure[kind], 0))
+        t, p = tops(P[kind], low)
+        if need:
+            k = steady(t, p, sure[kind], low, need)
+            t, p = t[k], p[k]
         if not len(t):
             continue
         x = pieces[FROM[kind]]
