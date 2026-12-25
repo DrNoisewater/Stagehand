@@ -125,7 +125,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await page.click('#btn-settings');
   await wait(600);
   await shot(page, '11-settings');
-  await page.click('.settings .nav-item[data-tab="stems"]');
+  await page.evaluate(async () => (await import('./js/dialogs.js')).settings('stems'));
   await wait(900);
   await shot(page, '12-settings-stems');
   await page.keyboard.press('Escape');

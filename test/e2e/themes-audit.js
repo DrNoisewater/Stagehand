@@ -8,7 +8,7 @@ module.exports = async ({ page, outDir, check }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const go = async (p) => { await page.evaluate(async (p) => (await import('./js/store.js')).setPage(p), p); await page.waitForTimeout(1300); };
   const closeModals = async () => { for (let i = 0; i < 5 && (await page.locator('.modal').count()); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(250); } };
-  const settings = async () => { await page.evaluate(async () => (await import('./js/dialogs.js')).settings('appearance')); await page.waitForTimeout(700); };
+  const settings = async () => { await page.evaluate(async () => (await import('./js/dialogs.js')).settings('look')); await page.waitForTimeout(700); };
   await closeModals();
   await page.addStyleTag({ content: '.lvup,.toasts{display:none!important}' });
   check(await page.evaluate(() => document.documentElement.dataset.skin) === 'brown', 'Brown is the theme when none was picked');

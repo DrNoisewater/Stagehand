@@ -54,7 +54,7 @@ module.exports = async ({ page, outDir, check }) => {
   check((await page.locator('.gs-body h3').textContent()) === 'Welcome', 'pressing a folded part opens it');
   await closeAll();
   // the import button is gone from Settings › Library
-  await page.evaluate(async () => (await import('./js/dialogs.js')).settings('library'));
+  await page.evaluate(async () => (await import('./js/dialogs.js')).settings('songs'));
   await page.waitForTimeout(700);
   check(!/Import Rocksmith DLC/.test(await page.locator('.modal').textContent()), 'Settings › Library has no Import Rocksmith DLC button');
   await page.screenshot({ path: path.join(outDir, 'settings-library.png') });

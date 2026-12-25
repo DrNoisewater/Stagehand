@@ -21,7 +21,8 @@ import { state, on, setPage } from './store.js';
 import { h, icon, toast, showMenu, confirmDialog, modal } from './ui.js';
 import { rig, TONES } from './rig.js';
 import { loadGear } from './gearspec.js';
-import { readingBar, tonelib, byId, useTone, saveTone, removeTone, assignSlot, SLOT_GELS, SLOT_COUNT, TYPE_GELS, TYPE_NAMES, knobsOf, orderedGear, shortGearName, gelOf, chainText, songToneLibrary, bySlot, activeSlot, slotKey, slotKeyWords } from './tonelib.js';
+import { NAME_MAX, nameProblem } from './tonename.js';
+import { readingBar, tonelib, byId, useTone, saveTone, saveNewTone, removeTone, assignSlot, SLOT_GELS, SLOT_COUNT, TYPE_GELS, TYPE_NAMES, knobsOf, orderedGear, shortGearName, gelOf, chainText, songToneLibrary, bySlot, activeSlot, slotKey, slotKeyWords } from './tonelib.js';
 import { shiftToggle } from './slotgrid.js';
 import { multifxPanel } from './multifx.js';
 import { aboutCard, linkSheet, sheetFold } from './gearabout.js';
@@ -142,7 +143,8 @@ async function putOnKey(n) {
     let id = d.id;
     let made = null;
     if (!mine) {
-      made = await saveTone({ name: d.name, kind: d.kind, gear: d.gear, slot: null, from: d.from, ir: d.ir || null, autoCab: d.autoCab !== false, capture: d.capture || null });
+      made = await saveNewTone({ name: d.name, kind: d.kind, gear: d.gear, slot: null, from: d.from, ir: d.ir || null, autoCab: d.autoCab !== false, capture: d.capture || null });
+      if (!made) return;
       id = made.id;
     }
     const { undo } = await assignSlot(id, n);
@@ -576,7 +578,17 @@ async function save() {
   if (!d) return;
   try {
     clearTimeout(T.liveTimer);
-    const saved = await saveTone({ id: d.mine ? d.id : undefined, name: d.name, kind: d.kind, gear: d.gear, slot: d.mine ? d.slot : null, from: d.from, ir: d.ir || null, autoCab: d.autoCab !== false, capture: d.capture || null });
+    if (d.mine) {
+      // a changed name keeps the rules (an old long one is left alone until you change it)
+      const bad = T.saved && T.saved.name === d.name ? '' : nameProblem(d.name, tonelib.list, d.id);
+      if (bad) {
+        toast({ title: 'About the name', message: bad, kind: 'info', timeout: 3500 });
+        const box = document.querySelector('.te-name');
+        return box && box.focus();
+      }
+    }
+    const saved = await (d.mine ? saveTone : saveNewTone)({ id: d.mine ? d.id : undefined, name: d.name, kind: d.kind, gear: d.gear, slot: d.mine ? d.slot : null, from: d.from, ir: d.ir || null, autoCab: d.autoCab !== false, capture: d.capture || null });
+    if (!saved) return;
     did('tone-make');
     T.sel = `mine:${saved.id}`;
     T.draft = { ...clone(saved), id: saved.id, mine: true };
@@ -588,6 +600,14 @@ async function save() {
   } catch (err) {
     toast({ title: 'Couldn’t save the tone', message: err.message, kind: 'err' });
   }
+}
+
+/** A copy under a name of its own; the tone you had stays as it was saved. */
+async function copyIt(d) {
+  const was = { mine: d.mine, id: d.id, slot: d.slot };
+  Object.assign(d, { mine: false, id: null, slot: null });
+  await save();
+  if (T.draft === d) Object.assign(d, was); // (never mind)
 }
 
 async function del(tone) {
@@ -680,7 +700,7 @@ function renderEditor() {
   const gel = gelOf(d);
   editCol.style.setProperty('--gel', gel);
   // 4.25: the name is the big title, like a piece's name on the Gear page; click it to rename
-  const name = h('input.input.te-name', { value: d.name, 'aria-label': 'Tone name', maxlength: '80', spellcheck: 'false', title: 'Click to rename' });
+  const name = h('input.input.te-name', { value: d.name, 'aria-label': 'Tone name', maxlength: String(NAME_MAX), spellcheck: 'false', title: 'Click to rename' });
   name.oninput = () => {
     d.name = name.value;
     changed({ live: false });
@@ -696,7 +716,7 @@ function renderEditor() {
   more.onclick = () => {
     const items = [];
     if (d.mine) {
-      items.push({ label: 'Save as a copy', icon: 'copy', onClick: () => ((d.mine = false), (d.id = null), (d.name = `${d.name} copy`), (d.slot = null), save()) });
+      items.push({ label: 'Save as a copy', icon: 'copy', onClick: () => copyIt(d) });
       items.push({ label: 'Delete', icon: 'trash', onClick: () => del(byId(d.id)) });
     }
     items.push({ label: 'Use it on Play', icon: 'guitar', onClick: () => setPage('play') });
@@ -912,7 +932,7 @@ function cabCard(d) {
     d.ir = p;
     changed();
     renderEditor();
-    if (rig.kind !== 'native') toast({ title: 'Saved with the tone', message: 'Your own cab files work with the fastest sound engine (Settings › Guitar & audio).', kind: 'info' });
+    if (rig.kind !== 'native') toast({ title: 'Saved with the tone', message: 'Your own cab files work with the fastest sound engine (Settings › Sound).', kind: 'info' });
   };
   advanced.append(spk, h('label.te-field', null, h('span', { text: 'Speaker cab' }), cabSel), h('label.te-field', null, h('span', { text: 'Mic' }), micSel), h('div.te-field', null, h('span', { text: 'Position' }), posSeg));
   if (d.ir) card.append(h('div.np-fine', { text: `Your cab file: ${d.ir.split(/[\\/]/).pop()}` }));

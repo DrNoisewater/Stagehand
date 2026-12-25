@@ -4211,3 +4211,41 @@ html.cursor-idle, html.cursor-idle * { cursor: none !important; }
 .pv-bar.note .pv-ic { color: var(--ink-2); }
 .pv-bar.note .pv-t { white-space: normal; }
 .pv-bar .pv-why { display: block; color: var(--ink-2); }
+
+/* Settings: small headings, the search box, a row you were sent to */
+.settings h3.set-h { margin:22px 0 4px; padding-bottom:6px; border-bottom:1px solid var(--rule-soft); font-size:13px; letter-spacing:.06em; color:var(--ink); }
+.settings section > div > h3.set-h:first-child { margin-top:12px; }
+.settings .set-note { color:var(--ink-3); font-size:12.5px; margin:6px 0; }
+.settings-modal header .set-search { flex:0 1 360px; min-width:0; margin-left:auto; margin-right:14px; }
+.set-count { padding:14px 0 2px; color:var(--ink-3); font-size:12.5px; }
+.set-hit { border-bottom:1px solid var(--rule-soft); }
+.set-hit > .setting { border-bottom:0; }
+.set-where { margin-right:8px; padding:1px 8px; border:0; border-radius:3px; background:color-mix(in srgb, var(--tungsten, #ffb547) 20%, transparent); color:var(--ink); font-size:12px; font-weight:700; cursor:pointer; }
+.set-ms { min-width:64px; text-align:center; color:var(--ink-2); font-variant-numeric:tabular-nums; }
+.set-fold { margin-top:22px; }
+.set-fold summary { cursor:pointer; font-weight:700; color:var(--ink); padding:6px 0; }
+.set-flash { animation:set-flash 2.4s ease-out; }
+@keyframes set-flash { 0%, 55% { background:color-mix(in srgb, var(--tungsten, #ffb547) 24%, transparent); } 100% { background:transparent; } }
+.hl-page > .hl-looks { padding:12px 0; border-bottom:1px solid var(--rule-soft); }
+.hl-page > .hl-looks > .hl-row-t { margin-bottom:8px; }
+
+/* the list on the left: group headings, and hiding what you don't play */
+#sidebar .nav-head { flex:none; margin:-4px 0 -4px; padding:0 8px; font-size:10px; line-height:13px; font-weight:800; letter-spacing:.14em; text-transform:uppercase; color:var(--ink-3); }
+#sidebar .nav-hide { display:flex; align-items:center; gap:2px; padding:0 2px; }
+#sidebar .nav-hide label { display:flex; align-items:center; gap:7px; min-width:0; font-size:11.5px; line-height:1.2; color:var(--ink-2); cursor:pointer; }
+#sidebar .nav-hide .icon-btn { width:24px; height:24px; margin-left:auto; flex:none; }
+.plays-tick { display:flex; align-items:center; gap:10px; padding:7px 0; cursor:pointer; }
+
+/* Naming a tone (tonename.js) */
+.tn { display: grid; gap: 8px; min-width: 340px; }
+.tn-row { position: relative; }
+.tn-in { width: 100%; padding-right: 58px; font-size: 18px; font-weight: 700; }
+.tn-count { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 12px; opacity: 0.6; pointer-events: none; }
+.tn-why { margin: 0; min-height: 1.4em; font-size: 13px; opacity: 0.75; }
+.tn-why.bad { opacity: 1; color: #ffb26b; }
+/* the same brass wherever it opens, over a song too (as the lyrics window: lyriclook.css) */
+#overlays .modal:has(.tn) { border: 1px solid #554a3b; background: linear-gradient(#1f1a15, #14110e); color: #f3ead8; }
+#overlays .modal:has(.tn) :is(header, footer) { background: none; border-color: #554a3b; }
+#overlays .modal:has(.tn) header h2 { color: #f1ce68; }
+#overlays .modal:has(.tn) footer .btn.primary { border: 1px solid #ffe39a; background: #f1ce68; color: #1b1408; font-weight: 800; }
+#overlays .modal .tn-in, #overlays .modal .tn-in:focus { border-color: #f1ce68; outline-color: #f1ce68; box-shadow: none; background: #0f0c0a; color: #fff6e6; }

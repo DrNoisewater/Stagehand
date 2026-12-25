@@ -68,8 +68,9 @@ const launch = () => _electron.launch({ executablePath: process.env.ELECTRON, ar
   await page.waitForTimeout(300);
   check(!(await page.$('.gs')), 'Done closes it');
   // the menu opens it again
-  await page.click('.nav-section[data-page="guide"]');
-  check(await page.waitForSelector('.gs', { timeout: 5000 }).then(() => true, () => false), 'Getting started in the menu opens it');
+  await page.evaluate(async () => (await import('./js/dialogs.js')).settings('getting-started'));
+  await page.click('[data-set="getting-started"] button');
+  check(await page.waitForSelector('.gs', { timeout: 5000 }).then(() => true, () => false), 'Getting started in Settings opens it');
   await page.keyboard.press('Escape');
   await page.click('.modal footer .btn.ghost').catch(() => {});
   await page.waitForTimeout(800);

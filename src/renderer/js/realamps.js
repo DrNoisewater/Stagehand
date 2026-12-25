@@ -1,8 +1,9 @@
 /**
  * Real amps in the interface: the strip on a tone's amp (what's playing, the
  * gain ladder, Get / Change / Modelled), the REAL badge, and
- * Settings › Real amps (TONE3000, your captures, more to get).
+ * Settings › Instruments › Real amps (TONE3000, your captures, more to get).
  */
+import { mark } from './settingsmap.js';
 import { h, icon, toast, showMenu, confirmDialog } from './ui.js';
 import { rig } from './rig.js';
 import { gearName, ampGain } from './gearspec.js';
@@ -29,7 +30,7 @@ export function realBadge(tone, opts = {}) {
 function explain(err) {
   if (!err) return;
   if (err.code === 'nokey') {
-    toast({ title: 'Connect TONE3000 first', message: 'One-time setup, in Settings › Real amps.', kind: 'info', actions: [{ label: 'Set up', onClick: () => openSettings('amps') }] });
+    toast({ title: 'Connect TONE3000 first', message: 'One-time setup, in Settings › Instruments, under Real amps.', kind: 'info', actions: [{ label: 'Set up', onClick: () => openSettings('amps') }] });
     return;
   }
   if (err.code === 'replaced') return; // you asked for another one; that one carries on
@@ -229,7 +230,7 @@ export function realAmpStrip(d, onChange) {
       const get = h('button.btn.glow-primary.ra-get', { type: 'button', html: `${icon('download')}<span>Download amp + cab</span>` });
       get.onclick = () => getRealAmp(sug.key, amp.key);
       wrap.append(h('div.ra-offer', null, get, h('div.ra-title', null, h('b', { text: sug.def.title }), h('span.ra-sub', { text: `by ${sug.def.maker} · free on TONE3000, opens to confirm` }))));
-    } else if (!realAmpsOn()) wrap.append(h('div.ra-note', { text: 'Real amps are off (Settings › Real amps).' }));
+    } else if (!realAmpsOn()) wrap.append(h('div.ra-note', { text: 'Real amps are off (Settings › Instruments).' }));
     else if (d.capture !== 'off' && caps.st.assign[amp.key] !== 'off') wrap.append(h('div.ra-note', { text: `No capture for the ${gearName(amp.key)} yet. Change › Browse TONE3000, or add your own .nam files.` }));
   };
   draw();
@@ -239,7 +240,7 @@ export function realAmpStrip(d, onChange) {
 }
 
 // ------------------------------------------------------------ settings --
-/** Settings › Real amps */
+/** Settings › Instruments, the Real amps part */
 export async function pane(el, setting) {
   await loadCaptures();
   let library = null;
@@ -250,7 +251,7 @@ export async function pane(el, setting) {
     const on = h('input.toggle', { type: 'checkbox', 'aria-label': 'Real amps' });
     on.checked = realAmpsOn();
     on.onchange = () => setRealAmps(on.checked);
-    el.append(setting('Real amps', 'Captures of real amps (Neural Amp Modeler) play in your tones’ amp place. Turn off to hear Stagehand’s modelled amps.', on));
+    el.append(mark(setting('Real amps', 'Captures of real amps (Neural Amp Modeler) play in your tones’ amp place. Turn off to hear Stagehand’s modelled amps.', on), 'amps-on'));
 
     // TONE3000
     const t = st.t3k || {};
@@ -302,7 +303,7 @@ export async function pane(el, setting) {
       card.append(logo, who, btns);
       if (st.busy) card.append(h('div.ra-busy', { html: `<span class="spin"></span> ${busyLine(st.busy)}` }));
     }
-    el.append(card);
+    el.append(mark(card, 'tone3000'));
     if (t.inApp) {
       const ub = h('input.toggle', { type: 'checkbox', 'aria-label': 'Use my web browser for TONE3000' });
       ub.checked = !!t.useBrowser;
@@ -311,7 +312,7 @@ export async function pane(el, setting) {
     }
 
     // your captures
-    el.append(h('h3.ra-h', { text: 'Your real amps' }));
+    el.append(mark(h('h3.ra-h', { text: 'Your real amps' }), 'my-amps'));
     const grid = h('div.ra-grid');
     const users = {};
     for (const [amp, pk] of Object.entries(st.map.amps || {})) (users[pk] = users[pk] || []).push(amp);

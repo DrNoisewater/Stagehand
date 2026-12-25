@@ -71,7 +71,7 @@ export function createTuner() {
   const cents = h('span.c', { text: 'Play one open string' });
   const hz = h('span', { text: '' });
   const strings = h('div.tn-strings');
-  // 4.11: two looks, yours to pick (here, or Settings › Appearance)
+  // 4.11: two looks, yours to pick (here, or Settings › Look and screen)
   const lookBtn = h('button.icon-btn.tn-look', { type: 'button' });
   const tower = h('div.tn-tower', { 'aria-hidden': 'true' }, h('span.tn-t-lab.up', { text: '+50' }), h('span.tn-t-lab.dn', { text: '−50' }), h('div.tn-t-col', null, h('i.tn-t-fill'), h('i.tn-t-zero'), h('i.tn-t-dot')));
   const applyLook = () => {

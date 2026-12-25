@@ -1,5 +1,5 @@
 /**
- * 4.23: Display (Settings › Display). For TVs and small or highly scaled screens:
+ * 4.23: Display (Settings › Look and screen). For TVs and small or highly scaled screens:
  * - what screen Stagehand is on (its size, Windows' scale, how often it refreshes);
  * - the app's size (Auto, or 80–150%): Auto shrinks Stagehand to fit a screen narrower than it
  *   was made for (a 1280×720 TV at 150% is only 853×480 to Windows), instead of running off it;

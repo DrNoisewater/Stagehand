@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, Menu, clipboard, MessageChannelMain, safeStorage, desktopCapturer, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, Menu, clipboard, MessageChannelMain, safeStorage, desktopCapturer, screen, powerSaveBlocker } = require('electron');
 const { Display } = require('./services/display');
 const fs = require('fs');
 const fsp = fs.promises;
@@ -109,7 +109,7 @@ let toneIndex;
 let stats;
 let levels; // 4.4: points and levels
 let careerBackups; // 4.5: backups of stats/levels/tones…
-/** 4.5: the developer menu works only when developer mode is on (Settings › About, or STAGEHAND_DEV=1). */
+/** 4.5: the developer menu works only when developer mode is on (Settings › About and help, or STAGEHAND_DEV=1). */
 const devOn = () => process.env.STAGEHAND_DEV === '1' || !!(settings && settings.get().developer === true);
 const needDev = () => {
   if (!devOn()) throw new Error('Developer mode is off');
@@ -944,7 +944,7 @@ function registerIpc() {
     return win.isMaximized();
   });
   handle('win:close', () => { if (win && !win.isDestroyed()) win.close(); });
-  // 4.23: Settings › Display
+  // 4.23: Settings › Look and screen
   handle('display:info', () => display && { ...display.info(), flickerFix: (settings.get().display || {}).flickerFix || 'off', flickerRunning: FLICKER_FIX });
   handle('display:set', (patch) => display && display.set(patch || {}));
   handle('display:reset', () => display && display.reset());
@@ -1109,7 +1109,12 @@ function registerIpc() {
   handle('stems:request', (songIds, opts) => stems.request(songIds, opts || {}));
   handle('stems:prioritize', (songId, opts) => stems.prioritize(songId, opts || {}));
   handle('stems:ahead', (songId) => stems.ahead(songId));
+  // 4.66: with a guitar in your hands nobody touches the mouse, and Windows switched the screen off (and the speakers
+  // in it) in the middle of a song. While a song plays the screen stays on; paused, Windows does as it's set.
+  let awake = null;
   handle('stems:playing', (on) => {
+    if (on && awake === null) awake = powerSaveBlocker.start('prevent-display-sleep');
+    else if (!on && awake !== null) awake = (powerSaveBlocker.stop(awake), null);
     stems.setPlaying(on);
     drumParts.setPlaying(on);
   });
@@ -1183,7 +1188,7 @@ function registerIpc() {
   handle('tools:vgmstream', () => ({ path: tools.vgmstreamPath() }));
   handle('tools:installVgmstream', () => tools.installVgmstream((p) => send('tools:progress', p)));
 
-  // 4.16: the Quest companion (Settings › Quest)
+  // 4.16: the Quest companion (Settings › Quest headset)
   handle('companion:status', () => companion.status());
   handle('companion:setOn', (on) => companion.setOn(!!on));
   handle('companion:forget', (id) => companion.forget(String(id || '')));
@@ -1439,7 +1444,7 @@ app.on('second-instance', () => {
 // 4.18: on a laptop with two graphics cards, draw on the fast one (the highway and the moving backgrounds)
 app.commandLine.appendSwitch('force_high_performance_gpu');
 
-// 4.24: Settings › Display › Screen flicker fix, read before the window is made (it needs a restart).
+// 4.24: Settings › Look and screen › Screen flicker fix, read before the window is made (it needs a restart).
 // 'layers': Windows draws the window as one picture instead of moving parts of it on and off the graphics
 // card's fast path (a known cause of flashes when a menu or panel covers a moving picture). The graphics
 // card still draws everything. 'basic': no graphics card for the window at all (a last test: slower).

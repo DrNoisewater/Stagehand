@@ -23,7 +23,7 @@ module.exports = async ({ page, outDir, check }) => {
       { kind: 'audioinput', deviceId: 'rs1', label: 'Rocksmith Guitar Adapter' },
     ];
   });
-  await page.evaluate(async () => (await import('./js/dialogs.js')).settings('guitar'));
+  await page.evaluate(async () => (await import('./js/dialogs.js')).settings('instruments'));
   await page.waitForTimeout(900);
   const row = page.locator('.setting', { hasText: 'Microphone for singing' });
   check((await row.count()) === 1, 'Settings › Guitar & audio has the microphone for singing');
@@ -56,7 +56,7 @@ module.exports = async ({ page, outDir, check }) => {
   await row.scrollIntoViewIfNeeded();
   await page.screenshot({ path: path.join(outDir, 'sing-settings-mic.png') });
   await page.keyboard.press('Escape');
-  await page.evaluate(async () => (await import('./js/dialogs.js')).settings('appearance'));
+  await page.evaluate(async () => (await import('./js/dialogs.js')).settings('look'));
   await page.waitForTimeout(900);
   const look = page.locator('.looks-row', { hasText: 'Singing' });
   check((await look.count()) === 1, 'Pick your look has Singing');

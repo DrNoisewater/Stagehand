@@ -1,7 +1,7 @@
 'use strict';
 /**
  * The Quest companion (4.16): the headset's browser opens a page served by Stagehand on
- * the home network and follows the PC's song. Off until switched on (Settings › Quest):
+ * the home network and follows the PC's song. Off until switched on (Settings › Quest headset):
  * nothing listens on the network before that.
  *
  * - HTTPS (the headset only allows VR on a secure page) with Stagehand's own certificate,

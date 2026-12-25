@@ -59,6 +59,24 @@ export function isDouble(last, at, vel) {
   return !!last && at - last.at >= 0 && at - last.at < DOUBLE_MS && vel < last.vel * 0.6;
 }
 
+/**
+ * 4.66: Rock Band kits (on an Xbox pad's buttons). A drum and a cymbal of one colour press the same button; another one
+ * pressed with it says which: 11 a drum, 5 a cymbal, and up or down on the cross for the yellow and the blue cymbal. Read
+ * one by one, a cymbal was two or three hits. Guitar Hero kits have a button for every pad, 5 among them.
+ */
+const RB_NAMES = { 1: 'Red pad', 3: 'Yellow pad', 2: 'Blue pad', 0: 'Green pad', c3: 'Yellow cymbal', c2: 'Blue cymbal', c0: 'Green cymbal', 4: 'Kick pedal', 10: 'Second pedal' };
+/** What its colours are in the games, till you say otherwise. */
+export const RB_MAP = { 1: 'snare', 3: 'tom1', 2: 'tom2', 0: 'floor', c3: 'hat', c2: 'ride', c0: 'crash', 4: 'kick', 10: 'kick' };
+/** The pads hit at one look. fresh: buttons that just went down; now: every button, down or not; rb: known to be a Rock Band kit. */
+export function gameHits(fresh, now, rb = false) {
+  const colour = fresh.some((i) => i < 4);
+  const is = rb || (colour && !!(now[11] || (now[5] && (now[12] || now[13]))));
+  if (!is) return { rb: false, pads: fresh.map(String) };
+  const both = now[5] && now[11];
+  const cymbal = { 0: now[5] && !(both && (now[12] || now[13])), 1: false, 2: now[5] && (!both || now[13]), 3: now[5] && (!both || now[12]) };
+  return { rb: true, pads: fresh.filter((i) => ![5, 11, 12, 13].includes(i)).map((i) => (cymbal[i] ? `c${i}` : String(i))) };
+}
+
 /** Sensitivity 0.5 (hit harder) to 2 (light touch), as a curve on 0–1. */
 export function curve(vel, sensitivity = 1) {
   return Math.min(1, Math.max(0, vel)) ** (1 / clampSense(sensitivity));
@@ -278,18 +296,23 @@ export const kitInput = new (class extends EventTarget {
       const now = gp.buttons.map((b) => b.pressed);
       this._buttons.set(gp.index, now);
       if (!before) continue; // the first look: what is already held down isn't a hit
-      now.forEach((down, i) => {
-        if (down && !before[i]) this._button(gp, i);
-      });
+      const fresh = now.flatMap((down, i) => (down && !before[i] ? [i] : []));
+      if (!fresh.length) continue;
+      const kits = saved().rb || {};
+      const { rb, pads } = gp.mapping === 'standard' ? gameHits(fresh, now, !!kits[gp.id]) : { rb: false, pads: fresh.map(String) };
+      if (rb && !kits[gp.id]) save({ rb: { ...kits, [gp.id]: 1 } });
+      for (const pad of pads) this._button(gp, pad, rb);
     }
   }
 
-  _button(gp, i) {
+  _button(gp, pad, rb = false) {
     const device = `pad:${gp.id}`;
     const at = performance.now();
-    if (this._learn && !this._teach({ from: 'pad', device, pad: String(i), label: `Button ${i + 1}` })) return;
-    const piece = (saved().maps?.[device] || {})[i];
-    if (piece === undefined) this._unknown(device, String(i), `Button ${i + 1}`);
+    const i = Number(pad.replace('c', ''));
+    const label = (rb && RB_NAMES[pad]) || `Button ${i + 1}`;
+    if (this._learn && !this._teach({ from: 'pad', device, pad, label })) return;
+    const piece = this._map(device)[pad];
+    if (piece === undefined) this._unknown(device, pad, label);
     if (!piece) return;
     const v = gp.buttons[i].value;
     this._emit(piece, v > 0 && v < 1 ? v : 0.8, at, 'pad', false);
@@ -348,7 +371,7 @@ export const kitInput = new (class extends EventTarget {
 
   _map(device) {
     const mine = saved().maps?.[device] || {};
-    return device.startsWith('midi:') ? noteMap(mine) : mine;
+    return device.startsWith('midi:') ? noteMap(mine) : saved().rb?.[device.slice(4)] ? { ...RB_MAP, ...mine } : mine;
   }
 
   /** Ties one pad on one device to a piece ('' = it plays nothing). */
@@ -409,7 +432,7 @@ export const kitInput = new (class extends EventTarget {
 
   forget(piece) {
     const maps = { ...(saved().maps || {}) };
-    for (const d of new Set([...Object.keys(maps), ...this._devices()])) maps[d] = forgetPiece(maps[d] || {}, piece, d.startsWith('midi:') ? defaultMap() : {});
+    for (const d of new Set([...Object.keys(maps), ...this._devices()])) maps[d] = forgetPiece(maps[d] || {}, piece, d.startsWith('midi:') ? defaultMap() : saved().rb?.[d.slice(4)] ? RB_MAP : {});
     save({ maps });
     this._changed();
   }
@@ -427,7 +450,7 @@ export const kitInput = new (class extends EventTarget {
       const midi = device.startsWith('midi:');
       const mine = Object.entries(saved().maps?.[device] || {}).filter(([, p]) => p === piece);
       const list = mine.length ? mine : Object.entries(this._map(device)).filter(([, p]) => p === piece);
-      for (const [pad] of list) out.push(midi ? `Pad ${pad}` : `Button ${Number(pad) + 1}`);
+      for (const [pad] of list) out.push(midi ? `Pad ${pad}` : (saved().rb?.[device.slice(4)] && RB_NAMES[pad]) || `Button ${Number(pad) + 1}`);
     }
     return out;
   }

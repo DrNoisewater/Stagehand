@@ -1,4 +1,5 @@
-/** Settings › Quest (4.16): the Quest companion switch, the address and code, the headsets it knows. */
+/** Settings › Quest headset (4.16): the Quest companion switch, the address and code, the headsets it knows. */
+import { mark } from './settingsmap.js';
 import { api } from './api.js';
 import { h, icon, toast } from './ui.js';
 import { soundChoice } from './headsound.js';
@@ -121,13 +122,13 @@ export async function pane(el, setting) {
   const sw = h('input.toggle', { type: 'checkbox', 'aria-label': 'Quest companion' });
   sw.checked = !!st.on;
   const body = h('div.quest-body');
-  if (api.questapp) el.append(await appCard());
+  if (api.questapp) el.append(mark(await appCard(), 'quest-app'));
   el.append(
-    setting(
+    mark(setting(
       'Quest companion',
       'Play from a Meta Quest headset: the highway and your backgrounds all around you, or falling notes on your real piano. Your guitar and piano stay plugged into this PC, exactly as now. Off: Stagehand doesn’t use your network for this.',
       sw
-    ),
+    ), 'quest-companion'),
     body
   );
   sw.onchange = async () => {

@@ -23,7 +23,8 @@ import { rig } from './rig.js';
 import { loadGear } from './gearspec.js';
 import { caps, loadCaptures, realAmpsOn, setRealAmps, packForCurated, resolveCapture } from './captures.js';
 import { getRealAmp, getAllRealAmps, batch } from './realamps.js';
-import { saveTone, useTone, bySlot, freeSlot, SLOT_COUNT, SLOT_GELS, slotKey, slotKeyWords } from './tonelib.js';
+import { NAME_MAX, nameProblem, suggestName } from './tonename.js';
+import { tonelib, saveTone, useTone, bySlot, freeSlot, SLOT_COUNT, SLOT_GELS, slotKey, slotKeyWords } from './tonelib.js';
 import { rotaryKnob, gearFaceplate } from './rigui.js';
 import { ampArt, cabArt, gearArt } from './gearart.js';
 
@@ -215,7 +216,7 @@ export async function openStepByStep({ kind = null } = {}) {
           hear();
           draw();
         };
-        head.append(h('span', { text: 'Real amps are off (Settings › Real amps).' }), on);
+        head.append(h('span', { text: 'Real amps are off (Settings › Instruments).' }), on);
       } else if (batch.on) head.append(h('span', { text: `Getting real amps: ${batch.i} of ${batch.n}… confirm each one in the TONE3000 window.` }));
       else if (missing.length) {
         const all = h('button.btn.primary', { type: 'button', html: `${icon('download')}<span>Get every real ${W.kind === 'bass' ? 'bass ' : ''}amp (${missing.length})</span>` });
@@ -373,8 +374,8 @@ export async function openStepByStep({ kind = null } = {}) {
       }
       const s = styleOf(W.kind, W.style);
       const a = AMPS[W.kind].find((x) => x.pack === W.amp);
-      if (!W.name) W.name = `My ${s.name.toLowerCase()}`;
-      const name = h('input.input.tw-name', { type: 'text', value: W.name, maxlength: '60', 'aria-label': 'Tone name', spellcheck: 'false' });
+      if (W.name === undefined || W.name === null) W.name = suggestName(`My ${s.name.toLowerCase()}`, tonelib.list || []);
+      const name = h('input.input.tw-name', { type: 'text', value: W.name, placeholder: 'Name your tone', maxlength: String(NAME_MAX), 'aria-label': 'Tone name', spellcheck: 'false' });
       name.oninput = () => (W.name = name.value);
       box.append(rigRow(), h('label.te-field', null, h('span', { text: 'Name' }), name));
       const pedals = (W.board || []).filter((x) => !x.off).map((x) => (PEDALS[W.kind].find((q) => q.key === x.key) || {}).name).filter(Boolean);
@@ -404,8 +405,14 @@ export async function openStepByStep({ kind = null } = {}) {
   ];
 
   async function save() {
+    const bad = nameProblem(W.name, tonelib.list || []);
+    if (bad) {
+      toast({ title: 'About the name', message: bad, kind: 'info', timeout: 3500 });
+      const box = document.querySelector('.tw-name');
+      return box && box.focus();
+    }
     try {
-      const t = await saveTone({ ...buildTone(W), name: (W.name || '').trim() || 'My tone', slot: W.slot || null });
+      const t = await saveTone({ ...buildTone(W), name: W.name.trim(), slot: W.slot || null });
       saved = t;
       did('tone-make');
       useTone(t.id);

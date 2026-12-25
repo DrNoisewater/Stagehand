@@ -33,10 +33,10 @@ module.exports = async ({ page, outDir, check }) => {
   check(await page.locator('.pg-level-n').count(), 'the level is shown big');
   check(await page.locator('.pg-nextgig').count(), 'the next venue (next gig) is shown');
   // 4.5: the configuration windows keep one size from section to section
-  await page.evaluate(async () => (await import('./js/dialogs.js')).settings('library'));
+  await page.evaluate(async () => (await import('./js/dialogs.js')).settings('songs'));
   await page.waitForTimeout(800);
   const sizes = [];
-  for (const tab of ['library', 'guitar', 'about', 'storage']) {
+  for (const tab of ['songs', 'instruments', 'about', 'storage']) {
     await page.locator(`.settings .nav-item[data-tab="${tab}"]`).click();
     await page.waitForTimeout(500);
     sizes.push(await page.evaluate(() => { const r = document.querySelector('.modal.settings-modal').getBoundingClientRect(); return `${Math.round(r.width)}x${Math.round(r.height)}`; }));

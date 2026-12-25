@@ -1,14 +1,15 @@
 import { decorativeImage } from './menu-art.js';
+import { PEEK } from './peek.js';
 import './jam.js';
 /**
- * Left menu (Stagehand 3): Play, Songs (with its lists, setlists, tunings,
- * artists), Karaoke, Tones, Progress, Discover. (4.14: the guitar status lives in
+ * Left menu (Stagehand 3): in groups. Play (Songs with its lists, setlists, tunings and artists,
+ * Jam, Coach, Progress), Instruments, Sound, More. Instruments you don't play can be hidden. (4.14: the guitar status lives in
  * the top-right of the page banner now; folders are in Settings.)
  */
 import { api } from './api.js';
 import { state, on, setView, setPage, loadLibrary, emit, rsListIds, rsListLabel, rsListKeys, accBand, hasPart, missingParts } from './store.js';
 const storeFns = { accBand };
-import { h, icon, esc, showMenu, confirmDialog, toast, morph, perFrame } from './ui.js';
+import { h, icon, esc, showMenu, confirmDialog, toast, morph, perFrame, modal } from './ui.js';
 import { counts as discoverCounts } from './discover.js';
 import { updateLabel, openUpdate } from './updates.js';
 import { unreadAll } from './room.js';
@@ -200,6 +201,50 @@ export function render() {
   morph(liveRoot, fresh);
 }
 
+// "Hide what I don't play": takes the other instruments' pages off this list only (search and Go to still find them)
+const PLAYS = [['guitar', 'Guitar and bass'], ['piano', 'Piano'], ['drums', 'Drums'], ['wind', 'Wind instruments']];
+const mine = () => (state.settings && state.settings.ui) || {};
+function plays(key) {
+  const ui = mine();
+  return !ui.hideUnplayed || !Array.isArray(ui.iPlay) || ui.iPlay.includes(key);
+}
+async function keep(patch) {
+  state.settings = await api.settings.set({ ui: patch });
+  emit('settings'); // (the menu redraws on this)
+}
+/** Asks which you play. Saying nothing (Cancel, or no ticks) hides nothing. */
+function askPlays() {
+  const have = mine().iPlay || [];
+  const ticks = PLAYS.map(([key, label]) => {
+    const box = h('input', { type: 'checkbox', value: key, checked: have.includes(key) ? true : null });
+    return h('label.plays-tick', null, box, h('span', { text: label }));
+  });
+  const done = h('button.btn.primary', { type: 'button', text: 'Done' });
+  const cancel = h('button.btn.ghost', { type: 'button', text: 'Cancel' });
+  const body = h('div', null, h('p', { text: 'Which do you play? The other instruments’ pages leave the list on the left. You can still search for them.' }), ...ticks);
+  const m = modal({ title: 'What do you play?', body, footer: [cancel, done] });
+  cancel.onclick = () => m.close();
+  done.onclick = () => {
+    const picked = ticks.map((t) => t.firstChild).filter((b) => b.checked).map((b) => b.value);
+    m.close();
+    if (picked.length) keep({ iPlay: picked, hideUnplayed: true });
+  };
+}
+function hideRow() {
+  const shown = !!mine().hideUnplayed;
+  const sw = h('input.toggle', { type: 'checkbox', checked: shown ? true : null, 'aria-label': 'Hide what I don’t play' });
+  if (shown) sw.setAttribute('checked', '');
+  sw.onchange = () => {
+    if (!sw.checked) return keep({ hideUnplayed: false });
+    if (Array.isArray(mine().iPlay)) return keep({ hideUnplayed: true });
+    sw.checked = false; // on once you've said which
+    askPlays();
+  };
+  const change = h('button.icon-btn', { type: 'button', title: 'Change what you play', 'aria-label': 'Change what you play', html: icon('edit'), onclick: askPlays });
+  change.hidden = !shown;
+  return h('div.nav-hide', null, h('label', null, sw, h('span', { text: 'Hide what I don’t play' })), change);
+}
+
 function build(root) {
   stemsShown = stemsReadyCount();
   const songs = [...state.songs.values()];
@@ -215,6 +260,7 @@ function build(root) {
     b.onclick = () => openUpdate();
     top.append(b);
   }
+  top.append(h('div.nav-head', { text: 'Play' }));
   top.append(
     section({
       page: 'songs',
@@ -233,17 +279,20 @@ function build(root) {
   top.append(songsSub);
   // 4.24: Songs is home (every way to play a song starts there); Jam, just playing, comes next
   top.append(section({ page: 'play', label: 'Jam', iconName: 'guitar', gel: 'var(--gel-guitar)' }));
-  // 4.23: Karaoke is no longer a page of its own: it's a list under Songs (and a button on every song)
-  // 4.44: Piano: your keyboard live, its sound, recording, songs to play on it
-  top.append(section({ page: 'piano', label: 'Piano', iconName: 'piano', gel: 'var(--gel-piano)' }));
-  // 4.65: Drums, then the wind instruments (the Ocarina is the first)
-  top.append(section({ page: 'drums', label: 'Drums', iconName: 'drums', gel: 'var(--gel-drums)' }));
-  top.append(section({ page: 'wind', label: 'Wind instruments', iconName: 'wind', gel: 'var(--gel-wind, #5cc8ff)' }));
-  top.append(section({ page: 'tones', label: 'Tones', iconName: 'tones', gel: 'var(--gel-bass)' }));
-  top.append(section({ page: 'gear', label: 'Gear', iconName: 'amp', gel: 'var(--gel-lead, #ff6b3d)' }));
   // 4.37: Coach: today's practice, the songs you nearly have, what to play next
   top.append(section({ page: 'coach', label: 'Coach', iconName: 'target', gel: 'var(--gel-lead, #ff6b3d)' }));
   top.append(section({ page: 'progress', label: 'Progress', iconName: 'chart', gel: 'var(--gel-piano)' }));
+  if (['piano', 'drums', 'wind'].some(plays)) top.append(h('div.nav-head', { text: 'Instruments' }));
+  // 4.23: Karaoke is no longer a page of its own: it's a list under Songs (and a button on every song)
+  // 4.44: Piano: your keyboard live, its sound, recording, songs to play on it
+  if (plays('piano')) top.append(section({ page: 'piano', label: 'Piano', iconName: 'piano', gel: 'var(--gel-piano)' }));
+  // 4.65: Drums, then the wind instruments (the Ocarina is the first)
+  if (plays('drums')) top.append(section({ page: 'drums', label: 'Drums', iconName: 'drums', gel: 'var(--gel-drums)' }));
+  if (plays('wind')) top.append(section({ page: 'wind', label: 'Wind instruments', iconName: 'wind', gel: 'var(--gel-wind, #5cc8ff)' }));
+  top.append(h('div.nav-head', { text: 'Sound' }));
+  top.append(section({ page: 'tones', label: 'Tones', iconName: 'tones', gel: 'var(--gel-bass)' }));
+  top.append(section({ page: 'gear', label: 'Gear', iconName: 'amp', gel: 'var(--gel-lead, #ff6b3d)' }));
+  top.append(h('div.nav-head', { text: 'More' }));
   top.append(
     section({
       page: 'discover',
@@ -260,24 +309,21 @@ function build(root) {
   );
   const discoverSub = h('div.nav-sub');
   top.append(discoverSub);
-  // 4.3: Backstage (your clips, everyone's shown clips, messages), just above Getting started
+  // 4.3: Backstage (your clips, everyone's shown clips, messages), last in the list
   const unread = unreadAll();
   // the pass drops in on its lanyard each time Backstage is opened from here
   top.append(section({ page: 'greenroom', label: 'Backstage', iconName: 'people', gel: 'var(--gel-bass)', badge: unread ? String(unread) : '', onClick: () => (emit('pass-drop'), setPage('greenroom')) }));
-  // 4.1.2: a walk-through for people new to Rocksmith songs (opens a window, not a page), last on the menu
-  top.append(section({ page: 'guide', label: 'Getting started', iconName: 'info', gel: 'var(--gel-other)', onClick: () => import('./guide.js').then((g) => g.openGuide()) }));
-  // 4.37: the App tour: Encore shows you around the real app
-  top.append(section({ page: 'tour', label: 'App tour', iconName: 'sparkle', gel: 'var(--gel-other)', onClick: () => import('./tour.js').then((m) => m.startTour()) }));
+  top.append(hideRow());
 
   root.append(top);
   // 4.37: Encore's home (encore.js puts him here)
-  root.append(h('div.enc-home', { 'aria-hidden': 'true' }));
+  root.append(h('div.enc-home', { 'aria-hidden': 'true', html: PEEK }));
   root.append(h('div.roadshow-sticker', { 'aria-hidden': 'true' },
     decorativeImage(`sidebar-${state.page}`, 'roadshow-side-art'),
     h('span', { text: tagline(page, songs) })));
   // section highlight follows the page, not the Songs list
   for (const b of top.querySelectorAll('.nav-section')) b.setAttribute('aria-current', 'false');
-  // (by page name, not position: Getting started opens a window, not a page)
+  // (by page name, not position)
   const secs = [...top.querySelectorAll('.nav-section')];
   const idx = secs.findIndex((b) => b.dataset.page === page);
   if (secs[idx]) secs[idx].setAttribute('aria-current', 'page');
@@ -393,7 +439,7 @@ function renderSongGroups(append, songs) {
     .sort((a, b) => coll.compare(a[0].replace(/^the\s+/i, ''), b[0].replace(/^the\s+/i, '')))
     .map(([a, n]) => item({ kind: 'artist', id: a, label: a || 'Unknown artist', count: n, cls: 'sub' }));
   if (artistItems.length) append(group('artists', `Artists`, artistItems, { collapsible: true, count: artistItems.length }));
-  // 4.14: folders live in Settings › Library (Add folder is there); the menu has no use for them
+  // 4.14: folders live in Settings › Songs (Add folder is there); the menu has no use for them
 }
 
 /** 4.14: the right-click item that copies Rocksmith's song lists into setlists: all of them, or one. */
@@ -516,6 +562,7 @@ on('room', roomCount);
 on('room-read', roomCount);
 on('updates', render);
 on('view', render);
+on('settings', render);
 on('page', render);
 on('discover-wanted', render);
 on('discover-imports', render);

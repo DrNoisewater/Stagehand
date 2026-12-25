@@ -775,9 +775,25 @@ function setPlayIcon() {
   emit('playing');
 }
 
+const jot = (text) => api.app && api.app.note && Promise.resolve(api.app.note(text)).catch(() => {});
+// when you last pressed or clicked anything: a song that stops long after that wasn't stopped by you
+let touched = 0;
+for (const ev of ['pointerdown', 'pointerup', 'keydown']) window.addEventListener(ev, () => (touched = performance.now()), true);
+// these stop a song on purpose, and show why themselves (a card, a box, a note)
+const SAYS_WHY = /unloadAll|\.reset|drumplay|keys\.js|tuning-check|songsync|companion-link|ocarina|piecelisten|startTraining|finishTraining|endTraining/;
 engine.addEventListener('stopped', (e) => {
   const { at, by } = e.detail;
-  if (api.app && api.app.note) Promise.resolve(api.app.note(`Song stopped at ${at.toFixed(1)} s by ${by.join(' < ')}`)).catch(() => {});
+  const how = by.join(' < ');
+  jot(`Song stopped at ${at.toFixed(1)} s by ${how}`);
+  if (performance.now() - touched < 3000 || SAYS_WHY.test(how) || document.querySelector('.hw-syncbox:not([hidden])')) return;
+  // 4.66: never a song that stops for no reason you can see
+  toast({ title: 'The song stopped by itself', message: 'You didn’t stop it. Why is written down in Settings › About and help › Show log.', kind: 'info', timeout: 9000, actions: [{ label: 'Play on', onClick: () => !engine.playing && toggle() }] });
+});
+// the speakers went quiet while it played (audio-engine.js _check wakes them)
+engine.addEventListener('sound', (e) => {
+  const { on, state: how, at } = e.detail;
+  jot(on ? 'The speakers take sound again: the song goes on' : `The speakers stopped taking sound at ${(at || 0).toFixed(1)} s (${how}): opening them again`);
+  toast(on ? { title: 'The sound is back', kind: 'ok', timeout: 2500 } : { title: 'The speakers dropped out', message: 'Stagehand is opening them again. The song goes on from here.', kind: 'info', timeout: 6000 });
 });
 engine.addEventListener('state', () => {
   setPlayIcon();
@@ -1675,7 +1691,8 @@ function makeHighway() {
       requestStems: () => S.song && actions.requestStems([S.song.id]).then(() => api.stems.prioritize(S.song.id).catch(() => {})),
       borrowPlayer: () => borrowPlayer(),
       giveBack: (snap) => giveBack(snap),
-      goBack: () => setPage('songs'), // 4.23: back to Songs (the list, search and place you came from)
+      // back to where you came from: Songs (the list, search and place), or the Piano, Drums or Coach page you started it on
+      goBack: () => setPage(state.backPage || 'songs'),
       showView: (v) => setStageView(v),
       onHighwayClosed: () => {
         if (tabView && tabView.visible) tabView.stemsChanged();

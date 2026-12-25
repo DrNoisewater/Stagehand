@@ -150,7 +150,7 @@ class StemService extends EventEmitter {
     for (const m of Object.keys(MODELS)) this.cache.delete(`${key}/${m}`);
   }
 
-  /** Clears every stem (Settings › storage). */
+  /** Clears every stem (Settings › Storage and add-ons). */
   async clearAll() {
     await fsp.rm(this.dir, { recursive: true, force: true });
     this.index = new Map();

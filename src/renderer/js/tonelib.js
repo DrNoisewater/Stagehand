@@ -9,6 +9,7 @@ import { api } from './api.js';
 import { rig, TONES } from './rig.js';
 import { loadGear, describe, gearName, gearInfo } from './gearspec.js';
 import { emit } from './store.js';
+import { askToneName } from './toneask.js';
 import { slotChange, slotKey, slotKeyWords } from './toneslots.js';
 
 export const SLOT_COUNT = 20;
@@ -172,7 +173,7 @@ export function useSlot(n) {
     localStorage.setItem('stagehand.slot', String(n));
   } catch (_) {}
   did('tone-try');
-  toneToast(slotKeyWords(n), t.name, rig.setTone(t.id));
+  toneToast(slotKeyWords(n), t.name, rig.setTone(t.id), gelOf(t));
   emit('tones');
   return true;
 }
@@ -197,6 +198,12 @@ export async function saveTone(tone) {
   else tonelib.list.push(saved);
   register();
   return saved;
+}
+
+/** Saves a new tone, once you've named it (tonename.js). Null when you change your mind: nothing is saved. */
+export async function saveNewTone(tone, { title, suggest = tone.name } = {}) {
+  const name = await askToneName({ suggest, title, list: tonelib.list || [] });
+  return name ? saveTone({ ...tone, id: undefined, name }) : null;
 }
 
 /**
@@ -227,10 +234,13 @@ export function freeSlot() {
   return null;
 }
 
+/** Names songs give their tones that say nothing. */
+export const PLAIN_SONG_TONE = /^(default|base|clean|tone|guitar|bass|lead|rhythm)$/i;
+
 /** Saves a copy of a song's tone (the song keeps its own). */
 export async function saveSongTone(songTone, { song, slot = null } = {}) {
-  const generic = /^(default|base|clean|tone|guitar|bass|lead|rhythm)$/i.test(String(songTone.name || '').trim());
-  return saveTone({
+  const generic = PLAIN_SONG_TONE.test(String(songTone.name || '').trim());
+  return saveNewTone({
     name: song && generic ? `${song.title} · ${songTone.name}` : songTone.name,
     kind: songTone.kind,
     gear: songTone.gear,

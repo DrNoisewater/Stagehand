@@ -517,7 +517,7 @@ export class Rig extends EventTarget {
     this.toneId = saved.toneId || 'crunch';
     this.knobs = { ...DEFAULT_KNOBS, ...(saved.knobs || {}) };
     this.perTone = saved.perTone || {};
-    // Guitar or bass, for scoring and the tuner. 4.0.3: you set it (Settings › Guitar or bass);
+    // Guitar or bass, for scoring and the tuner. 4.0.3: you set it (Settings › Instruments);
     // Stagehand no longer works it out by itself or changes your tone. Someone who had it
     // on "tell by what I play" keeps what it last heard.
     this.instrumentPref = ['guitar', 'bass'].includes(saved.instrument) ? saved.instrument : saved.sensed === 'bass' ? 'bass' : 'guitar';

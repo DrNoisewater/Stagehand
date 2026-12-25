@@ -1,5 +1,9 @@
-/** Settings › Guitar & audio: input, output, sound engine, buffer, calibration. */
-import { h, toast } from './ui.js';
+/** Settings › Sound and the guitar, piano and singing parts of Settings › Instruments. */
+import { h, icon, toast } from './ui.js';
+import { api } from './api.js';
+import { state, emit } from './store.js';
+import { mark } from './settingsmap.js';
+import { songSync } from './songsync.js';
 import { rig } from './rig.js';
 import { guitarStatus } from './shell.js';
 import { mic } from './mic.js';
@@ -7,52 +11,49 @@ import { autotune, TUNE_STYLES, TUNE_NOTES, TUNE_LEVELS, TUNE_VOICES } from './a
 import { keyboard } from './midi.js';
 import { pianoSound, SOUNDS, SOUND_GROUPS } from './pianosound.js';
 
-export async function pane(el, setting) {
+const withId = (id, el) => mark(el, id);
+const fine = (text) => h('p.np-fine', { text, style: { marginTop: '10px' } });
+
+/** Sound: where it all comes out, how fast the engine is, speakers that play late. */
+export async function soundPane(el, setting) {
   const draw = async () => {
     el.innerHTML = '';
-    const s = guitarStatus();
-    const pill = h(`span.status-pill.${rig.on ? (s.cls === 'warn' ? 'warn' : 'ok') : s.cls === 'err' ? 'bad' : 'warn'}`, { text: rig.on ? (rig.muted ? 'Muted' : 'Ready') : s.cls === 'err' ? 'Not working' : 'Waiting for the cable' });
-    const restart = h('button.btn.small.soft', { type: 'button', text: rig.on ? 'Restart' : 'Try now' });
-    restart.onclick = async () => {
-      restart.disabled = true;
-      if (rig.on) await rig.restart();
-      else await rig._tryStart();
-      draw();
-    };
-    el.append(setting('Your guitar', `${s.title}. ${s.line.replace(/<[^>]+>/g, '')}${s.sub ? ` · ${s.sub}` : ''}`, pill, restart));
-    if (rig.notice) el.append(h('div.play-note', { text: rig.notice, style: { margin: '6px 0' } }));
     if (rig.outputWarning) el.append(h('div.play-note', { text: rig.outputWarning, style: { margin: '6px 0' } }));
-
-    const inSel = h('select.input', { 'aria-label': 'Input' });
+    // two different choices underneath: the guitar's sound engine, and the song's own output
     const outSel = h('select.input', { 'aria-label': 'Output' });
-    inSel.append(h('option', { value: '', text: 'Finding inputs…' }));
-    const inRow = setting('Input', 'Your Rocksmith Real Tone Cable is picked automatically. Choose another input here if you use an audio interface.', inSel);
-    const outRow = setting('Output', 'Where your guitar and the song come out (speakers or headphones).', outSel);
+    const outRow = withId('speakers-guitar', setting('Speakers for your guitar', 'Where your guitar comes out. While it’s plugged in, the song comes out here too.', outSel));
     outRow.hidden = true;
-    el.append(inRow, outRow);
+    const dev = h('select.input', { 'aria-label': 'Output device' });
+    dev.append(h('option', { value: '', text: 'System default' }));
+    try {
+      const devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput' && d.deviceId !== 'default');
+      for (const d of devices) dev.append(h('option', { value: d.deviceId, text: d.label || 'Output device', selected: state.settings.ui.sinkId === d.deviceId ? true : null }));
+    } catch (_) {}
+    dev.onchange = async () => {
+      state.settings = await api.settings.set({ ui: { sinkId: dev.value } });
+      emit('settings');
+      try {
+        const stage = await import('./stage.js');
+        await stage.setSink(dev.value);
+      } catch (err) {
+        toast({ title: 'Could not switch output', message: err.message, kind: 'err' });
+      }
+    };
+    const songRow = withId('speakers', setting('Speakers', 'Where songs come out (speakers or headphones).', dev));
+    el.append(outRow, songRow);
     rig
       .devices()
       .then((list) => {
-        inSel.innerHTML = '';
-        inSel.append(h('option', { value: '', text: 'The Rocksmith cable (automatic)' }));
-        for (const d of list) inSel.append(h('option', { value: d.id, text: d.rocksmith ? `${d.label} (Rocksmith cable)` : d.label, selected: d.id === rig.deviceId ? true : null }));
         const outs = list.outputs || [];
-        if (outs.length) {
-          outSel.innerHTML = '';
-          const def = outs.find((o) => o.isDefault);
-          outSel.append(h('option', { value: '', text: def ? `Windows default (${def.label})` : 'Windows default' }));
-          for (const d of outs) outSel.append(h('option', { value: d.id, text: d.label, selected: d.id === rig.outputId ? true : null }));
-          outRow.hidden = false;
-        }
+        if (!outs.length) return;
+        const def = outs.find((o) => o.isDefault);
+        outSel.append(h('option', { value: '', text: def ? `Windows default (${def.label})` : 'Windows default' }));
+        for (const d of outs) outSel.append(h('option', { value: d.id, text: d.label, selected: d.id === rig.outputId ? true : null }));
+        outRow.hidden = false;
+        songRow.querySelector('.t').textContent = 'Speakers for songs';
+        songRow.querySelector('.d').textContent = 'Where songs come out when your guitar isn’t plugged in.';
       })
-      .catch(() => {
-        inSel.innerHTML = '';
-        inSel.append(h('option', { value: '', text: 'The Rocksmith cable (automatic)' }));
-      });
-    inSel.onchange = async () => {
-      await rig.setDevice(inSel.value);
-      draw();
-    };
+      .catch(() => {});
     outSel.onchange = async () => {
       await rig.setOutput(outSel.value);
       draw();
@@ -73,7 +74,10 @@ export async function pane(el, setting) {
         await rig.setEngine(v === 'web' ? { engine: 'web' } : { engine: rig.engineChoice === 'native' ? 'native' : 'auto', exclusive: v === 'fast' });
         draw();
       };
-      el.append(setting('Sound engine', 'Fastest gives the lowest delay. While Stagehand runs, other sounds on this PC are silent.', eng));
+      el.append(withId('engine-speed', setting('Sound engine speed', 'Fastest gives the lowest delay. While Stagehand runs, other sounds on this PC are silent.', eng)));
+    }
+    el.append(await lateRow(setting));
+    if (native) {
       const buf = h('select.input', { 'aria-label': 'Buffer' });
       for (const [v, label] of [
         [0, 'Smallest delay'],
@@ -85,13 +89,7 @@ export async function pane(el, setting) {
         await rig.setEngine({ buffer: Number(buf.value) });
         draw();
       };
-      el.append(setting('Buffer', rig.latencyMs ? `Your guitar is about ${rig.latencyMs} ms behind your strings right now.` : 'Pick Safe if you hear crackles.', buf));
-      const fb = h('input', { type: 'checkbox', checked: rig.engineChoice !== 'native' ? true : null, 'aria-label': 'Fall back to the in-app engine' });
-      fb.onchange = async () => {
-        if (rig.engineChoice === 'web') return;
-        await rig.setEngine({ engine: fb.checked ? 'auto' : 'native' });
-        draw();
-      };
+      el.append(withId('buffer', setting('Buffer', rig.latencyMs ? `Your guitar is about ${rig.latencyMs} ms behind your strings right now.` : 'Pick Safe if you hear crackles.', buf)));
       const rse = h('button.btn.small.soft', { type: 'button', text: 'Restart sound engine' });
       rse.onclick = async () => {
         rse.disabled = true;
@@ -106,9 +104,86 @@ export async function pane(el, setting) {
         }
         draw();
       };
-      el.append(setting('Restart sound engine', 'Use this if the sound stops or crackles. It ends the engine and starts it fresh with your tone and devices.', rse));
-      el.append(setting('If the fast engine can’t start', 'Use the in-app engine instead (more delay, but you can still play). Turn off to see the error instead.', h('label.switch-row', null, fb)));
+      el.append(withId('restart-engine', setting('Restart sound engine', 'Use this if the sound stops or crackles. It ends the engine and starts it fresh with your tone and devices.', rse)));
+      const fb = h('input', { type: 'checkbox', checked: rig.engineChoice !== 'native' ? true : null, 'aria-label': 'Fall back to the in-app engine' });
+      fb.onchange = async () => {
+        if (rig.engineChoice === 'web') return;
+        await rig.setEngine({ engine: fb.checked ? 'auto' : 'native' });
+        draw();
+      };
+      el.append(withId('engine-fallback', setting('If the fast engine can’t start', 'Use the in-app engine instead (more delay, but you can still play). Turn off to see the error instead.', h('label.switch-row', null, fb))));
     }
+  };
+  await draw();
+}
+
+/** Speakers that play late (Bluetooth, a TV): the same number the mixer keeps, for the speakers the song plays on now. */
+async function lateRow(setting) {
+  const step = (dir, ic, title) => {
+    const b = h('button.btn.small', { type: 'button', title, 'aria-label': title, html: icon(ic) });
+    b.onclick = () => songSync.nudge(dir);
+    return b;
+  };
+  const ms = h('span.set-ms', { role: 'status' });
+  const match = h('button.btn.small', { type: 'button', text: 'Match', hidden: true });
+  match.onclick = () => songSync.start();
+  const row = withId('late-speakers', setting('Late speakers', 'Out of step with the notes? Press + or − until they land together.', step(-1, 'minus', 'Notes sooner'), ms, step(1, 'plus', 'Notes later'), match));
+  const desc = row.querySelector('.d');
+  let can = false;
+  const paint = () => {
+    const v = songSync.ms;
+    const m = songSync.match;
+    ms.textContent = m && m.step === 'tap' ? `${m.n} of ${m.of}` : v ? `${v > 0 ? '+' : '−'}${Math.abs(v)} ms` : 'in step';
+    match.textContent = m && m.step === 'tap' ? 'Stop' : 'Match';
+    // Match is played on a piano keyboard
+    desc.textContent = !can ? 'Out of step with the notes? Press + or − until they land together.' : m && m.step === 'tap' ? 'Press any piano key with each beat.' : m && m.step === 'fail' ? 'Couldn’t tell. One key, right with each beat.' : 'Out of step with the notes? Press Match once and the notes wait for your speakers.';
+  };
+  const on = () => (row.isConnected ? paint() : songSync.removeEventListener('change', on));
+  songSync.addEventListener('change', on);
+  keyboard.devices().then((list) => ((can = list.length > 0), (match.hidden = !can), paint())).catch(() => {});
+  paint();
+  return row;
+}
+
+/** Instruments › Guitar and bass: the input, its level, the room, which one you play. */
+export async function guitarPane(el, setting) {
+  const draw = async () => {
+    el.innerHTML = '';
+    const s = guitarStatus();
+    const pill = h(`span.status-pill.${rig.on ? (s.cls === 'warn' ? 'warn' : 'ok') : s.cls === 'err' ? 'bad' : 'warn'}`, { text: rig.on ? (rig.muted ? 'Muted' : 'Ready') : s.cls === 'err' ? 'Not working' : 'Waiting for the cable' });
+    const restart = h('button.btn.small.soft', { type: 'button', text: rig.on ? 'Restart' : 'Try now' });
+    restart.onclick = async () => {
+      restart.disabled = true;
+      if (rig.on) await rig.restart();
+      else await rig._tryStart();
+      draw();
+    };
+    el.append(withId('guitar-status', setting('Your guitar', `${s.title}. ${s.line.replace(/<[^>]+>/g, '')}${s.sub ? ` · ${s.sub}` : ''}`, pill, restart)));
+    if (rig.notice) el.append(h('div.play-note', { text: rig.notice, style: { margin: '6px 0' } }));
+
+    const inst = h('select.input', { 'aria-label': 'Instrument' });
+    for (const [v, label] of [['guitar', 'Guitar'], ['bass', 'Bass']]) inst.append(h('option', { value: v, text: label, selected: v === rig.instrumentPref ? true : null }));
+    inst.onchange = () => rig.setInstrumentPref(inst.value);
+    el.append(withId('guitar-or-bass', setting('Guitar or bass', 'What you’re playing. Stagehand scores a bass part played on guitar an octave up, and the tuner shows its strings. Your tone never changes by itself.', inst)));
+
+    const inSel = h('select.input', { 'aria-label': 'Input' });
+    inSel.append(h('option', { value: '', text: 'Finding inputs…' }));
+    el.append(withId('input', setting('Input', 'Your Rocksmith Real Tone Cable is picked automatically. Choose another input here if you use an audio interface.', inSel)));
+    rig
+      .devices()
+      .then((list) => {
+        inSel.innerHTML = '';
+        inSel.append(h('option', { value: '', text: 'The Rocksmith cable (automatic)' }));
+        for (const d of list) inSel.append(h('option', { value: d.id, text: d.rocksmith ? `${d.label} (Rocksmith cable)` : d.label, selected: d.id === rig.deviceId ? true : null }));
+      })
+      .catch(() => {
+        inSel.innerHTML = '';
+        inSel.append(h('option', { value: '', text: 'The Rocksmith cable (automatic)' }));
+      });
+    inSel.onchange = async () => {
+      await rig.setDevice(inSel.value);
+      draw();
+    };
 
     const calib = h('button.btn.small.soft', { type: 'button', text: rig.calibrating ? 'Strum hard…' : 'Set input level', disabled: !rig.on || rig.calibrating });
     calib.onclick = async () => {
@@ -118,24 +193,23 @@ export async function pane(el, setting) {
       else toast({ title: 'Input level set', message: `Your hardest strum peaked at ${Math.round(r.peakDb)} dB.`, kind: 'ok' });
       draw();
     };
-    el.append(setting('Calibration', 'Strum as hard as you play for 4 seconds; Stagehand sets the input level, like Rocksmith does.', calib));
+    el.append(withId('input-level', setting('Calibration', 'Strum as hard as you play for 4 seconds; Stagehand sets the input level, like Rocksmith does.', calib)));
     const room = h('input.glow-range', { type: 'range', min: '0', max: '1', step: '0.05', value: String(rig.room), 'aria-label': 'Room', style: { '--g': '#ffb547', '--p': `${Math.round(rig.room * 100)}%` } });
     room.oninput = () => {
       rig.setRoom(Number(room.value));
       room.style.setProperty('--p', `${Math.round(Number(room.value) * 100)}%`);
     };
-    el.append(setting('Room', 'A little space around your amp, like a mic’d cab in a studio. Slide left for a dry close mic.', room));
-    const inst = h('select.input', { 'aria-label': 'Instrument' });
-    for (const [v, label] of [['guitar', 'Guitar'], ['bass', 'Bass']]) inst.append(h('option', { value: v, text: label, selected: v === rig.instrumentPref ? true : null }));
-    inst.onchange = () => rig.setInstrumentPref(inst.value);
-    el.append(setting('Guitar or bass', 'What you’re playing. Stagehand scores a bass part played on guitar an octave up, and the tuner shows its strings. Your tone never changes by itself.', inst));
-    el.append(h('p.np-fine', { text: 'If you hear yourself twice, turn off “Listen to this device” for the cable in Windows sound settings.', style: { marginTop: '10px' } }));
-    el.append(micSetting(setting));
-    el.append(tuneSetting(setting));
-    el.append(keyboardSetting(setting));
-    el.append(pianoSoundSetting(setting));
+    el.append(withId('room', setting('Room', 'A little space around your amp, like a mic’d cab in a studio. Slide left for a dry close mic.', room)));
+    el.append(fine('If you hear yourself twice, turn off “Listen to this device” for the cable in Windows sound settings.'));
   };
   await draw();
+}
+
+export function pianoRows(setting) {
+  return [withId('piano-keyboard', keyboardSetting(setting)), withId('piano-sound', pianoSoundSetting(setting))];
+}
+export function singingRows(setting) {
+  return [withId('microphone', micSetting(setting)), withId('autotune', tuneSetting(setting))];
 }
 
 /** 4.12: the singer's microphone (Sing along). Only listened to while singing or while you try it here. */

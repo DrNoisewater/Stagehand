@@ -137,7 +137,7 @@ function buildHead() {
   });
 }
 
-/** 4.11: also from Settings › Appearance › Pick your look */
+/** 4.11: also from Settings › Look and screen › Pick your look */
 export function setSongLayout(l) {
   setLayout(l === 'list' ? 'list' : 'grid');
 }

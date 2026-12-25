@@ -1,5 +1,5 @@
 /**
- * 4.23: Settings › Display, and the TV safe area on the page.
+ * 4.23: the screen part of Settings › Look and screen, and the TV safe area on the page.
  *
  * The safe area is a black border round the whole app (0–10% of the window): a TV that crops its
  * edges then shows everything, the highway and its buttons included. It's drawn by fencing the page
@@ -8,7 +8,7 @@
  */
 import { api } from './api.js';
 import { h, icon, toast } from './ui.js';
-import { lookSection } from './hwlooks-pane.js';
+import { mark } from './settingsmap.js';
 
 const root = document.documentElement;
 function applySafe(safe) {
@@ -72,7 +72,7 @@ function keepOrUndo(before) {
   }, 1000);
 }
 
-export async function pane(el, at = null) {
+export async function pane(el) {
   if (!(api.app && api.app.display)) {
     el.append(h('p', { text: 'Display settings need the Stagehand app.' }));
     return;
@@ -82,13 +82,13 @@ export async function pane(el, at = null) {
     el.innerHTML = '';
     if (!d) return el.append(h('p', { text: 'The screen couldn’t be read.' }));
     const c = d.current;
-    const sec = (title, sub) => {
-      const box = h('div.disp-sec', null, h('h3', { text: title }), sub ? h('p.disp-sub', { text: sub }) : null);
+    const sec = (id, title, sub) => {
+      const box = mark(h('div.disp-sec', null, h('h3', { text: title }), sub ? h('p.disp-sub', { text: sub }) : null), id);
       el.append(box);
       return box;
     };
     // what Stagehand is on
-    const now = sec('This screen');
+    const now = sec('this-screen', 'This screen');
     now.append(
       h('dl.disp-facts', null,
         h('dt', { text: 'Screen' }), h('dd', { text: `${c.pixelsWide} × ${c.pixelsHigh}${c.primary ? ' (main screen)' : ''}${d.displays.length > 1 ? ` · ${d.displays.length} screens` : ''}` }),
@@ -99,7 +99,7 @@ export async function pane(el, at = null) {
       )
     );
     // how big the app is
-    const size = sec('Stagehand’s size', 'Auto is 100%, or smaller on a screen too small for Stagehand (a TV at a big Windows scale). Bigger makes everything easier to read from the sofa.');
+    const size = sec('size', 'Size of everything', 'Auto is 100%, or smaller on a screen too small for Stagehand (a TV at a big Windows scale). Bigger makes everything easier to read from the sofa.');
     const seg = h('div.disp-seg', { role: 'group', 'aria-label': 'Stagehand’s size' });
     for (const [v, label] of SCALES) {
       const on = d.scale === v || (v !== 'auto' && d.scale !== 'auto' && Math.abs(d.scale - v) < 0.001);
@@ -111,10 +111,8 @@ export async function pane(el, at = null) {
       seg.append(b);
     }
     size.append(seg);
-    // 4.37: how often Encore shows
-    el.append((await import('./encore.js')).settingsSection());
     // TV safe area
-    const safe = sec('TV safe area', 'If the edges are cut off on a TV, add a border. A picture shows where the edges will be.');
+    const safe = sec('tv-edges', 'TV edges', 'If the edges are cut off on a TV, add a border. A picture shows where the edges will be.');
     const val = h('output', { text: `${d.safe}%` });
     const range = h('input', { type: 'range', min: '0', max: '10', step: '0.5', value: String(d.safe), 'aria-label': 'TV safe area' });
     let t = 0;
@@ -135,7 +133,7 @@ export async function pane(el, at = null) {
       })
     );
     // the window
-    const w = sec('Window', 'A size, windowed or full screen. Changes go back by themselves after 15 seconds unless you keep them.');
+    const w = sec('window', 'Window or full screen', 'A size, windowed or full screen. Changes go back by themselves after 15 seconds unless you keep them.');
     const modes = h('div.disp-seg', { role: 'group', 'aria-label': 'Window' });
     for (const [m, label] of [['windowed', 'Windowed'], ['maximized', 'Maximized'], ['fullscreen', 'Full screen']]) {
       const b = h('button', { type: 'button', text: label, 'aria-pressed': String(d.mode === m) });
@@ -162,7 +160,7 @@ export async function pane(el, at = null) {
     }
     // 4.24: the flicker fix (needs a restart)
     if (api.app.flickerFix) {
-      const fx = sec('Screen flicker fix', 'If the screen flashes or flickers (above all when a menu opens over the highway or a moving background), try Fewer layers first. It takes effect when Stagehand restarts.');
+      const fx = sec('flicker', 'Screen flicker fix', 'If the screen flashes or flickers (above all when a menu opens over the highway or a moving background), try Fewer layers first. It takes effect when Stagehand restarts.');
       const fseg = h('div.disp-seg', { role: 'group', 'aria-label': 'Screen flicker fix' });
       const cur = d.flickerFix || 'off';
       for (const [v, label, tip] of [
@@ -183,14 +181,6 @@ export async function pane(el, at = null) {
         rs.onclick = () => api.app.restartApp().catch(() => {});
         fx.append(h('div.disp-range', null, h('span.disp-sub', { text: 'Restart to use it.' }), rs));
       }
-    }
-    // 4.30: the highway's look and graphics; 4.31: its style, background, Fine-tune and graphics
-    const hl = sec('Highway', 'How the note highway looks and how hard your PC works to draw it. A style never moves a note, string, fret or label.');
-    hl.id = 'disp-highway';
-    hl.append(lookSection());
-    if (at === 'highway') {
-      at = null; // once: a redraw later keeps your place
-      requestAnimationFrame(() => hl.scrollIntoView({ block: 'start' }));
     }
     const reset = h('button.btn', { type: 'button', html: `${icon('repeat')}<span>Reset this screen</span>` });
     reset.onclick = async () => {

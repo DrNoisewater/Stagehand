@@ -1,7 +1,7 @@
 /**
  * Add-ons: the optional downloads Stagehand can use (the stem engine now; the
  * chord transcriber and Rocksmith export tools as they arrive). Each one is
- * listed in Settings › Storage with Get and Delete, and anything that needs
+ * listed in Settings › Storage and add-ons with Get and Delete, and anything that needs
  * one asks for it with needExtra() instead of failing.
  *
  * To add one: an entry here with status(), get() and remove().

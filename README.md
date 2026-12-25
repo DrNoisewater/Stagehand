@@ -37,7 +37,7 @@ A note highway, tab and live amp tones through the Rocksmith cable. Split any so
 Plug in the Rocksmith cable and your guitar is live straight away, no song needed.
 
 - **Tones on your keys.** **1** follows the song's own tone; **2** to **9** and **0** are your saved tones, and holding **Shift** with those keys gives you ten more (20 in all). Click any pedal, amp or cabinet to turn its knobs.
-- **Guitar or bass:** choose which you're playing in **Settings › Guitar or bass**. A bass part played on guitar is scored an octave up.
+- **Guitar or bass:** choose which you're playing in **Settings › Instruments**. A bass part played on guitar is scored an octave up.
 - **Tuner, Drop and input level.** The **Drop** lowers your instrument up to 7 semitones or an octave, so you can play E♭, D or C♯ songs without retuning. Press **D** anywhere.
 - **Jam** is the home screen: rig, tuner, Drop, drums and looper in one place. **Play over song** lets you improvise over a song with your part muted.
 - **Drums** in 17 styles (40–240 BPM, or tap the tempo) and a **Looper** that stays in time with the bar.
@@ -70,7 +70,7 @@ Double-click a song, or press **Play along**.
 
 - **One click splits a song** into guitar, bass, drums, vocals, keys and other, on your own PC.
 - Each one gets its own volume, mute and solo. Your mix is remembered for each song. Turn the guitar or bass part off to play it yourself and it stays off for every song until you turn it back on.
-- Stems take a lot of space. **Settings › Stems** can store them smaller, and **Compare formats** lets you hear the difference.
+- Stems take a lot of space. **Settings › Storage and add-ons**, under How songs are split, can store them smaller, and **Compare formats** lets you hear the difference.
 
 ### 📚 Library
 
@@ -185,9 +185,9 @@ The first time you split a song, Stagehand offers to install the stem splitter. 
 | NVIDIA graphics card (GTX 10 series or newer) | about 3 GB | under a minute |
 | Anything else | about 1 GB | a few minutes |
 
-**Slow with an NVIDIA card?** **Settings → Stems** shows whether your graphics card is being used, and offers a fix if it isn't.
+**Slow with an NVIDIA card?** **Settings → Storage and add-ons**, under How songs are split, shows whether your graphics card is being used, and offers a fix if it isn't.
 
-**PC getting hot?** Lower **CPU load** in **Settings → Stems**.
+**PC getting hot?** Lower **CPU load** in **Settings → Storage and add-ons**, under How songs are split.
 
 </details>
 
@@ -213,7 +213,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 | Stems, album art, backups | `%LOCALAPPDATA%\Stagehand` |
 | The app itself | `%LOCALAPPDATA%\Programs\Stagehand` |
 
-**Settings → Storage** shows sizes and clears caches.
+**Settings → Storage and add-ons** shows sizes and clears caches.
 
 </details>
 
@@ -221,6 +221,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 
 ## What's new
 
+- **4.66.0:** One quick menu on the highway (move the mouse to the right edge, or press the gear): sound, practice, you, looks. **Go to**, the brass key at the top, opens any page, setting or song. Settings are tidier, with a search. Encore only turns up when he knows something. Every tone gets a short name, shown big when you switch. The lyrics glow as they’re sung, in colours and lettering you pick. The screen stays on while you play, and a song that stops by itself tells you. Your drum loop rolls down a little highway. The ocarina’s bar shows real sheet music. Headset drums run straight to your kit. Rock Band kits: cymbals work.
 - **4.65.1:** Drums, much better: a chart made by a player comes first, is checked against your song and kept for good. **Get drum charts** on the Drums page fetches them for everything you have, some bands or a batch. The drum highway holds one steady speed at the guitar’s angle, hits land harder, and nothing pauses your song by itself.
 - **4.65.0:** New: **drums**! Press the drum icon on any song: its drum part is written from the recording and played on the highway, on an electronic kit or your computer’s keys, with levels, slow practice and scoring. A Drums page to set up your kit, play freely and record beats. New: Wind instruments, with an ocarina to start. For a 12-hole ocarina and any microphone: see your hands on it as you play, learn 19 Zelda songs note by note (it waits for you), then play them in time for stars. Play a song from memory and Stagehand knows which one it is. Your own tunes too, from any MIDI or MusicXML file Fixed: a Quest headset lying on your desk no longer pauses your song when it wakes up and goes back to sleep.
 - **4.64.0:** An app for the Quest 3. Settings › Quest headset puts it on by USB cable, once; from then on it opens straight into VR and finds Stagehand on your PC by itself, over Wi-Fi. If Stagehand isn’t open, it says so and connects the moment it is.

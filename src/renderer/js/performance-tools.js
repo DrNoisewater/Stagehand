@@ -1,10 +1,9 @@
 /**
- * Highway tools (3.10): Score attack and Record clip (the tuner moved to Sound & settings in 4.2).
+ * Highway tools (3.10): Score attack and Record clip (the tuner is on the quick menu's You page).
  * Tone match was here in 3.10 and 3.11; taken out in 3.12 at the user's request.
- * 4.0: one Tools menu instead of three floating buttons; while something runs
- * (recording, a score attack) one small chip shows it and stops it.
+ * Both are started from the quick menu's Practice page; while one runs, one small chip in the top bar shows it and stops it.
  */
-import { h, toast, isTyping, showMenu, icon } from './ui.js';
+import { h, toast, isTyping } from './ui.js';
 import { scoreHit } from './performance-math.js';
 import { createClipRecorder } from './take-video.js';
 
@@ -18,11 +17,10 @@ export function createPerformanceTools({ root, top, stage, H, rig }) {
     b.onclick = fn;
     return b;
   };
-  const toolsBtn = h('button.hw-chip.hw-tools-btn', { type: 'button', title: 'Score attack, recording, timing check', html: `<span>Tools</span>${icon('chevron')}` });
   const status = h('button.hw-chip.hw-tool-live', { type: 'button', hidden: true });
-  row.append(status, toolsBtn);
+  row.append(status);
 
-  // 4.2: the tuner lives in Sound & settings now (highway.js); U still opens it
+  // 4.2: the tuner lives in the quick menu (highway.js); U still opens it
   const toggleTuner = () => H.toggleTuner && H.toggleTuner();
 
   // ----------------------------------------------------- score attack --
@@ -101,17 +99,6 @@ export function createPerformanceTools({ root, top, stage, H, rig }) {
     }
   });
 
-  // the one menu
-  toolsBtn.onclick = () => {
-    const r = toolsBtn.getBoundingClientRect();
-    showMenu(r.right, r.bottom + 4, [
-      { label: run ? 'Stop the score attack' : 'Score attack: a full run for points', icon: 'star', onClick: () => attack.onclick() },
-      { label: clip.active ? 'Stop and save the clip' : 'Record a video clip', icon: 'record', onClick: () => rec.onclick() },
-      '-',
-      { label: 'Backstage (my clips)', icon: 'people', onClick: () => import('./greenroom.js').then((m) => m.openGreenRoom({ tab: 'mine' })) },
-      { label: 'Timing check', icon: 'clock', onClick: () => H.openSync && H.openSync() },
-    ], { align: 'right' });
-  };
   // what's running right now, with one click to stop it
   let recAt = 0;
   status.onclick = () => (clip.active ? rec.onclick() : run ? attack.onclick() : null);
@@ -155,6 +142,11 @@ export function createPerformanceTools({ root, top, stage, H, rig }) {
   });
 
   return {
+    // the quick menu (quickmenu.js) and "Go to" (jumpbox.js) start and stop them
+    attacking: () => !!run,
+    recording: () => clip.active,
+    record: () => rec.onclick(),
+    attack: () => attack.onclick(),
     /** Every judged note while the highway is open. */
     judged(e) {
       if (!run || seen.has(e.id)) return;

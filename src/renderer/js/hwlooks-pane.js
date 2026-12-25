@@ -1,12 +1,13 @@
 /**
  * The highway's style, background and graphics settings.
- * 4.31: two sizes. In the highway's Sound & settings pullout (drawerLooks): style tiles, the
- * background, one quality row and a button to the rest. In Settings › Display (lookSection): a big
+ * 4.31: two sizes. On the quick menu's Look page (drawerLooks): style tiles, the
+ * background, one quality row and a button to the rest. In Settings › Highway (lookSection): a big
  * picture of the style, every style with a line about it, the background, Fine-tune for the style
  * in use (brightness and effects) and the graphics presets, a frame rate cap and the counter.
  * The style decides everything else (fog, reflections, glow, note finish): fewer knobs, more styles.
  * Changes are saved and used at once; each block redraws itself when something changes.
  */
+import { mark } from './settingsmap.js';
 import { h } from './ui.js';
 import { THEMES, THEME_SETTINGS, loadLooks, saveLooks, onLooks, themeById, themeSettings, applyPreset } from './hwlooks.js';
 import { VENUES, VENUE_ALIAS, venueThumb } from './venues.js';
@@ -179,7 +180,7 @@ function syncDrawer(el, st, o) {
 
 /**
  * The highway pullout's part. o: venue(), pick(id), bgOpen(), onBgFold(v), more() (opens Settings ›
- * Display at the highway).
+ * Highway).
  */
 export function drawerLooks(o) {
   const el = h('div.hl-looks.hl-drawer');
@@ -201,32 +202,42 @@ export function drawerLooks(o) {
   return live(el, paint);
 }
 
-/** Settings › Display's part: everything about the highway's look and graphics. */
-export function lookSection() {
-  const el = h('div.hl-looks.hl-full');
+/** Settings › Highway: the style, the graphics, then the caller's own rows, the background and the rest. */
+export function lookSection(setting, rows = []) {
+  const el = h('div.hl-page');
   let tuneOpen = false;
   let bgOpen = false;
   const venueNow = () => {
     const p = hwPrefs();
     return VENUE_ALIAS[p.venue] || p.venue || 'warehouse';
   };
+  const looks = (id, ...kids) => mark(h('div.hl-looks.hl-full', null, ...kids), id);
   const paint = () => {
     const st = loadLooks();
     const t = themeById(st.theme);
-    // the big picture of the style in use
-    swap(el, h('figure.hl-hero', null, h('img', { src: styleThumb(t.id, true), alt: `The highway in ${t.name}` }),
-      h('figcaption', null, h('b', { text: t.name }), h('span', { text: t.about }), h('i', { text: t.wink }))),
-    styleTiles(st, { lines: true }),
-    backgroundPicker(st, {
+    swap(el, looks('highway-style', h('div.hl-row-t', null, h('b', { text: 'Style' }), h('small', { text: `${t.about} ${t.wink}` })), styleTiles(st, { lines: true })),
+    quality(st),
+    ...rows,
+    looks('highway-background', backgroundPicker(st, {
       venue: venueNow,
       pick: (id) => tellHighway('venue', id),
       open: () => bgOpen,
       onFold: (v) => ((bgOpen = v), paint()),
       redraw: () => setTimeout(paint, 0),
-    }),
-    fineTune(st, t),
-    graphics(st));
+    })),
+    looks('fine-tune', fineTune(st, t)),
+    ...graphics(st));
   };
+
+  function quality(st) {
+    const seg = h('div.disp-seg', { role: 'radiogroup', 'aria-label': 'Graphics quality' });
+    for (const [id, name, line] of PRESET_ROWS) {
+      const b = h('button', { type: 'button', role: 'radio', title: line, 'aria-checked': String(st.gfx.preset === id), 'aria-pressed': String(st.gfx.preset === id), text: name });
+      b.onclick = () => change((s) => (s.gfx = applyPreset(s.gfx, id)));
+      seg.append(b);
+    }
+    return mark(setting('Graphics quality', 'Low to Ultra: how much the graphics card does. None of these adds any delay, and every note stays in the same place.', seg), 'graphics-quality');
+  }
 
   function fineTune(st, t) {
     const s = themeSettings(st, t.id);
@@ -243,22 +254,13 @@ export function lookSection() {
 
   function graphics(st) {
     const g = st.gfx;
-    const box = h('div.hl-gfx');
-    const presets = h('div.hl-presets', { role: 'radiogroup', 'aria-label': 'Graphics quality' });
-    for (const [id, name, line] of PRESET_ROWS) {
-      const b = h('button.hl-preset', { type: 'button', role: 'radio', 'aria-checked': String(g.preset === id) }, h('b', { text: name }), h('small', { text: line }));
-      b.onclick = () => change((s) => (s.gfx = applyPreset(s.gfx, id)));
-      presets.append(b);
-    }
-    box.append(h('div.hl-row-t', null, h('b', { text: 'Graphics quality' }), h('small', { text: 'Low to Ultra: how much the graphics card does. None of these adds any delay, and every note stays in the same place.' })), presets);
-    box.append(
-      seg('Frame rate cap', 'Fewer pictures a second: a cooler, quieter PC. The song and scoring keep their own timing.', [[0, 'Screen'], [30, '30'], [60, '60'], [120, '120']], g.fpsCap, (v) => setGfx('fpsCap', v)),
-      sw('Show frame rate', 'A small counter in the corner: pictures a second and how busy the graphics card is.', !!hwPrefs().showFps, (v) => {
+    return [
+      looks('fps-cap', seg('Frame rate cap', 'Fewer pictures a second: a cooler, quieter PC. The song and scoring keep their own timing.', [[0, 'Screen'], [30, '30'], [60, '60'], [120, '120']], g.fpsCap, (v) => setGfx('fpsCap', v))),
+      looks('show-fps', sw('Show frame rate', 'A small counter in the corner: pictures a second and how busy the graphics card is.', !!hwPrefs().showFps, (v) => {
         tellHighway('showFps', v);
         setTimeout(paint, 0);
-      })
-    );
-    return box;
+      })),
+    ];
   }
 
   return live(el, paint);

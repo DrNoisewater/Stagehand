@@ -10,8 +10,8 @@ import { state, songModes } from './store.js';
 /** [id, its name, on the Play button, icon] */
 export const INSTRUMENTS = [
   ['lead', 'Lead guitar', 'Play Guitar', 'guitar'],
-  ['rhythm', 'Rhythm guitar', 'Play Guitar', 'guitar'],
-  ['bass', 'Bass', 'Play Bass', 'guitar'],
+  ['rhythm', 'Rhythm guitar', 'Play Guitar', 'chords'],
+  ['bass', 'Bass', 'Play Bass', 'bass'],
   ['piano', 'Piano', 'Play Piano', 'piano'],
   ['drums', 'Drums', 'Play Drums', 'drums'],
   ['voice', 'Vocals only', 'Sing it', 'music'],

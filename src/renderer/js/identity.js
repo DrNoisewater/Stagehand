@@ -1,4 +1,5 @@
 /** Stagehand identity: presentation only. No audio or scoring dependencies. */
+import { mark } from './settingsmap.js';
 import { state, on } from './store.js';
 import { h, icon } from './ui.js';
 import { ART, PLACEMENTS } from './identity-art.js';
@@ -121,7 +122,7 @@ const operaMoods = new Proxy({}, { get: (_t, k) => {
 } });
 // 4.28: one look for the whole app (the Rehearsal Room). Roadshow is gone; an old saved choice is ignored.
 const opera = () => true;
-// 4.29: the colours of the whole app are the user's pick (Settings › Appearance › Theme). Brown is the Rehearsal Room itself.
+// 4.29: the colours of the whole app are the user's pick (Settings › Look and screen › Theme). Brown is the Rehearsal Room itself.
 // Each: id, name, one line, the little picture's colours (page, menu, writing, button, picked), and its row in the picker.
 export const THEMES = [
   ['brown', 'Brown', 'The rehearsal room: worn tolex, masking tape, cream labels.', ['#1a1714', '#0d0c0b', '#e3d6b1', '#d23a2c', '#e3d6b1'], 'warm'],
@@ -336,13 +337,14 @@ on('page', () => { freshVisit = true; show(); }); save(); show();
 
 export function appearancePane(el) {
   el.append(h('h3', { text: 'Make yourself at home' }), h('p', { text: 'The Mythology of Music: fresh characters on return visits, steady artwork while you play with the controls. Gear always keeps its identity.' }));
-  const toggle = (key, name, desc) => {
+  const toggle = (id, key, name, desc) => {
     const input = h('input', { type:'checkbox', checked: !!prefs[key] });
     input.onchange = () => { prefs[key] = input.checked; save(); };
-    el.append(h('label.identity-setting', null, input, h('span', null, h('b',{text:name}), h('small',{text:desc}))));
+    el.append(mark(h('label.identity-setting', null, input, h('span', null, h('b',{text:name}), h('small',{text:desc}))), id));
   };
   // 4.29: the theme: the colours of the whole app
-  el.append(h('h3', { text: 'Theme' }), h('p', { text: 'The colours of the whole app. The note highway keeps its own look.' }));
+  const theme = mark(h('div', null, h('h3', { text: 'Theme' }), h('p', { text: 'The colours of the whole app. The note highway keeps its own look.' })), 'theme');
+  el.append(theme);
   // 4.29: small: a tiny drawing of the app in each theme, in four short rows; the words for the one under the pointer below
   const picks = h('div.theme-picks', { role: 'group', 'aria-label': 'Theme' });
   const about = h('p.theme-about', { 'aria-live': 'polite' });
@@ -366,18 +368,19 @@ export function appearancePane(el) {
     }
   };
   drawThemes(); tell(themeNow());
-  el.append(picks, about);
+  theme.append(picks, about);
   const rotate = h('input', {type:'checkbox', checked:prefs.rotateMenus !== false});
   rotate.onchange = () => { prefs.rotateMenus = rotate.checked; save(); };
-  el.append(h('label.identity-setting', null, rotate, h('span', null, h('b',{text:'Fresh artwork on menu visits'}), h('small',{text:'Shuffle illustrations without immediate repeats. Pinned artwork stays put.'}))));
-  toggle('reduced', 'Less decoration', 'Hide illustrations and poster textures. Keep all controls and page labels.');
-  toggle('rotateVenues', 'A different room for the next song', 'Shuffle unlocked photo venues only when a different song loads. Turn this off to keep your chosen venue.');
-  toggle('calm', 'Calmer interface', 'Stop decorative interface motion. The note highway and music visualizers keep their playback behavior.');
+  el.append(mark(h('label.identity-setting', null, rotate, h('span', null, h('b',{text:'Fresh artwork on menu visits'}), h('small',{text:'Shuffle illustrations without immediate repeats. Pinned artwork stays put.'}))), 'fresh-art'));
+  toggle('less-decoration', 'reduced', 'Less decoration', 'Hide illustrations and poster textures. Keep all controls and page labels.');
+  toggle('rotate-venues', 'rotateVenues', 'A different room for the next song', 'Shuffle unlocked photo venues only when a different song loads. Turn this off to keep your chosen venue.');
+  toggle('calm', 'calm', 'Calmer interface', 'Stop decorative interface motion. The note highway and music visualizers keep their playback behavior.');
   // 4.11: anything that comes in more than one look is yours to pick, in one place
-  el.append(h('h3', { text: 'Pick your look' }), h('p', { text: 'Where Stagehand has more than one look for something, choose the one you like. Each also has its own switch where it lives.' }));
+  const looks = mark(h('div', null, h('h3', { text: 'Pick your look' }), h('p', { text: 'Where Stagehand has more than one look for something, choose the one you like. Each also has its own switch where it lives.' })), 'pick-look');
+  el.append(looks);
   const pick = (name, note) => {
     const seg = h('span.seg', { role: 'group', 'aria-label': name });
-    el.append(h('div.looks-row', null, h('b', { text: name }), seg, note ? h('small', { text: note }) : null));
+    looks.append(h('div.looks-row', null, h('b', { text: name }), seg, note ? h('small', { text: note }) : null));
     return (options, get, set) => {
       const draw = () => {
         seg.innerHTML = '';
@@ -396,7 +399,7 @@ export function appearancePane(el) {
   import('./singlane.js').then(({ SING_LOOKS, singLook, setSingLook }) => singRow(SING_LOOKS, singLook, setSingLook)).catch(() => {});
   const songsRow = pick('Songs');
   Promise.all([import('./store.js'), import('./library.js')]).then(([{ state }, { setSongLayout }]) => songsRow([['list', 'List', 'Rows with every detail'], ['grid', 'Tiles', 'Album covers']], () => (state.layout === 'list' ? 'list' : 'grid'), (v) => setSongLayout(v))).catch(() => {});
-  el.append(h('p', { text: 'The highway’s venue and string order are in its Sound & settings panel (and Settings › Playback); Jam’s moving background is picked on the Jam page.' }));
+  el.append(h('p', { text: 'The highway’s venue and string order are in its quick menu (and Settings › Highway); Jam’s moving background is picked on the Jam page.' }));
   const section = shown || 'play';
   const preview = h('img.identity-preview',{alt:'Current decorative artwork',width:220,height:140});
   const pin = h('button.btn', {type:'button'});
@@ -410,7 +413,8 @@ export function appearancePane(el) {
   };
   pin.onclick = () => { director.pin(section, director.pinned(section) ? null : director.choose(section, PLACEMENTS[section])); refresh(); paintArt(); };
   next.onclick = () => { director.choose(section, PLACEMENTS[section], {next:true}); refresh(); paintArt(); };
-  el.append(h('h3',{text:`Artwork for ${moods[section][0]}`}),preview,h('div.identity-setting-actions',null,pin,next));
+  const art = mark(h('div', null, h('h3',{text:`Artwork for ${moods[section][0]}`}),preview,h('div.identity-setting-actions',null,pin,next)), 'artwork');
+  el.append(art);
   refresh();
-  el.append(h('p',{text:'Pinning keeps this illustration on future visits. Decoration never replaces album covers, player identities or status indicators.'}));
+  art.append(h('p',{text:'Pinning keeps this illustration on future visits. Decoration never replaces album covers, player identities or status indicators.'}));
 }

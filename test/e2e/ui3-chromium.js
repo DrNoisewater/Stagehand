@@ -963,7 +963,7 @@ class FakePortMain extends EventEmitter {
     await shot('18-tones-reading');
     await page.keyboard.press('Control+Comma');
     await page.waitForTimeout(800);
-    await page.locator('.modal button:has-text("Real amps")').first().click();
+    await page.locator('.modal .nav-item[data-tab="instruments"]').click();
     await page.waitForTimeout(1500);
     check((await page.locator('.modal .read-bar').count()) === 1, 'Settings › Real amps shows the same reading (one read, not two)');
     await shot('19-settings-reading');
@@ -1216,14 +1216,14 @@ class FakePortMain extends EventEmitter {
   // Settings › Stems: lossless FLAC (the default) or smaller Opus (4.4)
   await page.keyboard.press('Control+Comma');
   await page.waitForTimeout(800);
-  await page.locator('.modal button:has-text("Stems")').first().click();
+  await page.evaluate(async () => (await import('./js/dialogs.js')).settings('stem-format'));
   await page.waitForTimeout(1200);
   check((await page.locator('.modal select[aria-label="How stems are stored"] option').count()) === 2 && (await page.locator('.modal select[aria-label="How stems are stored"]').inputValue()) === 'flac', 'stems are stored as FLAC, with a smaller Opus choice');
   await shot('10-settings-stems');
-  await page.locator('.modal button:has-text("Guitar & audio")').first().click();
+  await page.locator('.modal .nav-item[data-tab="sound"]').click();
   await page.waitForTimeout(1500);
   await shot('11-settings-guitar');
-  check(await page.locator('.modal select[aria-label="Sound engine"]').count() === 1, 'Settings has Guitar & audio');
+  check(await page.locator('.modal select[aria-label="Sound engine"]').count() === 1, 'Settings has Sound');
 
   // Tones (4.1.9): keys never change on a click; put on a key asks / undoes; edits are a draft
   await page.keyboard.press('Escape');
@@ -1329,7 +1329,7 @@ class FakePortMain extends EventEmitter {
   await closeRig();
   await page.keyboard.press('Control+Comma');
   await page.waitForTimeout(800);
-  await page.locator('.modal button:has-text("Real amps")').first().click();
+  await page.locator('.modal .nav-item[data-tab="instruments"]').click();
   await page.waitForTimeout(1500);
   check((await page.locator('.modal .ra-steps li').count()) === 3, 'Settings › Real amps shows the three setup steps');
   await shot('16-settings-real-amps-setup');
@@ -1604,7 +1604,7 @@ class FakePortMain extends EventEmitter {
 
   // 4.3: Backstage, just above Getting started: who's here and their clips, then My clips (every recording, playable here)
   await takes.save({ name: 'Integration', seconds: 1, rate: 48000, channels: 1, pcm: new Uint8Array(new Float32Array(48000).fill(0.05).buffer) });
-  check(await page.evaluate(() => { const s = [...document.querySelectorAll('.nav-section')].map((b) => b.dataset.page); return s.length > 1 && s[s.length - 1] === 'guide' && s[s.length - 2] === 'greenroom'; }), 'Backstage is just above Getting started, which is last on the menu');
+  check(await page.evaluate(() => { const s = [...document.querySelectorAll('.nav-section')].map((b) => b.dataset.page); return s.length > 1 && s[s.length - 1] === 'greenroom'; }), 'Backstage is last on the menu');
   await page.locator('.nav-section[data-page="greenroom"]').click();
   await page.waitForSelector('#page-greenroom .gr-card', { timeout: 10000 });
   const cardText = await page.evaluate(() => document.querySelector('#page-greenroom .gr-card').textContent);
@@ -1669,7 +1669,7 @@ class FakePortMain extends EventEmitter {
   check((await page.evaluate(() => getComputedStyle(document.querySelector('.scroller')).outlineStyle)) === 'none', 'the song list has no outline box when you use the keys');
 
   // 4.1.6 (pages as of 4.17.1): Getting started opens with its first pages; guide-audit.js checks every page and Show me
-  await page.locator('.nav-section[data-page="guide"]').click();
+  await page.evaluate(async () => (await import('./js/guide.js')).openGuide());
   await page.waitForTimeout(600);
   const pages = await page.locator('.gs-step span').allTextContents();
   check(['Welcome', 'Your guitar', 'Get songs', 'Tune up'].every((t) => pages.includes(t)), `Getting started opens with its first pages: ${pages.join(' / ')}`);

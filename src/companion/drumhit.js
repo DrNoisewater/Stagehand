@@ -15,8 +15,8 @@ const smooth = (s) => s * s * (3 - 2 * s);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 /**
- * The layout, from your eyes. air: pads round you at stick height, and the road bends at its near end so each lane lands
- * on its own pad. Else: a straight road like the other highways, the kit on its front line (it sits where they sit).
+ * The layout, from your eyes. air: pads round you at stick height, and each lane runs straight down (seen from the side) from the
+ * far end onto its own pad, curving sideways only gently. Else: a straight road like the other highways, the kit on its front line (it sits where they sit).
  */
 export function layout(air) {
   const lane = air ? 0.14 : 0.13;
@@ -34,8 +34,24 @@ export function layout(air) {
   return air ? clearLanes(out) : out;
 }
 
+/**
+ * How far apart two things look from your eyes (the layout's middle), edge to edge, in radians; under 0 they overlap.
+ * a, b: where they are; ra, rb: how big round.
+ */
+export function gapSeen(a, ra, b, rb) {
+  const da = Math.hypot(a[0], a[1], a[2]);
+  const db = Math.hypot(b[0], b[1], b[2]);
+  if (da < 1e-6 || db < 1e-6) return 0;
+  const cos = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (da * db);
+  return Math.acos(clamp(cos, -1, 1)) - Math.asin(Math.min(1, ra / da)) - Math.asin(Math.min(1, rb / db));
+}
+
 export const SEEN = 1.1; // metres before its pad a note is never behind another (half a second, in a fast song)
-const bump = (u) => (u <= 0 ? 0 : u < 0.12 ? smooth(u / 0.12) : u < SEEN ? 1 : u < SEEN + 0.5 ? 1 - smooth((u - SEEN) / 0.5) : 0);
+const CROSS = 0.2; // how much crossing another lane counts against a way round
+const EASE = 0.75; // the share of the road the sideways bend is spread over
+const zFar = (L) => L.start - (L.len - L.bend);
+// a step round a drum, seen from above: out near the pad, and gently back again
+const aside = (u) => (u <= 0 ? 0 : u < 0.35 ? smooth(u / 0.35) : u < SEEN ? 1 : u < SEEN + 1.8 ? 1 - smooth((u - SEEN) / 1.8) : 0);
 
 /** Is something at p behind one of the other pads, seen from your eyes (the layout's middle)? */
 export function hidden(L, i, p) {
@@ -47,40 +63,78 @@ export function hidden(L, i, p) {
   }
   return false;
 }
-/** A lane that would pass under another drum on its way rises over it: its last stretch is all in sight. */
+/**
+ * A lane that would pass under another drum gets its far end raised (the whole straight line with it), and where that
+ * isn't enough (a drum right behind a drum) it steps round it. Never a hump. The smallest change that shows it all.
+ */
 export function clearLanes(L) {
   const pt = [0, 0, 0];
-  for (const i of L.lanes) {
-    const pad = L.pads[i];
-    for (pad.lift = 0; pad.lift < 0.8; pad.lift += 0.02) {
-      let ok = true;
-      for (let u = 0.1; ok && u <= SEEN; u += 0.02) ok = !hidden(L, i, lanePoint(L, i, u, pt));
-      if (ok) break;
+  const other = [0, 0, 0];
+  const unseen = (i) => {
+    let n = 0;
+    for (let u = 0.1; u <= SEEN; u += 0.02) if (hidden(L, i, lanePoint(L, i, u, pt))) n++;
+    return n;
+  };
+  // does lane L.lanes[k] stay on its own side of its neighbours? (lanes that cross are hard to read)
+  const apart = (k) => {
+    for (const [j, way] of [[k - 1, 1], [k + 1, -1]]) {
+      if (j < 0 || j >= L.lanes.length) continue;
+      for (let u = 0.3; u <= SEEN; u += 0.2) if ((lanePoint(L, L.lanes[k], u, pt)[0] - lanePoint(L, L.lanes[j], u, other)[0]) * way < 0.07) return false;
     }
-  }
+    return true;
+  };
+  const tries = [];
+  for (let lift = 0; lift <= 0.601; lift += 0.02) for (let a = 0; a <= 0.501; a += 0.02) for (const side of a ? [1, -1] : [1]) tries.push({ lift, aside: a * side, cost: lift * 0.5 + a });
+  tries.sort((a, b) => a.cost - b.cost);
+  for (const i of L.lanes) (L.pads[i].lift = 0), (L.pads[i].aside = 0);
+  L.lanes.forEach((i, k) => {
+    const pad = L.pads[i];
+    if (!unseen(i)) return;
+    // the smallest change that shows it all, with crossing a neighbour counted against it (a kit packed so tight that
+    // nothing does: whatever shows the most)
+    let best = null;
+    let cost = 1e9;
+    for (let n = 0; n < tries.length && tries[n].cost < cost; n++) {
+      const t = tries[n];
+      (pad.lift = t.lift), (pad.aside = t.aside);
+      const c = unseen(i) + t.cost + (apart(k) ? 0 : CROSS);
+      if (c < cost) (best = t), (cost = c);
+    }
+    (pad.lift = best.lift), (pad.aside = best.aside);
+  });
   return L;
 }
 
 /** Where a note of lane i is with `u` metres still to go (under 0: past its pad). Writes into out[0..2]. */
 export function lanePoint(L, i, u, out) {
-  const p = L.pads[i].c;
-  const x = L.pads[i].x;
-  if (u >= L.bend) {
-    out[0] = x;
-    out[1] = L.roadY;
-    out[2] = L.start - (u - L.bend);
-  } else if (u <= 0) {
+  const pad = L.pads[i];
+  const p = pad.c;
+  if (u <= 0) {
     out[0] = p[0];
     out[1] = p[1];
     out[2] = p[2] - u;
-  } else {
-    const s = u / L.bend;
-    const k = smooth(s);
-    out[0] = p[0] + (x - p[0]) * k;
-    out[1] = p[1] + (L.roadY - p[1]) * k;
-    out[2] = p[2] + (L.start - p[2]) * s;
+    return out;
   }
-  out[1] += (L.pads[i].lift || 0) * bump(u);
+  const s = u / L.len;
+  out[0] = p[0] + (pad.x - p[0]) * smooth(Math.min(1, s / EASE)) + (pad.aside || 0) * aside(u);
+  out[1] = p[1] + (L.roadY + (pad.lift || 0) - p[1]) * s;
+  out[2] = p[2] + (zFar(L) - p[2]) * s;
+  return out;
+}
+
+const mid = [0, 0, 0];
+/** The middle of the road, `u` metres to go: where the lines across it lie. Writes [0, y, z] into out. */
+export function roadPoint(L, u, out) {
+  let y = 0;
+  let z = 0;
+  for (const i of L.lanes) {
+    lanePoint(L, i, u, mid);
+    y += mid[1];
+    z += mid[2];
+  }
+  out[0] = 0;
+  out[1] = y / L.lanes.length;
+  out[2] = z / L.lanes.length;
   return out;
 }
 
@@ -89,18 +143,22 @@ export function kickPoint(L, u, out) {
   const p = L.pads[KICK].c;
   const wide = L.width;
   const end = L.air ? L.pads[KICK].r * 2 : wide;
-  const s = u >= L.bend ? 1 : Math.max(0, u / L.bend);
-  const k = smooth(s);
+  // it lies on the road, level with the notes it's played with, until its last stretch down to your foot. (On a slope of
+  // its own it ran lower than they do, which looks nearer: every kick seemed early.)
+  const k = smooth(Math.max(0, Math.min(1, u / L.bend)));
+  roadPoint(L, Math.max(0, u), out);
   out[0] = p[0] * (1 - k);
-  out[1] = u >= L.bend ? L.roadY : p[1] + (L.roadY - p[1]) * k;
-  out[2] = u >= L.bend ? L.start - (u - L.bend) : u <= 0 ? p[2] - u : p[2] + (L.start - p[2]) * s;
+  out[1] = p[1] + (out[1] - p[1]) * k;
+  out[2] = u <= 0 ? p[2] - u : p[2] + (out[2] - p[2]) * k;
   out[3] = end + (wide - end) * k;
   return out;
 }
 
 const SLOW = 0.35; // m/s into the face: less than this is resting the stick there, not a hit
 const FAST = 2.8; // m/s: as hard as it gets
-const LIFT = 0.02; // metres: the stick has to come this far off a pad before it can hit it again
+const LIFT = 0.012; // metres: the stick has to come this far off a pad before it can hit it again (ghost notes are small)
+const TURN = 0.9; // m/s: a stroke this quick that turns back just above the face was a hit too
+const NEAR = 0.012; // metres: how close "just above" is
 const APART = 60; // ms between two hits of one stick on one pad
 
 /** One stick's tip (a controller's, or a finger). step() once a frame, the tip in the kit's own space. */
@@ -109,6 +167,7 @@ export class Stick {
     this.p = new Float64Array(3);
     this.has = false;
     this.armed = new Uint8Array(8);
+    this.v = new Float64Array(8); // how fast it was coming into each pad, the frame before
     this.last = new Float64Array(8).fill(-1e9);
   }
   lost() {
@@ -134,23 +193,29 @@ export class Stick {
     for (let i = 0; i < pads.length; i++) {
       const q = pads[i];
       const d = (x - q.c[0]) * q.n[0] + (y - q.c[1]) * q.n[1] + (z - q.c[2]) * q.n[2];
+      let v = 0;
       if (!jump) {
         const d0 = (px - q.c[0]) * q.n[0] + (py - q.c[1]) * q.n[1] + (pz - q.c[2]) * q.n[2];
-        const v = (d0 - d) / dt;
-        if (this.armed[i] && d0 > 0 && d <= 0 && v >= SLOW && wall - this.last[i] >= APART) {
-          const f = d0 / (d0 - d);
-          const hx = px + (x - px) * f - q.c[0];
-          const hy = py + (y - py) * f - q.c[1];
-          const hz = pz + (z - pz) * f - q.c[2];
+        v = (d0 - d) / dt;
+        // through the face; or quick down to just above it and back up between two pictures
+        const through = d0 > 0 && d <= 0 && v >= SLOW;
+        const turned = !through && d0 > 0 && d0 <= NEAR && v < 0 && this.v[i] >= TURN;
+        if (this.armed[i] && (through || turned) && wall - this.last[i] >= APART) {
+          const f = through ? d0 / (d0 - d) : 0;
+          const hx = px + (x - px) * f - q.c[0] - (through ? 0 : q.n[0] * d0);
+          const hy = py + (y - py) * f - q.c[1] - (through ? 0 : q.n[1] * d0);
+          const hz = pz + (z - pz) * f - q.c[2] - (through ? 0 : q.n[2] * d0);
           const off = Math.hypot(hx, hy, hz) / q.r;
-          if (off <= 1.15 && off < bestOff) (best = i), (bestOff = off), (speed = v), (frac = f);
+          if (off <= 1.15 && off < bestOff) (best = i), (bestOff = off), (speed = through ? v : this.v[i]), (frac = f);
         }
       }
+      this.v[i] = v;
       if (d > LIFT) this.armed[i] = 1;
       else if (d <= 0) this.armed[i] = 0;
     }
     if (best < 0) return null;
     this.last[best] = wall;
+    this.armed[best] = 0;
     const out = this.out || (this.out = { pad: 0, vel: 0, frac: 1 });
     out.pad = best;
     out.vel = 0.25 + 0.75 * clamp((speed - SLOW) / (FAST - SLOW), 0, 1);

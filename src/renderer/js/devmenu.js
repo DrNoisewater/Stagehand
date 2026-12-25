@@ -1,5 +1,5 @@
 /**
- * 4.5: the developer menu (Ctrl+Shift+F12). Only when developer mode is on: Settings › About,
+ * 4.5: the developer menu (Ctrl+Shift+F12). Only when developer mode is on: Settings › About and help,
  * click the version seven times (or start Stagehand with STAGEHAND_DEV=1). The main process
  * checks developer mode on every call too, so nothing here works in a normal build.
  *

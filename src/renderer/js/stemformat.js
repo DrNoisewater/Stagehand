@@ -1,7 +1,7 @@
 /**
- * Stems are stored as lossless FLAC, or (4.4, Settings › Stems) as smaller Opus
+ * Stems are stored as lossless FLAC, or (4.4, Settings › Storage and add-ons) as smaller Opus
  * 192 kbps: new ones are converted as they're made, and stems already made can be
- * converted from Settings › Stems (FLAC to Opus; never back).
+ * converted from Settings › Storage and add-ons (FLAC to Opus; never back).
  */
 import { api } from './api.js';
 import { state, on, emit } from './store.js';
@@ -155,7 +155,7 @@ api.on('stems:done', (d) => {
 // (when a song's length isn't known: Opus 192 kbps is roughly a fifth of FLAC)
 const OPUS_SHARE = 0.22;
 
-/** Rows for Settings › Stems. */
+/** Rows for Settings › Storage and add-ons. */
 export async function settingsRows(setting) {
   const rows = [];
   const canOpus = opusSupported();

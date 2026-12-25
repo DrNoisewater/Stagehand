@@ -94,7 +94,7 @@ export function openUpdate() {
   return m;
 }
 
-/** Settings › About: the version, check now, and checking by itself on or off. */
+/** Settings › About and help: the version, check now, and checking by itself on or off. */
 export async function aboutRows(setting, toggleCtl, saveSettings) {
   const status = h('span.np-fine');
   const check = h('button.btn.small', { type: 'button', text: 'Check now' });

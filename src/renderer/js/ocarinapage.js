@@ -17,14 +17,14 @@ import { pieces, addSheets, matching } from './pieces.js';
 import { change, tellChange, soundOf, noteName, noteTell, KEYS, keyOf, KeyFinder, EAR_LAG, breath, Waiter, Performance, starsFor, STEPS, tuneFrom } from './ocarina.js';
 import { SONGS, SHELVES, BUTTON_AT, songById, wholeSong, recognise } from './ocarina-songs.js';
 import { createOcarinaStage, GLAZES, SKINS } from './ocarina-stage.js';
-import { createMusicBar } from './ocarina-bar.js';
+import { createMusicBar, VIEWS, SIZES } from './ocarina-bar.js';
 import { createAir } from './ocarina-air.js';
 import { LAND } from './ocarina-moves.js';
 
 const root = document.getElementById('page-ocarina');
 const KEY = 'stagehand.ocarina';
 const MINE_GELS = ['#ff9a4d', '#5fd068', '#33c8e0', '#b78cff', '#ffd23f', '#ff6b9a'];
-const LABELS = [['buttons', 'Buttons'], ['names', 'Names'], ['both', 'Both']];
+const LABELS = [['buttons', 'Buttons'], ['names', 'Names'], ['both', 'Both'], ['none', 'No labels']];
 const now = () => performance.now() / 1000;
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.decoration === 'reduced';
 const shown = () => state.page === 'ocarina';
@@ -44,6 +44,8 @@ function load() {
     skin: SKINS.some((x) => x[0] === s.skin) ? s.skin : 'warm',
     labels: LABELS.some((l) => l[0] === s.labels) ? s.labels : 'both',
     tick: s.tick !== false,
+    barView: VIEWS.some((v) => v[0] === s.barView) ? s.barView : 'sheet',
+    barSize: SIZES.some((v) => v[0] === s.barSize) ? s.barSize : 'medium',
     speed: num(s.speed, 0.6, 0.4, 0.9),
     last: typeof s.last === 'string' ? s.last : 'lullaby',
     mine: (Array.isArray(s.mine) ? s.mine : []).filter((m) => m && typeof m.id === 'string' && typeof m.title === 'string'),
@@ -125,7 +127,7 @@ function build() {
 
   hands = createOcarinaStage(el.host);
   hands.onTouch = touched;
-  bar = createMusicBar(el.bar, { onNote: peek });
+  bar = createMusicBar(el.bar, { onNote: peek, view: P.barView, size: P.barSize, onPick: ({ view, size }) => ((P.barView = view), (P.barSize = size), save()) });
   air = createAir(el.air);
   hands.setView(P.view);
   hands.setGlaze(P.glaze);
@@ -174,9 +176,25 @@ function removeTune(s) {
 async function tuneSong(piece) {
   const i = P.mine.findIndex((m) => m.id === piece);
   if (i < 0) return null;
-  const t = tuneFrom(await api.pieces.get(piece));
+  const got = await api.pieces.get(piece);
+  const t = tuneFrom(got);
   if (!t) throw new Error('There’s no tune in that one to play.');
-  return { ...allMine()[i], ...t, bar: t.bar || 4 };
+  return { ...allMine()[i], ...t, bar: t.bar || 4, time: sigsOf(got) };
+}
+/** A piece of sheet music's time signatures, in the tune's beats (its first note is beat 0). */
+function sigsOf(piece) {
+  const N = piece.notes || [];
+  const div = piece.div || 24;
+  let k0 = Infinity;
+  for (let i = 0; i + 4 < N.length; i += 5) if (N[i + 3] === 1) k0 = Math.min(k0, N[i]);
+  if (k0 === Infinity) k0 = N[0] || 0;
+  return (piece.sigs || []).map(([k, num, den, pickup]) => ({ t: Math.max(0, (k - k0) / div), num, den, off: pickup ? (k + pickup - Math.max(k, k0)) / div : (Math.min(0, k - k0)) / div }));
+}
+/** The time signatures to write: a song's beats in a bar, each tune's own in a medley. */
+function timeOf(s) {
+  if (s.time) return s.time;
+  if (s.parts) return s.parts.map((p) => ({ t: p.t, num: songById(p.id).bar, den: 4 }));
+  return s.bar ? [{ t: 0, num: s.bar, den: 4 }] : null;
 }
 async function pick(id, { keepList = false } = {}) {
   stopRun();
@@ -212,7 +230,7 @@ async function pick(id, { keepList = false } = {}) {
 }
 function idleBar() {
   if (!song) return bar.free();
-  bar.load(song.notes, { colour: song.gel });
+  bar.load(song.notes, { colour: song.gel, time: timeOf(song) });
   bar.current(0);
 }
 function paintTitle(part = null) {
@@ -489,7 +507,7 @@ async function demo({ of = song, answer = false } = {}) {
   const spb = 60 / (of.bpm * speed);
   const r = (run = { kind: 'demo', answer, notes: of.notes, spb, i: -1, t0: Infinity, handles: [], end: 0, parts: of.parts || null });
   if (!answer) {
-    bar.load(of.notes, { timed: true, colour: of.gel });
+    bar.load(of.notes, { timed: true, colour: of.gel, time: timeOf(of) });
     paintSteps();
   }
   if (engine.playing) engine.pause();
@@ -521,7 +539,7 @@ function begin(id) {
   peeking = null;
   if (id === 'learn') {
     run = { kind: 'learn', waiter: new Waiter(song.notes), from: 0 };
-    bar.load(song.notes, { colour: song.gel });
+    bar.load(song.notes, { colour: song.gel, time: timeOf(song) });
     bar.current(0);
     setNext(run.waiter.want);
   } else startTime(id);
@@ -533,7 +551,7 @@ function startTime(id) {
   const perf = new Performance(notes, song.bpm * speed);
   const beats = song.bar === 3 ? 3 : 4;
   const r = (run = { kind: 'time', step: id, perf, beats, t0: now() + 0.4 + beats * perf.spb, beat: -beats - 1, ctx: null });
-  bar.load(notes, { timed: true, colour: song.gel });
+  bar.load(notes, { timed: true, colour: song.gel, time: timeOf(song) });
   bar.head(-0.5);
   setNext(notes[0].n);
   el.score.hidden = false;
@@ -757,6 +775,7 @@ function heard(r) {
   }
   const settled = !song && note && note.n === quick;
   bar.live(c && !settled && quick !== lastHit ? quick : null);
+  bar.holding(quick);
   paint(c);
 }
 /** The hands, the disc and the line under them. c: what's sounding right now ({ n, cents }) or null. */

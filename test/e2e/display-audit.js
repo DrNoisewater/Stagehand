@@ -4,7 +4,7 @@ const path = require('path');
 module.exports = async ({ page, outDir, check }) => {
   const errs = [];
   page.on('pageerror', (e) => errs.push(e.message));
-  await page.evaluate(async () => (await import('./js/dialogs.js')).settings('display'));
+  await page.evaluate(async () => (await import('./js/dialogs.js')).settings('look'));
   await page.waitForTimeout(900);
   const pane = await page.locator('.settings section').textContent();
   check(/This screen/.test(pane) && /1920 × 1080/.test(pane) && /125%/.test(pane) && /144 Hz/.test(pane), `Display says what screen it's on (${pane.slice(0, 160)})`);
@@ -40,7 +40,7 @@ module.exports = async ({ page, outDir, check }) => {
   await page.screenshot({ path: path.join(outDir, 'display-highway-safe.png') });
   await page.evaluate(() => window.__shHighway.leave());
   await page.waitForTimeout(600);
-  await page.evaluate(async () => (await import('./js/dialogs.js')).settings('display'));
+  await page.evaluate(async () => (await import('./js/dialogs.js')).settings('look'));
   await page.waitForTimeout(700);
   await page.locator('.disp-foot button').click();
   await page.waitForTimeout(700);

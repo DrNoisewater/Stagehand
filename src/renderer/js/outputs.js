@@ -71,7 +71,7 @@ export async function songOuts() {
   const list = await outputs();
   return [{ id: '', label: `The one Windows uses (${list.def})`, on: now.how === 'windows' && !engine.sinkId }, ...list.map((d) => ({ id: d.id, label: say(d.label), on: now.how === 'windows' && d.id === now.id })), headset];
 }
-/** Sends the song somewhere else. It's remembered (also as Settings › Output device). */
+/** Sends the song somewhere else. It's remembered (also as Settings › Sound). */
 export async function setSongOut(id) {
   if (id === 'headset') return headSound.set('headset');
   if (headSound.want) headSound.set('pc');
