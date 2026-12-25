@@ -108,6 +108,8 @@ export class AudioEngine extends EventTarget {
     this.sinkId = '';
     this._ignoreBefore = 0;
     this._go = 0; // which start, stop or jump the player's reports belong to
+    this._aliveAt = 0; // when the player last said where it is (_check)
+    this._quiet = 0; // how many looks in a row it had nothing to say
     this.speed = 1;
     // Native output: the final mix goes to the native sound engine instead of
     // a Windows device, and everything we hear is that much later.
@@ -265,6 +267,8 @@ export class AudioEngine extends EventTarget {
       } catch (_) {}
     }
     this.ctx = new AudioContext({ sampleRate, latencyHint: 'playback' });
+    // the speakers failed, or Windows put the player to sleep: look at once, not at the next round
+    if (this.ctx.addEventListener) for (const ev of ['statechange', 'error']) this.ctx.addEventListener(ev, () => this.playing && this._check());
     this.sampleRate = sampleRate;
     await this.ctx.audioWorklet.addModule(new URL('../worklets/player-worklet.js', import.meta.url));
     await this.ctx.audioWorklet.addModule(new URL('../worklets/song-tap-worklet.js', import.meta.url));
@@ -346,6 +350,7 @@ export class AudioEngine extends EventTarget {
     if (m.type === 'pos') {
       if (m.go !== undefined && m.go !== this._go) return; // from before the last start, stop or jump
       if (m.playing) {
+        this._aliveAt = performance.now();
         if (m.time < this._ignoreBefore) return; // rendered before the last seek
         if (this.reports.length && this.reports[0].synthetic) this.reports.shift(); // the player has said where it is
         this.reports.push(m);
@@ -354,6 +359,7 @@ export class AudioEngine extends EventTarget {
         this.pausedFrame = m.frame;
       }
     } else if (m.type === 'ended') {
+      if (m.go !== undefined && m.go !== this._go) return; // you jumped back just as it reached the end: it plays on
       this.playing = false;
       this.pausedFrame = m.frame;
       this.reports = [];
@@ -429,7 +435,40 @@ export class AudioEngine extends EventTarget {
     this.reports = [{ frame: this.pausedFrame, time: this.ctx.currentTime + this._latency(), playing: true, synthetic: true, speed: this.speed }];
     this.playing = true;
     this.node.port.postMessage({ type: 'play', go: ++this._go });
+    this._watch();
     this.dispatchEvent(new Event('state'));
+  }
+
+  /**
+   * 4.66: a song that plays is watched. The player says where it is many times a second; when nothing comes, the
+   * speakers stopped taking sound (unplugged, asleep, a screen with speakers that switched off) and the song would
+   * stand still without anyone having stopped it. Then it's woken, and sent to the speakers afresh, until it goes on.
+   */
+  _watch() {
+    clearInterval(this._watchT);
+    this._aliveAt = performance.now();
+    this._quiet = 0;
+    this._watchT = setInterval(() => (this.playing ? this._check() : clearInterval(this._watchT)), 700);
+    this._watchT.unref?.(); // (in a test it mustn't keep the program alive)
+  }
+  async _check() {
+    const ctx = this.ctx;
+    if (!ctx || !this.playing) return;
+    if (ctx.state === 'running' && performance.now() - this._aliveAt < 1200) {
+      if (this._quiet > 2) this.dispatchEvent(new CustomEvent('sound', { detail: { on: true } }));
+      this._quiet = 0;
+      return;
+    }
+    const n = ++this._quiet;
+    if (n === 1 && ctx.state === 'running') return; // (the page itself was busy: its news is still in the queue)
+    if (n === 3) this.dispatchEvent(new CustomEvent('sound', { detail: { on: false, state: ctx.state, at: this.position } }));
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+    // still nothing after a wake: open the speakers again (the ones you picked, else the ones Windows uses)
+    if (n % 4 === 3 && !this.native && !this.headset && ctx.setSinkId) {
+      await ctx.setSinkId({ type: 'none' }).catch(() => {});
+      if (this.ctx !== ctx || this.native || this.headset) return;
+      await ctx.setSinkId(this.sinkId || '').catch(() => ctx.setSinkId('').catch(() => {}));
+    }
   }
 
   pause() {
@@ -442,6 +481,7 @@ export class AudioEngine extends EventTarget {
     }
     this.playing = false;
     this.reports = [];
+    clearInterval(this._watchT);
     this.node.port.postMessage({ type: 'pause' });
     this.node.port.postMessage({ type: 'seek', frame: this.pausedFrame, go: ++this._go });
     this.dispatchEvent(new Event('state'));
@@ -457,6 +497,7 @@ export class AudioEngine extends EventTarget {
     this.pausedFrame = frame;
     this.node.port.postMessage({ type: 'seek', frame, go: ++this._go });
     if (this.playing) {
+      this.node.port.postMessage({ type: 'play' }); // (it may just have reached the end)
       this._ignoreBefore = this.ctx.currentTime - 0.003;
       this.reports = [{ frame, time: this.ctx.currentTime + this._latency(), playing: true, synthetic: true, speed: this.speed }];
     }
@@ -489,6 +530,9 @@ export class AudioEngine extends EventTarget {
     } else {
       heard = this.ctx.currentTime - this._latency();
     }
+    // no news for a while: the sound stands still, so the notes do too (they used to run on without it)
+    const news = this.reports[this.reports.length - 1];
+    if (!news.synthetic) heard = Math.min(heard, news.time + 1.5);
     let r = null;
     for (const x of this.reports) {
       if (x.time <= heard && (!r || x.time >= r.time)) r = x;

@@ -33,5 +33,12 @@ ok(all.length === 20 && all.every((e, i) => Math.abs(e.beat - i * 2) < 1e-9), 'b
 ok(Math.round(j.offBy(1.05, 4, 100)) === 30 && j.offBy(0.98, 4, 120) < 0, 'how far off');
 ok(j.timingWord(8) === 'Right on it' && j.timingWord(-40) === 'A touch early' && j.timingWord(40) === 'A touch late' && j.timingWord(-90) === 'Early', 'one friendly word');
 ok(j.nextName([]) === 'Beat 1' && j.nextName([{ name: 'Beat 3' }, { name: 'Funky' }]) === 'Beat 4', 'names beats');
+const r = await import('../src/renderer/js/looproad.js');
+const on = (from, to, once) => { const out = []; r.eachNote([h(0, 'kick'), h(3.5)], 4, from, to, once, (x, b) => out.push(b)); return out.join(); };
+ok(on(3, 8.5) === '8,7.5,4,3.5', 'the road shows the next time round before this one ends, furthest first');
+ok(on(3, 8.5, true) === '3.5' && on(-4, 0.5) === '0', 'once through stops at the end, and nothing comes before the start');
+ok(r.lineAt(0, 8) === 'loop' && r.lineAt(8, 8) === 'loop' && r.lineAt(4, 8) === 'bar' && r.lineAt(-4, 8) === 'bar' && r.lineAt(3, 8) === 'beat', 'where the loop starts over is marked');
+ok(r.lanesFor([]).join() === 'hat,snare' && r.lanesFor([h(0, 'kick')]).join() === 'hat,snare' && r.lanesFor([h(0, 'ride'), h(1, 'crash')], ['tom1']).join() === 'crash,tom1,ride', 'the lanes, in the kit’s order');
+
 if (bad) process.exit(1);
 console.log('all ok');

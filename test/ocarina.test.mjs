@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { CHART, HOLES, LOW, HIGH, covered, change, tellChange, keyFrom, KeyFinder, hearTone, NoteEar, QuickEar, Waiter, Performance, tuneFrom, starsFor, EAR_LAG, ClockMatch, soundOf } from '../src/renderer/js/ocarina.js';
 import { Finger, Knocks, pulled, LAND, HEARD } from '../src/renderer/js/ocarina-moves.js';
 import { SONGS, songById, recognise, wholeSong } from '../src/renderer/js/ocarina-songs.js';
+import { engrave, spell, ledgers, values, shape, keyFor, octaveFor } from '../src/renderer/js/ocarina-notes.js';
 
 const SR = 48000;
 let seed = 7;
@@ -270,4 +271,36 @@ test('the fingers: every cover and lift ends where it should, in time, also when
   assert.ok(k.step(0.03).x > 0.1);
   for (let i = 0; i < 80; i++) k.step(0.01);
   assert.equal(k.list.length, 0);
+});
+
+test('written music: lines, ledger lines, sharps and flats', () => {
+  assert.deepEqual([64, 71, 77, 69, 89].map((n) => spell(n).step), [0, 4, 8, 3, 15]); // E4 B4 F5 A4 F6
+  assert.deepEqual([spell(78).alter, spell(78).step, spell(70).alter, spell(70).step], [1, 8, -1, 4]);
+  assert.deepEqual(spell(78, 1), { step: 8, letter: 3, alter: 1 });
+  assert.deepEqual([ledgers(8), ledgers(9), ledgers(10), ledgers(15), ledgers(-3)], [[], [], [10], [10, 12, 14], [-2]]);
+  assert.equal(keyFor(songById('greensleeves').notes), 0);
+  assert.equal(keyFor([78, 78, 78, 78, 79].map((n) => ({ n }))), 1);
+});
+
+test('written music: lengths, ties, rests, bar lines and beams', () => {
+  assert.deepEqual([values(4), values(5), values(20), values(6)], [[4], [4, 1], [16, 4], [6]]);
+  assert.deepEqual(shape(6), { base: 4, dots: 1, flags: 0 });
+  // four eighths in 4/4: beamed a beat at a time; a long note over the bar line is tied
+  const w = engrave([0, 0.5, 1, 1.5].map((t) => ({ n: 76, t, d: 0.5 })).concat({ n: 76, t: 3, d: 2 }), [{ t: 0, num: 4, den: 4 }]);
+  assert.deepEqual(w.beams, [[0, 1], [2, 3]]);
+  assert.deepEqual(w.bars, [16]);
+  assert.deepEqual(w.items.slice(4).map((x) => [x.rest, x.s, x.len, x.tie, x.tied]), [[true, 8, 4, false, false], [false, 12, 4, true, false], [false, 16, 4, false, true]]);
+  // no time signature: no bar lines
+  assert.deepEqual(engrave([{ n: 72, t: 0, d: 9 }]).bars, []);
+  // a pickup is found from the tune itself
+  const grace = engrave(songById('grace').notes, [{ t: 0, num: 3, den: 4 }]);
+  assert.equal(grace.bars[0], 4);
+  // every tune writes each of its notes once (plus ties)
+  for (const s of SONGS) assert.equal(engrave(s.notes, [{ t: 0, num: s.bar, den: 4 }]).items.filter((x) => !x.rest && !x.tied).length, s.notes.length, s.id);
+});
+
+test('written music: an octave down when that means fewer ledger lines', () => {
+  assert.equal(octaveFor([86, 83, 81].map((n) => ({ n }))), -12);
+  assert.equal(octaveFor([72, 74, 76].map((n) => ({ n }))), 0); // C5 D5 E5 sit on the staff as they are
+  assert.equal(octaveFor([]), 0);
 });

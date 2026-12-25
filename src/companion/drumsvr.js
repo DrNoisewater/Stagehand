@@ -7,7 +7,7 @@
 import * as THREE from '/three/three.module.min.js';
 import { INDEX_TIP } from './handpose.js';
 import { drumSound } from '../renderer/js/drumsound.js'; // (the PC's own kit, served at that address too)
-import { IDS, NAMES, HEX, CYM, KICK, layout, lanePoint, kickPoint, Stick, loadKit, drag, airOn, HOME } from './drumhit.js';
+import { IDS, NAMES, HEX, CYM, KICK, layout, lanePoint, kickPoint, roadPoint, Stick, loadKit, drag, airOn, HOME } from './drumhit.js';
 import { KitFind, keptKit, mineLayout } from './kitfind.js';
 import { RoomAnchor } from './roomanchor.js';
 
@@ -88,6 +88,12 @@ function lathe(parts) {
   g.setIndex(idx);
   return g;
 }
+
+// which way each spark flies: [across x, across z, how fast out, how fast up] (spread evenly, the same every time)
+const SPRAY = Array.from({ length: 64 }, (_, i) => {
+  const a = i * 2.39996;
+  return [Math.cos(a), Math.sin(a), 0.22 + 0.33 * ((i * 0.618) % 1), 0.35 + 0.65 * ((i * 0.367) % 1)];
+});
 
 const raw = HEX.map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255));
 
@@ -177,6 +183,16 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
   // your own kit's pads: a ring and a faint middle, drawn before the notes
   const edges = tinted(new THREE.RingGeometry(0.93, 1, 48).rotateX(-Math.PI / 2), basic({ blending: THREE.AdditiveBlending, side: THREE.DoubleSide }), 8, 1);
   const discs = tinted(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), basic({ opacity: 0.16, side: THREE.DoubleSide }), 8, 0);
+  // ---- what a hit does: sparks, a ring running out, a blink, a short column of light, the kick's bar. All add light.
+  const lit3 = (o) => basic({ blending: THREE.AdditiveBlending, side: THREE.DoubleSide, ...o });
+  const shock = tinted(new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2), lit3(), 32, 3);
+  const blink = tinted(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), lit3({ map: glowTex }), 32, 3);
+  const beamGeo = new THREE.CylinderGeometry(0.7, 1, 1, 20, 1, true).translate(0, 0.5, 0);
+  // (bright at the drum, gone at the top)
+  beamGeo.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: beamGeo.attributes.position.count }, (_, i) => Array(3).fill(1 - beamGeo.attributes.position.getY(i))).flat(), 3));
+  const beam = tinted(beamGeo, lit3({ vertexColors: true, opacity: 0.4 }), 16, 3);
+  const spark = tinted(new THREE.OctahedronGeometry(1), lit3(), 320, 3);
+  const stamp = tinted(new THREE.BoxGeometry(1, 1, 1), lit3({ opacity: 0.85 }), 12, 3);
   // ---- words: one picture of them all, a little card each
   const sheet = document.createElement('canvas');
   sheet.width = COLS * 128;
@@ -233,6 +249,7 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
   let air = true;
   let built = null;
   const pt = [0, 0, 0, 0];
+  const pt2 = [0, 0, 0, 0];
   const m4 = new THREE.Matrix4();
   const Q = new THREE.Quaternion();
   const E = new THREE.Euler();
@@ -256,11 +273,11 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
     const idx = [];
     const a = [0, 0, 0];
     const strip = (lane, from, to, rgb, alpha, lift) => {
-      const N = 36;
+      const N = 48;
       const start = pos.length / 3;
       for (let k = 0; k <= N; k++) {
-        // (more pieces in the bend, where it curves)
-        const u = k <= 20 ? (L.bend * k) / 20 : L.bend + ((L.len - L.bend) * (k - 20)) / 16;
+        // (more pieces near you, where it curves and is seen biggest)
+        const u = L.len * (k / N) ** 1.4;
         const far = 1 - Math.max(0, (u / L.len - 0.6) / 0.4);
         lanePoint(L, lane, u, a);
         const s = u >= L.bend ? 1 : Math.max(0.6, u / L.bend);
@@ -300,6 +317,7 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
   let songT = 0;
   let speed = 1;
   let lastHit = -1e9; // when you last hit something (ms)
+  let drummed = 0; // the notes the song's drummer has got to
   function load(p) {
     part = p;
     N = p.notes || [];
@@ -311,7 +329,7 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
       const next = bars[i + 1] ? bars[i + 1][0] : t + (i ? t - bars[i - 1][0] : 2);
       for (let k = 0; k < n; k++) beats.push([t + ((next - t) * k) / n, k]);
     }
-    lit = prev = 0;
+    drummed = lit = prev = 0;
   }
   function after(list, t) {
     let lo = 0;
@@ -338,15 +356,27 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
   }
 
   // ------------------------------------------------------------- hits --
-  const pads = Array.from({ length: 8 }, () => ({ at: -1e9, v: 0 }));
+  const pads = Array.from({ length: 8 }, () => ({ at: -1e9, v: 0, p: 0, yours: false }));
+  // the last hits, for what flies off them (made once, used round and round)
+  const bursts = Array.from({ length: 24 }, () => ({ at: -1e9, pad: 0, p: 0, yours: false, seed: 0 }));
+  let burstNo = 0;
   const word = { at: -1e9, pad: 0, early: false };
-  function light(i, v, wall) {
-    pads[i].at = wall;
-    pads[i].v = v;
+  /** Pad i was struck. v: how hard; good: on a note; yours: not the song's own drummer. */
+  function light(i, v, wall, good = true, yours = true) {
+    const q = pads[i];
+    q.at = wall;
+    q.v = v;
+    q.yours = yours;
+    q.p = (0.35 + 0.65 * v) * (good ? 1 : 0.65) * (yours ? 1 : 0.35);
+    const b = bursts[burstNo++ % bursts.length];
+    b.at = wall;
+    b.pad = i;
+    b.p = q.p;
+    b.yours = yours;
+    b.seed = (burstNo * 29) % SPRAY.length;
   }
-  /** A drum was hit, here or on the PC's kit: light it now, and take the note it belongs to. */
+  /** A drum was hit, here or on the PC's kit: light it now, and take the note it belongs to. → was there one. */
   function struck(i, v, t, wall) {
-    light(L.to[i], v, wall);
     lastHit = wall;
     const w = WINDOW * speed;
     let best = -1;
@@ -360,10 +390,32 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
         bd = d;
       }
     }
-    if (best < 0) return;
+    light(L.to[i], v, wall, best >= 0);
+    if (best < 0) return false;
     was[best] = 1;
     const ms = ((t - N[best][0]) / speed) * 1000;
     if (Math.abs(ms) > 35) (word.at = wall), (word.pad = L.to[i]), (word.early = ms < 0);
+    return true;
+  }
+  // the controllers' buzz: a sharp knock and a short tail. [strength, ms] twice, and when the tail starts
+  const BUZZ = { drum: [1, 16, 0.45, 38, 18], cym: [0.65, 12, 0.3, 30, 24], kick: [1, 18, 0.6, 40, 20] };
+  let pointers = [];
+  const buzzNo = [0, 0];
+  function pulse(a, v, ms) {
+    try {
+      const q = a.pulse(Math.max(0, Math.min(1, v)), ms);
+      if (q && q.catch) q.catch(() => {});
+    } catch (_) {}
+  }
+  function buzz(pointer, kind, strength) {
+    const gp = pointer && pointer.source && pointer.source.gamepad;
+    const a = gp && gp.hapticActuators && gp.hapticActuators[0];
+    if (!a || !a.pulse) return;
+    const [v1, ms1, v2, ms2, then] = BUZZ[kind];
+    const no = (buzzNo[pointer.i] += 1);
+    pulse(a, v1 * strength, ms1);
+    // (not over the knock of a newer hit)
+    setTimeout(() => buzzNo[pointer.i] === no && pulse(a, v2 * strength, ms2), then);
   }
   // the headset's own speakers, so a pad sounds the moment the stick lands (speakers(): { ctx, node }, once unlocked)
   let wired = false;
@@ -386,13 +438,12 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
   function play(i, v, pointer, ago = 0) {
     const quiet = sound(i, v);
     const wall = performance.now();
-    struck(i, v, songT - (ago / 1000) * speed, wall);
+    const good = struck(i, v, songT - (ago / 1000) * speed, wall);
     send({ type: 'drum-hit', piece: IDS[i], vel: Math.round(v * 100) / 100, at: pcNow() - ago - offset(), open: false, quiet });
-    const gp = pointer && pointer.source && pointer.source.gamepad;
-    try {
-      const a = gp && gp.hapticActuators && gp.hapticActuators[0];
-      if (a && a.pulse) a.pulse(0.25 + 0.65 * v, 24);
-    } catch (_) {}
+    const strength = (0.35 + 0.65 * v) * (good ? 1 : 0.7);
+    // the kick is felt in both hands
+    if (i === KICK) for (const p of pointers) buzz(p, 'kick', strength);
+    else buzz(pointer, CYM[i] ? 'cym' : 'drum', strength);
   }
 
   // ----------------------------------------------------------- sticks --
@@ -475,26 +526,68 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
     cells.array[words.n] = cell;
     item(words, x, y, z, h, h, h, c, k, tilt);
   }
-  const sets = [discs, edges, shade, solid, sheer, lines, rings, glows, words];
+  const sets = [discs, edges, shade, solid, sheer, lines, rings, glows, words, shock, blink, beam, spark, stamp];
 
   const ahead = new THREE.Vector3(0, 0, 1);
   const way = new THREE.Vector3();
   const lean = new THREE.Quaternion();
   const BLACK = new THREE.Color(0, 0, 0);
   const end = [0, 0, 0];
-  /** Darkens a lane from u0 to u1 metres off: in short pieces where it bends. */
+  /** A flat strip from pt to pt2, lying as the road does (it slopes and curves). */
+  function span(set, w, h, up, c, k = 1) {
+    way.set(pt[0] - pt2[0], pt[1] - pt2[1], pt[2] - pt2[2]);
+    const long = way.length();
+    if (long > 1e-4) item(set, (pt[0] + pt2[0]) / 2, (pt[1] + pt2[1]) / 2 + up, (pt[2] + pt2[2]) / 2, w, h, long, c, k, lean.setFromUnitVectors(ahead, way.divideScalar(long)));
+  }
+  /** Darkens a lane from u0 to u1 metres off: in short pieces where it curves. */
   function rest(i, u0, u1) {
     for (let a = u0; a < u1 - 0.005; ) {
-      const b = a < 1.6 ? Math.min(u1, a + 0.12) : u1; // (short where it bends and rises)
+      const b = Math.min(u1, a + (a < 1.2 ? 0.13 : 0.4));
       lanePoint(L, i, a, pt);
-      lanePoint(L, i, b, end);
-      way.set(pt[0] - end[0], pt[1] - end[1], pt[2] - end[2]);
-      const long = way.length();
-      if (long > 1e-4) {
-        const narrow = b >= L.bend ? 1 : Math.max(0.6, b / L.bend);
-        item(shade, (pt[0] + end[0]) / 2, (pt[1] + end[1]) / 2 - 0.001, (pt[2] + end[2]) / 2, L.lane * 0.96 * narrow, 0.001, long, BLACK, 1, lean.setFromUnitVectors(ahead, way.divideScalar(long)));
-      }
+      lanePoint(L, i, b, pt2);
+      span(shade, L.lane * 0.96 * (b >= L.bend ? 1 : Math.max(0.6, b / L.bend)), 0.001, -0.001, BLACK);
       a = b;
+    }
+  }
+
+  /** A damped spring: down fast, back, over once, still. Its deepest is 1. */
+  const spring = (age) => (age < 0 || age > 0.36 ? 0 : Math.exp(-age * 12) * Math.sin(age * 24) * 1.95);
+
+  /** What flies off the drums just hit. None of it hides a note: it only adds light, and is soon gone. */
+  function drawHits(wall) {
+    for (const b of bursts) {
+      const age = (wall - b.at) / 1000;
+      if (age < 0 || age > 0.45) continue;
+      const q = L.pads[b.pad];
+      const [x, y, z] = q.c;
+      const c = colour[b.pad];
+      const left = 1 - age / 0.45;
+      if (calm) continue; // (the drum's own light says it)
+      // the blink: white, gone in a tenth of a second
+      if (b.yours && age < 0.1) item(blink, x, y + 0.008, z, q.r * (1 + b.p * 0.5), 1, q.r * (1 + b.p * 0.5), WHITE, (1 - age / 0.1) * b.p * (b.pad === KICK ? 0.35 : 0.6));
+      // a ring running outward
+      const wide = q.r * (1 + (age / 0.45) ** 0.6 * (b.pad === KICK ? 1.4 : 2.2) * b.p);
+      item(shock, x, y + 0.006, z, wide, 1, wide, c, left * left * b.p * 1.3);
+      // a short column of light
+      if (b.yours && age < 0.2 && b.pad !== KICK) item(beam, x, y, z, q.r * 0.6, 0.06 + 0.12 * b.p, q.r * 0.6, c, (1 - age / 0.2) * b.p);
+      // sparks, up and out
+      const many = Math.round(b.yours ? 6 + 16 * b.p : 10 * b.p);
+      for (let n = 0; n < many; n++) {
+        const [dx, dz, out, up] = SPRAY[(b.seed + n) % SPRAY.length];
+        const fly = age * (0.8 + 0.7 * b.p);
+        const far = q.r * (0.25 + 1.3 * out) + out * fly * 1.6;
+        const size = 0.006 * left * (0.5 + b.p) * (0.6 + up);
+        // (long the way they fly: streaks, not dots)
+        way.set(dx * out, up - 3.6 * age, dz * out).normalize();
+        item(spark, x + dx * far, y + 0.01 + up * fly - 1.8 * age * age, z + dz * far, size * 0.55, size * 0.55, size * 2.4, n % 3 ? c : WHITE, left, lean.setFromUnitVectors(ahead, way));
+      }
+      // the kick stamps a bar across the road, and another runs a little way up it
+      if (b.pad === KICK) {
+        roadPoint(L, 0.12, pt);
+        item(stamp, 0, pt[1] + 0.008, pt[2], L.width * (0.75 + 0.3 * Math.min(1, age * 14)), 0.005, 0.012 + 0.022 * b.p * left, c, left * left * b.p * 0.6);
+        roadPoint(L, 0.12 + age * 1.6, pt);
+        item(stamp, 0, pt[1] + 0.006, pt[2], L.width, 0.003, 0.008, c, left * left * b.p * 0.6);
+      }
     }
   }
 
@@ -559,8 +652,10 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
       const u = (beats[k][0] - t) * zs;
       const bar = beats[k][1] === 0;
       kickPoint(L, u, pt);
-      item(lines, pt[0], pt[1] - 0.002, pt[2], pt[3], 0.002, bar ? 0.014 : 0.005, PALE, bar ? 1.3 : 0.6);
-      if (o.count !== false && u > 0.15) say(BEAT[beats[k][1]], -wide / 2 - 0.12, L.roadY + 0.02, pt[2], bar ? 0.07 : 0.052, bar ? GOLD : PALE, Math.min(1, (L.len - u) * 2));
+      const w = pt[3];
+      roadPoint(L, u, pt);
+      if (u > 0.15) item(lines, 0, pt[1] - 0.002, pt[2], L.air && !L.mine ? w : wide, 0.002, bar ? 0.014 : 0.005, PALE, bar ? 1.3 : 0.6);
+      if (o.count !== false && u > 0.15) say(BEAT[beats[k][1]], -wide / 2 - 0.12, pt[1] + 0.02, pt[2], bar ? 0.07 : 0.052, bar ? GOLD : PALE, Math.min(1, (L.len - u) * 2));
     }
     if (read) {
       // the same groove, a new one, or a fill: a coloured line down the right
@@ -570,9 +665,13 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
         const a = Math.max(L.bend, (t0 - t) * zs);
         const b = Math.min(L.len, (t1 - t) * zs);
         const c = fill ? ORANGE : same ? TEAL : GOLD;
-        if (b > a + 0.02) item(solid, wide / 2 + 0.05, L.roadY, L.start - ((a + b) / 2 - L.bend), 0.018, 0.004, b - a - 0.02, c, same ? 0.5 : 0.95);
+        if (b > a + 0.02) {
+          roadPoint(L, a + 0.01, pt), roadPoint(L, b - 0.01, pt2);
+          pt[0] = pt2[0] = wide / 2 + 0.05;
+          span(solid, 0.018, 0.004, 0, c, same ? 0.5 : 0.95);
+        }
         const u = (t0 - t) * zs;
-        if (u > L.bend * 0.6 && u < L.len && !fill) say(same ? SAME[left] : CELL.get('NEW'), wide / 2 + (same ? 0.23 : 0.18), L.roadY + 0.02, L.start - (u - L.bend), 0.056, c);
+        if (u > L.bend * 0.6 && u < L.len && !fill) roadPoint(L, u, pt), say(same ? SAME[left] : CELL.get('NEW'), wide / 2 + (same ? 0.23 : 0.18), pt[1] + 0.02, pt[2], 0.056, c);
       }
       // a fast run is one block with its number
       for (const [t0, t1, i, many] of part.rolls || []) {
@@ -582,10 +681,10 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
         const pieces = 4;
         for (let k = 0; k < pieces; k++) {
           const u = a + ((b - a) * (k + 0.5)) / pieces;
-          let w = laneW * 0.9;
-          if (i === KICK) kickPoint(L, u, pt), (w = pt[3]);
-          else lanePoint(L, i, u, pt);
-          item(sheer, pt[0], pt[1] + 0.008, pt[2], w, 0.004, ((b - a) / pieces) * 0.98, colour[i]);
+          const half = ((b - a) / pieces) * 0.49;
+          if (i === KICK) kickPoint(L, u - half, pt), kickPoint(L, u + half, pt2);
+          else lanePoint(L, i, u - half, pt), lanePoint(L, i, u + half, pt2);
+          span(sheer, i === KICK ? pt[3] : laneW * 0.9, 0.004, 0.008, colour[i]);
         }
         const u = (a + b) / 2;
         if (i === KICK) kickPoint(L, u, pt);
@@ -595,8 +694,15 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
     }
     for (const q of part.groove || []) {
       const u = (q[0] - t) * zs;
-      if (q[3] && u > L.bend * 0.6 && u < L.len * 0.8) say(CELL.get('FILL'), wide / 2 + 0.18, L.roadY + 0.02, L.start - (u - L.bend), 0.056, GOLD);
+      if (q[3] && u > L.bend * 0.6 && u < L.len * 0.8) roadPoint(L, u, pt), say(CELL.get('FILL'), wide / 2 + 0.18, pt[1] + 0.02, pt[2], 0.056, GOLD);
     }
+
+    // nobody playing: the song's drummer strikes them, softly
+    const now = after(N, t);
+    if (playing && !joined && now > drummed && now - drummed < 8) {
+      for (let k = drummed; k < now; k++) light(L.to[N[k][1]], N[k][2], wall, true, false);
+    }
+    drummed = now;
 
     // the notes, the farthest first
     const from = after(N, t - 1.2);
@@ -628,9 +734,9 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
       if (hard) item(rings, pt[0], pt[1] + r * 0.45, pt[2], r * 1.14, 1, r * 1.14, WHITE, fade * 0.8);
       if (open) {
         const b = Math.min(L.len, (nt + open - t) * zs);
-        if (b > u) {
-          lanePoint(L, i, (u + b) / 2, pt);
-          item(sheer, pt[0], pt[1] + 0.02, pt[2], laneW * 0.42, 0.004, b - u, colour[i]);
+        for (let a = u; a < b - 0.005; a += 0.3) {
+          lanePoint(L, i, a, pt), lanePoint(L, i, Math.min(b, a + 0.3), pt2);
+          span(sheer, laneW * 0.42, 0.004, 0.02, colour[i]);
         }
       }
       if (o.hands && side && u < 1.6) say(CELL.get(side), pt[0], pt[1] + r * 0.6 + 0.02, pt[2], 0.026, WHITE);
@@ -638,12 +744,17 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
 
     // the kit: the pads you hit (or the line the notes land on)
     const next = after(N, t - 0.02);
+    // the kick makes the drums jump a little (not your real ones)
+    const kicked = (wall - pads[KICK].at) / 1000;
+    const jump = calm || L.mine || kicked < 0 || kicked > 0.14 ? 0 : Math.sin((kicked / 0.14) * Math.PI) * 0.012 * pads[KICK].p;
     for (let i = 0; i < 8; i++) {
       if (L.to[i] !== i) continue; // (not one you have: its notes go to another)
       const q = L.pads[i];
       const hitAt = pads[i];
       const age = (wall - hitAt.at) / 1000;
-      const k = Math.max(0, 1 - age * 5) * (0.4 + 0.6 * hitAt.v);
+      const k = Math.max(0, 1 - age * 5) * (hitAt.yours ? 0.4 + 0.6 * hitAt.v : 0.3);
+      // knocked down and springing back: a full hit goes about 4 cm
+      const dip = calm ? 0 : spring(age) * 0.042 * hitAt.p;
       const [x, y, z] = q.c;
       if (L.mine) {
         // your real drum stays in sight: a ring round it with a faint middle, lit when you hit
@@ -652,13 +763,14 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
         if (k) item(glows, x, y + 0.004, z, q.r * 1.3, 1, q.r * 1.3, colour[i], k);
       } else if (i === KICK) {
         const w = L.air ? q.r * 2 : wide;
-        item(solid, x, y - 0.02 * (calm ? 0 : k), z, w, 0.022, L.air ? q.r * 0.9 : 0.028, colour[i], 0.45 + 0.55 * k);
+        item(solid, x, y - dip * 0.8, z, w, 0.022, L.air ? q.r * 0.9 : 0.028, colour[i], 0.45 + 0.55 * k);
         if (k) item(glows, x, y + 0.012, z, w * 0.7, 1, q.r * 1.6, colour[i], k);
       } else {
-        const swing = calm || !CYM[i] || age > 1.6 ? 0 : Math.sin(age * 19) * Math.exp(-age * 3.2) * 0.3 * hitAt.v;
-        const dip = calm || CYM[i] ? 0 : 0.016 * k;
-        put(CYM[i], x, y - (CYM[i] ? 0.014 : q.r * 0.42) - dip, z, q.r, q.r * (CYM[i] ? 0.9 : 0.8), i, k * 0.8, 1, 0, 1, swing);
-        item(glows, x, y - 0.03, z, q.r * 1.7, 1, q.r * 1.7, colour[i], 0.22 + 0.75 * k);
+        // a cymbal tips away and swings; a drum goes down
+        const swing = calm || !CYM[i] || age > 1.6 ? 0 : -Math.cos(age * 17) * Math.exp(-age * 3.2) * Math.min(1, age * 30) * 0.42 * hitAt.p;
+        const down = jump - (CYM[i] ? dip * 0.35 : dip);
+        put(CYM[i], x, y - (CYM[i] ? 0.014 : q.r * 0.42) + down, z, q.r, q.r * (CYM[i] ? 0.9 : 0.8), i, k * 0.8, 1, 0, 1, swing);
+        item(glows, x, y - 0.03 + down, z, q.r * 1.7, 1, q.r * 1.7, colour[i], 0.22 + 0.75 * k);
       }
       // the next one for this pad: a ring closing on it
       for (let n = next; n < N.length && N[n][0] < t + 0.6; n++) {
@@ -669,6 +781,7 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
       }
       if (o.names !== false) say(NAME[i], x, y - (i === KICK ? 0.045 : 0.035), z + q.r + (L.air ? 0.01 : 0.05), L.air ? 0.024 : 0.02, PALE, 0.95);
     }
+    drawHits(wall);
     const age = (wall - word.at) / 1000;
     if (age < 0.6) {
       const [x, y, z] = L.pads[word.pad].c;
@@ -828,6 +941,7 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
         return false;
       }
       const st = o.st || {};
+      pointers = o.pointers;
       if (o.part !== part) load(o.part);
       headAt[0] = o.head.x;
       headAt[1] = o.head.y;

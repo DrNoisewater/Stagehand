@@ -94,5 +94,22 @@ ok(!drumSound.muted, 'saying Stagehand’s drums turns them back on');
 drumSound.setOwn('A', true);
 ok(!drumSound.sounds('midi', 'A') && drumSound.sounds('midi', 'B') && drumSound.sounds('keys', 'A'), 'your own kit is quiet, keys and other kits sound');
 ok(JSON.parse(m['stagehand.drumsound']).own.A === true, 'one setting, saved');
+// Rock Band kits: a colour button and a second one that says drum or cymbal; Guitar Hero kits: a button for every pad
+const down = (...on) => Array.from({ length: 16 }, (_, i) => on.includes(i));
+const game = (on, rb) => { const g = k.gameHits(on, down(...on), rb); return `${g.rb ? 'rb' : '-'} ${g.pads.join(' ')}`; };
+ok(game([3, 11]) === 'rb 3' && game([1, 11]) === 'rb 1', 'a Rock Band drum');
+ok(game([3, 5, 12]) === 'rb c3' && game([2, 5, 13]) === 'rb c2' && game([0, 5], true) === 'rb c0', 'its cymbals, one hit each');
+ok(game([1, 3, 5, 11, 12], true) === 'rb 1 c3', 'snare and yellow cymbal together');
+ok(game([4], true) === 'rb 4' && game([12], true) === 'rb ', 'the kick, and the cross plays nothing');
+ok(game([5]) === '- 5' && game([1, 5]) === '- 1 5' && game([3, 4]) === '- 3 4', 'Guitar Hero: every button its own pad');
+{
+  const pad = { id: 'Xbox 360 Controller (XInput STANDARD GAMEPAD)', index: 0, connected: true, mapping: 'standard', buttons: down().map((p) => ({ pressed: p, value: 0 })) };
+  const press = (...on) => { pad.buttons = down(...on).map((p) => ({ pressed: p, value: p ? 1 : 0 })); kitInput._readPads(); };
+  kitInput._gamepads = () => [pad];
+  const heard = [];
+  kitInput.addEventListener('hit', (e) => heard.push(e.detail.piece));
+  press(), press(3, 5, 12), press(), press(1, 11), press(), press(4), press();
+  ok(heard.join(' ') === 'hat snare kick', `a Rock Band kit plays without being set up (${heard.join(' ')})`);
+}
 if (bad) process.exit(1);
 console.log('all ok');

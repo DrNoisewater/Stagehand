@@ -9,9 +9,16 @@ import { kitInput } from './kitinput.js';
 import { drumSound } from './drumsound.js';
 import { PIECES, pieceOf } from './kitpieces.js';
 import { PATTERNS } from './groove.js';
+import { createLoopRoad } from './looproad.js';
 
 const KEY = 'stagehand.beats';
 const AHEAD = 0.12; // seconds of the loop set up in advance
+const VIEW_KEY = 'stagehand.jamview';
+const VIEWS = [
+  ['road', 'Road'],
+  ['grid', 'Grid'],
+  ['both', 'Both'],
+];
 
 /* ------------------------------------------------ the rules (plain, testable) -- */
 
@@ -271,6 +278,7 @@ export function drumJam(box) {
 
   function onHit(e) {
     const { piece, vel, at, from, open } = e.detail;
+    road.hit(piece, vel);
     // a kit you hear for itself isn't sounded again (your recorded beat still is)
     if (drumSound.sounds(from, kitInput.name)) drumSound.hit(piece, vel, { open, always: from === 'keys' });
     if (!running || !drumSound.ctx) return;
@@ -532,18 +540,46 @@ export function drumJam(box) {
   const grid = h('div.dj-grid', null, ...lanes, head);
   const timeline = h('div.dj-timeline', null, names, grid, count);
   const shelf = h('div.dj-shelf');
+  const roadCanvas = h('canvas.dj-road', { role: 'img', 'aria-label': 'The loop as a drum highway' });
+  const views = h('div.dj-bars.dj-view', { role: 'radiogroup', 'aria-label': 'What to show' }, ...VIEWS.map(([id, text]) => h('button', { type: 'button', role: 'radio', text, dataset: { view: id }, onclick: () => setView(id) })));
 
   const root = h(
     'div.dj-root',
     null,
     h('div.dj-strip', null, clickBtn, tempoBox, grooveSel, h('div.dj-group.dj-out', null, soundBtn, volume)),
-    meter,
+    h('div.dj-strip', null, meter, h('span.dj-grow'), views),
     h('div.dj-strip', null, recBtn, playBtn, bars, h('span.dj-grow'), tidyBtn, undoBtn, clearBtn, keepBtn),
+    roadCanvas,
     timeline,
     hint,
     shelf,
   );
   box.append(root);
+
+  /* ---- the road ---- */
+
+  const at = { moving: false, rel: 0, spb: 0.6, count: 0, once: false };
+  const road = createLoopRoad(roadCanvas, {
+    clock() {
+      at.moving = !!mode && running;
+      at.rel = at.moving ? heard() - start : 0;
+      at.spb = spb();
+      at.count = mode === 'count' ? Math.max(1, Math.min(4, Math.ceil(-at.rel))) : 0;
+      at.once = mode === 'once';
+      return at;
+    },
+  });
+
+  function setView(id) {
+    root.dataset.view = id;
+    [...views.children].forEach((b) => b.setAttribute('aria-checked', String(b.dataset.view === id)));
+    try {
+      localStorage.setItem(VIEW_KEY, id);
+    } catch (_) {
+      // it just won't be remembered
+    }
+    road.poke();
+  }
 
   /* ---- painting ---- */
 
@@ -559,6 +595,7 @@ export function drumJam(box) {
       lane.replaceChildren(...marks, h('b.dj-cursor', { style: `left:${(wrap(cursor[p] || 0, n * 4) / (n * 4)) * 100}%` }));
     }
     hint.hidden = loop.hits.length > 0;
+    road.set(shown, n);
   }
 
   function paintButtons() {
@@ -597,6 +634,7 @@ export function drumJam(box) {
     volume.value = String(drumSound.volume);
     paintLanes();
     paintButtons();
+    road.poke();
   }
 
   function paintShelf() {
@@ -634,6 +672,13 @@ export function drumJam(box) {
   kitInput.addEventListener('change', onSound);
   drumSound.addEventListener('change', onSound);
   kitInput.start('jam', { keys: true });
+  let view = 'both';
+  try {
+    view = localStorage.getItem(VIEW_KEY) || view;
+  } catch (_) {
+    // the usual view
+  }
+  setView(VIEWS.some(([id]) => id === view) ? view : 'both');
   paint();
   paintShelf();
   // make the kit's sounds and find the tempo now, so the first hit is instant
@@ -650,6 +695,7 @@ export function drumJam(box) {
       cancelAnimationFrame(frame);
       clearTimeout(wordTimer);
       silence();
+      road.destroy();
       if (drums) {
         drums.removeEventListener('change', onDrums);
         if (groove) drums.stop();

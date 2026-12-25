@@ -218,7 +218,11 @@ document.addEventListener('keydown', (e) => {
     if (!chip) toast({ title: `Speed ${pct(s)}`, kind: 'info', timeout: 1200 });
   }
   else if (e.key === 'Escape') stage.clearLoop();
-  else if (e.key === 'MediaPlayPause') stage.toggle();
+  else if (e.key === 'MediaPlayPause') {
+    // 4.66: headphones send this too, when you take them off or touch them: say what stopped the song
+    if (stage.engine.playing) toast({ title: 'Paused by a media key', message: 'From your keyboard or headphones. Space goes on.', kind: 'info', timeout: 5000 });
+    if (!e.repeat) stage.toggle();
+  }
   else if (e.key === 'MediaTrackNext') actions.playAdjacent(1);
   else if (e.key === 'MediaTrackPrevious') actions.playAdjacent(-1);
   else return;

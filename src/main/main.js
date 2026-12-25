@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, Menu, clipboard, MessageChannelMain, safeStorage, desktopCapturer, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, Menu, clipboard, MessageChannelMain, safeStorage, desktopCapturer, screen, powerSaveBlocker } = require('electron');
 const { Display } = require('./services/display');
 const fs = require('fs');
 const fsp = fs.promises;
@@ -1109,7 +1109,12 @@ function registerIpc() {
   handle('stems:request', (songIds, opts) => stems.request(songIds, opts || {}));
   handle('stems:prioritize', (songId, opts) => stems.prioritize(songId, opts || {}));
   handle('stems:ahead', (songId) => stems.ahead(songId));
+  // 4.66: with a guitar in your hands nobody touches the mouse, and Windows switched the screen off (and the speakers
+  // in it) in the middle of a song. While a song plays the screen stays on; paused, Windows does as it's set.
+  let awake = null;
   handle('stems:playing', (on) => {
+    if (on && awake === null) awake = powerSaveBlocker.start('prevent-display-sleep');
+    else if (!on && awake !== null) awake = (powerSaveBlocker.stop(awake), null);
     stems.setPlaying(on);
     drumParts.setPlaying(on);
   });

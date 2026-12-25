@@ -235,7 +235,7 @@ class StagehandPlayer extends AudioWorkletProcessor {
       this.playing = false;
       this.pos = this.length;
       this.st = null;
-      this.port.postMessage({ type: 'ended', frame: this.pos, time: currentTime + n / sampleRate });
+      this.port.postMessage({ type: 'ended', frame: this.pos, time: currentTime + n / sampleRate, go: this.go });
     }
     return true;
   }
@@ -280,7 +280,7 @@ class StagehandPlayer extends AudioWorkletProcessor {
     if (!loop && this.pos >= this.length) {
       this.playing = false;
       this.pos = this.length;
-      this.port.postMessage({ type: 'ended', frame: this.pos, time: currentTime + n / sampleRate });
+      this.port.postMessage({ type: 'ended', frame: this.pos, time: currentTime + n / sampleRate, go: this.go });
     }
     return true;
   }

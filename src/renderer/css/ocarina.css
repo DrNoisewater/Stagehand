@@ -43,7 +43,7 @@
 .oc-found small { display: block; color: var(--ink-3); }
 .oc-picker p { margin: 0; font-size: 12px; color: var(--ink-3); }
 
-.oc-main { position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto clamp(136px, 21vh, 176px); gap: 10px; min-width: 0; min-height: 0; }
+.oc-main { position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto auto; gap: 10px; min-width: 0; min-height: 0; }
 
 /* the scene: always its own night, so its own light colours */
 .oc-scene { position: relative; min-height: 0; overflow: hidden; border-radius: 18px; color: #eef2ff; border: 1px solid rgba(160, 180, 255, 0.22);
@@ -157,8 +157,22 @@
 .oc-side { display: flex; flex-direction: column; justify-content: center; gap: 4px; flex: none; }
 .oc-mini { padding: 4px 10px; border-radius: 14px; font-size: 12px; white-space: nowrap; }
 
-.oc-bar { min-height: 0; }
-.oc-barcanvas { display: block; width: 100%; height: 100%; }
+/* the music bar (ocarina-bar.js): the music, and at its right how it's shown and how big */
+.oc-bar { display: flex; height: clamp(164px, 24vh, 208px); min-width: 0; box-sizing: border-box; overflow: hidden; border-radius: 20px; border: 2px solid rgba(214, 226, 255, 0.4); background: linear-gradient(180deg, rgba(20, 24, 44, 0.96), rgba(6, 8, 18, 0.97)); }
+.oc-bar[data-size='small'] { height: clamp(132px, 18vh, 156px); }
+.oc-bar[data-size='large'] { height: clamp(196px, 31vh, 280px); }
+.oc-barcanvas { display: block; flex: 1 1 0; width: 0; min-width: 0; height: 100%; }
+.oc-tools { display: flex; flex-direction: column; justify-content: center; gap: 2px; flex: none; padding: 4px 8px; border-left: 1px solid rgba(214, 226, 255, 0.16); }
+.oc-view, .oc-size { border: 1px solid transparent; background: none; color: #aab4d6; cursor: pointer; }
+.oc-view { display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 9px; border-radius: 13px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.oc-view svg { width: 17px; height: 17px; }
+.oc-view:hover, .oc-size:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+.oc-view[aria-pressed='true'], .oc-size[aria-pressed='true'] { color: #fff; border-color: var(--oc-gel); background: color-mix(in srgb, var(--oc-gel) 22%, transparent); }
+.oc-sizes { display: flex; justify-content: center; align-items: center; gap: 4px; margin-top: 3px; }
+.oc-size { width: 26px; height: 24px; padding: 0; border-radius: 8px; font-weight: 800; line-height: 1; }
+.oc-size.small { font-size: 10px; }
+.oc-size.medium { font-size: 13px; }
+.oc-size.large { font-size: 17px; }
 
 /* smaller windows */
 @media (max-width: 1350px) {
