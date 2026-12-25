@@ -14,6 +14,8 @@ The user (2026-12-24): drums with the same look as the guitar highway, the part 
 
 **Looks (the user, 2026-12-24: "the exact same customization options" as guitar and bass):** one shared setting, not a drum copy: style, background and venues, brightness and effects per style, hit feedback, graphics quality. Proven in the mockup: `hdstyle.js` and all six HD styles run on the drum road as they are, with two small changes: evenly spaced lanes in place of the neck's frets (`uGrid`: left edge, lane width), and Frozen Lake and Deep Ocean fading their floor at the road's own sides (they fade at x = -6 to 1, made for a neck). The drums and cymbals get a finish per style (lava rock, cut glass, chrome, ice, mother of pearl, eclipse). Classic keeps polished drums.
 
+**Changed after 4.65.0 (the user found it dizzying):** one steady speed and the guitar's own camera; distance by beats and the high view are gone.
+
 **Easy reading, as built in the mockup (a switch, on by default):** always about 5 beats in view, whatever the tempo (distance by beats, not seconds); seen from higher up, so far notes don't bunch; 4 or more hits of one drum under 0.13 s apart are one block with ×N (a run over 8 hits: one block per half bar); down the right edge each bar says SAME ×N left, NEW or FILL. Bars are compared by kick, snare and runs only, with 60% alike counting as the same.
 
 **Learning (the user, 2026-12-24: "the same attention to the ability to learn, slowing areas down, different difficulties"), built and checked in the mockup:**

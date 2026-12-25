@@ -48,6 +48,7 @@ contextBridge.exposeInMainWorld('stagehand', {
   app: {
     info: () => call('app:info'),
     log: () => call('app:log'),
+    note: (text) => call('app:note', text),
     fullscreen: (on) => call('win:fullscreen', on),
     minimize: () => call('win:minimize'),
     maximize: () => call('win:maximize'),

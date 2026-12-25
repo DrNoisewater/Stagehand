@@ -926,6 +926,7 @@ function registerIpc() {
   });
   handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, packaged: app.isPackaged, dirs: D, models: MODELS }));
   handle('app:log', () => logLines.slice(-200));
+  handle('app:note', (text) => log(String(text).slice(0, 400)));
   handle('win:fullscreen', (on) => {
     if (win && !win.isDestroyed()) win.setFullScreen(!!on);
     return !!(win && win.isFullScreen());

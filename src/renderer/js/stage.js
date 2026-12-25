@@ -775,6 +775,10 @@ function setPlayIcon() {
   emit('playing');
 }
 
+engine.addEventListener('stopped', (e) => {
+  const { at, by } = e.detail;
+  if (api.app && api.app.note) Promise.resolve(api.app.note(`Song stopped at ${at.toFixed(1)} s by ${by.join(' < ')}`)).catch(() => {});
+});
 engine.addEventListener('state', () => {
   setPlayIcon();
   requestDraw();
@@ -807,8 +811,13 @@ function setPhase(phase) {
 }
 
 export function loadInfo() {
-  return { phase: S.phase || (S.song ? 'ready' : 'none'), song: S.song, error: S.error, code: S.errorCode || null, note: S.loadNote || '', prev: S.prevSong, waitId: S.waitPlay, waiting: S.waitPlay ? S.waitStatus || S.status || { state: 'queued' } : null };
+  return { phase: S.phase || (S.song ? 'ready' : 'none'), song: S.song, error: S.error, code: S.errorCode || null, note: S.loadNote || '', prev: S.prevSong, waitId: S.waitPlay, waiting: S.waitPlay ? S.waitStatus || S.status || { state: 'queued' } : null, split: !!S.splitting, deciding: !!S.deciding };
 }
+
+// The song starts by itself: unless something it needs is still being made ready (its drum part), which then starts it.
+// It used to play for a moment and stop again.
+let gate = null;
+const start = () => (gate && gate() ? undefined : engine.play());
 
 // 4.11: finding a song's audio in Rocksmith's folder can take a moment the first time: say so
 try {
@@ -849,6 +858,7 @@ export function playNow() {
 export async function load(song, { autoplay = true, at = 0, loop = null, quiet = false } = {}) {
   const token = ++S.token;
   S.borrowed = false;
+  S.splitting = S.deciding = false;
   // the old song leaves the player now: it can't keep playing under the new title
   engine.unloadAll();
   stopWaiting();
@@ -928,6 +938,7 @@ export async function load(song, { autoplay = true, at = 0, loop = null, quiet =
     S.mixPeaks = data.peaks;
     refreshLane(mix);
     playBtn.disabled = false;
+    S.deciding = !!autoplay; // (whether it's split first is asked next)
     setPhase('ready');
     emit('stage-loaded');
     if (autoplay) {
@@ -935,8 +946,12 @@ export async function load(song, { autoplay = true, at = 0, loop = null, quiet =
       const wait = await stemsFirst(song, token);
       // (an older song still finishing up must never press play on the new one)
       if (token !== S.token) return;
+      S.deciding = false;
       if (wait) startWaiting(token);
-      else await engine.play();
+      else {
+        emit('stage-phase');
+        await start();
+      }
     }
     if (!quiet)
       api.songs
@@ -1046,7 +1061,7 @@ async function loadStems(token, { switchMode = true } = {}) {
     requestDraw();
     if (S.waitPlay === token) {
       stopWaiting();
-      await engine.play();
+      await start();
     }
     return;
   }
@@ -1255,6 +1270,15 @@ async function stemsFirst(song, token) {
 // cancelled starts it with the full mix.
 function startWaiting(token) {
   S.waitPlay = token;
+  S.splitting = (S.waitStatus || S.status || {}).state !== 'ready';
+  // (they should be there in a moment. If not, the card comes after all, with its Play now)
+  if (!S.splitting)
+    setTimeout(() => {
+      if (S.waitPlay !== token) return;
+      S.splitting = true;
+      renderWaiting(S.waitStatus || S.status);
+      emit('stage-phase');
+    }, 8000);
   renderWaiting(S.waitStatus || S.status);
   // after 4.26.0: the Unmixer card (the user's animation) instead of the plain card and its sticker;
   // the plain card stays until the animation has loaded, and if it can't load
@@ -1292,6 +1316,8 @@ let waitCard = null;
 function renderWaiting(st) {
   if (!S.waitPlay) return;
   st = st || { state: 'queued' };
+  // split before: its stems are only being opened, a moment's work. The splitter's card is for splitting
+  if (!S.splitting) return void (waitBox.hidden = true);
   if (waitCard && waitCard.jobKey !== S.waitPlay) {
     waitCard.destroy();
     waitCard = null;
@@ -1445,11 +1471,12 @@ on('stems-update', (u) => {
   // first 0% while the split went on)
   if (S.waitPlay) S.waitStatus = u;
   if (S.waitPlay) {
+    if (u.state === 'running' || u.state === 'queued') S.splitting = true;
     if (u.state === 'running' || u.state === 'queued' || u.state === 'ready') renderWaiting(u);
     else {
       // split failed or was cancelled: play the full mix
       stopWaiting();
-      engine.play();
+      start();
     }
   }
   // (load() may already be loading them: don't load twice)
@@ -1597,6 +1624,7 @@ function makeHighway() {
       backToPrevious: () => backToPrevious(),
       findGameThenRetry: () => findGameThenRetry(),
       playNow: () => playNow(),
+      setGate: (g) => (gate = g),
       requestStems: () => S.song && actions.requestStems([S.song.id]).then(() => api.stems.prioritize(S.song.id).catch(() => {})),
       borrowPlayer: () => borrowPlayer(),
       giveBack: (snap) => giveBack(snap),

@@ -3,19 +3,26 @@
  * highway.js uses) with a lane for each drum. New here: real drums and cymbals coming at you, the kit you hit at the
  * front, and the kick as a bar right across the road.
  *
- * Easy reading: seen from higher up, always the same number of beats ahead however fast the song goes, a fast run as
- * one block with its number, and a line down the right edge that says whether the groove stays the same.
+ * It stands and moves exactly as the guitar's road does: the same camera, so your background shows, and one steady
+ * speed. (4.65 set the speed by the beats, from moment to moment: every wobble in the tempo pulled the whole floor
+ * along, further the later in the song. The user: “it's all very dizzying”. Never tie the road to the beat again.)
+ *
+ * Easy reading: a fast run as one block with its number, and a line down the right edge that says whether the groove
+ * stays the same.
  */
 import * as THREE from '../vendor/three/three.module.min.js';
 import { col, mixHex } from './highway3d.js';
+import { APPROACH_UNITS } from './highway-layout.js';
 import { LANES as KIT, pieceOf } from './kitpieces.js';
 
-export const ZF = 27; // how far you see
-const ZS = 10.2; // distance per second, when it isn't counted in beats
+const ZS = APPROACH_UNITS; // distance per second: the guitar's, and it never changes
+export const ZF = ZS * 4; // how far you see: four seconds, as on the guitar
+const NEAR = 27; // words lie on the road up to here: further off they'd only be specks
 const W1 = 1.16; // a lane's width
 const PAST = 1.3;
 const PLAIN = { floor: '#0c2a3a', lit: '#123f57', mid: '#1b5a78', line: '#3fb6d6', rail: '#50e8ff' }; // Classic's road
-const FEEL = { subtle: 0.5, clear: 1, big: 1.5 }; // Hit feedback, as on guitar and bass
+const FEEL = { subtle: 0.45, clear: 1, big: 1.5 }; // Hit feedback, as on guitar and bass
+const one = (a) => (a > 1 ? 1 : a); // an alpha never over 1
 const SKIN = { classic: 0, inferno: 1, neon: 2, synthwave: 3, frozen: 4, ocean: 5, totality: 6 }; // what the drums are made of
 const LANES = KIT.map((k) => ({ hex: k.hex, kind: k.kind, piece: k.id, label: k.name }));
 const KICK = pieceOf('kick').hex;
@@ -296,7 +303,8 @@ export function createDrumRoad({ R3, HX, calm = () => false }) {
     fx: [], // hits: { lane (-1 the kick), at, v, hex }
     sparks: [],
     pads: {}, // the kit at the front: when each lane was last hit, how hard
-    bump: 0,
+    lit: LANES.map(() => 1), // how lit each lane is, eased
+    was: 0,
     size(w, h) {
       D.W = w;
       D.H = h;
@@ -312,27 +320,39 @@ export function createDrumRoad({ R3, HX, calm = () => false }) {
     at(px, py) {
       const line = R3.project(0, 0, 0);
       if (py < line[1] - D.H * 0.16) return null;
-      if (py > line[1] + line[2] * 0.62) return 'kick';
+      if (py > R3.project(0, 0, -0.46)[1]) return 'kick';
       const i = LANES.reduce((best, _, k) => (Math.abs(R3.project(xOf(k), 0, 0)[0] - px) < Math.abs(R3.project(xOf(best), 0, 0)[0] - px) ? k : best), 0);
       return Math.abs(R3.project(xOf(i), 0, 0)[0] - px) < line[2] * W1 ? LANES[i].piece : null;
     },
-    /** A hit (landed: it was one of the part's): light, sparks, a dip of the drum or a swing of the cymbal. */
-    hit(p, v, now, landed = true) {
+    /**
+     * A hit (landed: it was one of the part's). mine: you played it, not the song's own drummer; dead: right on the
+     * dot. Your own hits hit hardest.
+     */
+    hit(p, v, now, landed = true, { mine = true, dead = false } = {}) {
       const kick = p === 'kick';
       const i = kick ? -1 : laneOf(p);
       const hex = kick ? KICK : LANES[i].hex;
-      D.pads[i] = { at: now, v, landed };
+      const k = mine ? 1 : 0.55;
+      D.pads[i] = { at: now, v, k: landed ? k : 0.4 };
       if (!landed) return;
-      D.fx.push({ lane: i, at: now, v, hex, cym: !kick && LANES[i].kind === 'cym' });
-      if (HX.on && !kick) HX.hit(xOf(i), 0.35, 0, i, i, hex, v >= 0.9, false, 0, 0, v >= 0.6 && D.feel !== 'subtle' && !calm()); // the style's own sparks, shards or bubbles
-      if (kick) return void (D.bump = Math.max(D.bump, v));
-      const n = calm() || !look || (HX.style && HX.style.onHit) ? 0 : Math.round((5 + 20 * v * v) * FEEL[D.feel] * (look.fxK ?? 1));
-      for (let k = 0; k < n; k++) {
+      D.fx.push({ lane: i, at: now, v, k, hex, dead, cym: !kick && LANES[i].kind === 'cym', turn: Math.random() * 6.28 });
+      if (HX.on && !kick) HX.hit(xOf(i), 0.35, 0, i, i, hex, v >= 0.9 || dead, false, 0, 0, v >= 0.6 && D.feel !== 'subtle' && !calm()); // the style's own sparks, shards or bubbles
+      if (calm() || !look) return;
+      const own = HX.style && HX.style.onHit ? 0.5 : 1;
+      const n = Math.round((kick ? 16 * v : 10 + 34 * v * v) * k * own * FEEL[D.feel] * (look.fxK ?? 1));
+      for (let q = 0; q < n; q++) {
+        const life = 0.3 + Math.random() * 0.4;
+        if (kick) {
+          // the kick: up from both rails
+          const s = q % 2 ? 1 : -1;
+          D.sparks.push({ x: s * HALF, y: 0.05, z: -0.8 + Math.random() * 2.4, vx: s * (0.4 + Math.random() * 1.6), vy: 2.6 + Math.random() * 3.4 * v, vz: Math.random() * 1.5, at: now, life, hex });
+          continue;
+        }
         const a = Math.random() * Math.PI * 2;
-        const s = 1.2 + Math.random() * 3.4 * v;
-        D.sparks.push({ x: xOf(i) + Math.cos(a) * 0.3, y: 0.35, z: Math.sin(a) * 0.3, vx: Math.cos(a) * s, vy: 2.2 + Math.random() * 3.6 * v, vz: Math.sin(a) * s * 0.7, at: now, life: 0.3 + Math.random() * 0.35, hex });
+        const s = 1.6 + Math.random() * 4.4 * v;
+        D.sparks.push({ x: xOf(i) + Math.cos(a) * 0.3, y: 0.35, z: Math.sin(a) * 0.3, vx: Math.cos(a) * s, vy: 2.6 + Math.random() * 4.6 * v, vz: Math.sin(a) * s * 0.7, at: now, life, hex });
       }
-      if (D.sparks.length > 260) D.sparks.splice(0, D.sparks.length - 260);
+      if (D.sparks.length > 420) D.sparks.splice(0, D.sparks.length - 420);
     },
     clear() {
       D.fx.length = D.sparks.length = 0;
@@ -345,23 +365,23 @@ export function createDrumRoad({ R3, HX, calm = () => false }) {
     },
   };
 
-  function camera(now) {
+  /** The guitar's own angles (highway.js), straight down the middle: low enough that the background you picked shows. */
+  function camera() {
     const { W, H } = D;
     const asp = W / H;
-    const fov = 46;
+    const fov = 60;
     const F = H / 2 / Math.tan((fov * Math.PI) / 360);
-    const span = HALF * 2 + 1.5;
-    const share = asp > 1.5 ? 0.67 : asp > 1.1 ? 0.8 : 0.95;
-    const d = Math.max((F * span) / (share * W), 6.1);
-    const el = D.read ? 0.8 : 0.6,
-      pit = D.read ? 0.47 : 0.33; // easy reading: seen from higher up, so far-off notes don't bunch up
-    const b = calm() ? 0 : D.bump;
-    const pos = [0, d * Math.sin(el) - b * 0.045, -d * Math.cos(el)];
+    const el = 0.56; // from the camera down to the line you hit
+    const pit = 0.36; // how far it looks down
+    const share = asp > 1.5 ? 0.66 : asp > 1.1 ? 0.8 : 0.95; // of the screen's width (your score has the corner)
+    const d = Math.max((F * (HALF * 2 + 1.2)) / (share * W) / Math.cos(el - pit), 5.6);
+    const pos = [0, d * Math.sin(el), -d * Math.cos(el)];
     const lk = [0, pos[1] - Math.sin(pit), pos[2] + Math.cos(pit)];
-    const lineAt = H / 2 + F * Math.tan(el - pit);
-    const want = H * (asp > 1.1 ? 0.83 : 0.76);
-    R3.setCamera(pos, lk, fov, 0, want - lineAt);
-    D.bump *= 0.86;
+    const dy = H * (asp > 1.1 ? 0.83 : 0.78) - (H / 2 + F * Math.tan(el - pit));
+    R3.setCamera(pos, lk, fov, 0, dy);
+    // the drums' names stay on the screen at any window shape
+    const low = R3.project(0, 0, -1.25)[1] + 12;
+    if (low > H) R3.setCamera(pos, lk, fov, 0, dy - (low - H));
   }
 
   /** Where the camera is: before the room behind it is drawn. */
@@ -375,11 +395,9 @@ export function createDrumRoad({ R3, HX, calm = () => false }) {
     const hw = HALF;
     R3.begin();
     S.drum.n = S.cym.n = 0;
-    const vp = R3.project(0, 0, ZF * 1.6);
+    const vp = R3.project(0, 0, ZF * 0.8); // the far end, where the background's floor begins
     const K = o.clock;
-    const bt = K.of(t);
-    // easy reading: always the same number of beats in view, however fast the song goes
-    const zs = D.read ? ZF / (((K.at(bt + 6) - K.at(bt - 2)) / 8) * 5) : ZS;
+    const zs = ZS;
     const z = (tt) => (tt - t) * zs;
     const vis = t + ZF / zs;
 
@@ -415,39 +433,36 @@ export function createDrumRoad({ R3, HX, calm = () => false }) {
       R3.mute(true);
     }
 
-    // the floor under the road, and each lane: lit in the bars it's needed, dark where it rests
+    // the floor under the road, and each lane: lit while it's needed, dimmer while it rests. A whole lane at a time,
+    // slowly: nothing on the floor moves but the beats
     L.floor.flat(-hw, hw, -PAST, ZF, 0, col('#04090e', 0.93), col('#04090e', 0.86));
-    const s0 = Math.floor(K.of(t - PAST / zs) / 2);
+    const s0 = Math.floor(K.of(t - 0.1) / 2);
     const s1 = Math.ceil(K.of(vis) / 2); // half bars
     const use = o.use;
-    const fade = 0.22;
+    const ease = Math.min(1, Math.max(0, now - D.was) * 2.5);
+    D.was = now;
     for (let i = 0; i < lanes.length; i++) {
       const x0 = xOf(i) - W1 / 2,
         x1 = x0 + W1,
         xc = xOf(i);
       const hex = lanes[i].hex;
-      let zPrev = null;
-      for (let s = s0; s <= s1; s++) {
-        const a = Math.max(-PAST, z(K.at(s * 2))),
-          b = Math.min(ZF, z(K.at(s * 2 + 2)));
-        if (b <= a) continue;
-        const on = use ? use(i, s) : 1;
-        const k = on ? 1 : 0.24;
-        L.floor.flat(x0 + 0.02, x1 - 0.02, a, b, 0.002, col(C.lit, 0.9 * k), col(C.floor, 0.95 * k));
-        L.floor.flat(x0 + W1 * 0.17, x1 - W1 * 0.17, a, b, 0.004, col(C.mid, 0.5 * k), col(C.mid, 0.28 * k));
-        if (hd) {
-          R3.mute(false);
-          if (!on) L.alpha.flat(x0, x1, a, b, 0.004, col('#000000', 0.42), col('#000000', 0.42));
-        }
-        if (on) L.soft.q(x0, 0.006, a, xc, 0.006, a, xc, 0.006, b, x0, 0.006, b, col(hex, 0), col(hex, 0.13), col(hex, 0.1), col(hex, 0));
-        if (on) L.soft.q(xc, 0.006, a, x1, 0.006, a, x1, 0.006, b, xc, 0.006, b, col(hex, 0.13), col(hex, 0), col(hex, 0), col(hex, 0.1));
-        if (on && zPrev === 0 && a > 0.4) {
-          L.glow.bar([x0 + 0.05, 0.012, a], [x1 - 0.05, 0.012, a], 0.09, col(hex, 0.95, 1.2));
-          L.glow.halo(xc, 0.012, a, W1 * 0.6, 0.5, hex, 0.35, 1, 'y');
-        }
-        zPrev = on;
-        if (hd) R3.mute(true);
+      let want = use ? 0 : 1;
+      for (let s = s0; s < s1 && !want; s++) if (use(i, s)) want = 1;
+      D.lit[i] += (want - D.lit[i]) * ease;
+      const on = D.lit[i];
+      const k = 0.4 + 0.6 * on;
+      L.floor.flat(x0 + 0.02, x1 - 0.02, -PAST, ZF, 0.002, col(C.lit, 0.9 * k), col(C.floor, 0.95 * k));
+      L.floor.flat(x0 + W1 * 0.17, x1 - W1 * 0.17, -PAST, ZF, 0.004, col(C.mid, 0.5 * k), col(C.mid, 0.28 * k));
+      if (hd) R3.mute(false);
+      if (hd && on < 0.98) L.alpha.flat(x0, x1, -PAST, ZF, 0.004, col('#000000', 0.34 * (1 - on)), col('#000000', 0.34 * (1 - on)));
+      if (on > 0.02) {
+        const c0 = col(hex, 0),
+          near = col(hex, 0.15 * on),
+          far = col(hex, 0.05 * on);
+        L.soft.q(x0, 0.006, -PAST, xc, 0.006, -PAST, xc, 0.006, ZF, x0, 0.006, ZF, c0, near, far, c0);
+        L.soft.q(xc, 0.006, -PAST, x1, 0.006, -PAST, x1, 0.006, ZF, xc, 0.006, ZF, near, c0, c0, far);
       }
+      if (hd) R3.mute(true);
       if (i) L.floor.bar([x0, 0.006, -PAST], [x0, 0.006, ZF], 0.028, col(C.line, 0.34));
     }
     // the rails: cyan light tubes, warmer on a streak
@@ -469,16 +484,17 @@ export function createDrumRoad({ R3, HX, calm = () => false }) {
         const zz = z(K.at(bar.b + q / 2));
         if (zz < -PAST) continue;
         if (zz > ZF) break;
+        if (q % 2 && zz > NEAR) continue;
         if (hd) {
           if (q % 2 === 0) HX.beat(zz, q === 0);
         } else L.floor.bar([-hw, 0.008, zz], [hw, 0.008, zz], q === 0 ? 0.07 : 0.032, col('#9fe9ff', q === 0 ? 0.62 : q % 2 ? 0.1 : 0.26));
-        if (o.count && zz > 0.15 && zz < ZF * 0.8)
-          label(q % 2 ? '&' : String(q / 2 + 1), -hw - 0.42, 0, zz, { size: q % 2 ? 0.36 : 0.5, min: q % 2 ? 8 : 10, max: 34, color: q === 0 ? '#ffd640' : '#cdeefa', alpha: (q % 2 ? 0.5 : 0.95) * Math.min(1, (ZF * 0.8 - zz) / 5) });
+        if (o.count && zz > 0.15 && zz < NEAR * 0.8)
+          label(q % 2 ? '&' : String(q / 2 + 1), -hw - 0.42, 0, zz, { size: q % 2 ? 0.36 : 0.5, min: q % 2 ? 8 : 10, max: 34, color: q === 0 ? '#ffd640' : '#cdeefa', alpha: (q % 2 ? 0.5 : 0.95) * Math.min(1, (NEAR * 0.8 - zz) / 5) });
       }
     }
     for (const f of o.fills || []) {
       const zz = z(f.t);
-      if (zz > 0.3 && zz < ZF * 0.75) label('FILL', hw + 0.62, 0, zz, { size: 0.42, min: 10, max: 30, color: '#ffd640', alpha: Math.min(1, (ZF * 0.75 - zz) / 5) });
+      if (zz > 0.3 && zz < NEAR) label('FILL', hw + 0.62, 0, zz, { size: 0.42, min: 10, max: 30, color: '#ffd640', alpha: Math.min(1, (NEAR - zz) / 5) });
     }
 
     // easy reading: does the groove stay the same? A quiet line beside bars that repeat, gold where it changes
@@ -492,7 +508,7 @@ export function createDrumRoad({ R3, HX, calm = () => false }) {
       const zz = z(K.at(q.b));
       L.floor.flat(x - 0.07, x + 0.07, a + 0.06, b - 0.06, 0.01, col(hex, q.same ? 0.5 : 0.95), col(hex, q.same ? 0.5 : 0.95));
       if (!q.same) L.glow.bar([x, 0.02, a + 0.06], [x, 0.02, b - 0.06], 0.1, col(hex, 0.5));
-      if (zz > 0.2 && zz < ZF * 0.8 && !q.fill) label(q.same ? `SAME ×${q.left}` : 'NEW', hw + (q.same ? 1.0 : 0.78), 0, zz + 0.1, { size: 0.4, min: 10, max: 26, color: hex, alpha: Math.min(1, (ZF * 0.8 - zz) / 5) * (q.same ? 0.9 : 1) });
+      if (zz > 0.2 && zz < NEAR && !q.fill) label(q.same ? `SAME ×${q.left}` : 'NEW', hw + (q.same ? 1.0 : 0.78), 0, zz + 0.1, { size: 0.4, min: 10, max: 26, color: hex, alpha: Math.min(1, (NEAR - zz) / 5) * (q.same ? 0.9 : 1) });
     }
     // a fast run is one block with its number on it
     for (const q of D.read ? o.rolls || [] : []) {
@@ -507,7 +523,7 @@ export function createDrumRoad({ R3, HX, calm = () => false }) {
       L.alpha.flat(x0, x1, a, b, 0.012, col(hex, 0.42), col(hex, 0.42));
       for (const zz of [a, b]) L.glow.bar([x0, 0.03, zz], [x1, 0.03, zz], 0.05, col(hex, 0.8));
       for (const x of [x0, x1]) L.glow.bar([x, 0.03, a], [x, 0.03, b], 0.05, col(hex, 0.8));
-      if (z(q.t0) > 0.1) label(`×${q.n}`, kick ? 0 : xOf(i), 0.2, (a + b) / 2, { size: 0.62, min: 13, max: 44, color: '#ffffff', alpha: 0.95, weight: 900 });
+      if (z(q.t0) > 0.1 && a < NEAR) label(`×${q.n}`, kick ? 0 : xOf(i), 0.2, (a + b) / 2, { size: 0.62, min: 13, max: 44, color: '#ffffff', alpha: 0.95, weight: 900 });
     }
 
     // ---- the notes, the farthest first
@@ -587,56 +603,125 @@ export function createDrumRoad({ R3, HX, calm = () => false }) {
     // ---- the kit at the front, on the line you hit
     L.glow.bar([-hw, 0.016, 0], [hw, 0.016, 0], 0.05, col('#ffffff', 0.5 + 0.3 * pulse));
     const kp = D.pads[-1];
-    const ka = kp ? Math.max(0, 1 - (now - kp.at) * 5) : 0;
+    const kAge = kp ? now - kp.at : 9;
+    const ka = kp ? Math.max(0, 1 - kAge * 4.5) * kp.k : 0;
     const kh = KICK;
-    // the kick: a tube across the front of the road, below the drums
+    // the kick: a tube across the front of the road, below the drums. It's stamped flat, and the whole kit jumps
     const kz = -0.8;
-    L.solid.box(-hw, hw, 0.0, 0.1 - 0.05 * ka, kz - 0.07, kz + 0.07, col(kh, 1, 0.35 + 0.8 * ka), col(kh, 1, 0.55 + 0.9 * ka), col(kh, 1, 0.3));
-    L.glow.bar([-hw, 0.11, kz], [hw, 0.11, kz], 0.03, col(mixHex(kh, '#ffffff', 0.5), 0.5 + 0.5 * ka));
-    if (ka) {
-      L.soft.q(-hw, 0.02, -PAST, hw, 0.02, -PAST, hw, 0.02, 0.9, -hw, 0.02, 0.9, col(kh, 0.4 * ka), col(kh, 0.4 * ka), col(kh, 0), col(kh, 0));
-    }
+    const hop = kp && !calm() ? 0.11 * kp.v * kp.k * Math.sin(Math.min(1, kAge / 0.16) * Math.PI) : 0;
+    L.solid.box(-hw, hw, 0.0, 0.12 - 0.09 * ka, kz - 0.08, kz + 0.08, col(kh, 1, 0.35 + 1.6 * ka), col(kh, 1, 0.55 + 1.9 * ka), col(kh, 1, 0.3));
+    L.glow.bar([-hw, 0.13 - 0.09 * ka, kz], [hw, 0.13 - 0.09 * ka, kz], 0.03 + 0.07 * ka, col(mixHex(kh, '#ffffff', 0.5 + 0.4 * ka, 8), 0.5 + 0.5 * ka));
     lanes.forEach((ln, i) => {
       const p = D.pads[i];
       const age = p ? now - p.at : 9;
-      const k = Math.max(0, 1 - age * 5.5) * (p ? 0.4 + 0.6 * p.v : 0);
+      const pw = p ? (0.45 + 0.55 * p.v) * p.k : 0;
+      const k = Math.max(0, 1 - age * 4.5) * pw;
       const cym = ln.kind === 'cym';
       const x = xOf(i);
       const rr = W1 * 0.485;
-      const sw = calm() ? 0 : cym && age < 1.6 ? Math.sin(age * 19) * Math.exp(-age * 3.2) * 0.34 * (p.v || 0.6) : 0;
-      put(ln.kind, x, (cym ? 0.1 : 0.0) - (cym ? 0 : 0.07 * k), 0, rr * (cym ? 1.05 : 1), cym ? rr : rr * 0.8, ln.hex, 1, k * 0.72, 1, 0, sw, sw * 0.4);
-      L.glow.halo(x, 0.012, 0, rr * 1.6, rr * 1.4, ln.hex, 0.16 + 0.55 * k, 1, 'y');
+      const still = calm();
+      // a cymbal is thrown over and swings itself out; a drum is knocked down and springs back
+      const sw = !still && cym && age < 2 ? Math.sin(age * 17) * Math.exp(-age * 2.6) * 0.62 * pw : 0;
+      const dip = !still && !cym && age < 0.5 ? Math.cos(age * 24) * Math.exp(-age * 11) * 0.2 * pw : 0;
+      const fat = still ? 1 : 1 + 0.16 * k;
+      put(ln.kind, x, (cym ? 0.1 : 0.0) - dip + hop, 0, rr * (cym ? 1.05 : 1) * fat, (cym ? rr : rr * 0.8) * (cym ? 1 : 1 - dip), ln.hex, 1, k * 1.5, 1, 0, sw, sw * 0.4);
+      L.glow.halo(x, 0.012, 0, rr * (1.6 + k), rr * (1.4 + k), ln.hex, one(0.16 + 0.8 * k), 1, 'y');
       if (o.keys) label(o.keys[ln.piece] || '', x, 0.42, 0, { size: 0.36, min: 12, max: 26, color: '#10151b', plate: 'rgba(240,246,250,.92)', alpha: 0.95 });
       if (o.names) label(ln.label, x, 0, kz - 0.42, { size: 0.24, min: 10, max: 17, color: '#d9ecf5', weight: 700, alpha: 0.95 });
     });
     if (o.names || o.keys) label(o.keys ? 'Space: kick' : 'Kick', 0, 0.1, kz, { size: 0.24, min: 10, max: 18, color: '#e9dcff', alpha: 0.95 });
 
-    // ---- hits: a flash up from the drum, a ring, a line of light racing down the road for the kick
+    // ---- hits: this is what playing feels like. White-hot first, then its colour: the note bursts open, rings run out
+    // over the road, a column of light goes up and a bolt goes down the lane. The kick stamps the whole road.
+    // (The camera itself never moves: that would make you dizzy.)
     D.fx = D.fx.filter((f) => now - f.at < 0.75);
+    const power = FEEL[D.feel] * (look && look.fxK !== undefined ? look.fxK : 1) * (HX.on ? 0.85 : 1); // a style adds its own light
+    const still = calm();
     for (const f of D.fx) {
       const a = now - f.at;
+      const g = power * f.k * (0.35 + 0.65 * f.v);
+      const white = mixHex(f.hex, '#ffffff', 0.75, 8);
+      const hot = Math.exp(-a / 0.055); // the first blink
       if (f.lane < 0) {
-        const u = a / 0.5;
-        if (u < 1 && !calm()) {
-          const zz = u * ZF * 0.72;
-          L.glow.bar([-hw, 0.03, zz], [hw, 0.03, zz], 0.13 + u * 0.4, col(f.hex, (1 - u) * 0.75 * f.v));
-          for (const s of [-1, 1]) L.glow.halo(s * hw, 0.05, zz, 0.7, 0.9, f.hex, (1 - u) * 0.6, 1, 'y');
+        const u = a / 0.55;
+        if (u >= 1) continue;
+        const fade = (1 - u) * (1 - u);
+        // the road lights up from the front, the rails flare
+        const c = col(f.hex, one(0.5 * fade * g)),
+          none = col(f.hex, 0);
+        L.soft.q(-hw, 0.018, -PAST, hw, 0.018, -PAST, hw, 0.018, 13, -hw, 0.018, 13, c, c, none, none);
+        L.glow.halo(0, 0.1, kz, hw * 1.35, 1.3, f.hex, one(0.75 * fade * g), 1.3, 'z', 24);
+        L.glow.bar([-hw, 0.09, kz], [hw, 0.09, kz], 0.1 + 0.2 * hot, col('#ffffff', one(hot * g)));
+        for (const s of [-1, 1]) {
+          const r0 = col(white, one(0.85 * fade * g)),
+            r1 = col(f.hex, 0);
+          L.soft.q(s * hw - 0.13, 0.03, -PAST, s * hw + 0.13, 0.03, -PAST, s * hw + 0.13, 0.03, 22, s * hw - 0.13, 0.03, 22, r0, r0, r1, r1);
+          L.glow.halo(s * hw, 0.3, kz, 0.9 + 0.6 * f.v, 1.5, f.hex, one(0.6 * fade * g), 1.2);
+        }
+        // two waves race away down the road
+        for (let q = 0; q < 2 && !still; q++) {
+          const w = u * 1.15 - q * 0.16;
+          if (w <= 0 || w >= 1) continue;
+          const zz = w * 30;
+          const al = one((1 - w) * (q ? 0.55 : 1) * g);
+          L.glow.bar([-hw, 0.03, zz], [hw, 0.03, zz], 0.16 + w * 0.5, col(q ? f.hex : white, al));
+          for (const s of [-1, 1]) L.glow.halo(s * hw, 0.05, zz, 0.9, 1.1, f.hex, al * 0.7, 1, 'y');
         }
         continue;
       }
       const x = xOf(f.lane);
-      const u = a / (f.cym ? 0.55 : 0.34);
+      const u = a / (f.cym ? 0.6 : 0.42);
       if (u >= 1) continue;
-      const k = (1 - u) * (1 - u) * (HX.on ? 0.5 : 1) * FEEL[D.feel] * (look.fxK ?? 1); // a style adds its own light
-      ringFlat(x, 0.3, 0, W1 * (0.45 + (f.cym ? 0.75 : 0.5) * u) * (0.7 + 0.4 * f.v), 0.09 * (1 - u) + 0.015, mixHex(f.hex, '#ffffff', 0.45), k * 0.95);
-      L.glow.halo(x, 0.45, 0, W1 * (0.55 + 0.6 * f.v), W1 * (0.55 + 0.6 * f.v), f.hex, 0.5 * k * (0.4 + 0.6 * f.v), 1, 'z', 20);
-      const w = W1 * 0.36,
-        hh = (1.1 + 1.5 * f.v) * (0.5 + 0.5 * u);
-      const c0 = col(f.hex, 0.42 * k * f.v),
+      const out = 1 - (1 - u) * (1 - u) * (1 - u); // quick out, then easing
+      const k = (1 - u) * (1 - u) * g;
+      const kind = f.cym ? 'cym' : 'drum';
+      // the note itself bursts open, up off the drum
+      if (!still && a < 0.2) {
+        const b = a / 0.2;
+        put(kind, x, 0.12 + b * 0.75, 0, W1 * (0.5 + 0.42 * b), W1 * 0.42 * (1 - 0.5 * b), f.hex, one(0.85 * (1 - b) * power), 1.7 * (1 - b * 0.5));
+      }
+      // the blink: white in the middle, its colour all round
+      L.glow.halo(x, 0.42, -0.05, W1 * (0.45 + 0.4 * f.v), W1 * (0.45 + 0.4 * f.v), '#ffffff', one(hot * g), 1.3, 'z', 20);
+      L.glow.halo(x, 0.45, 0, W1 * (0.85 + 0.75 * f.v), W1 * (0.8 + 0.7 * f.v), f.hex, one(0.8 * k), 1.3, 'z', 20);
+      L.glow.halo(x, 0.02, 0, W1 * (1.1 + 1.1 * out), W1 * (0.9 + 0.9 * out), f.hex, one(0.65 * k), 1.1, 'y');
+      // rings running out over the road; one more, white, when it was right on the dot
+      const wide = f.cym ? 1.5 : 1.05;
+      if (still) ringFlat(x, 0.3, 0, W1 * 0.62, 0.09, white, one(k));
+      else {
+        ringFlat(x, 0.3, 0, W1 * (0.45 + wide * out), 0.15 * (1 - u) + 0.02, white, one(1.1 * k));
+        if (f.v >= 0.5) ringFlat(x, 0.03, 0, W1 * (0.5 + wide * 1.7 * out), 0.24 * (1 - u) + 0.02, f.hex, one(0.7 * k));
+        if (f.dead) ringFlat(x, 0.32, 0, W1 * (0.3 + wide * 0.6 * out), 0.07 * (1 - u) + 0.015, '#ffffff', one(k));
+      }
+      // the column of light
+      const w = W1 * (0.3 + 0.2 * f.v),
+        hh = (1.8 + 2.6 * f.v) * (0.55 + 0.45 * out);
+      const c0 = col(f.hex, one(0.62 * k), 1.3),
         c1 = col(f.hex, 0);
       L.soft.q(x - w, 0.2, 0.1, x, 0.2, 0.1, x, hh, 0.1, x - w, hh, 0.1, c1, c0, c1, c1);
       L.soft.q(x, 0.2, 0.1, x + w, 0.2, 0.1, x + w, hh, 0.1, x, hh, 0.1, c0, c1, c1, c1);
-      L.soft.q(x - W1 / 2, 0.02, 0.2, x + W1 / 2, 0.02, 0.2, x + W1 / 2, 0.02, 9, x - W1 / 2, 0.02, 9, col(f.hex, 0.34 * k), col(f.hex, 0.34 * k), c1, c1);
+      // its lane lights up, and a bolt shoots away down it
+      const l0 = col(f.hex, one(0.6 * k));
+      L.soft.q(x - W1 / 2, 0.02, -0.4, x + W1 / 2, 0.02, -0.4, x + W1 / 2, 0.02, 15, x - W1 / 2, 0.02, 15, l0, l0, c1, c1);
+      if (!still) {
+        const zz = u * 24;
+        const bo = col(white, one((1 - u) * 0.9 * g));
+        L.soft.q(x - W1 * 0.42, 0.03, zz - 2.6, x + W1 * 0.42, 0.03, zz - 2.6, x + W1 * 0.42, 0.03, zz, x - W1 * 0.42, 0.03, zz, c1, c1, bo, bo);
+        // rays bursting outwards: a cymbal throws the most
+        const c = R3.project(x, 0.32, 0);
+        const rays = f.cym ? 12 : 8;
+        const tint = rgb(white);
+        const from = (0.5 + wide * out) * W1 * c[2];
+        const len = (0.55 + 0.6 * f.v) * (1 - u) * W1 * c[2];
+        for (let q = 0; q < rays; q++) {
+          const an = f.turn + (q / rays) * Math.PI * 2;
+          const cx = Math.cos(an),
+            cy = Math.sin(an) * 0.62;
+          const l = len * (q % 2 ? 0.6 : 1);
+          R3.text.line(c[0] + cx * from, c[1] + cy * from, c[0] + cx * (from + l), c[1] + cy * (from + l), 3.4 * (1 - u) + 0.6, [tint[0], tint[1], tint[2], one(1.1 * k)]);
+        }
+      }
+      // as hard as it goes: the whole line flashes
+      if (f.v >= 0.88) L.glow.bar([-hw, 0.05, 0], [hw, 0.05, 0], 0.1 + 0.18 * hot, col(white, one(0.8 * hot * g)));
     }
     D.sparks = D.sparks.filter((s) => now - s.at < s.life);
     for (const s of D.sparks) {
@@ -649,7 +734,7 @@ export function createDrumRoad({ R3, HX, calm = () => false }) {
         B = R3.project(...q);
       const k = 1 - a / s.life;
       const c = rgb(s.hex);
-      R3.text.line(B[0], B[1], A[0], A[1], 2.6 * k + 0.6, [c[0] * 0.4 + 0.6, c[1] * 0.4 + 0.6, c[2] * 0.4 + 0.6, k]);
+      R3.text.line(B[0], B[1], A[0], A[1], 3.6 * k + 0.7, [c[0] * 0.4 + 0.6, c[1] * 0.4 + 0.6, c[2] * 0.4 + 0.6, k]);
     }
     for (const w of o.words || []) {
       const a = now - w.at;

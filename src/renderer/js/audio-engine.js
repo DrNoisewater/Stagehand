@@ -434,7 +434,12 @@ export class AudioEngine extends EventTarget {
 
   pause() {
     if (!this.node) return;
-    if (this.playing) this.pausedFrame = Math.round(this.position * this.sampleRate);
+    if (this.playing) {
+      this.pausedFrame = Math.round(this.position * this.sampleRate);
+      // who asked: kept in the log, so a song that stops for no reason you can see can be traced
+      const by = String(new Error().stack || '').split('\n').slice(2, 7).map((l) => l.trim().replace(/^at /, '').replace(/\(?\w+:\/\/.*\/([\w-]+\.js:\d+).*$/, '$1'));
+      this.dispatchEvent(new CustomEvent('stopped', { detail: { at: this.pausedFrame / this.sampleRate, by } }));
+    }
     this.playing = false;
     this.reports = [];
     this.node.port.postMessage({ type: 'pause' });

@@ -116,6 +116,8 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
     prompt: '', // "Kick twice to start", while it would
     kick: null, // the last kick while stopped, in ms
     counting: null, // the count-in: { timer, clicks, at }
+    kit: '', // the kit you've really played on; until then the computer keys are drums too
+    keyAt: -1e9, // performance.now() of the last drum on the computer keys
     over: 0, // performance.now() when the song ended, 0 once it plays again
     offsets: [], // how early or late this song's kit hits were, in ms
     advice: null, // { dev, ms }: your kit lands this far off
@@ -200,11 +202,14 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
         S.loading = false;
         S.stemsFirst = true;
         const info = stage.loadInfo ? stage.loadInfo() : {};
-        if (!info.waiting && info.phase === 'ready') S.failed = st && st.state === 'ready' ? 'This song’s stems have no drums in them.' : 'The drum part is read from the song’s stems, and this song hasn’t been split yet.';
+        if (!info.waiting && !info.deciding && info.phase === 'ready') {
+          S.failed = st && st.state === 'ready' ? 'This song’s stems have no drums in them.' : 'The drum part is read from the song’s stems, and this song hasn’t been split yet.';
+          release(); // nothing to wait for: the song plays without them
+        } else S.held = false; // (it starts once its stems are in, and asks again then)
         return paint();
       }
       S.stemsFirst = false;
-      S.hold = true;
+      S.hold = !stage.engine.playing; // a song that's already playing is never stopped for this: its notes come when they're ready
       making.add(song.id);
       tell(song.id);
       S.news = { message: 'Opening the drums' };
@@ -287,6 +292,12 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
 
   // ------------------------------------------------------------ playing --
   const covering = () => !S.mine || watching();
+  /** The song is about to start by itself: does it wait for its drum part? (It starts when that's ready, see release.) */
+  const holds = () => {
+    if (!live() || !S.loading) return false;
+    return (S.held = true);
+  };
+
   /** The song's own drums step aside while you play, and come back when you stop. */
   function aside(on) {
     const i = track();
@@ -315,7 +326,13 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
     if (!live()) return;
     let v = vel;
     let landed = !S.playing;
+    let dead = false;
     const real = by === 'midi' || by === 'pad';
+    if (by === 'keys') S.keyAt = performance.now();
+    if (real && S.kit !== device()) {
+      S.kit = device();
+      listen();
+    }
     const answered = real && answer({ piece, at, foot });
     if (answered) S.kick = null;
     if (by === 'midi') askSound();
@@ -336,6 +353,7 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
       if (r) {
         if (real && !foot) S.offsets.push(r.ms);
         landed = true;
+        dead = Math.abs(r.ms) <= 25;
         if (r.note.open && piece === 'hat') open = true;
         if (Math.abs(r.ms) > 35) word(piece === 'kick' ? -1 : LANES.findIndex((l) => l.piece === r.note.p || l.id === r.note.p), r.ms < 0 ? 'early' : 'late', r.ms < 0 ? '#8fdcff' : '#ffb066');
         piece = r.note.p;
@@ -343,12 +361,15 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
       }
     }
     if (!quiet && drumSound.sounds(by, kitInput.name)) drumSound.hit(piece, vel, { open });
-    if (landed || !foot) road.hit(piece, Math.max(0.45, v), now(), landed);
+    if (landed || !foot) road.hit(piece, Math.max(0.45, v), now(), landed, { dead });
   }
   const onHit = (e) => strike(e.detail);
   kitInput.addEventListener('hit', onHit);
-  // Space starts the song while it's stopped (it's the kick once it plays), and it's Space again for good with a real kit
-  const listen = () => live() && kitInput.start('highway', { keys: !kitInput.connected, spare: (p) => p === 'kick' && !stage.engine.playing });
+  // Space starts the song while it's stopped (it's the kick once it plays), and it's Space again for good with a real
+  // kit: one you've hit. Something that's only plugged in (a game controller, a sound card's MIDI socket) takes nothing
+  // away: it used to turn the keys off, so the Space meant as a kick stopped the song.
+  const onKeys = () => !kitInput.connected || S.kit !== device();
+  const listen = () => live() && kitInput.start('highway', { keys: onKeys(), spare: (p) => p === 'kick' && !stage.engine.playing });
   kitInput.addEventListener('change', listen);
 
   // ------------------------------------------------------------ from the stool --
@@ -622,7 +643,7 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
       {
         label: 'Reading',
         submenu: [
-          flip('read', 'Easy reading', 'Seen from higher up, fast runs as one block with a number, and a line that says when the groove changes'),
+          flip('read', 'Easy reading', 'Fast runs as one block with a number, and a line that says when the groove changes'),
           flip('count', 'Count the beats'),
           flip('names', 'Names of the drums'),
           flip('hands', 'Which hand', 'R and L on the notes'),
@@ -698,6 +719,15 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
     },
     get loading() {
       return S.loading && S.hold;
+    },
+    holds,
+    /** Playing on the computer keys: Space is the kick, whatever else it does. */
+    get onKeys() {
+      return live() && onKeys();
+    },
+    /** Your hands are on the drum keys right now: a letter beside them was a slip, not a command. */
+    get busyKeys() {
+      return live() && S.playing && performance.now() - S.keyAt < 700;
     },
     get songId() {
       return S.song ? S.song.id : null;
@@ -791,7 +821,7 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
       if (covering()) {
         j.skip(vis - j.window * speed);
         const N = S.part.notes;
-        for (; S.lit < N.length && N[S.lit].t <= vis; S.lit++) if (vis - N[S.lit].t < 0.2) road.hit(N[S.lit].p, N[S.lit].v, now());
+        for (; S.lit < N.length && N[S.lit].t <= vis; S.lit++) if (vis - N[S.lit].t < 0.2) road.hit(N[S.lit].p, N[S.lit].v, now(), true, { mine: false });
         return void (S.filled = vis);
       }
       S.lit = after(S.part.notes, vis);
@@ -821,7 +851,7 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
         count: prefs.count,
         names: prefs.names,
         hands: prefs.hands,
-        keys: kitInput.connected ? null : KEYS,
+        keys: onKeys() ? KEYS : null,
         words: S.words,
         state: (n) => {
           const r = R ? R[n.k] : 0;

@@ -1873,7 +1873,7 @@ export function createHighway(stage) {
       keys.split(null);
       return;
     }
-    drums.split(info.waiting || null);
+    if (!info.deciding) drums.split(info.waiting || null);
     // on the piano there's one card, the piano's own, from the first moment: it shows the stems too
     const mine = info.waiting && onPiano(info.song.id);
     keys.split(mine && keys.songId === info.song.id ? info.waiting : null);
@@ -1886,7 +1886,8 @@ export function createHighway(stage) {
     const title = esc(info.song.title || 'this song');
     let html = '';
     let key = '';
-    if (info.phase === 'loading') {
+    // (split before, its stems are only being opened: still “Opening”, never the splitter's card)
+    if (info.phase === 'loading' || (info.phase === 'ready' && (info.deciding || (info.waiting && !info.split)))) {
       key = `loading:${info.song.id}:${info.note || ''}`;
       html = `<div class="hw-st-box"><span class="hw-st-spin"></span><b>Opening ${title}…</b><span>${esc(info.note || 'Getting the song audio ready.')}</span></div>`;
     } else if (info.phase === 'error') {
@@ -2394,6 +2395,7 @@ export function createHighway(stage) {
     },
   });
   instBox.append(drums.chip);
+  if (stage.setGate) stage.setGate(() => drums.holds());
   // the kit at the front of the road can be played by touch or mouse too
   root.addEventListener('pointerdown', (e) => {
     if (!H.open || !drumming() || (e.target !== canvas && e.target !== glCanvas) || (e.button && e.pointerType === 'mouse')) return;
@@ -4364,8 +4366,14 @@ export function createHighway(stage) {
         switchView('tab');
         e.preventDefault();
         e.stopPropagation();
+      } else if (drumming() && drums.busyKeys && !e.ctrlKey && !e.altKey && !e.metaKey && e.key.length === 1 && e.code !== 'Space') {
+        // drumming on the keys, and one beside them went down too (P is next to L, T is over by D): nothing happens
+        e.preventDefault();
+        e.stopPropagation();
       } else if (e.code === 'Space' || (drumming() && (e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.altKey && !e.metaKey)) {
-        stage.toggle();
+        // held down a moment too long it used to stop and start the song over and over. And while you drum on the
+        // keys, Space is the kick: it never stops the song, not even when a menu had the keys a moment ago
+        if (!e.repeat && !(e.code === 'Space' && stage.engine.playing && drumming() && drums.onKeys)) stage.toggle();
         e.preventDefault();
         e.stopPropagation();
       } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {

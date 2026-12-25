@@ -183,7 +183,7 @@ document.addEventListener('keydown', (e) => {
   }
   // 1–9 and 0: tone slots 1–10. Shift+1–9 and Shift+0: slots 11–20. Ctrl+1–9: mute a stem (Ctrl+Alt: solo). Ctrl+0: zoom back.
   const digit = /^(?:Digit|Numpad)([0-9])$/.exec(e.code);
-  if (e.code === 'Space') stage.toggle();
+  if (e.code === 'Space') e.repeat || stage.toggle(); // (held down, it mustn't stop and start the song over and over)
   // 4.26: the arrows move the song only where the song is shown (the waveform and the tab view on
   // Now playing; the highway has its own); elsewhere they are free for the page (the Gear page's pedals)
   else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && state.page !== 'now') return;
