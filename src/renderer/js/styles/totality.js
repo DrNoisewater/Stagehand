@@ -149,11 +149,16 @@ vec3 hdSky(HDSky s) {
 const FLOOR = /* glsl */ `
 vec4 hdFloor(HDFloor f) {
   float inside=f.inLane, x=f.lane, w=f.fw.x;
+  // The drums' road is far wider than a hand position: its pattern is laid side by side at its own size, never stretched.
+  float tiles=uGrid.y>0. ? max(1.,floor(f.laneW/3.9+0.5)) : 1.;
+  float tw=f.laneW/tiles;
+  float tu=tiles>1. ? fract(clamp(f.laneU,0.,0.9999)*tiles) : f.laneU;
+  float tx=tiles>1. && x<0. ? max(x,(abs(tu-0.5)-0.5)*tw) : x; // to the nearest edge of its own panel
   float pulse=uFx*uPulse;
   vec3 brass=vec3(1.,0.595,0.195);
   vec3 gold=mix(vec3(1.,0.78,0.415),vec3(1.,0.94,0.8),uHeat);
   vec3 steel=vec3(0.41,0.76,0.92);
-  float gleam=0.5+0.5*cos(f.laneU*6.2832);
+  float gleam=0.5+0.5*cos(tu*6.2832);
   vec3 c=mix(vec3(0.016,0.029,0.05),vec3(0.027,0.068,0.105),inside);
   c+=inside*vec3(0.016,0.031,0.054)*(gleam+0.6*f.cur);
   c+=steel*hdLine(f.fret,0.007,w)*(0.07+0.27*inside);
@@ -177,7 +182,7 @@ vec4 hdFloor(HDFloor f) {
   // Black enamel panels, floating gold bezels and an engraved orrery.
   float z=f.track;
   float panel=abs(fract(z*0.55)-0.5)/0.55;
-  float bevel=panel-0.78+0.92*max(0.,x+0.38);
+  float bevel=panel-0.78+0.92*max(0.,tx+0.38);
   float aa=f.fw.y+0.6*w;
   float close=1.-smoothstep(0.05,0.32,aa);
   float shoulder=1.-smoothstep(0.22,0.245,x);
@@ -188,7 +193,7 @@ vec4 hdFloor(HDFloor f) {
   c+=steel*0.047*inside*close*(1.-smoothstep(0.56,0.79,panel));
   c+=gold*hdLine(x-0.21,0.013,w)*0.77;
   if(inside>0. && uQ>0.5 && close>0.){
-    vec2 q=vec2((f.laneU-0.5)*3.2,(fract(z*0.1375)-0.5)*4.5);
+    vec2 q=vec2((tu-0.5)*3.2,(fract(z*0.1375)-0.5)*4.5);
     float r=length(q);
     float a=0.55*aa;
     float dial=hdLine(r-0.71,0.016,a)+hdLine(r-0.84,0.008,a);

@@ -1873,10 +1873,12 @@ export function createHighway(stage) {
       keys.split(null);
       return;
     }
-    if (!info.deciding) drums.split(info.waiting || null);
+    if (!info.deciding) drums.split(info.waiting || info.coming || null, !!info.waiting);
     // on the piano there's one card, the piano's own, from the first moment: it shows the stems too
-    const mine = info.waiting && onPiano(info.song.id);
-    keys.split(mine && keys.songId === info.song.id ? info.waiting : null);
+    // (also when the piano was picked later and the song had to be split for it)
+    const stems = info.waiting || (keys.songId === info.song.id && keys.state.stemsFirst ? info.coming : null);
+    const mine = stems && onPiano(info.song.id);
+    keys.split(mine && keys.songId === info.song.id ? stems : null);
     if (mine || (info.phase === 'loading' && keys.songId === info.song.id && keys.active && keys.state.loading)) {
       dropWaitCard();
       statusBox.hidden = true;
