@@ -16,7 +16,7 @@ const STICK = 0.3; // metres from the hand to the stick's tip
 const WINDOW = 0.12; // s: a hit this near a note is that note
 const ALONE = 8; // s without a hit: the song's drummer has it again (notes light by themselves)
 const NEAR_AS = { 1: [6], 6: [1, 0], 0: [6], 3: [4], 4: [3, 5], 5: [4] }; // the same as the PC's judge
-const WORDS = [...Array.from({ length: 12 }, (_, i) => String(i + 1)), '&', 'NEW', 'FILL', ...Array.from({ length: 30 }, (_, i) => `×${i + 3}`), ...Array.from({ length: 16 }, (_, i) => `SAME ×${i + 1}`), ...NAMES, 'R', 'L', 'early', 'late'];
+const WORDS = [...Array.from({ length: 12 }, (_, i) => String(i + 1)), '&', 'NEW', 'FILL', ...Array.from({ length: 30 }, (_, i) => `×${i + 3}`), ...Array.from({ length: 16 }, (_, i) => `SAME ×${i + 1}`), ...NAMES, 'R', 'L', 'early', 'late', 'Kick: trigger', 'Kick: foot'];
 const COLS = 8;
 const ROWS = Math.ceil(WORDS.length / COLS);
 const CELL = new Map(WORDS.map((w, i) => [w, i]));
@@ -24,6 +24,7 @@ const ROLL = Array.from({ length: 64 }, (_, i) => CELL.get(`×${Math.max(3, Math
 const SAME = Array.from({ length: 64 }, (_, i) => CELL.get(`SAME ×${Math.max(1, Math.min(16, i))}`));
 const BEAT = Array.from({ length: 12 }, (_, i) => CELL.get(String(i + 1)));
 const NAME = NAMES.map((n) => CELL.get(n));
+const KICK_BY = { mine: CELL.get('Kick: foot'), air: CELL.get('Kick: trigger') }; // what plays it: never a stick
 
 // the PC's drum look (drumroad.js, Classic): zone 0 head, 1 hoop, 2 shell, 3 cymbal
 const VS = `attribute float zone; attribute vec3 iCol; attribute vec4 iFx;
@@ -563,11 +564,19 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
       const c = colour[b.pad];
       const left = 1 - age / 0.45;
       if (calm) continue; // (the drum's own light says it)
+      if (b.pad === KICK) {
+        // a bar, never a ring (that would be in front of the drums round it): it stamps the road beyond the drums, and
+        // another bar runs a little way up it
+        roadPoint(L, 0.4, pt);
+        item(stamp, 0, pt[1] + 0.008, pt[2], L.width * (0.75 + 0.3 * Math.min(1, age * 14)), 0.005, 0.012 + 0.022 * b.p * left, c, left * left * b.p * 0.8);
+        roadPoint(L, 0.4 + age * 1.6, pt);
+        item(stamp, 0, pt[1] + 0.006, pt[2], L.width, 0.003, 0.008, c, left * left * b.p * 0.6);
+      }
       // the blink: white, gone in a tenth of a second
-      if (b.yours && age < 0.1) item(blink, x, y + 0.008, z, q.r * (1 + b.p * 0.5), 1, q.r * (1 + b.p * 0.5), WHITE, (1 - age / 0.1) * b.p * (b.pad === KICK ? 0.35 : 0.6));
-      // a ring running outward
-      const wide = q.r * (1 + (age / 0.45) ** 0.6 * (b.pad === KICK ? 1.4 : 2.2) * b.p);
-      item(shock, x, y + 0.006, z, wide, 1, wide, c, left * left * b.p * 1.3);
+      if (b.yours && age < 0.1) item(blink, x, y + 0.008, z, q.r * (1 + b.p * 0.5), 1, q.r * (b.pad === KICK ? 0.6 : 1 + b.p * 0.5), WHITE, (1 - age / 0.1) * b.p * (b.pad === KICK ? 0.35 : 0.6));
+      // a ring running outward (gone before it's over the next drum)
+      const wide = q.r * (1 + (age / 0.45) ** 0.6 * 0.7 * b.p);
+      if (b.pad !== KICK) item(shock, x, y + 0.006, z, wide, 1, wide, c, left * left * b.p * 1.3);
       // a short column of light
       if (b.yours && age < 0.2 && b.pad !== KICK) item(beam, x, y, z, q.r * 0.6, 0.06 + 0.12 * b.p, q.r * 0.6, c, (1 - age / 0.2) * b.p);
       // sparks, up and out
@@ -580,13 +589,6 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
         // (long the way they fly: streaks, not dots)
         way.set(dx * out, up - 3.6 * age, dz * out).normalize();
         item(spark, x + dx * far, y + 0.01 + up * fly - 1.8 * age * age, z + dz * far, size * 0.55, size * 0.55, size * 2.4, n % 3 ? c : WHITE, left, lean.setFromUnitVectors(ahead, way));
-      }
-      // the kick stamps a bar across the road, and another runs a little way up it
-      if (b.pad === KICK) {
-        roadPoint(L, 0.12, pt);
-        item(stamp, 0, pt[1] + 0.008, pt[2], L.width * (0.75 + 0.3 * Math.min(1, age * 14)), 0.005, 0.012 + 0.022 * b.p * left, c, left * left * b.p * 0.6);
-        roadPoint(L, 0.12 + age * 1.6, pt);
-        item(stamp, 0, pt[1] + 0.006, pt[2], L.width, 0.003, 0.008, c, left * left * b.p * 0.6);
       }
     }
   }
@@ -756,15 +758,17 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
       // knocked down and springing back: a full hit goes about 4 cm
       const dip = calm ? 0 : spring(age) * 0.042 * hitAt.p;
       const [x, y, z] = q.c;
-      if (L.mine) {
+      if (i === KICK) {
+        // a bar like the ones that come down the road, not a round pad: a foot (or a trigger) plays it, never a stick
+        const w = L.air ? q.r * 2 : wide;
+        const deep = L.air ? q.r * 0.55 : 0.028;
+        item(solid, x, y - dip * 0.8, z, w, 0.022, deep, colour[i], 0.45 + 0.55 * k);
+        if (k) item(glows, x, y + 0.012, z, w * 0.7, 1, deep * 1.6, colour[i], k);
+      } else if (L.mine) {
         // your real drum stays in sight: a ring round it with a faint middle, lit when you hit
         item(discs, x, y, z, q.r, 1, q.r, colour[i], 0.8 + 0.6 * k);
         item(edges, x, y + 0.006, z, q.r, 1, q.r, colour[i], 0.8 + 0.6 * k);
         if (k) item(glows, x, y + 0.004, z, q.r * 1.3, 1, q.r * 1.3, colour[i], k);
-      } else if (i === KICK) {
-        const w = L.air ? q.r * 2 : wide;
-        item(solid, x, y - dip * 0.8, z, w, 0.022, L.air ? q.r * 0.9 : 0.028, colour[i], 0.45 + 0.55 * k);
-        if (k) item(glows, x, y + 0.012, z, w * 0.7, 1, q.r * 1.6, colour[i], k);
       } else {
         // a cymbal tips away and swings; a drum goes down
         const swing = calm || !CYM[i] || age > 1.6 ? 0 : -Math.cos(age * 17) * Math.exp(-age * 3.2) * Math.min(1, age * 30) * 0.42 * hitAt.p;
@@ -772,14 +776,17 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
         put(CYM[i], x, y - (CYM[i] ? 0.014 : q.r * 0.42) + down, z, q.r, q.r * (CYM[i] ? 0.9 : 0.8), i, k * 0.8, 1, 0, 1, swing);
         item(glows, x, y - 0.03 + down, z, q.r * 1.7, 1, q.r * 1.7, colour[i], 0.22 + 0.75 * k);
       }
-      // the next one for this pad: a ring closing on it
+      // the next one for this pad: light filling it from the middle, at its rim when it's time. (It used to be a ring closing
+      // in from outside, which lay over the drums beside it: whose ring was whose?)
       for (let n = next; n < N.length && N[n][0] < t + 0.6; n++) {
         if (L.to[N[n][1]] !== i || was[n] || !playing) continue;
         const left = Math.max(0, N[n][0] - t) / 0.6;
-        item(rings, x, y + 0.004, z, q.r * (1 + left * 0.9), 1, q.r * (1 + left * 0.9), colour[i], 1 - left * 0.7);
+        const full = 1 - left;
+        if (i === KICK) item(solid, x, y + 0.013, z, (L.air ? q.r * 2 : wide) * full, 0.004, L.air ? q.r * 0.55 : 0.028, WHITE, 0.15 + 0.35 * full);
+        else item(rings, x, y + (CYM[i] && !L.mine ? 0.02 : 0.006), z, q.r * full, 1, q.r * full, WHITE, 0.35 + 0.65 * full);
         break;
       }
-      if (o.names !== false) say(NAME[i], x, y - (i === KICK ? 0.045 : 0.035), z + q.r + (L.air ? 0.01 : 0.05), L.air ? 0.024 : 0.02, PALE, 0.95);
+      if (o.names !== false) say(i === KICK && L.air ? (L.mine ? KICK_BY.mine : KICK_BY.air) : NAME[i], x, y - (i === KICK ? 0.045 : 0.035), z + (i === KICK && L.air ? q.r * 0.3 : q.r) + (L.air ? 0.012 : 0.05), !L.air ? 0.02 : i === KICK ? 0.042 : 0.024, PALE, 0.95);
     }
     drawHits(wall);
     const age = (wall - word.at) / 1000;

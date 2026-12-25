@@ -1,6 +1,7 @@
 /**
- * The lyrics while you play (highway and piano). One line stands up front; the word being sung turns gold at once and a
- * bar runs under it for as long as it's sung. The next line waits small underneath and moves up when its turn comes.
+ * The lyrics while you play (highway and piano). One line stands up front; light runs through the word being sung, letter
+ * by letter, for exactly as long as it's sung, and glows on for a moment after (or, if you like it better, the word turns
+ * gold and a bar runs under it: Lyrics light up, in Sound & settings). The next line waits small underneath and moves up when its turn comes.
  * After a break in the singing, three lights count you in.
  *
  * Which line and how far is worked out from the clock alone (lyric-lines.js), so a jump, a pause, a loop or a change of
@@ -26,6 +27,27 @@ export function setLyricsLate(ms) {
     else localStorage.removeItem(KEY);
   } catch (_) {}
 }
+// ------------------------------------------------------------ how they light up --
+const LOOK = 'stagehand.lyricsLook';
+let look = 'glow';
+try {
+  if (localStorage.getItem(LOOK) === 'line') look = 'line';
+} catch (_) {}
+export function setLyricsLook(v) {
+  look = v === 'line' ? 'line' : 'glow';
+  try {
+    localStorage.setItem(LOOK, look);
+  } catch (_) {}
+}
+/** Glow or Line, ready for a menu. */
+export function lyricsLookRow() {
+  const pick = (v, text) => h('button.lys-look', { type: 'button', role: 'radio', 'aria-checked': String(look === v), onclick: (e) => {
+    setLyricsLook(v);
+    for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-checked', String(b === e.currentTarget));
+  } }, h('span', { class: `lys-try ${v}`, 'aria-hidden': 'true' }, h('span', { text }), h('i', { text })), h('span.lys-try-name', { text }));
+  return h('div.hw-opt-group.hl-looks.lys-late', null, h('span.hw-opt-label', { text: 'Lyrics light up' }), h('div.lys-looks', { role: 'radiogroup', 'aria-label': 'How the lyrics light up' }, pick('glow', 'Glow'), pick('line', 'Line')));
+}
+
 const lateText = (ms) => (ms ? `${Math.abs(ms)} ms ${ms > 0 ? 'later' : 'sooner'}` : 'In time');
 
 /** The Words timing slider, ready for a menu. lines: the song's, to say when its own times are rough. */
@@ -52,7 +74,7 @@ export function createLyricStage() {
   let lines = [];
   let shown = -1; // the line that's built
   let last = NaN; // the song's moment in the picture before
-  let words = []; // the line on show, by syllable: { w, el, bar, p }
+  let words = []; // the line on show, by syllable: { w, el, bar, lit, p }
   let wholes = []; // and by whole word: { el, from, to, on }
   let row = null;
   let next = null;
@@ -73,10 +95,12 @@ export function createLyricStage() {
         row.append(whole.el);
       }
       const bar = h('i', { 'aria-hidden': 'true' });
-      const s = h('span.lys-syl', null, w.text, bar);
+      // the same letters in light, over the plain ones: seen only as far as the word has been sung (--p)
+      const lit = h('b', { 'aria-hidden': 'true', text: w.text });
+      const s = h('span.lys-syl', null, w.text, lit, bar);
       whole.el.append(s);
       whole.to = w.t + w.d;
-      words.push({ w, el: s, bar, p: -1 });
+      words.push({ w, el: s, bar, lit, p: -1 });
       if (!w.joined || k === line.words.length - 1) {
         whole = null;
         row.append(' ');
@@ -133,6 +157,10 @@ export function createLyricStage() {
       if (i < 0) return void (el.hidden || hide());
       // after a jump the line is made afresh, so nothing fades over from where the song was
       if (i !== shown || jump) build(i, jump);
+      if (el.dataset.look !== look) {
+        el.dataset.look = look;
+        for (const x of words) x.p = -1;
+      }
       el.hidden = false;
       if (count) {
         lights.forEach((x, k) => x.classList.toggle('on', wait > 0 && wait <= LEAD - k));
@@ -142,7 +170,11 @@ export function createLyricStage() {
         const p = sungPart(x.w, t);
         const is = p >= 1 ? 'lys-syl sung' : t >= x.w.t ? 'lys-syl now' : 'lys-syl';
         if (x.is !== is) x.el.className = x.is = is;
-        if (p !== x.p) x.bar.style.transform = `scaleX(${(x.p = p).toFixed(3)})`;
+        if (p !== x.p) {
+          x.p = p;
+          if (look === 'line') x.bar.style.transform = `scaleX(${p.toFixed(3)})`;
+          else x.el.style.setProperty('--p', p.toFixed(3));
+        }
       }
       for (const x of wholes) {
         const now = t >= x.from && t < x.to;

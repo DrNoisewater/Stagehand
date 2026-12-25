@@ -34,6 +34,18 @@ export function layout(air) {
   return air ? clearLanes(out) : out;
 }
 
+/**
+ * How far apart two things look from your eyes (the layout's middle), edge to edge, in radians; under 0 they overlap.
+ * a, b: where they are; ra, rb: how big round.
+ */
+export function gapSeen(a, ra, b, rb) {
+  const da = Math.hypot(a[0], a[1], a[2]);
+  const db = Math.hypot(b[0], b[1], b[2]);
+  if (da < 1e-6 || db < 1e-6) return 0;
+  const cos = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (da * db);
+  return Math.acos(clamp(cos, -1, 1)) - Math.asin(Math.min(1, ra / da)) - Math.asin(Math.min(1, rb / db));
+}
+
 export const SEEN = 1.1; // metres before its pad a note is never behind another (half a second, in a fast song)
 const CROSS = 0.2; // how much crossing another lane counts against a way round
 const EASE = 0.75; // the share of the road the sideways bend is spread over

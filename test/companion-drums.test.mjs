@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { layout, lanePoint, hidden, SEEN, kickPoint, roadPoint, Stick, drag, loadKit, airOn, HOME, KICK, IDS } from '../src/companion/drumhit.js';
+import { layout, lanePoint, hidden, SEEN, kickPoint, roadPoint, Stick, drag, loadKit, airOn, HOME, KICK, IDS, gapSeen } from '../src/companion/drumhit.js';
 import { PIECES } from '../src/renderer/js/kitpieces.js';
 import { layout as menu, menuModel } from '../src/companion/menu.js';
 import { KitFind, keptKit, mineLayout, fold, gripping, WAIT } from '../src/companion/kitfind.js';
@@ -179,6 +179,18 @@ test('lanes follow where the drums stand, left-handed too, and never cross', () 
     for (const i of L.lanes) assert.ok(near(lanePoint(L, i, 0, [0, 0, 0]), L.pads[i].c, 1e-6));
     assert.ok(L.start < Math.min(...L.pads.map((p) => p.c[2])));
     assert.ok(L.pads[7].c[1] < Math.min(...L.lanes.map((i) => L.pads[i].c[1])), 'the kick is on the floor');
+  }
+});
+
+test('your own kit: no drum is in front of the kick as you look down, however tight the kit', () => {
+  const tight = KIT.map((p) => [p[0] * 0.8, p[1], p[2] * 0.9]);
+  for (const kit of [KIT, KIT.map((p) => [-p[0], p[1], p[2]]), KIT.map((p, i) => (i === 4 || i === 6 ? null : p)), tight]) {
+    for (const size of [1, 1.2]) {
+      const L = mineLayout(keptKit(kit, HEAD).pads, size);
+      const k = L.pads[KICK];
+      assert.ok(k.r >= 0.069, 'big enough to see');
+      for (const i of L.lanes) assert.ok(gapSeen(k.c, k.r, L.pads[i].c, L.pads[i].r) > 0, `the ${IDS[i]} is over the kick (size ${size})`);
+    }
   }
 });
 

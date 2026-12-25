@@ -769,7 +769,7 @@ body.hw-showing.hw-showing .stem-wait { display: none; }
 .hw-venue[aria-pressed='true'] { border-color: var(--tungsten); box-shadow: 0 0 12px rgba(255, 181, 71, 0.45); }
 
 /* 3.6.2 highway: lyrics and the frame-rate line */
-/* the lyrics (lyricstage.js): one line up front; the word being sung turns gold at once and a bar runs under it */
+/* the lyrics (lyricstage.js): one line up front; light runs through the word being sung (or a bar runs under it) */
 .hw-lyrics { position: absolute; left: 28px; top: 92px; z-index: 4; max-width: min(56vw, 940px); pointer-events: none; }
 .hw-lyrics[hidden] { display: none; }
 .lys { padding: 12px 34px 14px 16px; isolation: isolate; }
@@ -783,6 +783,19 @@ body.hw-showing.hw-showing .stem-wait { display: none; }
 .lys-syl.now { color: #ffc648; -webkit-text-stroke: 0.028em #ffc648; transition: none; }
 .lys-syl > i { position: absolute; left: 0; right: 0; bottom: -0.07em; height: max(3px, 0.1em); background: #ffc648; box-shadow: 0 0 10px #ff9d2e99; transform: scaleX(0); transform-origin: 0 50%; opacity: 0; }
 .lys-word.on .lys-syl > i { opacity: 1; }
+/* Glow: the plain letters stay pale; over them the same letters in light, cut off softly where the singing has got to.
+   Once sung, the light glows on for a moment and goes out. */
+.lys-syl > b { display: none; }
+.lys[data-look='glow'] .lys-syl > i { display: none; }
+.lys[data-look='glow'] .lys-syl, .lys[data-look='glow'] .lys-word.on .lys-syl.sung { color: #eef1f8; -webkit-text-stroke: 0; transition: color 0.7s ease-out; }
+.lys[data-look='glow'] .lys-syl.sung { color: #aab1c0; }
+.lys[data-look='glow'] .lys-syl > b {
+  display: block; position: absolute; inset: -0.9em; padding: 0.9em; font: inherit; color: #fff3cf; pointer-events: none;
+  text-shadow: 0 0 0.05em #ffe6a0, 0 0 0.22em #ffc648, 0 0 0.5em #ff9d2e, 0 0 0.85em #ff7a1a99; opacity: 0;
+  --at: calc(0.9em + (100% - 1.8em) * var(--p, 0)); -webkit-mask-image: linear-gradient(90deg, #000 calc(var(--at) - 0.12em), transparent calc(var(--at) + 0.3em)); mask-image: linear-gradient(90deg, #000 calc(var(--at) - 0.12em), transparent calc(var(--at) + 0.3em));
+}
+.lys[data-look='glow'] .lys-syl.now > b, .lys[data-look='glow'] .lys-word.on .lys-syl.sung > b { opacity: 1; }
+.lys[data-look='glow'] .lys-syl.sung > b { -webkit-mask-image: none; mask-image: none; transition: opacity 0.7s ease-out; }
 .lys-next { --fit: 1; margin-top: 3px; font: 560 calc(clamp(15px, 1.25vw, 22px) * var(--fit))/1.3 var(--font); color: rgba(214, 221, 236, 0.64); text-shadow: 0 1px 2px #000d; white-space: nowrap; }
 .lys-rough { margin-top: 5px; font: 560 13px/1.3 var(--font); color: #ffcf86; text-shadow: 0 1px 2px #000d; }
 .lys-count { display: flex; gap: 8px; height: 10px; margin: 0 0 8px 2px; transition: opacity 0.2s; }
@@ -792,6 +805,15 @@ body.hw-showing.hw-showing .stem-wait { display: none; }
 .lys.fade { animation: lys-in 0.25s ease-out; }
 @keyframes lys-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .lys.fade { animation: none; } .lys-syl, .lys-count i { transition: none; } }
+/* Lyrics light up: Glow or Line, each shown as it looks (Sound & settings) */
+.lys-looks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.lys-look { display: grid; justify-items: center; gap: 5px; padding: 10px 6px 7px; border: 1px solid var(--hl-line); border-radius: 3px; background: #100e0c; color: var(--hl-ink3); font: 650 12px var(--font); cursor: pointer; }
+.lys-look[aria-checked='true'] { border-color: var(--hl-gold); color: var(--hl-ink); }
+.lys-try { position: relative; font: 700 19px/1.2 var(--font); color: #eef1f8; }
+.lys-try > i { position: absolute; left: 0; top: 0; font-style: normal; white-space: nowrap; }
+.lys-try.glow > i { color: #fff3cf; text-shadow: 0 0 1px #ffe6a0, 0 0 4px #ffc648, 0 0 10px #ff9d2ecc; -webkit-mask-image: linear-gradient(90deg, #000 55%, transparent 80%); mask-image: linear-gradient(90deg, #000 55%, transparent 80%); }
+.lys-try.line { color: #ffc648; }
+.lys-try.line > i { right: 35%; top: auto; bottom: -3px; height: 3px; color: transparent; background: #ffc648; overflow: hidden; }
 /* the Words timing slider (Sound & settings) */
 .lys-late-row { display: flex; align-items: center; gap: 8px; min-height: 22px; }
 .lys-late-row input { flex: 1; min-width: 0; accent-color: var(--hl-gold); }

@@ -4,7 +4,7 @@
  * (left to right as they really stand), where a drum you haven't got sends its notes, and where the kick is.
  * Pure numbers, no 3D library: test/companion-drums.test.mjs runs it.
  */
-import { KICK, CYM, clearLanes } from './drumhit.js';
+import { KICK, CYM, clearLanes, gapSeen } from './drumhit.js';
 
 const KEEP = 700; // ms of fingertips kept
 const AROUND = 90; // ms either side of the hit the stop is looked for (the two clocks, and the tracking's own lead)
@@ -143,14 +143,36 @@ export function keptKit(places, head) {
   return { frame: { x: head[0], y: head[1], z: head[2], yaw }, pads: places.map((p) => p && local(p)) };
 }
 
-/** The kick: on the floor in front, between the snare and the toms. pads: in the kit's frame. */
-export function kickSpot(pads) {
+const KICK_R = 0.13;
+const KICK_MIN = 0.07;
+/**
+ * The kick: low in front, between the snare and the toms, in a gap where none of your drums is in front of it as you
+ * look down (your foot plays it, so it needn't be where the pedal is). pads: in the kit's frame; size: of the rings.
+ * → { c, r }: in a tight kit it's drawn smaller, to fit the gap.
+ */
+export function kickSpot(pads, size = 1) {
   const have = pads.filter(Boolean);
   const between = [pads[2], pads[3] || pads[5] || pads[4]].filter(Boolean);
   const list = between.length ? between : have;
   const mid = (k) => list.reduce((a, p) => a + p[k], 0) / list.length;
   const low = Math.min(...have.map((p) => p[1]));
-  return [mid(0), Math.max(-1.15, low - 0.4), mid(2) - 0.08];
+  const at = [mid(0), Math.max(-1.15, low - 0.12), mid(2) - 0.08];
+  const gap = (p, r) => pads.reduce((a, q, i) => (q ? Math.min(a, gapSeen(p, r, q, (CYM[i] ? RING.cym : RING.drum) * size)) : a), 9);
+  for (let r = KICK_R * size; ; r -= 0.01) {
+    const small = r <= KICK_MIN;
+    let best = null;
+    let cost = 1e9;
+    for (let x = -0.6; x <= 0.601; x += 0.03) {
+      for (let z = -0.9; z <= -0.099; z += 0.03) {
+        const p = [at[0] + x, at[1], z];
+        const g = gap(p, r);
+        // clear of them all, and as near as can be to where it belongs (nothing is clear: the clearest there is)
+        const c = Math.hypot(x, z - at[2]) + (g < 0.02 ? (0.02 - g) * 20 : 0);
+        if ((g >= 0.02 || small) && c < cost) (best = p), (cost = c);
+      }
+    }
+    if (best) return { c: best, r };
+  }
 }
 
 export const RING = { drum: 0.14, cym: 0.17 };
@@ -166,7 +188,7 @@ export function mineLayout(pads, size = 1) {
   const out = [];
   lanes.forEach((i, k) => (out[i] = { c: pads[i], n: [0, 1, 0], r: (CYM[i] ? RING.cym : RING.drum) * size, x: (k - (lanes.length - 1) / 2) * lane }));
   for (let i = 0; i < 7; i++) if (!out[i]) out[i] = out[to[i]];
-  out[KICK] = { c: kickSpot(pads), n: [0, 1, 0], r: 0.15 * size, x: 0 };
+  out[KICK] = { ...kickSpot(pads, size), n: [0, 1, 0], x: 0 };
   return clearLanes({ air: true, mine: true, lane, width, lanes, to, pads: out, roadY: level.reduce((a, b) => a + b, 0) / level.length, start: Math.min(...out.map((p) => p.c[2])) - 0.35, bend: 0.6, len: 3.6 });
 }
 

@@ -789,6 +789,7 @@ export function hide({ force = false } = {}) {
  */
 export const FEATURES = [
   { id: '4.66-looproad', at: '.nav-section[data-page="drums"]', acts: ['present'], open: 'drums', text: 'Record a beat on the <em>Drums</em> page and it rolls down a <em>little highway</em> of its own, round and round. Like the bassist, but on time.' },
+  { id: '4.66-glow', at: '.nav-section[data-page="songs"]', acts: ['present'], open: 'songs', text: 'The <em>lyrics</em> glow again, letter by letter, as they’re sung. Liked the line better? <em>Lyrics light up</em>, in Sound & settings on the highway.' },
   { id: '4.66-sheet', at: '.nav-section[data-page="wind"]', acts: ['conduct'], open: 'wind', text: 'The <em>ocarina’s</em> music bar reads like real music now. Dots and lines not your thing? Switch it to <em>Buttons</em> or <em>Letters</em>, right there on the bar.' },
   { id: '4.65-drums', at: '.nav-section[data-page="drums"]', acts: ['present'], open: 'drums', text: '<em>Drums</em>! Press the drum on any song and play it on the <em>highway</em>, on an electronic kit, your computer keys, or as air drums in the Quest headset. Set up your kit and freestyle on the new <em>Drums</em> page.' },
   { id: '4.65-charts', at: '.nav-section[data-page="drums"]', acts: ['present'], open: 'drums', text: 'Real <em>drum charts</em>, made by players! Press <em>Get drum charts</em> on the Drums page: everything, a few bands or a batch. They’re yours for good.' },

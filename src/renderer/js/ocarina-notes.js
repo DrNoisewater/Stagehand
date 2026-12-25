@@ -36,13 +36,11 @@ export function ledgers(step) {
   return out;
 }
 /**
- * How printed ocarina and recorder music does it: written an octave lower than it sounds (a small 8 over the clef)
- * when that takes fewer ledger lines in all. → what to add to a note to write it: -12, or 0
+ * How printed ocarina and recorder music does it: written an octave lower than it sounds, with a small 8 over the clef.
+ * Always (not song by song): a note has one place, whatever the tune, and the whole ocarina fits, from two short lines
+ * under the staff to its top line. Nothing is ever written above it.
  */
-export function octaveFor(notes) {
-  const count = (by) => notes.reduce((a, x) => a + ledgers(spell(x.n + by).step).length, 0);
-  return count(-12) < count(0) ? -12 : 0;
-}
+export const WRITTEN = -12;
 /** A key signature only when it saves a good few accidentals: else none. */
 export function keyFor(notes) {
   const odd = (f) => {

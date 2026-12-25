@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { CHART, HOLES, LOW, HIGH, covered, change, tellChange, keyFrom, KeyFinder, hearTone, NoteEar, QuickEar, Waiter, Performance, tuneFrom, starsFor, EAR_LAG, ClockMatch, soundOf } from '../src/renderer/js/ocarina.js';
 import { Finger, Knocks, pulled, LAND, HEARD } from '../src/renderer/js/ocarina-moves.js';
 import { SONGS, songById, recognise, wholeSong } from '../src/renderer/js/ocarina-songs.js';
-import { engrave, spell, ledgers, values, shape, keyFor, octaveFor } from '../src/renderer/js/ocarina-notes.js';
+import { engrave, spell, ledgers, values, shape, keyFor, WRITTEN } from '../src/renderer/js/ocarina-notes.js';
 
 const SR = 48000;
 let seed = 7;
@@ -299,8 +299,13 @@ test('written music: lengths, ties, rests, bar lines and beams', () => {
   for (const s of SONGS) assert.equal(engrave(s.notes, [{ t: 0, num: s.bar, den: 4 }]).items.filter((x) => !x.rest && !x.tied).length, s.notes.length, s.id);
 });
 
-test('written music: an octave down when that means fewer ledger lines', () => {
-  assert.equal(octaveFor([86, 83, 81].map((n) => ({ n }))), -12);
-  assert.equal(octaveFor([72, 74, 76].map((n) => ({ n }))), 0); // C5 D5 E5 sit on the staff as they are
-  assert.equal(octaveFor([]), 0);
+test('written music: every tune sits on the staff, nothing above it', () => {
+  for (const song of SONGS) {
+    for (const x of song.notes) {
+      const { step } = spell(x.n + WRITTEN);
+      assert.ok(step <= 8 && step >= -2, `${song.title}: a note at step ${step}`); // the top line is 8; -2 is middle C
+    }
+  }
+  assert.equal(spell(89 + WRITTEN).step, 8); // the ocarina's highest note: on the top line
+  assert.equal(spell(83 + WRITTEN).step, 4); // B: the middle line
 });

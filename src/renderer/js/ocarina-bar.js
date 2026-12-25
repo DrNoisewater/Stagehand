@@ -6,7 +6,7 @@
  */
 import { BUTTON_AT } from './ocarina-songs.js';
 import { noteName, LOW, HIGH } from './ocarina.js';
-import { engrave, spell, ledgers, shape, keyFor, keyAlter, octaveFor, SIG_STEPS } from './ocarina-notes.js';
+import { engrave, spell, ledgers, shape, keyFor, keyAlter, WRITTEN, SIG_STEPS } from './ocarina-notes.js';
 
 export const VIEWS = [['sheet', 'Sheet music'], ['buttons', 'Buttons'], ['letters', 'Letters']];
 export const SIZES = [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']];
@@ -16,8 +16,6 @@ const ICONS = {
   letters: '<path d="M5 12l5-10 5 10M7 8.5h6"/><path d="M3 16h14" stroke-width="2.6"/>',
 };
 const FREE_MAX = 12;
-// just playing: written the one way for everything the ocarina can play
-const FREE_OCTAVE = octaveFor(Array.from({ length: HIGH - LOW + 1 }, (_, i) => ({ n: LOW + i })));
 const INK = '#eef2ff';
 const QUIET = '#aeb8d8';
 const LINE = 'rgba(214, 226, 255, 0.3)';
@@ -61,8 +59,7 @@ export function createMusicBar(host, { onNote = null, view = 'sheet', size = 'me
   let last = 0;
   let score = null; // the written music, worked out once per song
   let laid = null; // where everything goes, worked out again when the size or the view changes
-  let octave = 0; // sheet music: what's added to a note to write it (one choice for the whole song)
-  const written = (n, fifths) => spell(n + octave, fifths);
+  const written = (n, fifths) => spell(n + WRITTEN, fifths);
   const clock = () => performance.now() / 1000;
 
   // ------------------------------------------------------------ the choices
@@ -358,9 +355,9 @@ export function createMusicBar(host, { onNote = null, view = 'sheet', size = 'me
     let half;
     let yStep;
     if (sheet) {
-      // room from the lowest note to the highest, however this song is written
-      const top = octave ? 14.5 : 17; // steps above the bottom line
-      const span = octave ? 20 : 19;
+      // room from the lowest note to the highest
+      const top = 14.5; // steps above the bottom line
+      const span = 20;
       half = Math.max(3.5, Math.min(9.5, (H - under - 8) / span));
       const base = 4 + (H - under - 8 - span * half) / 2 + top * half;
       yStep = (s) => base - s * half;
@@ -384,7 +381,7 @@ export function createMusicBar(host, { onNote = null, view = 'sheet', size = 'me
       for (const s of [0, 2, 4, 6, 8]) line(10, yStep(s), W - 10, yStep(s), 1, LINE);
       clef(14 + 1.4 * sp, yStep(2), sp);
       // the small 8: it sounds an octave higher than written
-      if (octave) text('8', 14 + 1.9 * sp, yStep(2) - 5.2 * sp, sp * 1.2, INK, 800);
+      text('8', 14 + 1.9 * sp, yStep(2) - 5.2 * sp, sp * 1.2, INK, 800);
       left = 14 + 3.4 * sp;
       if (sheetSong) {
         const f = score.fifths;
@@ -806,7 +803,6 @@ export function createMusicBar(host, { onNote = null, view = 'sheet', size = 'me
       free = false;
       timed = inTime;
       sections = time;
-      octave = octaveFor(notes);
       gel = colour;
       clear();
     },
@@ -816,7 +812,6 @@ export function createMusicBar(host, { onNote = null, view = 'sheet', size = 'me
       free = true;
       timed = false;
       sections = null;
-      octave = FREE_OCTAVE;
       freeSeq = 0;
       clear();
     },
@@ -874,6 +869,6 @@ export function createMusicBar(host, { onNote = null, view = 'sheet', size = 'me
       raf = 0;
     },
     /** For the checks: what's on it. */
-    peek: () => ({ free, timed, current, live, view, size, octave, spots: spots.map((q) => [Math.round(q.x), Math.round(q.y), q.n]), notes: notes.map((x) => [x.n, x.state]) }),
+    peek: () => ({ free, timed, current, live, view, size, spots: spots.map((q) => [Math.round(q.x), Math.round(q.y), q.n]), notes: notes.map((x) => [x.n, x.state]) }),
   };
 }

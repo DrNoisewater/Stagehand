@@ -9,7 +9,7 @@ import { APPROACH_UNITS, approachDepth, chordSpan, isChordRepeat } from './highw
  */
 import { visualTime, sustainIndex, firstSustain, noteEnd, matchTiming, attackAgo } from './highway-timing.js';
 import { api } from './api.js';
-import { createLyricStage, lyricLines, lyricsTimingRow } from './lyricstage.js';
+import { createLyricStage, lyricLines, lyricsTimingRow, lyricsLookRow } from './lyricstage.js';
 import { h, icon, esc, showMenu, toast, instrumentTag, stemsLeft } from './ui.js';
 import { rig, TONES } from './rig.js';
 import { songToneChoice, saveToneChoice } from './tab.js';
@@ -605,6 +605,7 @@ export function createHighway(stage) {
       group('Show',
         toggle('Lyrics', prefs.lyrics !== false, () => setPref('lyrics', prefs.lyrics === false)),
         toggle('Chord names', prefs.chordNames !== false, () => setPref('chordNames', prefs.chordNames === false))),
+      lyricsLookRow(),
       lyricsTimingRow(H.lyricLines),
       hitFeelRow(),
       group('Effects',
