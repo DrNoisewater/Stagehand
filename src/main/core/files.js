@@ -191,6 +191,26 @@ async function readWavInfo(file) {
   }
 }
 
+/** The samples of a WAV file, as 16-bit left and right taking turns: { pcm, rate }. */
+async function readWavSound(file) {
+  const w = await readWavInfo(file);
+  const n = w.channels;
+  if (n < 1 || !((w.bitsPerSample === 16 && w.format !== 3) || (w.bitsPerSample === 32 && w.format === 3))) throw new Error('This sound isn’t in a form that can be listened to');
+  const raw = Buffer.alloc(w.frames * n * (w.bitsPerSample / 8));
+  const fh = await fsp.open(file, 'r');
+  try {
+    await fh.read(raw, 0, raw.length, w.dataOffset);
+  } finally {
+    await fh.close();
+  }
+  const all = w.bitsPerSample === 16 ? new Int16Array(raw.buffer, raw.byteOffset, w.frames * n) : new Float32Array(raw.buffer, raw.byteOffset, w.frames * n);
+  if (n === 2 && w.bitsPerSample === 16) return { pcm: all, rate: w.sampleRate };
+  const by = w.bitsPerSample === 16 ? 1 : 32767;
+  const pcm = new Int16Array(w.frames * 2);
+  for (let i = 0; i < w.frames; i++) (pcm[2 * i] = Math.max(-32768, Math.min(32767, all[i * n] * by))), (pcm[2 * i + 1] = Math.max(-32768, Math.min(32767, all[i * n + (n > 1 ? 1 : 0)] * by)));
+  return { pcm, rate: w.sampleRate };
+}
+
 // Saves of one file wait for the one before, so a slow older save can't land after a newer one.
 const writing = new Map();
 
@@ -257,4 +277,4 @@ async function dirSize(dir) {
   return total;
 }
 
-module.exports = { unzip, zipList, zipExtract, sha1File, moveFile, readWavInfo, writeJsonAtomic, writeTextAtomic, readJson, dirSize };
+module.exports = { unzip, zipList, zipExtract, sha1File, moveFile, readWavInfo, readWavSound, writeJsonAtomic, writeTextAtomic, readJson, dirSize };

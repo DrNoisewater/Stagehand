@@ -259,6 +259,7 @@ contextBridge.exposeInMainWorld('stagehand', {
     put: (songId, kind, rev, value) => call('pianoparts:put', songId, kind, rev, value),
   },
   drumparts: {
+    chart: (songId) => call('drumparts:chart', songId),
     write: (songId, sound) => call('drumparts:write', songId, sound),
     status: (songId) => call('drumparts:status', songId),
     cancel: (songId) => call('drumparts:cancel', songId),

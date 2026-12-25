@@ -1,4 +1,5 @@
-/** The order of things when you pick the drums: is the song split? If not, split it; then read the part, straight away.
+/** The order of things when you pick the drums: a chart someone made, if one fits; else, is the song split? If not, split
+ *  it; then read the part, straight away.
  *  With the real drums (drumplay.js) and the real needStems (stage.js), on a pretend page.
  *  node --no-warnings test/drumorder.test.mjs */
 import assert from 'node:assert/strict';
@@ -43,11 +44,13 @@ const did = [];
 let splits = {}; // song → its split
 let readNow = null; // finishes the reading
 let engineIn = true;
+let chart = null; // what's found online
+const parts = {}; // the saved parts
 globalThis.window = Object.assign(new EventTarget(), {
   stagehand: {
     app: { activity: async () => {} },
-    pianoparts: { list: async () => [], get: async () => null, put: async () => did.push('saved') },
-    drumparts: { write: () => (did.push('read'), new Promise((r) => (readNow = () => r({ notes: [{ t: 1, p: 'snare', v: 0.8 }], seconds: 9 })))) },
+    pianoparts: { list: async () => [], get: async (id) => parts[id] || null, put: async (id, kind, rev, value) => ((parts[id] = { rev, value }), did.push('saved')) },
+    drumparts: { chart: async () => ({ part: chart, sure: true }), write: () => (did.push('read'), new Promise((r) => (readNow = () => r({ notes: [{ t: 1, p: 'snare', v: 0.8 }], seconds: 9 })))) },
     stems: { status: async (id) => splits[id] || { state: 'none' }, prioritize: async () => did.push('first in line') },
   },
 });
@@ -196,6 +199,36 @@ await test('no splitter yet: it says so, and offers it only when you ask', async
   engineIn = true;
   await news('f', { state: 'queued' }); // set up: the split begins by itself
   assert.ok(!S.failed && S.coming);
+});
+await test('someone has charted it: that is the part, with nothing split or read', async () => {
+  chart = { notes: [{ t: 1, p: 'kick', v: 0.7 }, { t: 2, p: 'snare', v: 0.7 }], seconds: 9, by: 'Someone', from: 'Chorus Encore', chart: true };
+  await open('h');
+  await tick();
+  assert.deepEqual(did, ['saved']);
+  assert.equal(S.part.notes.length, 2);
+  assert.ok(!S.failed && !S.hold && !S.stemsFirst);
+  did.length = 0;
+  await open('h'); // the next time it's simply there
+  await tick();
+  assert.deepEqual(did, []);
+  assert.equal(S.part.notes.length, 2);
+});
+await test('a song read before charts came first gets its chart, and keeps what was read', async () => {
+  splits.b = READY;
+  assert.equal(parts.b.value.asked, true); // (asked then, and there was none)
+  delete parts.b.value.asked;
+  await open('b');
+  await tick();
+  assert.deepEqual(did, ['saved']);
+  assert.equal(S.part.notes.length, 2);
+  assert.equal(parts.b.value.read.length, 1);
+});
+await test('no chart, asked once: a song that has its own part is not looked up again', async () => {
+  chart = null;
+  await open('c');
+  await tick();
+  assert.deepEqual(did, []);
+  assert.equal(S.part.notes.length, 1);
 });
 console.log('drumorder: all good');
 process.exit(0);

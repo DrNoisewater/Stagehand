@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const fsp = require('fs/promises');
 const path = require('path');
 const { fit } = require('../core/drumfit');
+const drumlay = require('../core/drumlay');
 const { readJson, writeJsonAtomic } = require('../core/files');
 const { sngIndex, sngUnmask, parseNotes } = require('../core/drumchart');
 
@@ -48,6 +49,9 @@ const FIRST = 64 * 1024;
 const MAX_DOWNLOAD = 32 * 1024 * 1024;
 const MAX_NOTES_FILE = 8 * 1024 * 1024;
 const MAX_ANSWER = 4 * 1024 * 1024;
+
+/** A list that's short because the site couldn't be reached, not because there's nothing. */
+const failed = (list) => Object.defineProperty(list, 'failed', { value: true, configurable: true });
 
 /** Charter names can carry colour tags. */
 function plain(s) {
@@ -147,7 +151,7 @@ class DrumCharts {
     }
   }
 
-  /** Up to 3 charts of this song, best first. Never throws: no answer is an empty list. */
+  /** Up to 3 charts of this song, best first. Never throws: no answer is an empty list (with .failed on it). */
   async find({ title, artist, seconds } = {}) {
     const song = { title: String(title || ''), artist: String(artist || ''), seconds: Number(seconds) || 0 };
     if (!clean(song.title) || !clean(song.artist)) return [];
@@ -173,7 +177,7 @@ class DrumCharts {
       }
     } catch (err) {
       this.log(`Drum charts: search failed: ${err.message}`);
-      return [];
+      return failed([]);
     }
     found = found.sort((a, b) => b.score - a.score).slice(0, 3);
     await this._keep(name, { at: this.now(), found });
@@ -272,14 +276,39 @@ class DrumCharts {
   /** Charts for a song, opened and ready to try: at most three, the likeliest first. Never throws. */
   async open(song) {
     const out = [];
-    for (const c of await this.find(song)) {
+    const found = await this.find(song);
+    if (found.failed) failed(out);
+    for (const c of found) {
       try {
         out.push(await this.get(c));
       } catch (err) {
+        // (a chart that can't be used stays that way; one that didn't come may come another time)
+        if (err.status !== undefined || err.name === 'TimeoutError' || err instanceof TypeError) failed(out);
         this.log(`Drum charts: ${c.md5}: ${err.message}`);
       }
     }
     return out;
+  }
+
+  /**
+   * The main way to a drum part: a chart someone made for this very recording, lined up by the sound alone. sound() gives
+   * { pcm, rate } (Int16, left and right taking turns) and is only asked for when there's a chart to try.
+   * → { part: { seconds, notes, by, from, good, chart: true } or null, sure: false when the site couldn't be asked }
+   */
+  async write(song, sound) {
+    const charts = await this.open(song);
+    let best = null;
+    if (charts.length) {
+      const { pcm, rate } = await sound();
+      const heard = await drumlay.listen(pcm, rate);
+      for (const c of charts) {
+        const f = drumlay.lay(c.notes, heard);
+        if (f && (!best || f.good > best.good + 0.02)) best = { seconds: heard.seconds, notes: f.notes, by: c.charter || '', from: c.from, good: f.good, chart: true };
+        await this.wait(0);
+      }
+      this.log(`Drum charts: ${charts.length} for “${song.title}”, ${best ? `the one by ${best.by || 'someone'} fits (${best.good})` : 'none fits this recording'}`);
+    }
+    return { part: best, sure: !!best || !charts.failed };
   }
 
   /**
