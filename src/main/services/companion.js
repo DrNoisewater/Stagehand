@@ -774,6 +774,7 @@ exit 0`;
     if (m.type === 'code' && c.app) return void this._sendCode(c, m.have).catch((e) => this.log(`Quest app: its code couldn't be sent: ${e.message}`));
     // from a paired headset: the page on the PC does it, exactly as if you'd clicked there
     if (m.type === 'pick' && typeof m.id === 'string' && (this.library.get(m.id) || (this.sheets && this.sheets.list.some((x) => x.id === m.id)))) return this.emit('cmd', { type: 'pick', id: m.id, from: c.device.name });
+    if (m.type === 'pause' && m.auto) return this.emit('cmd', { type: 'pause', auto: true }); // the headset's own doing, nobody pressed it
     if (m.type === 'play' || m.type === 'pause' || m.type === 'toggle') return this.emit('cmd', { type: m.type });
     if (m.type === 'seek' && Number.isFinite(Number(m.t))) return this.emit('cmd', { type: 'seek', t: Math.max(0, Number(m.t)) });
     // 4.19: everything from inside the headset: start over, the part, the speed

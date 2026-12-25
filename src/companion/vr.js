@@ -1006,9 +1006,10 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const st = getState();
     return !!(ch && ch.piano && st && st.song && st.song.id === ch.song);
   };
-  const stopSong = () => {
+  /** auto: the headset's own doing (off your head, its menu up, the room lost), not something you pressed. */
+  const stopSong = (auto = false) => {
     goAt = 0;
-    if (isPlaying()) send({ type: 'pause' });
+    if (isPlaying()) send(auto ? { type: 'pause', auto } : { type: 'pause' });
   };
   /** The one way back into the song, from wherever you are: the panel goes, a count of three, the same place. */
   function resume() {
@@ -2076,7 +2077,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       if (good || !sure) blindAt = 0;
       else if (!blindAt) blindAt = wall;
       if (v && worn.frame(wall, [o.x, o.y, o.z], [q.x, q.y, q.z, q.w])) send({ type: 'vr', on: worn.on });
-      if (blindAt && wall - blindAt > 1500 && isPlaying() && worn.on) stopSong(), back.stop(wall);
+      if (blindAt && wall - blindAt > 1500 && isPlaying() && worn.on) stopSong(true), back.stop(wall);
     }
     if (p) pianoRoom.range = [p.lo, p.hi];
     else pianoRoom.queue.length = 0;
@@ -2094,7 +2095,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     if (inVr) {
       const seen = !blindAt && (!pianoRoom.at || wall - spot.heard < 300);
       const what = back.tick(wall, { playing: isPlaying(), ready: seen });
-      if (what === 'pause' && worn.on) stopSong();
+      if (what === 'pause' && worn.on) stopSong(true);
       if (what === 'card' || what === 'back') comeHere();
       // nothing was playing: whatever you had open is in front of you again, or else the way to go on
       if (what === 'card' || what === 'back') doubted = false;
@@ -2727,7 +2728,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
         const view = session === s ? s.visibilityState : 'hidden';
         if (view !== 'visible') space.away();
         if (view === 'hidden') (goAt = 0), (quick = null), noteLeft();
-        if (back.see(view, performance.now(), isPlaying() && worn.on) === 'pause') stopSong();
+        if (back.see(view, performance.now(), isPlaying() && worn.on) === 'pause') stopSong(true);
         if (view === 'hidden' && worn.on) send({ type: 'vr', on: false });
         if (view === 'hidden') worn.off();
         if (session === s) onView(view);
@@ -2739,7 +2740,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
         endNow = null;
         // ended by the headset, not by Leave VR: you've put it down
         const cut = !leaving;
-        if (cut && worn.on) stopSong();
+        if (cut && worn.on) stopSong(true);
         worn.off();
         noteLeft(cut);
         quick = null;
