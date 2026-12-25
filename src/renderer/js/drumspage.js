@@ -5,6 +5,7 @@
 import { state, on, setPage, setView } from './store.js';
 import { h, icon } from './ui.js';
 import { setPick } from './pick.js';
+import { grabButton } from './drumgrab.js';
 import { LANES, pieceOf } from './kitpieces.js';
 
 const root = document.getElementById('page-drums');
@@ -53,7 +54,7 @@ function build() {
       'div.dr-inner',
       null,
       // (the banner above already names the page)
-      h('header.dr-top', null, h('p', { text: 'Your kit, live.' }), h('button.btn.soft.dr-songs', { type: 'button', html: `${icon('music')}<span>Play songs on drums</span>`, onclick: playSongs })),
+      h('header.dr-top', null, h('p', { text: 'Your kit, live.' }), h('div.dg-head', null, grabButton(), h('button.btn.soft.dr-songs', { type: 'button', html: `${icon('music')}<span>Play songs on drums</span>`, onclick: playSongs }))),
       el.kit,
       el.jam,
       h('section.dr-part', null, h('h2', { text: 'How to read it' }), ...howToRead())

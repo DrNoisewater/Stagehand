@@ -126,6 +126,7 @@ Press the drum icon on any song: Stagehand finds a chart a player made for it, o
 - **Easy to read:** it counts along, says when the groove stays the same or changes, and warns you of fills.
 - **Made for a real kit:** plug in an electronic kit by USB, or a Rock Band or Guitar Hero drum set. Kick twice to start a song, so your sticks stay in your hands.
 - **Every song you have:** if a player has made a drum chart that fits your recording, that’s the one you get, in seconds. If not, the part is made from the song itself, like the piano’s. You can switch between the two in the drums menu.
+- **Get drum charts all at once:** on the Drums page, for everything you have, some bands or a batch. They stay on your PC for good.
 - **In the Quest headset:** tap each of your real drums once, and the notes land right on them. No kit? Play air drums, with your controllers as sticks and a trigger as the kick.
 - **The Drums page:** set up your kit, play freely, and record your own beats.
 

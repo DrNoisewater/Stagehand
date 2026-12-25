@@ -167,6 +167,9 @@ function makeDirs() {
   };
 }
 
+/** What a song is looked up by (always the same, so what was found once is found again). */
+const chartSong = (s) => ({ id: s.id, title: s.title, artist: s.artist, seconds: s.duration || 0 });
+
 function send(channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
   // 4.16: a headset following along gets the new song list too (nothing happens when it's off)
@@ -1149,7 +1152,7 @@ function registerIpc() {
       const info = await withFileRead(s.path, () => audio.prepare(s));
       return readWavSound(audio.wavPath(info.key));
     };
-    const job = drumCharts.write({ title: s.title, artist: s.artist, seconds: s.duration || 0 }, sound).catch((err) => (log(`Drum chart: ${err.message}`), { part: null, sure: false }));
+    const job = drumCharts.write(chartSong(s), sound).catch((err) => (log(`Drum chart: ${err.message}`), { part: null, sure: false }));
     return Promise.race([job, new Promise((go) => setTimeout(go, 15000, { part: null, sure: false }))]); // (a slow site never holds the song up)
   });
   handle('drumparts:write', async (songId, sound) => {
@@ -1159,15 +1162,19 @@ function registerIpc() {
     const online = !!(s && sound && sound.online !== false);
     if (online) {
       const pcm = new Int16Array(sound.pcm instanceof ArrayBuffer ? sound.pcm : new Uint8Array(sound.pcm).slice().buffer);
-      const look = drumCharts.write({ title: s.title, artist: s.artist, seconds: s.duration || seconds }, async () => ({ pcm, rate: sound.rate })).catch(() => null);
+      const look = drumCharts.write(chartSong(s), async () => ({ pcm, rate: sound.rate })).catch(() => null);
       const got = await Promise.race([look, new Promise((go) => setTimeout(go, 15000, null))]);
       if (got && got.part) return got.part;
     }
-    const charts = online ? drumCharts.open({ title: s.title, artist: s.artist, seconds: s.duration || seconds }).catch(() => []) : Promise.resolve([]);
+    const charts = online ? drumCharts.open(chartSong(s)).catch(() => []) : Promise.resolve([]);
     const part = await drumParts.write(String(songId), sound || {});
     const found = await Promise.race([charts, new Promise((go) => setTimeout(go, 20000, []))]); // (a slow site never holds the song up)
     return DrumCharts.lay(part, found);
   });
+  // all of them at once, from the Drums page (the user picks which songs)
+  handle('drumcharts:overview', () => drumCharts.overview(Object.values(library.data.songs).map(chartSong)));
+  handle('drumcharts:grab', (songIds) => drumCharts.grab((Array.isArray(songIds) ? songIds : []).map((id) => library.get(String(id))).filter(Boolean).map(chartSong)));
+  handle('drumcharts:stop', () => drumCharts.stop());
   handle('drumparts:status', (songId) => drumParts.status(String(songId)));
   handle('drumparts:cancel', (songId) => drumParts.cancel(String(songId)));
   handle('singer:status', () => tools.singerStatus());
@@ -1632,6 +1639,7 @@ app.whenReady().then(async () => {
   });
   drumCharts = new DrumCharts({ dir: D.drumCharts, log });
   drumParts.on('update', (p) => send('drumparts:update', p));
+  drumCharts.on('update', (job) => send('drumcharts:update', job));
   stems.on('update', (p) => send('stems:update', p));
   stems.on('done', (p) => send('stems:done', p));
   stems.on('upgrade', (p) => send('stems:upgrade', p));

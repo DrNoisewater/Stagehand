@@ -248,6 +248,65 @@ const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(d
   assert.strictEqual((await web.find(q)).length, 3);
   assert.strictEqual((await web.find(q)).failed, undefined);
 
+  // Believin’ and Believing are the same word, King and Kin aren't
+  web.now = () => Date.now();
+  answers = [() => json({ data: [row('a', { name: 'Don’t Stop Believing' })] })];
+  assert.strictEqual((await web.find({ title: "Don't Stop Believin'", artist: 'The Band', seconds: 200 })).length, 1);
+  answers = [() => json({ data: [row('a', { name: 'King' })] }), () => json({ data: [] })];
+  assert.strictEqual((await web.find({ title: 'Kin', artist: 'The Band', seconds: 200 })).length, 0);
+
+  // ----------------------------------------------------------- many at once --
+  {
+    let busy = 3; // the site is busy for a while in the middle
+    let searches = 0;
+    const lots = new DrumCharts({
+      dir: path.join(dir, 'lots'),
+      wait: async () => {},
+      fetch: async (url, opts) => {
+        if (url !== SITE.search) {
+          const [, from, to] = /bytes=(\d+)-(\d+)/.exec(opts.headers.Range);
+          return new Response(box.subarray(+from, +to + 1), { status: 206 });
+        }
+        const name = JSON.parse(opts.body).name.value;
+        searches++;
+        if (name === 'Song 5' && busy-- > 0) return json({}, 500);
+        const n = Number(name.slice(5));
+        return json({ data: n % 2 ? [row(String(n % 10), { name })] : [] });
+      },
+    });
+    const songs = Array.from({ length: 9 }, (_, i) => ({ id: `s${i}`, title: `Song ${i}`, artist: 'The Band', seconds: 200 }));
+    songs.push({ ...songs[1], id: 'twin' }, { id: 'nameless', title: '', artist: '', seconds: 9 });
+    const seen = [];
+    const end = () => new Promise((go) => lots.on('update', (j) => (seen.push(j.state), ['done', 'stopped', 'error'].includes(j.state) && go(j))));
+    let over = await lots.overview(songs);
+    assert.strictEqual(Object.values(over.songs).filter((x) => x === 'new').length, 10);
+    assert.ok(!('nameless' in over.songs) && over.per.seconds > 0 && over.per.bytes > 0);
+    let ended = end();
+    assert.strictEqual((await lots.grab(songs)).total, 9); // (the twin is the same song)
+    let j = await ended;
+    assert.deepStrictEqual([j.state, j.done, j.total, j.found], ['done', 9, 9, 4]);
+    assert.ok(seen.includes('waiting') && j.bytes > 0);
+    over = await lots.overview(songs);
+    assert.deepStrictEqual([over.songs.s1, over.songs.twin, over.songs.s2, over.songs.s5], ['have', 'have', 'none', 'have']);
+    const had = searches;
+    assert.deepStrictEqual([(await lots.grab(songs)).total, searches], [0, had]); // nothing is asked twice
+    // stopped, and carried on: what was found stays
+    const more = Array.from({ length: 9 }, (_, i) => ({ id: `m${i}`, title: `Song ${i + 11}`, artist: 'The Band', seconds: 200 }));
+    await lots.grab(more);
+    assert.strictEqual(lots.stop().state, 'stopped');
+    ended = end();
+    await lots.grab(more);
+    j = await ended;
+    assert.strictEqual(j.state, 'done');
+    assert.strictEqual(Object.values((await lots.overview(more)).songs).filter((x) => x === 'new').length, 0);
+    // the site is gone: it gives up, and says so
+    lots.fetch = async () => Promise.reject(new TypeError('fetch failed'));
+    ended = end();
+    await lots.grab([{ id: 'x', title: 'Other', artist: 'The Band', seconds: 200 }]);
+    j = await ended;
+    assert.ok(j.state === 'error' && /later/.test(j.message));
+  }
+
   // ------------------------------------------------------------ downloading --
   for (const ranges of [true, false]) {
     const sent = [];
