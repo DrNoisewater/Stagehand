@@ -9,7 +9,7 @@
  *
  *   show({ near, aim, text, options, mood, size, hold, kind }) · hide()
  *   afterSong(...) (the score card) · news() (once per update) · coachHello(...) (Coach page)
- *   level(): 'key' (when it matters: big moments and clues.js; the rest of the time only his eyes at the foot of the
+ *   level(): 'key' (when it matters: big moments and clues.js; the rest of the time only his grin at the foot of the
  *   menu) | 'often' (always about, as before) | 'never', set in Settings › Look and screen.
  * He never shows while a song plays.
  */
@@ -917,7 +917,7 @@ export function afterSong({ card, acc, prev, notes, weakest, onRepeat, speed = 1
 
 /** Settings › Look and screen: how often he shows. */
 export function settingsSection() {
-  const box = h('div.disp-sec', null, h('h3', { text: 'Encore' }), h('p.disp-sub', { text: 'He turns up for big moments, and opens his eyes in the dark beside something when he has a tip: point at them. Never while you play.' }));
+  const box = h('div.disp-sec', null, h('h3', { text: 'Encore' }), h('p.disp-sub', { text: 'He turns up for big moments, and grins out of the dark beside something when he has a tip: point at him. Never while you play.' }));
   const seg = h('div.disp-seg', { role: 'group', 'aria-label': 'How often Encore shows' });
   const draw = () => {
     seg.innerHTML = '';
@@ -1057,7 +1057,7 @@ function goHome() {
 }
 /** Start him at home (main.js, once the app is up). */
 export function home() {
-  eyesAtHome();
+  grinAtHome();
   if (level() !== 'often') return;
   if (!E) build();
   if (E.dir === 0 && E.p === 0) goHome();
@@ -1078,8 +1078,8 @@ export function moment({ text, acts = ['nod'], options = [], mood = 'calm', hold
   return !!show({ peek: 'corner', size: 0.7, text, acts, options, mood, hold: options.length ? 0 : hold });
 }
 
-/** His eyes at the foot of the menu, when he doesn't live there: click them and he comes out. */
-function eyesAtHome() {
+/** His grin at the foot of the menu, when he doesn't live there: click it and he comes out. */
+function grinAtHome() {
   document.addEventListener('click', (e) => {
     const el = e.target.closest && e.target.closest('.enc-home:not(.gs-enc-home)');
     if (!el || level() !== 'key') return;

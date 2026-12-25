@@ -23,7 +23,7 @@ const STOPS = [
   { go: () => setPage('karaoke'), at: ['.nav-item[data-kind="karaoke"]', '.nav-section[data-page="songs"]'], acts: ['sing'], more: 'Sing and Karaoke', text: '<em>Karaoke</em> and <em>Sing</em>: any microphone, auto-tune, and some very silly voices.' },
   { at: '#btn-settings', acts: ['nod'], more: 'Looks', text: '<em>Settings</em>: your guitar, real amps, a piano keyboard, the Quest headset, the look of the app, and how often I turn up.' },
   { at: '#btn-settings', acts: ['beckon'], text: 'Stuck? <em>Getting started</em> is in <em>Settings › About and help</em>: the basics, and <em>Read more</em> on everything.' },
-  { at: '.enc-home', acts: ['bow'], text: 'And that’s where I live. See <em>two eyes</em> in the dark? Point at them. I only look when I know something. Enjoy the show.' },
+  { at: '.enc-home', acts: ['bow'], text: 'And that’s where I live. See <em>my grin</em> in the dark? Point at it. I only turn up when I know something. Enjoy the show.' },
 ];
 
 let T = null; // { i, ring, raf }

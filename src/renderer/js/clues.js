@@ -1,6 +1,6 @@
 /**
  * Clues: how Encore helps without always being there. Stagehand is an old house and he knows it well. When he has
- * noticed something worth saying, his eyes open in the dark beside the very thing it's about, and nothing else
+ * noticed something worth saying, he grins out of the dark beside the very thing it's about, and nothing else
  * happens: point at them and he steps out and tells you, look away and they close again.
  *
  * What he notices (each one is told once; closed on you twice, never again):
@@ -16,6 +16,7 @@ import { engine } from './stage.js';
 import { state, on, setPage } from './store.js';
 import { keysFor } from './shortcuts.js';
 import { show as encore, level, busy } from './encore.js';
+import { PEEK } from './peek.js';
 import { mayTell, stuckAt } from './cluerules.js';
 
 const KEY = 'stagehand.clues';
@@ -68,14 +69,14 @@ function close(told) {
 }
 
 function open(clue, near) {
-  const el = h('button.clue', { type: 'button', 'aria-label': 'Encore has a tip', title: '', html: '<span class="clue-eyes"><i></i><i></i></span>' });
+  const el = h('button.clue', { type: 'button', 'aria-label': 'Encore has a tip', title: '', html: PEEK });
   document.body.append(el);
   const place = () => {
     const r = near.getBoundingClientRect();
     if (!r.width) return close(false);
     // tucked under its lower right corner, never off the screen
-    el.style.left = `${Math.max(6, Math.min(innerWidth - 78, r.right - 30))}px`;
-    el.style.top = `${Math.max(6, Math.min(innerHeight - 50, r.bottom - 8))}px`;
+    el.style.left = `${Math.max(6, Math.min(innerWidth - 154, r.right - 60))}px`;
+    el.style.top = `${Math.max(6, Math.min(innerHeight - 122, r.bottom - 12))}px`;
   };
   place();
   requestAnimationFrame(() => el.classList.add('open'));

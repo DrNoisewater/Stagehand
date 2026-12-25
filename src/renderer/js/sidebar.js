@@ -1,4 +1,5 @@
 import { decorativeImage } from './menu-art.js';
+import { PEEK } from './peek.js';
 import './jam.js';
 /**
  * Left menu (Stagehand 3): in groups. Play (Songs with its lists, setlists, tunings and artists,
@@ -316,7 +317,7 @@ function build(root) {
 
   root.append(top);
   // 4.37: Encore's home (encore.js puts him here)
-  root.append(h('div.enc-home', { 'aria-hidden': 'true' }));
+  root.append(h('div.enc-home', { 'aria-hidden': 'true', html: PEEK }));
   root.append(h('div.roadshow-sticker', { 'aria-hidden': 'true' },
     decorativeImage(`sidebar-${state.page}`, 'roadshow-side-art'),
     h('span', { text: tagline(page, songs) })));

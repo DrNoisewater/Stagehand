@@ -53,25 +53,32 @@
 @media (min-height: 760px) {
   .enc-home { position: sticky; bottom: -20px; z-index: 2; margin-inline: -8px; background: linear-gradient(180deg, transparent, var(--house, #0d0c0b) 38%); }
 }
-/* when it matters (not always about): only his eyes in the dark, and the list has the room */
-html[data-encore='key'] .enc-home:not(.gs-enc-home) { position: relative; bottom: auto; height: 46px; background: none; pointer-events: auto; cursor: pointer; }
+/* Encore in the dark, from his own drawing: his eye, his grin and the moon in his ear lit, his mane only just there.
+   --k is his size (1 = as drawn); the window looks at 340 x 270 of him. */
+.peek { position: relative; display: block; width: calc(340px * var(--k)); height: calc(270px * var(--k)); pointer-events: none; }
+.peek i { position: absolute; inset: 0; background-repeat: no-repeat; background-size: calc(967px * var(--k)) auto; background-position: calc(-372px * var(--k)) calc(-70px * var(--k)); }
+.peek-head { background-image: url('../art/encore/face.webp'), url('../art/encore/hair.webp'); filter: brightness(.5); transition: filter .4s ease, opacity .6s ease;
+  -webkit-mask-image: radial-gradient(ellipse 54% 56% at 46% 46%, #000 45%, transparent); mask-image: radial-gradient(ellipse 54% 56% at 46% 46%, #000 45%, transparent); }
+.peek-lit { background-image: url('../art/encore/eyes.webp'); filter: drop-shadow(0 0 2px #ffb547) drop-shadow(0 0 7px #ff8a2a); }
+.peek b { position: absolute; left: calc(154px * var(--k)); top: calc(119px * var(--k)); width: calc(22px * var(--k)); height: calc(22px * var(--k)); border-radius: 50%; background: #120c07; transform: scaleY(0); transform-origin: 50% 0; animation: enc-blink 5s infinite; }
+@keyframes enc-blink { 0%, 94%, 100% { transform: scaleY(0); } 96%, 97.5% { transform: scaleY(1); } }
+
+/* when it matters (not always about): only this much of him at the foot of the menu, and the list has the room */
+.enc-home .peek { display: none; }
+html[data-encore='key'] .enc-home:not(.gs-enc-home) { position: relative; bottom: auto; height: 72px; background: none; pointer-events: auto; cursor: pointer; }
+html[data-encore='key'] .enc-home:not(.gs-enc-home) .peek { --k: .27; display: block; margin: 0 auto; opacity: .75; transition: opacity .3s ease; }
+html[data-encore='key'] .enc-home:not(.gs-enc-home):hover .peek { opacity: 1; }
+.enc-home:hover .peek-head, .clue:hover .peek-head { filter: brightness(1); }
 html[data-encore='never'] .enc-home:not(.gs-enc-home) { height: 0; }
-html[data-encore='key'] .enc-home:not(.gs-enc-home)::before, html[data-encore='key'] .enc-home:not(.gs-enc-home)::after, .clue-eyes i {
-  content: ''; position: absolute; width: 13px; height: 7px; border-radius: 80% 12% 70% 40%; background: radial-gradient(circle at 60% 55%, #1a0d02 0 1.6px, #ffcf5a 2.2px, #ff8a1c); box-shadow: 0 0 9px #ff9a2acc; animation: enc-blink 7s infinite;
-}
-html[data-encore='key'] .enc-home:not(.gs-enc-home)::before { left: calc(50% - 17px); top: 20px; opacity: .55; }
-html[data-encore='key'] .enc-home:not(.gs-enc-home)::after { left: calc(50% + 4px); top: 20px; opacity: .55; transform: scaleX(-1); }
-html[data-encore='key'] .enc-home:not(.gs-enc-home):hover::before, html[data-encore='key'] .enc-home:not(.gs-enc-home):hover::after { opacity: 1; }
-@keyframes enc-blink { 0%, 94%, 100% { clip-path: inset(-12px); } 97% { clip-path: inset(3px -12px); } }
-/* a clue (clues.js): his eyes open in a wisp of dark beside what it's about */
-.clue { position: fixed; z-index: 298; width: 72px; height: 44px; padding: 0; border: 0; cursor: pointer; opacity: 0; transform: scale(.7); transition: opacity .5s ease, transform .5s ease;
-  background: radial-gradient(closest-side, #050302 45%, #050302cc 65%, #0503020d 95%, transparent); }
+/* a clue (clues.js): he grins out of a wisp of dark beside what it's about; the grin first, then the mane */
+.clue { position: fixed; z-index: 298; width: 150px; height: 118px; padding: 0; border: 0; display: grid; place-items: center; cursor: pointer; opacity: 0; transform: scale(.8); transition: opacity .5s ease, transform .5s ease;
+  background: radial-gradient(closest-side, #050302 50%, #050302d9 70%, #05030233 90%, transparent); }
+.clue .peek { --k: .36; }
+.clue .peek-head { opacity: 0; transition-delay: 0s, .45s; }
 .clue.open { opacity: 1; transform: none; }
-.clue-eyes { position: absolute; left: 50%; top: 50%; }
-.clue-eyes i { left: -19px; top: -5px; width: 16px; height: 9px; box-shadow: 0 0 12px #ff9a2a; animation: enc-blink 3.2s infinite; }
-.clue-eyes i + i { left: 3px; transform: scaleX(-1); }
+.clue.open .peek-head { opacity: 1; }
 .clue:focus-visible { outline: 2px solid #ffd497; }
-@media (prefers-reduced-motion: reduce) { .clue { transition: none; } .clue-eyes i, .enc-home::before, .enc-home::after { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .clue, .peek-head { transition: none; } .peek b { animation: none; } }
 html[data-decoration='reduced'] .enc-home:not(.gs-enc-home) { height: 0 !important; overflow: hidden; }
 /* in Getting started: his place in the side column, and what he says at the top of each page */
 .enc-home.gs-enc-home { position: static; height: 170px; margin: 12px -4px 0; background: none; }
