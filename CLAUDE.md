@@ -4,7 +4,12 @@ Windows desktop app (Electron 44) for Rocksmith 2014 `.psarc` songs: library, pl
 
 ## Stagehand's style (the user, 2026-12-25; what "Stagehand's style" means from now on)
 
-Build on the look that's there, but Stagehand has its own personality: it's not just another app. It's the best place to play music, learn and practise new instruments, jam, and most of all enjoy what music is and how it makes you feel. Influences: Guitar Hero, Rock Band, Tenacious D, This Is Spinal Tap; a satire of rock and of music, made by people who love it. The aim: more people playing more music, with reasons to keep playing and learning. **Music is king.** Example words in the app (previews, demos) are real lines in this voice or the last song played, never filler.
+**Music is king.** Stagehand is the best place to play music, learn and practise new instruments, jam, and most of all enjoy what music is and how it makes you feel. It has its own personality; it's never just another app. The aim: more people playing more music, with reasons to keep playing and learning.
+
+- **Keep it, and make it better.** Start from the look that's there (dark stage, brass and gold, torn paper, heavy type, the hand-drawn characters) and improve on it with every change. Don't replace it, and don't leave it as it was if it can be better.
+- **Modern feel.** The character is old rock theatre; the way it works is today's: clean layouts, room to breathe, few words, sharp type, smooth quick movement, one clear thing to press. The worn textures are the seasoning, never in the way of reading or finding something.
+- **Humour with love.** A satire of rock and of music, made by people who love it. Influences: Guitar Hero, Rock Band, Tenacious D, This Is Spinal Tap. Jokes are short and dry, never at the player's expense, and for every instrument and kind of music, not only guitar.
+- **Real words.** Example text in the app (previews, demos) is a line in this voice or the last song played, never filler.
 
 ## Keep usage low (the user's top priority, 2026-11-29)
 
