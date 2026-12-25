@@ -103,6 +103,7 @@ test('the headset hears the parts, picks one, starts over and changes the speed'
   q.send({ type: 'speed', to: 9 });
   q.send({ type: 'speed', to: 'fast' });
   q.send({ type: 'pause' });
+  q.send({ type: 'pause', auto: true });
   q.send({ type: 'play' });
   q.send({ type: 'seek', t: 30 });
   await wait(200);
@@ -112,6 +113,7 @@ test('the headset hears the parts, picks one, starts over and changes the speed'
     { type: 'speed', to: 0.7 },
     { type: 'speed', to: 1.5 },
     { type: 'pause' },
+    { type: 'pause', auto: true },
     { type: 'play' },
     { type: 'seek', t: 30 },
   ], 'an unknown part and a speed that is not a number are ignored; too fast is held at 150%');

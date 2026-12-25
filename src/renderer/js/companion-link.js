@@ -384,8 +384,17 @@ function playWhenReady() {
   step();
 }
 
+// 4.66.1 (the user: “the song paused… I'm not even using the Quest”): a headset stops the song by itself (off your head,
+// asleep, its own menu up) only while you play from it: the last thing you pressed was in there, not on this computer
+const PRESSED = new Set(['play', 'pause', 'toggle', 'pick', 'mode', 'seek', 'speed', 'part']);
+let inHeadset = false;
+for (const kind of ['pointerdown', 'keydown']) window.addEventListener(kind, (e) => e.isTrusted && (inHeadset = false), true);
+
 async function command(c) {
   if (!c || !c.type) return;
+  if (c.type === 'pause' && (c.gone || c.auto)) {
+    if (!inHeadset) return;
+  } else if (PRESSED.has(c.type)) inHeadset = true;
   if (c.type === 'drum-hit') return drumHit(c);
   if (c.type === 'drum-set') return void (HW() && HW().drumkit && HW().drumkit() && HW().drumkit().setPref(c.k, c.v));
   const engine = stage.engine;
