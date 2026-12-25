@@ -533,8 +533,8 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
     drum.n = cym.n = 0;
     for (const s of sets) s.n = 0;
     const bt = beatOf(t);
-    // easy reading: always the same number of beats in view, however fast the song goes
-    const zs = read ? L.len / (((timeOf(bt + 6) - timeOf(bt - 2)) / 8) * 5 || 2.5) : L.len / 2.2;
+    // one steady speed, never tied to the beat (a wobble in the tempo pulled the whole road along: see drumroad.js)
+    const zs = L.len / 2.4;
     const until = t + L.len / zs;
     const joined = wall - lastHit < ALONE * 1000;
     const laneW = L.lane;

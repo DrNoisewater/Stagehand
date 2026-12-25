@@ -775,6 +775,10 @@ function setPlayIcon() {
   emit('playing');
 }
 
+engine.addEventListener('stopped', (e) => {
+  const { at, by } = e.detail;
+  if (api.app && api.app.note) Promise.resolve(api.app.note(`Song stopped at ${at.toFixed(1)} s by ${by.join(' < ')}`)).catch(() => {});
+});
 engine.addEventListener('state', () => {
   setPlayIcon();
   requestDraw();
@@ -807,8 +811,13 @@ function setPhase(phase) {
 }
 
 export function loadInfo() {
-  return { phase: S.phase || (S.song ? 'ready' : 'none'), song: S.song, error: S.error, code: S.errorCode || null, note: S.loadNote || '', prev: S.prevSong, waitId: S.waitPlay, waiting: S.waitPlay ? S.waitStatus || S.status || { state: 'queued' } : null };
+  return { phase: S.phase || (S.song ? 'ready' : 'none'), song: S.song, error: S.error, code: S.errorCode || null, note: S.loadNote || '', prev: S.prevSong, waitId: S.waitPlay, waiting: S.waitPlay ? S.waitStatus || S.status || { state: 'queued' } : null, split: !!S.splitting, deciding: !!S.deciding, coming: !S.waitPlay && S.status && /^(queued|running)$/.test(S.status.state) ? S.status : null };
 }
+
+// The song starts by itself: unless something it needs is still being made ready (its drum part), which then starts it.
+// It used to play for a moment and stop again.
+let gate = null;
+const start = () => (gate && gate() ? undefined : engine.play());
 
 // 4.11: finding a song's audio in Rocksmith's folder can take a moment the first time: say so
 try {
@@ -849,6 +858,7 @@ export function playNow() {
 export async function load(song, { autoplay = true, at = 0, loop = null, quiet = false } = {}) {
   const token = ++S.token;
   S.borrowed = false;
+  S.splitting = S.deciding = S.askedSplit = false;
   // the old song leaves the player now: it can't keep playing under the new title
   engine.unloadAll();
   stopWaiting();
@@ -928,6 +938,7 @@ export async function load(song, { autoplay = true, at = 0, loop = null, quiet =
     S.mixPeaks = data.peaks;
     refreshLane(mix);
     playBtn.disabled = false;
+    S.deciding = !!autoplay; // (whether it's split first is asked next)
     setPhase('ready');
     emit('stage-loaded');
     if (autoplay) {
@@ -935,8 +946,12 @@ export async function load(song, { autoplay = true, at = 0, loop = null, quiet =
       const wait = await stemsFirst(song, token);
       // (an older song still finishing up must never press play on the new one)
       if (token !== S.token) return;
+      S.deciding = false;
       if (wait) startWaiting(token);
-      else await engine.play();
+      else {
+        emit('stage-phase');
+        await start();
+      }
     }
     if (!quiet)
       api.songs
@@ -1046,11 +1061,12 @@ async function loadStems(token, { switchMode = true } = {}) {
     requestDraw();
     if (S.waitPlay === token) {
       stopWaiting();
-      await engine.play();
+      await start();
     }
     return;
   }
   if (st.state === 'none' && !noStems(song) && state.settings && state.settings.stems.auto && (await actions.engineReady())) {
+    if (token === S.token) S.askedSplit = true;
     await actions.requestStems([song.id]);
     await api.stems.prioritize(song.id).catch(() => {});
     S.status = state.stems.get(song.id) || st;
@@ -1238,6 +1254,7 @@ async function stemsFirst(song, token) {
   }
   if (st.state === 'ready') return (S.waitStatus = st), true;
   if (st.state === 'none' && state.engine && state.engine.installed && (await actions.engineReady())) {
+    if (token === S.token) S.askedSplit = true;
     await actions.requestStems([song.id]);
     await api.stems.prioritize(song.id, { now: true }).catch(() => {});
     const st2 = state.stems.get(song.id);
@@ -1249,12 +1266,65 @@ async function stemsFirst(song, token) {
   return false; // nothing to wait for (no stem engine yet): play the full mix
 }
 
+/**
+ * An instrument's part is written from the split song (drums always, piano when it can). One order for all of them:
+ * is this song split? If not, split it now, ahead of everything else; the part is written as soon as it's in.
+ * It asks once per song (a split you stopped stays stopped) unless again: you've just picked the instrument, or pressed
+ * Try again. must: it can't do without, so then the splitter is offered too when it isn't there yet.
+ * → 'ready'; 'coming' (loadInfo() has how far: waiting or coming); 'engine', 'stopped', 'failed', 'no': it won't be; 'gone'
+ */
+export async function needStems({ again = false, must = false } = {}) {
+  const song = S.song;
+  const token = S.token;
+  if (!song || noStems(song)) return 'no';
+  const look = () => api.stems.status(song.id).catch(() => ({ state: 'none' }));
+  let st = await look();
+  if (token !== S.token) return 'gone';
+  if (st.state === 'ready') return 'ready';
+  // a song that's opening decides this itself first (stemsFirst)
+  while (token === S.token && (S.phase === 'loading' || (S.phase === 'ready' && S.deciding))) await new Promise((r) => setTimeout(r, 60));
+  if (token !== S.token) return 'gone';
+  st = await look();
+  if (token !== S.token) return 'gone';
+  if (st.state === 'ready') return 'ready';
+  if (S.phase !== 'ready') return 'no';
+  if (st.state !== 'queued' && st.state !== 'running') {
+    if (S.askedSplit && !again) return st.state === 'error' ? 'failed' : 'stopped';
+    if (!(await actions.engineReady())) {
+      if (must && again) actions.requestStems([song.id]); // (it asks to set the splitter up, then splits this song)
+      if (token === S.token) S.askedSplit = true;
+      return 'engine';
+    }
+    if (token !== S.token) return 'gone';
+    S.askedSplit = true;
+    await actions.requestStems([song.id]);
+    st = await look();
+    if (token !== S.token) return 'gone';
+    if (st.state === 'ready') return 'ready';
+    if (st.state !== 'queued' && st.state !== 'running') return 'no';
+  }
+  await api.stems.prioritize(song.id, { now: true }).catch(() => {});
+  if (token !== S.token) return 'gone';
+  if (!S.status || S.status.state !== 'ready') S.status = st; // (it can't have finished meanwhile, but if it did, that stands)
+  renderStemsCall();
+  return 'coming';
+}
+
 // 4.4: the song waits for its stems however long they take (the user wants the stems
 // from the first note). It used to give up after 15 s and start with the full mix.
 // "Play now with the full mix" still starts it at once, and a split that fails or is
 // cancelled starts it with the full mix.
 function startWaiting(token) {
   S.waitPlay = token;
+  S.splitting = (S.waitStatus || S.status || {}).state !== 'ready';
+  // (they should be there in a moment. If not, the card comes after all, with its Play now)
+  if (!S.splitting)
+    setTimeout(() => {
+      if (S.waitPlay !== token) return;
+      S.splitting = true;
+      renderWaiting(S.waitStatus || S.status);
+      emit('stage-phase');
+    }, 8000);
   renderWaiting(S.waitStatus || S.status);
   // after 4.26.0: the Unmixer card (the user's animation) instead of the plain card and its sticker;
   // the plain card stays until the animation has loaded, and if it can't load
@@ -1292,6 +1362,8 @@ let waitCard = null;
 function renderWaiting(st) {
   if (!S.waitPlay) return;
   st = st || { state: 'queued' };
+  // split before: its stems are only being opened, a moment's work. The splitter's card is for splitting
+  if (!S.splitting) return void (waitBox.hidden = true);
   if (waitCard && waitCard.jobKey !== S.waitPlay) {
     waitCard.destroy();
     waitCard = null;
@@ -1445,11 +1517,12 @@ on('stems-update', (u) => {
   // first 0% while the split went on)
   if (S.waitPlay) S.waitStatus = u;
   if (S.waitPlay) {
+    if (u.state === 'running' || u.state === 'queued') S.splitting = true;
     if (u.state === 'running' || u.state === 'queued' || u.state === 'ready') renderWaiting(u);
     else {
       // split failed or was cancelled: play the full mix
       stopWaiting();
-      engine.play();
+      start();
     }
   }
   // (load() may already be loading them: don't load twice)
@@ -1597,6 +1670,8 @@ function makeHighway() {
       backToPrevious: () => backToPrevious(),
       findGameThenRetry: () => findGameThenRetry(),
       playNow: () => playNow(),
+      setGate: (g) => (gate = g),
+      needStems: (o) => needStems(o),
       requestStems: () => S.song && actions.requestStems([S.song.id]).then(() => api.stems.prioritize(S.song.id).catch(() => {})),
       borrowPlayer: () => borrowPlayer(),
       giveBack: (snap) => giveBack(snap),

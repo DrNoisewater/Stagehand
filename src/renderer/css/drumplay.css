@@ -1,5 +1,7 @@
 /* 4.65: drums on the highway (js/drumplay.js): the card while the part is read. The road itself is drawn. */
 .dp-wait .hw-st-box { gap: 10px; min-width: min(420px, 86vw); }
+/* one box at a time: while the drums are read, the song’s own “Opening” steps back */
+.highway:has(.dp-wait:not([hidden]):not(.bad)) .hw-status:not(.dp-wait) { display: none; }
 .dp-kit { display: flex; align-items: flex-end; gap: 8px; height: 40px; margin-bottom: 4px; }
 .dp-kit i { width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 50% 35%, #fff9 0 12%, var(--c) 46%); box-shadow: 0 0 14px -2px var(--c); animation: dp-hit 1.6s calc(var(--i) * 0.2s) infinite; }
 .dp-kit i:last-child { width: 40px; border-radius: 8px; }

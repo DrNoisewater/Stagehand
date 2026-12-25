@@ -4,6 +4,18 @@ Everything that used to be in HANDOFF.md below its two newest releases, newest f
 **Search this file for what you need (e.g. "4.19" or a file name); never read it whole: it is very long.**
 The older reference parts near the bottom (Layout, Testing, Packaging from 1.x–3.x) are out of date; CLAUDE.md and the code win.
 
+# 4.64.0 — An app for the Quest 3 (2026-12-23; not tried on a headset)
+
+**Asked:** an app to sideload, to stop walking to the computer: it should work whenever Stagehand is open, say “open Stagehand on your computer” when it isn't, and connect by itself. Wirelessly (they don't keep the Quest plugged in).
+**Changed:**
+- **The app** (`quest/`): our same VR code, run without a browser by webxr-to-native (MIT, one pinned commit). `quest.js` starts it; `findpc.js` finds the PC (the cable, where it was last, then the home network); `link.js` is the link, now shared with the browser page; `handshake.js` proves both sides without sending the key. Card `pc`/`code` in `menu.js`, `waitNow` in `vr.js`.
+- **Always up to date:** the PC sends the app its newer VR code over Wi-Fi, signed (`vrcode.js`, `_sendCode`); `quest/www/boot.js` keeps it and goes back to its own copy if one doesn't start. So the app is only put on again when `quest/` itself changes.
+- **Settings › Quest headset › Put it on my Quest** (`questapp.js`): gets Google's adb and the app, waits for the headset on the cable, puts it on, opens it; the first one in by cable needs no code. Cleans up after itself.
+- **No worklets in the app**, so the song in the headset's speakers is laid out 0.1 s ahead (`Ahead` in `headaudio.js`) and sent that much sooner (`early`).
+- **GitHub builds it** (`quest/build.sh`, `quest.yml`) and adds `Stagehand-Quest.apk` to each release about 15 min after it's out. Signed with a key made for that build: putting a newer one on takes the old one off first, and the piano's place with it.
+**Checked:** `test/companion-app.test.mjs`, `test/questapp.test.mjs`; `test/e2e/quest-app.js` (the app in a pretend Quest: closed, opened, code, song, closed mid-song, opened again), `companion-back.js`, `companion-grab.js`. **Never run:** the build itself, and the app on a real Quest.
+**Ask the user:** does it open and stay smooth; do hands and passthrough work; how is the sound in the headset; is the lettering right.
+
 # 4.63.1 — VR piano: it lets you play, nearly flat notes, a tool bar at your waist; sheet music never waits (2026-12-23; not tried)
 
 **Asked:** do the 600 pieces need splitting; the headset asks every few seconds whether the keys are off (“NO, let me play!”); the notes lower, almost flat, as PianoVision has them, and slower; Pause didn't respond; a tool bar at the waist by the piano to move things quickly, and a button to recalibrate.

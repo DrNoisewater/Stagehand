@@ -20,6 +20,7 @@ const EVENTS = new Set(['nav:back', 'win:state', 'display:changed', 'audio:searc
   'singer:progress',
   'pianocover:progress',
   'drumparts:update',
+  'drumcharts:update',
   'tools:progress',
   'edit:progress',
   'engine:changed',
@@ -48,6 +49,7 @@ contextBridge.exposeInMainWorld('stagehand', {
   app: {
     info: () => call('app:info'),
     log: () => call('app:log'),
+    note: (text) => call('app:note', text),
     fullscreen: (on) => call('win:fullscreen', on),
     minimize: () => call('win:minimize'),
     maximize: () => call('win:maximize'),
@@ -257,7 +259,13 @@ contextBridge.exposeInMainWorld('stagehand', {
     get: (songId, kind) => call('pianoparts:get', songId, kind),
     put: (songId, kind, rev, value) => call('pianoparts:put', songId, kind, rev, value),
   },
+  drumcharts: {
+    overview: () => call('drumcharts:overview'),
+    grab: (songIds) => call('drumcharts:grab', songIds),
+    stop: () => call('drumcharts:stop'),
+  },
   drumparts: {
+    chart: (songId) => call('drumparts:chart', songId),
     write: (songId, sound) => call('drumparts:write', songId, sound),
     status: (songId) => call('drumparts:status', songId),
     cancel: (songId) => call('drumparts:cancel', songId),

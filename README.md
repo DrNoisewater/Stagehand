@@ -119,13 +119,14 @@ Play along in a Meta Quest headset: the highway in front of you and the venue al
 
 ### 🥁 Drums
 
-Press the drum icon on any song: Stagehand listens to its drums, writes the part and rolls it down the highway, with real drums and cymbals coming at you.
+Press the drum icon on any song: Stagehand finds a chart a player made for it, or listens to its drums and writes the part itself, and rolls it down the highway, with real drums and cymbals coming at you.
 - **Play on anything:** an electronic kit by USB, a game kit, or your computer’s keys (A S D J K L ; and Space for the kick).
 - **Join in when you like:** the song’s drummer plays until your first hit, then steps aside for you.
 - **Learn it:** four levels, hands only or kick only, slow it down, and *Practise the hard part* goes round the two hardest bars, a little faster each time.
 - **Easy to read:** it counts along, says when the groove stays the same or changes, and warns you of fills.
 - **Made for a real kit:** plug in an electronic kit by USB, or a Rock Band or Guitar Hero drum set. Kick twice to start a song, so your sticks stay in your hands.
-- **Every song you have:** the drum part is made from the song itself, like the piano’s. If players have made a chart for it online, you can pick that instead in the drums menu.
+- **Every song you have:** if a player has made a drum chart that fits your recording, that’s the one you get, in seconds. If not, the part is made from the song itself, like the piano’s. You can switch between the two in the drums menu.
+- **Get drum charts all at once:** on the Drums page, for everything you have, some bands or a batch. They stay on your PC for good.
 - **In the Quest headset:** tap each of your real drums once, and the notes land right on them. No kit? Play air drums, with your controllers as sticks and a trigger as the kick.
 - **The Drums page:** set up your kit, play freely, and record your own beats.
 
@@ -220,6 +221,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 
 ## What's new
 
+- **4.65.1:** Drums, much better: a chart made by a player comes first, is checked against your song and kept for good. **Get drum charts** on the Drums page fetches them for everything you have, some bands or a batch. The drum highway holds one steady speed at the guitar’s angle, hits land harder, and nothing pauses your song by itself.
 - **4.65.0:** New: **drums**! Press the drum icon on any song: its drum part is written from the recording and played on the highway, on an electronic kit or your computer’s keys, with levels, slow practice and scoring. A Drums page to set up your kit, play freely and record beats. New: Wind instruments, with an ocarina to start. For a 12-hole ocarina and any microphone: see your hands on it as you play, learn 19 Zelda songs note by note (it waits for you), then play them in time for stars. Play a song from memory and Stagehand knows which one it is. Your own tunes too, from any MIDI or MusicXML file Fixed: a Quest headset lying on your desk no longer pauses your song when it wakes up and goes back to sleep.
 - **4.64.0:** An app for the Quest 3. Settings › Quest headset puts it on by USB cable, once; from then on it opens straight into VR and finds Stagehand on your PC by itself, over Wi-Fi. If Stagehand isn’t open, it says so and connects the moment it is.
 - **4.63.1:** At the piano in the Quest headset, nothing stops your song to ask about your keys any more. The notes lie nearly flat and come slower (you can change both), and a tool bar at your waist has Pause, small steps to move the piano, and Recalibrate. Piano louder and Song louder are one press, in the headset and in the Mixer, and Match lines the notes up with speakers that play late. Sheet music starts straight away: it never waits for stems.

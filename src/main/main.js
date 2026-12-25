@@ -8,7 +8,7 @@ const { pathToFileURL } = require('url');
 
 const { Psarc, safeEdit, restoreBackup } = require('./core/psarc');
 const rocksmith = require('./core/rocksmith');
-const { dirSize } = require('./core/files');
+const { dirSize, readWavSound } = require('./core/files');
 const { Settings } = require('./services/settings');
 const { Library, norm } = require('./services/library');
 const { Dupes, findDuplicates } = require('./services/dupes');
@@ -162,9 +162,13 @@ function makeDirs() {
     takes: path.join(roaming, 'Takes'),
     parts: path.join(roaming, 'Parts'),
     pieces: path.join(roaming, 'Sheet music'),
+    drumCharts: path.join(roaming, 'Drum charts'), // found online once, kept for good (the site may be gone one day)
     captures: path.join(roaming, 'Captures'),
   };
 }
+
+/** What a song is looked up by (always the same, so what was found once is found again). */
+const chartSong = (s) => ({ id: s.id, title: s.title, artist: s.artist, seconds: s.duration || 0 });
 
 function send(channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
@@ -926,6 +930,7 @@ function registerIpc() {
   });
   handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, packaged: app.isPackaged, dirs: D, models: MODELS }));
   handle('app:log', () => logLines.slice(-200));
+  handle('app:note', (text) => log(String(text).slice(0, 400)));
   handle('win:fullscreen', (on) => {
     if (win && !win.isDestroyed()) win.setFullScreen(!!on);
     return !!(win && win.isFullScreen());
@@ -1138,15 +1143,38 @@ function registerIpc() {
   handle('pianoparts:put', (songId, kind, rev, value) => savedParts.put(String(songId), String(kind), rev, value));
   handle('pianocover:make', (songId, beats, opts) => pianoCover.cover(songId, beats, opts || {}, (value) => send('pianocover:progress', { songId, value })));
   // a song's drum part, read off its drums stem (drumparts.js); kept with the piano parts
-  // 4.65: ...and a chart someone made for it, looked up while it's read and laid onto the recording (drumcharts.js, core/drumfit.js)
+  // A chart a player made for it comes first (drumcharts.js, core/drumlay.js): ready in seconds, nothing split or read.
+  // Only a song without one is read; a chart that fits only in places is then laid onto what was read (core/drumfit.js)
+  handle('drumparts:chart', async (songId) => {
+    const s = library.get(String(songId));
+    if (!s) return { part: null, sure: true };
+    const sound = async () => {
+      const info = await withFileRead(s.path, () => audio.prepare(s));
+      return readWavSound(audio.wavPath(info.key));
+    };
+    const job = drumCharts.write(chartSong(s), sound).catch((err) => (log(`Drum chart: ${err.message}`), { part: null, sure: false }));
+    return Promise.race([job, new Promise((go) => setTimeout(go, 15000, { part: null, sure: false }))]); // (a slow site never holds the song up)
+  });
   handle('drumparts:write', async (songId, sound) => {
     const s = library.get(String(songId));
     const seconds = sound && sound.rate ? (sound.pcm.byteLength || 0) / 4 / sound.rate : (s && s.duration) || 0;
-    const charts = s && sound && sound.online !== false ? drumCharts.open({ title: s.title, artist: s.artist, seconds }).catch(() => []) : Promise.resolve([]);
+    // the charts that couldn't be told to fit on the whole song get a second try on its drums alone, before anything is read
+    const online = !!(s && sound && sound.online !== false);
+    if (online) {
+      const pcm = new Int16Array(sound.pcm instanceof ArrayBuffer ? sound.pcm : new Uint8Array(sound.pcm).slice().buffer);
+      const look = drumCharts.write(chartSong(s), async () => ({ pcm, rate: sound.rate })).catch(() => null);
+      const got = await Promise.race([look, new Promise((go) => setTimeout(go, 15000, null))]);
+      if (got && got.part) return got.part;
+    }
+    const charts = online ? drumCharts.open(chartSong(s)).catch(() => []) : Promise.resolve([]);
     const part = await drumParts.write(String(songId), sound || {});
     const found = await Promise.race([charts, new Promise((go) => setTimeout(go, 20000, []))]); // (a slow site never holds the song up)
     return DrumCharts.lay(part, found);
   });
+  // all of them at once, from the Drums page (the user picks which songs)
+  handle('drumcharts:overview', () => drumCharts.overview(Object.values(library.data.songs).map(chartSong)));
+  handle('drumcharts:grab', (songIds) => drumCharts.grab((Array.isArray(songIds) ? songIds : []).map((id) => library.get(String(id))).filter(Boolean).map(chartSong)));
+  handle('drumcharts:stop', () => drumCharts.stop());
   handle('drumparts:status', (songId) => drumParts.status(String(songId)));
   handle('drumparts:cancel', (songId) => drumParts.cancel(String(songId)));
   handle('singer:status', () => tools.singerStatus());
@@ -1609,8 +1637,9 @@ app.whenReady().then(async () => {
       setTimeout(() => finder.index().catch((err) => log(`Audio search: ${err.message}`)), 3000);
     }
   });
-  drumCharts = new DrumCharts({ dir: path.join(D.drumWork, 'charts'), log });
+  drumCharts = new DrumCharts({ dir: D.drumCharts, log });
   drumParts.on('update', (p) => send('drumparts:update', p));
+  drumCharts.on('update', (job) => send('drumcharts:update', job));
   stems.on('update', (p) => send('stems:update', p));
   stems.on('done', (p) => send('stems:done', p));
   stems.on('upgrade', (p) => send('stems:upgrade', p));

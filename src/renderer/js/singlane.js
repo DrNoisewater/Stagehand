@@ -659,6 +659,7 @@ export function createSing({ root, stage, onKaraoke, onLeave, onVocals, onChange
     const actions = await import('./actions.js');
     if (S.song !== song || !live()) return;
     await actions.requestStems([song.id]).catch(() => {});
+    await Promise.resolve(api.stems.prioritize(song.id, { now: true })).catch(() => {}); // (ahead of songs split in the background, as for the drums and the piano)
     if (S.song !== song || !live()) return;
     S.split = splitPhase();
     paintBadge();

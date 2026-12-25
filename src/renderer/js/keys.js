@@ -236,6 +236,7 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
     hold: false, // the song waits for the part
     held: false, // ...and this paused it, so this starts it again
     job: null, // the part being written { id, song, ctl }: one at a time
+    noSplit: null, // the song you chose to play without waiting for its stems
     stemsFirst: false, // the part waits for the song's stems, then it's written from them
     peek: false, // looking for a saved part: a moment, so no card
     finished: false, // just written, and nothing has started the song: the card says so, with Play lit
@@ -524,6 +525,7 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
     S.split = null;
     S.failed = '';
     if (split) {
+      S.noSplit = S.song && S.song.id;
       S.hold = S.held = false;
       stage.playNow();
       if (S.stemsFirst) prepare({ why: S.why });
@@ -761,6 +763,14 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
       S.hold = true;
       const info = stage.loadInfo ? stage.loadInfo() : {};
       if (!S.split && info.waiting && info.song && info.song.id === song.id) S.split = info.waiting;
+      // not split yet: that comes first, by itself, and the part is written from it (unless you said to go without)
+      if (!S.split && stage.needStems && S.noSplit !== song.id) {
+        paintWait();
+        const need = await stage.needStems();
+        if (token !== S.token) return;
+        const at = need === 'coming' ? stage.loadInfo() : null;
+        if (at && !S.split) S.split = at.waiting || at.coming || null;
+      }
       if (S.split && S.split.state !== 'ready') {
         // the stems are coming: written once, from them (split())
         S.stemsFirst = true;
