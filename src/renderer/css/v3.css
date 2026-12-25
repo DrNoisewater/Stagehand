@@ -751,7 +751,7 @@ body.hw-showing.hw-showing .stem-wait { display: none; }
 .hw-sync-eyebrow { font: 700 11px var(--font); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 4px; }
 /* The timing check is a song on the highway: only what it needs shows, and a bar says what to do */
 .highway.hw-training .hw-views, .highway.hw-training .hw-parts, .highway.hw-training .hw-transport,
-.highway.hw-training .hw-sections, .highway.hw-training .hw-dock, .highway.hw-training .hw-tools-btn, .highway.hw-training .hw-set-btn,
+.highway.hw-training .hw-sections, .highway.hw-training .hw-dock, .highway.hw-training .hw-ghost, .highway.hw-training .hw-set-btn,
 .highway.hw-training .hw-tool-live, .highway.hw-training .hw-card, .highway.hw-training .hw-rep-bar, .highway.hw-training .hw-speed-chip { display: none !important; }
 .hw-trainbar { position: absolute; left: 50%; top: 74px; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 32px); padding: 8px 10px 8px 14px; border-radius: 999px; background: rgba(12, 16, 26, 0.82); border: 1px solid rgba(255, 181, 71, 0.4); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); color: var(--ink-2); font: 500 13px var(--font); white-space: nowrap; }
 .hw-trainbar b { color: var(--tungsten-hi); font-weight: 800; }
@@ -783,15 +783,16 @@ body.hw-showing.hw-showing .stem-wait { display: none; }
 .lys-syl.now { color: #ffc648; -webkit-text-stroke: 0.028em #ffc648; transition: none; }
 .lys-syl > i { position: absolute; left: 0; right: 0; bottom: -0.07em; height: max(3px, 0.1em); background: #ffc648; box-shadow: 0 0 10px #ff9d2e99; transform: scaleX(0); transform-origin: 0 50%; opacity: 0; }
 .lys-word.on .lys-syl > i { opacity: 1; }
-/* Glow: the plain letters stay pale; over them the same letters in light, cut off softly where the singing has got to.
+/* Glow: (a held word heats up, gold to pink: --heat.) The plain letters stay pale; over them the same letters in light, cut off softly where the singing has got to.
    Once sung, the light glows on for a moment and goes out. */
 .lys-syl > b { display: none; }
 .lys[data-look='glow'] .lys-syl > i { display: none; }
 .lys[data-look='glow'] .lys-syl, .lys[data-look='glow'] .lys-word.on .lys-syl.sung { color: #eef1f8; -webkit-text-stroke: 0; transition: color 0.7s ease-out; }
 .lys[data-look='glow'] .lys-syl.sung { color: #aab1c0; }
 .lys[data-look='glow'] .lys-syl > b {
-  display: block; position: absolute; inset: -0.9em; padding: 0.9em; font: inherit; color: #fff3cf; pointer-events: none;
-  text-shadow: 0 0 0.05em #ffe6a0, 0 0 0.22em #ffc648, 0 0 0.5em #ff9d2e, 0 0 0.85em #ff7a1a99; opacity: 0;
+  display: block; position: absolute; inset: -0.9em; padding: 0.9em; font: inherit; pointer-events: none;
+  --hot: var(--heat, 0%); --core: color-mix(in oklab, #fff3cf, #ffe1ee var(--hot)); --halo: color-mix(in oklab, #ffc648, #ff4f9a var(--hot)); --far: color-mix(in oklab, #ff9d2e, #e0218a var(--hot)); color: var(--core);
+  text-shadow: 0 0 0.05em var(--core), 0 0 0.2em var(--halo), 0 0 0.45em var(--halo), 0 0 0.85em var(--far); opacity: 0;
   --at: calc(0.9em + (100% - 1.8em) * var(--p, 0)); -webkit-mask-image: linear-gradient(90deg, #000 calc(var(--at) - 0.12em), transparent calc(var(--at) + 0.3em)); mask-image: linear-gradient(90deg, #000 calc(var(--at) - 0.12em), transparent calc(var(--at) + 0.3em));
 }
 .lys[data-look='glow'] .lys-syl.now > b, .lys[data-look='glow'] .lys-word.on .lys-syl.sung > b { opacity: 1; }
@@ -1075,7 +1076,18 @@ sup.acc.full { color: #1a1306; background: linear-gradient(135deg, #ffe08a, #ffb
 .jam-launch-options{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 18px}.jam-launch-options>.check{margin-left:auto;font-size:12px;color:var(--ink-3)}.jam-backing-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.jam-backing-controls .input{width:auto;max-width:180px;height:34px;border-radius:17px;font-size:12px}
 .jam-drawer{position:absolute;right:20px;top:150px;bottom:24px;width:min(440px,calc(100vw - 40px));z-index:8;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--rule);border-radius:18px;background:#111522ed;backdrop-filter:blur(18px);box-shadow:0 18px 60px #0008}.jam-drawer[hidden]{display:none}.jam-drawer>.btn{align-self:flex-end}.jam-drawer>.card{flex:none}.jam-drawer[data-tool='Rig'],.jam-drawer[data-tool='Tones']{width:min(900px,calc(100vw - 40px))}.jam-drawer .slots{grid-template-columns:repeat(3,minmax(0,1fr));width:100%}.jam-drawer .rig-card{display:flex;flex-direction:column;gap:16px}.jam-controls{right:20px;gap:8px}.jam-controls>.jam-chip{height:30px;padding:0 11px;font-size:12px}
 .guitar-card{gap:5px;padding:9px 10px}.guitar-card .gc-text{display:none}.guitar-card .gc-top{font-size:12px}.guitar-card:hover .gc-text,.guitar-card:focus-within .gc-text{display:block}
-.tone-toast{position:fixed;top:24px;right:24px;z-index:2000;max-width:calc(100vw - 48px);padding:15px 20px;border:1px solid #33c8e066;border-radius:14px;background:#171e2af2;color:#ecf5ff;font:600 14px var(--font);box-shadow:0 10px 35px #0005,inset 3px 0 #33c8e0;animation:tone-arrive .22s ease-out;pointer-events:none}.tone-toast.leaving{transform:translateX(35px);opacity:0;transition:transform .22s,opacity .22s}@keyframes tone-arrive{from{transform:translateX(35px);opacity:0}to{transform:translateX(0);opacity:1}}.tone-toast.pending{color:#9fb0c4;box-shadow:0 10px 35px #0005,inset 3px 0 #6b7a90}.tone-toast.warn{border-color:#ffb54788;box-shadow:0 10px 35px #0005,inset 3px 0 #ffb547}.tone-toast.bad{border-color:#ff5d5d88;box-shadow:0 10px 35px #0005,inset 3px 0 #ff5d5d}
+.tone-toast { --gel: var(--tungsten); position: fixed; top: 60px; right: 20px; z-index: 2000; display: flex; align-items: center; gap: 14px; max-width: min(560px, calc(100vw - 40px)); padding: 10px 20px 10px 10px; border: 1px solid color-mix(in srgb, var(--gel) 55%, #0000); border-radius: 6px; background: #14110ff2; color: #fff6e6; box-shadow: 0 10px 35px #0008; animation: tone-arrive .22s ease-out; pointer-events: none; }
+body.hw-showing .tone-toast { top: 92px; }
+.tt-key { flex: none; min-width: 46px; padding: 6px 8px; border-radius: 4px; background: var(--gel); color: #120f0c; font: 900 26px/1.1 var(--font); text-align: center; }
+.tt-main { display: grid; min-width: 0; }
+.tt-name { font: 800 24px/1.2 var(--font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-say { font: 600 13px/1.3 var(--font); opacity: .75; }
+.tt-say:empty { display: none; }
+.tone-toast.pending .tt-key { opacity: .55; }
+.tone-toast.bad { border-color: #ff6b4d; }
+.tone-toast.bad .tt-say { color: #ffb7a6; opacity: 1; }
+.tone-toast.leaving { transform: translateX(35px); opacity: 0; transition: transform .22s, opacity .22s; }
+@keyframes tone-arrive { from { transform: translateX(35px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
 @media(max-width:1050px){.play-grid>.play-side{flex:1 1 100%;display:grid;grid-template-columns:1fr 1fr}.jam-launch-options>.check{margin-left:0}}@media(max-width:700px){.jam-workbench,.play-grid>.play-side{grid-template-columns:1fr}.jam-drawer{top:190px}.jam-top .jam-tone{max-width:180px}}
 #page-play{gap:14px}.jam-launch-options{margin-bottom:0}.play-head h1{font-size:30px}.slots .slot{height:76px}.slot .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.jam-rig-column>.rig-card{gap:12px;padding:16px}.jam-rig-column .knob-well{padding:12px 14px;gap:10px}.jam-rig-column .rknob .ring{width:52px;height:52px}.jam-rig-column .rknob{gap:4px}.jam-rig-column .chain{padding-top:2px;padding-bottom:4px}.jam-open.glow-primary{color:var(--tungsten-ink);background:linear-gradient(#ffce7d,#ffb547);border-color:#ffb547}.rknob:disabled{cursor:default;opacity:.7}
 .jam-drawer{bottom:auto;max-height:calc(100vh - 174px)}
@@ -1110,7 +1122,6 @@ body.hw-whole.hw-whole.hw-whole .modal-backdrop { z-index: 320; }
 .te-simple { align-self: flex-start; margin: 10px 0 4px; }
 
 /* 4.0: one Tools menu on the highway, and a chip while something runs */
-.hw-tools-btn svg { width: 12px; height: 12px; margin-left: 4px; }
 .hw-tool-live { color: #ffd2d2 !important; border-color: #ff5d5d88 !important; }
 .hw-tool-live .rec-dot { display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; background: #ff4d4d; box-shadow: 0 0 8px #ff4d4d; animation: rec-blink 1s steps(2) infinite; }
 @keyframes rec-blink { 50% { opacity: 0.35; } }
@@ -2549,7 +2560,7 @@ html[data-calm='true'] .pick-state > i { animation: none; }
 html[data-pick='lead'] .pm-lead:not(.none), html[data-pick='rhythm'] .pm-rhythm:not(.none), html[data-pick='bass'] .pm-bass:not(.none), html[data-pick='piano'] .pm-piano:not(.none), html[data-pick='drums'] .pm-drums:not(.none), html[data-pick='voice'] .pm-voice:not(.none) { background: color-mix(in srgb, currentColor 20%, #211d18); border-color: currentColor; }
 
 /* the mixer on the play screen: the song and what you play (mixer.js) */
-.hw-mixer { position: absolute; z-index: 6; width: 344px; padding: 14px 16px 12px; border-radius: 8px; background: linear-gradient(180deg, #2b2621f7, #191613f7); border: 1px solid #6d5d44; box-shadow: 0 18px 44px #000c; color: var(--ink); font-size: 12.5px; }
+.hw-mixer { position: absolute; right: 16px; top: 96px; z-index: 17; width: 344px; padding: 14px 16px 12px; border-radius: 8px; background: linear-gradient(180deg, #2b2621f7, #191613f7); border: 1px solid #6d5d44; box-shadow: 0 18px 44px #000c; color: var(--ink); font-size: 12.5px; }
 .hw-mixer[hidden] { display: none; }
 .mx-x { position: absolute; right: 8px; top: 8px; width: 26px; height: 26px; border: 0; border-radius: 6px; background: none; color: var(--ink-3); display: grid; place-items: center; cursor: pointer; }
 .mx-x:hover { color: var(--ink); background: #ffffff12; }
@@ -2609,7 +2620,6 @@ html[data-pick='lead'] .pm-lead:not(.none), html[data-pick='rhythm'] .pm-rhythm:
 .mx-result.warn { color: #ffc76b; }
 .mx-result svg { width: 15px; height: 15px; flex: none; }
 .mx-match { flex: none; margin-left: auto; }
-@media (max-width: 1760px) { .hw-mixer-chip > span { display: none; } }
 /* both on: Watch and VR keep their icons, so nothing runs off the end */
 @media (max-width: 1760px) { .hw-top:has(.hw-voices .hw-more:not([hidden])) :is(.hw-watch, .hw-vr) > span { display: none; } }
 /* what you play, above the song list */

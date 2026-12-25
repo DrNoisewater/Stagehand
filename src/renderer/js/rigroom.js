@@ -22,7 +22,8 @@ import { h, icon, toast, modal, confirmDialog, topModal } from './ui.js';
 import { rig } from './rig.js';
 import { did } from './rewards.js';
 import { loadGear, gearName, gearInfo } from './gearspec.js';
-import { saveTone, useTone, bySlot, SLOT_COUNT, SLOT_GELS, slotKeyWords, orderedGear, gelOf, TYPE_NAMES } from './tonelib.js';
+import { NAME_MAX, nameProblem } from './tonename.js';
+import { tonelib, saveTone, useTone, bySlot, SLOT_COUNT, SLOT_GELS, slotKeyWords, orderedGear, gelOf, TYPE_NAMES } from './tonelib.js';
 import { buildTone, freshChoices } from './tonerecipes.js';
 import { demoButton, stopDemo, demoPlaying } from './rigui.js';
 import { realAmpStrip } from './realamps.js';
@@ -306,7 +307,7 @@ export async function openRig({ tone = null, kind = null, add = null, onSaved = 
     drawWall();
   }
 
-  const nameIn = h('input.input.rr-name', { placeholder: 'Name your tone', 'aria-label': 'Tone name', maxlength: '80' });
+  const nameIn = h('input.input.rr-name', { placeholder: 'Name your tone', 'aria-label': 'Tone name', maxlength: String(NAME_MAX) });
   nameIn.oninput = () => {
     R.t.name = nameIn.value;
     if (board && board.setName) board.setName(R.t.name);
@@ -666,11 +667,12 @@ export async function openRig({ tone = null, kind = null, add = null, onSaved = 
   // ------------------------------------------------------------- saving --
   async function save() {
     const name = (R.t.name || '').trim();
-    if (!name) {
+    const bad = R.saved && R.saved.name === name ? '' : nameProblem(name, tonelib.list || [], R.saved ? R.saved.id : null);
+    if (bad) {
       nameIn.focus();
       nameIn.classList.add('need');
       setTimeout(() => nameIn.classList.remove('need'), 1600);
-      return toast({ title: 'Name it first', message: 'Type a name at the top, then Save.', kind: 'info', timeout: 2500 });
+      return toast({ title: name ? 'About the name' : 'Name it first', message: name ? bad : 'Type a name at the top, then Save.', kind: 'info', timeout: 2500 });
     }
     try {
       const slot = R.t.slot || null;

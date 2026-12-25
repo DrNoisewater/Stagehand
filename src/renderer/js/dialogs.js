@@ -1,7 +1,8 @@
 import { decorativeImage } from './menu-art.js';
 /** Settings, stem engine setup, file renaming, backups and the activity pill. */
 import { api } from './api.js';
-import { state, on, emit, loadLibrary, upsertSongs } from './store.js';
+import { PAGES, resolve, find, mark } from './settingsmap.js';
+import { state, on, emit, loadLibrary, upsertSongs, setPage } from './store.js';
 import { h, icon, esc, modal, toast, fmtBytes, fmtDateTime, confirmDialog, debounce, stemsLeft } from './ui.js';
 import * as actions from './actions.js';
 
@@ -161,60 +162,79 @@ async function saveSettings(patch) {
   emit('settings');
 }
 
-export async function settings(tab = 'library', focus = null) {
-  state.settings = await api.settings.get();
-  const nav = h('nav');
-  const section = h('section');
-  const wrap = h('div.settings', null, nav, section);
-  const tabs = [
-    ['library', 'Library'],
-    ['appearance', 'Appearance'],
-    ['display', 'Display'], // 4.23: TVs, scale, safe area
-    ['guitar', 'Guitar & audio'],
-    ['amps', 'Real amps'],
-    ['playback', 'Playback'],
-    ['stems', 'Stems'],
-    ['saving', 'Saving and backups'],
-    ['storage', 'Storage'],
-    ['quest', 'Quest headset'], // 4.16
-    ['about', 'About'],
-  ];
-  const m = modal({ title: 'Settings', body: wrap, wide: true });
-  m.body.style.padding = '0';
-  m.el.classList.add('panel-modal', 'settings-modal'); // 4.5: one steady size for every section
-  const show = async (key, at = null) => {
-    nav.querySelectorAll('.nav-item').forEach((b) => b.setAttribute('aria-current', String(b.dataset.tab === key)));
-    section.innerHTML = '';
-    await PANES[key](section, at);
-  };
-  for (const [k, label] of tabs) {
-    const b = h('button.nav-item', { type: 'button', text: label });
-    b.dataset.tab = k;
-    b.onclick = () => show(k);
-    nav.append(b);
+// ------------------------------------------------------------- the pages --
+/** A small heading inside a page that holds several things (also where an old address lands). */
+const sub = (id, text) => mark(h('h3.set-h', { text }), id);
+/** A setting row with its name in the map (settingsmap.js). */
+const row = (id, title, desc, ...controls) => mark(setting(title, desc, ...controls), id);
+/** A box of its own, for a part that draws itself again. */
+const part = (el) => el.appendChild(h('div.set-part'));
+const btn = (text, run, cls = '') => {
+  const b = h(`button.btn.small${cls}`, { type: 'button', text });
+  b.onclick = run;
+  return b;
+};
+function select(label, options, value, onChange) {
+  const sel = h('select.input', { 'aria-label': label });
+  for (const [v, text] of options) sel.append(h('option', { value: String(v), text, selected: String(v) === String(value) ? true : null }));
+  sel.onchange = () => onChange(sel.value);
+  return sel;
+}
+function segment(label, options, cur, onPick) {
+  const seg = h('div.disp-seg', { role: 'group', 'aria-label': label });
+  for (const [v, text] of options) {
+    const b = h('button', { type: 'button', text, 'aria-pressed': String(cur === v) });
+    b.onclick = () => {
+      onPick(v);
+      for (const x of seg.children) x.setAttribute('aria-pressed', String(x === b));
+    };
+    seg.append(b);
   }
-  nav.append(decorativeImage('settings', 'roadshow-settings-art', {next:true}),
-    h('p.roadshow-caption', {text:'The roadie handles the details.'}));
-  show(tab, focus); // 4.31: focus: a part of the pane to scroll to (Display: 'highway')
+  return seg;
 }
 
-const PANES = {
-  async appearance(el) { (await import('./identity.js')).appearancePane(el); },
-  async display(el, at) { await (await import('./displaysettings.js')).pane(el, at); },
-  async guitar(el) {
-    await (await import('./guitarsettings.js')).pane(el, setting);
-  },
-  async quest(el) {
-    await (await import('./questsettings.js')).pane(el, setting);
-  },
-  async amps(el) {
-    await (await import('./realamps.js')).pane(el, setting);
-  },
-  async library(el) {
-    const s = state.settings;
-    void s;
-    el.append(h('h3', { text: 'Folders', style: { margin: '10px 0 2px', fontSize: '14px', color: 'var(--ink)' } }));
-    el.append(h('div.d', { text: 'Stagehand reads .psarc files in these folders and their subfolders. Changes on disk are picked up automatically.', style: { color: 'var(--ink-3)', fontSize: '12.5px' } }));
+/** The highway's own choices (the same ones as on the play screen). */
+function highwayPrefs() {
+  try {
+    return JSON.parse(localStorage.getItem('stagehand.highway') || '{}') || {};
+  } catch (_) {
+    return {};
+  }
+}
+function setHighway(key, value) {
+  try {
+    localStorage.setItem('stagehand.highway', JSON.stringify({ ...highwayPrefs(), [key]: value }));
+  } catch (_) {}
+  window.dispatchEvent(new CustomEvent('stagehand:highway-pref', { detail: { key, value } }));
+}
+
+async function highwayRows() {
+  const { HIT_ROWS, hitFeel } = await import('./hitfx.js');
+  const { lyricsLate, setLyricsLate } = await import('./lyricstage.js');
+  const hw = highwayPrefs();
+  const flip = (id, key, label, desc) => row(id, label, desc, toggleCtl(hw[key] !== false, (v) => setHighway(key, v), label));
+  const say = h('span.set-ms', { role: 'status' });
+  const paint = () => {
+    const ms = lyricsLate();
+    say.textContent = ms ? `${Math.abs(ms)} ms ${ms > 0 ? 'later' : 'sooner'}` : 'In time';
+  };
+  const nudge = (by) => () => (setLyricsLate(lyricsLate() + by), paint());
+  paint();
+  return [
+    row('strings', 'Which string is on top', 'Which string sits at the top of the highway.', select('Strings on the highway', [['low', 'Low E on top (like Rocksmith)'], ['high', 'High e on top (like tab)']], hw.lowTop === false ? 'high' : 'low', (v) => setHighway('lowTop', v === 'low'))),
+    flip('lyrics', 'lyrics', 'Lyrics', 'The words of the song, while you play.'),
+    flip('chord-names', 'chordNames', 'Chord names', 'The name of each chord as it comes.'),
+    row('hits', 'Hits', 'How much light a note you hit makes.', segment('Hit feedback', HIT_ROWS, hitFeel(hw), (v) => setHighway('hitFeel', v))),
+    flip('fire', 'fx', 'Fire on a streak', 'Flames when you hit many notes in a row.'),
+    row('words-timing', 'Words timing', 'If the words are always early or late on your speakers or TV, move them here.', btn('Sooner', nudge(-50)), say, btn('Later', nudge(50))),
+  ];
+}
+
+/** The folders Stagehand reads songs from. */
+function folderBlock(el) {
+    const box = mark(h('div'), 'folders');
+    el.append(box);
+    box.append(h('div.d', { text: 'Stagehand reads .psarc files in these folders and their subfolders. Changes on disk are picked up automatically.', style: { color: 'var(--ink-3)', fontSize: '12.5px' } }));
     const list = h('div.folder-list');
     const draw = () => {
       list.innerHTML = '';
@@ -233,7 +253,7 @@ const PANES = {
       }
     };
     draw();
-    el.append(list);
+    box.append(list);
     const add = h('button.btn', { type: 'button', html: `${icon('folderPlus')}<span>Add folder</span>` });
     add.onclick = async () => {
       if (await api.library.addFolder()) {
@@ -246,288 +266,420 @@ const PANES = {
       api.library.rescan({ full: true });
       toast({ title: 'Re-reading your library', kind: 'info' });
     };
-    el.append(h('div', { style: { display: 'flex', gap: '8px', margin: '6px 0 16px' } }, add, rescan));
+    box.append(mark(h('div', { style: { display: 'flex', gap: '8px', margin: '6px 0 16px' } }, add, rescan), 'reread'));
     if (state.unreadable.length) {
-      el.append(h('h3', { text: `Files Stagehand could not read (${state.unreadable.length})`, style: { margin: '10px 0 6px', fontSize: '14px', color: 'var(--ink)' } }));
-      const box = h('div.logbox', { style: { height: 'auto', maxHeight: '160px' } });
-      box.textContent = state.unreadable.map((u) => `${u.path}\n  ${u.error}`).join('\n');
-      el.append(box);
+      box.append(h('h3', { text: `Files Stagehand could not read (${state.unreadable.length})`, style: { margin: '10px 0 6px', fontSize: '14px', color: 'var(--ink)' } }));
+      const bad = h('div.logbox', { style: { height: 'auto', maxHeight: '160px' } });
+      bad.textContent = state.unreadable.map((u) => `${u.path}\n  ${u.error}`).join('\n');
+      box.append(bad);
     }
-  },
+}
 
-  async playback(el) {
-    const s = state.settings;
-    el.append(
-      setting('Start playing when a song opens', 'When this is off, double-clicking a song loads it paused so you can set up the mix first. The play buttons on covers always play.', toggleCtl(s.playback.autoplay, (v) => saveSettings({ playback: { autoplay: v } }), 'Autoplay'))
-    );
-    el.append(
-      setting('Hear a song when you click it', 'In Songs, clicking a song plays a short clip of it. It stops when you play a song, click another, or leave Songs. It never plays while a song is playing.', toggleCtl(s.playback.preview !== false, (v) => {
-        saveSettings({ playback: { preview: v } });
-        if (!v) import('./preview.js').then((p) => p.stopPreview());
-      }, 'Hear a song when you click it'))
-    );
-    const end = h('select.input', { 'aria-label': 'When a song ends' });
-    for (const [v, l] of [
-      ['stop', 'Stop'],
-      ['next', 'Play the next song'],
-    ])
-      end.append(h('option', { value: v, text: l, selected: s.playback.endAction === v ? true : null }));
-    end.onchange = () => saveSettings({ playback: { endAction: end.value } });
-    el.append(setting('When a song ends', 'Looping a section keeps playing that section regardless of this setting.', end));
+/** What the songs' stems do, day to day. */
+function stemRows(el) {
+  const s = state.settings;
+  el.append(row('split-auto', 'Split songs automatically', 'When you open a song without stems, start separating it straight away. Clicking a song once only plays a preview.', toggleCtl(s.stems.auto, (v) => saveSettings({ stems: { auto: v } }), 'Split automatically')));
+  el.append(row('wait-stems', 'Wait for the stems', 'When you open a song to play, it starts once its stems are split and loaded (they’re split for you), so the mix never changes under you. You can always press Play now.', toggleCtl(s.stems.waitFirst !== false, (v) => saveSettings({ stems: { waitFirst: v } }), 'Wait for the stems')));
+  el.append(row('switch-stems', 'Switch to stems when ready', 'Play through the stem mixer as soon as a song’s stems load, instead of the full mix.', toggleCtl(s.stems.preferStems, (v) => saveSettings({ stems: { preferStems: v } }), 'Prefer stems')));
+  // 4.19: a cleaner singer for the songs you sing (asked when Sing or Karaoke opens on a split song)
+  el.append(row('cleaner-singer', 'Cleaner singer', 'When you open Sing along or Karaoke on a split song, Stagehand can split it once more with a model made just for voices: the notes to sing get more exact and Karaoke takes the singer out more cleanly. It works in the background (minutes with a graphics card, much longer without) and the song plays meanwhile. The first time it downloads the model (about 640 MB).', select('Cleaner singer', [['ask', 'Ask me each time'], ['always', 'Always, without asking'], ['never', 'Never']], s.stems.singer || 'ask', (v) => saveSettings({ stems: { singer: v } }))));
+}
 
-    // 4.2: moved here from the highway's settings (set once, rarely changed)
-    let hw = {};
-    try {
-      hw = JSON.parse(localStorage.getItem('stagehand.highway') || '{}') || {};
-    } catch (_) {}
-    const strings = h('select.input', { 'aria-label': 'Strings on the highway' });
-    for (const [v, l] of [
-      ['low', 'Low E on top (like Rocksmith)'],
-      ['high', 'High e on top (like tab)'],
-    ])
-      strings.append(h('option', { value: v, text: l, selected: (hw.lowTop !== false) === (v === 'low') ? true : null }));
-    strings.onchange = () => {
-      const value = strings.value === 'low';
-      try {
-        const o = JSON.parse(localStorage.getItem('stagehand.highway') || '{}') || {};
-        o.lowTop = value;
-        localStorage.setItem('stagehand.highway', JSON.stringify(o));
-      } catch (_) {}
-      window.dispatchEvent(new CustomEvent('stagehand:highway-pref', { detail: { key: 'lowTop', value } }));
-    };
-    el.append(setting('Strings on the highway', 'Which string sits at the top of the highway.', strings));
-
-    const dev = h('select.input', { 'aria-label': 'Output device' });
-    dev.append(h('option', { value: '', text: 'System default' }));
-    try {
-      const devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput' && d.deviceId !== 'default');
-      for (const d of devices) dev.append(h('option', { value: d.deviceId, text: d.label || 'Output device', selected: s.ui.sinkId === d.deviceId ? true : null }));
-    } catch (_) {}
-    dev.onchange = async () => {
-      await saveSettings({ ui: { sinkId: dev.value } });
-      try {
-        const stage = await import('./stage.js');
-        await stage.setSink(dev.value);
-      } catch (err) {
-        toast({ title: 'Could not switch output', message: err.message, kind: 'err' });
+/** How songs are split: the engine and the technical choices. */
+async function splitRows(el) {
+  const s = state.settings;
+  const status = h('span.status-pill', { text: 'Checking…' });
+  const actionsBox = h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' } });
+  const engineRow = row('separation-engine', 'Separation engine', 'Checking which processor Demucs runs on…', status, actionsBox);
+  const desc = engineRow.querySelector('.d');
+  el.append(engineRow);
+  const draw = (st) => {
+    state.engine = st;
+    actionsBox.innerHTML = '';
+    const a = st.advice || {};
+    if (st.installed) {
+      status.className = `status-pill ${a.onGpu ? 'ok' : a.action ? 'warn' : 'ok'}`;
+      status.textContent = a.onGpu ? `GPU: ${st.deviceName}` : 'CPU';
+      status.title = '';
+      const parts = [esc(a.detail || '')];
+      if (a.error) parts.push(`<span style="color:var(--ink-3)">PyTorch said: ${esc(a.error)}</span>`);
+      if (st.torch) parts.push(`<span style="color:var(--ink-3)">PyTorch ${esc(st.torch)}${st.threads ? `, ${st.threads} CPU threads` : ''}</span>`);
+      desc.innerHTML = parts.filter(Boolean).join('<br>');
+      if (a.action === 'switch') {
+        const b = h('button.btn.small.primary', { type: 'button', text: a.kind === 'switch' && /CPU-only/.test(a.detail) ? 'Switch to GPU' : 'Reinstall GPU version' });
+        b.onclick = () => fixDevice(a);
+        actionsBox.append(b);
+      } else if (a.action === 'driver') {
+        const b = h('button.btn.small.primary', { type: 'button', text: 'Get NVIDIA driver' });
+        b.onclick = () => fixDevice(a);
+        actionsBox.append(b);
       }
-    };
-    el.append(setting('Output device', 'Where Stagehand plays audio. Pick your audio interface or headphones.', dev));
-  },
-
-  async stems(el) {
-    const s = state.settings;
-    const status = h('span.status-pill', { text: 'Checking…' });
-    const actionsBox = h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' } });
-    const engineRow = setting('Separation engine', 'Checking which processor Demucs runs on…', status, actionsBox);
-    const desc = engineRow.querySelector('.d');
-    el.append(engineRow);
-    const draw = (st) => {
-      state.engine = st;
-      actionsBox.innerHTML = '';
-      const a = st.advice || {};
-      if (st.installed) {
-        status.className = `status-pill ${a.onGpu ? 'ok' : a.action ? 'warn' : 'ok'}`;
-        status.textContent = a.onGpu ? `GPU: ${st.deviceName}` : 'CPU';
-        status.title = '';
-        const parts = [esc(a.detail || '')];
-        if (a.error) parts.push(`<span style="color:var(--ink-3)">PyTorch said: ${esc(a.error)}</span>`);
-        if (st.torch) parts.push(`<span style="color:var(--ink-3)">PyTorch ${esc(st.torch)}${st.threads ? `, ${st.threads} CPU threads` : ''}</span>`);
-        desc.innerHTML = parts.filter(Boolean).join('<br>');
-        if (a.action === 'switch') {
-          const b = h('button.btn.small.primary', { type: 'button', text: a.kind === 'switch' && /CPU-only/.test(a.detail) ? 'Switch to GPU' : 'Reinstall GPU version' });
-          b.onclick = () => fixDevice(a);
-          actionsBox.append(b);
-        } else if (a.action === 'driver') {
-          const b = h('button.btn.small.primary', { type: 'button', text: 'Get NVIDIA driver' });
-          b.onclick = () => fixDevice(a);
-          actionsBox.append(b);
+      const recheck = h('button.btn.small.ghost', { type: 'button', text: 'Check again' });
+      recheck.onclick = async () => {
+        status.className = 'status-pill';
+        status.textContent = 'Checking…';
+        draw(await api.engine.status(true));
+      };
+      const rm = h('button.btn.small.ghost', { type: 'button', text: 'Remove' });
+      rm.onclick = async () => {
+        if (await confirmDialog({ title: 'Remove the stem engine?', message: 'This deletes Stagehand’s Python, PyTorch and Demucs install. Stems you already separated are kept.', confirm: 'Remove', danger: true })) {
+          await api.engine.remove();
+          state.engine = { installed: false };
+          emit('engine');
+          el.innerHTML = '';
+          splitRows(el);
         }
-        const recheck = h('button.btn.small.ghost', { type: 'button', text: 'Check again' });
-        recheck.onclick = async () => {
-          status.className = 'status-pill';
-          status.textContent = 'Checking…';
-          draw(await api.engine.status(true));
-        };
-        const rm = h('button.btn.small.ghost', { type: 'button', text: 'Remove' });
-        rm.onclick = async () => {
-          if (await confirmDialog({ title: 'Remove the stem engine?', message: 'This deletes Stagehand’s Python, PyTorch and Demucs install. Stems you already separated are kept.', confirm: 'Remove', danger: true })) {
-            await api.engine.remove();
-            state.engine = { installed: false };
-            emit('engine');
-            el.innerHTML = '';
-            PANES.stems(el);
-          }
-        };
-        actionsBox.append(recheck, rm);
-      } else {
-        status.className = `status-pill ${st.error ? 'bad' : 'warn'}`;
-        status.textContent = st.error ? 'Not working' : 'Not installed';
-        desc.textContent = st.error ? `The engine did not start: ${st.error}` : a.gpu ? `Not installed yet. Found ${a.gpu}.` : 'Not installed yet.';
-        const go = h('button.btn.small.primary', { type: 'button', text: st.error ? 'Reinstall' : 'Set up' });
-        go.onclick = () => engineSetup();
-        actionsBox.append(go);
-      }
-      emit('engine');
-    };
-    api.engine.status(true).then(draw);
-
-    const model = h('select.input', { 'aria-label': 'Separation model' });
-    const models = state.info.models;
-    for (const [k, v] of Object.entries(models)) model.append(h('option', { value: k, text: v.label, selected: s.stems.model === k ? true : null }));
-    model.onchange = () => saveSettings({ stems: { model: model.value } });
-    el.append(setting('Model', 'The 6-stem model is the only one that separates guitar and keys. Songs you already split keep their stems.', model));
-    {
-      // 4.19: a cleaner singer for the songs you sing (asked when Sing or Karaoke opens on a split song)
-      const pick = h('select.input', { 'aria-label': 'Cleaner singer' });
-      for (const [k, t] of [['ask', 'Ask me each time'], ['always', 'Always, without asking'], ['never', 'Never']]) pick.append(h('option', { value: k, text: t, selected: (s.stems.singer || 'ask') === k ? true : null }));
-      pick.onchange = () => saveSettings({ stems: { singer: pick.value } });
-      el.append(setting('Cleaner singer', 'When you open Sing along or Karaoke on a split song, Stagehand can split it once more with a model made just for voices: the notes to sing get more exact and Karaoke takes the singer out more cleanly. It works in the background (minutes with a graphics card, much longer without) and the song plays meanwhile. The first time it downloads the model (about 640 MB).', pick));
+      };
+      actionsBox.append(recheck, rm);
+    } else {
+      status.className = `status-pill ${st.error ? 'bad' : 'warn'}`;
+      status.textContent = st.error ? 'Not working' : 'Not installed';
+      desc.textContent = st.error ? `The engine did not start: ${st.error}` : a.gpu ? `Not installed yet. Found ${a.gpu}.` : 'Not installed yet.';
+      const go = h('button.btn.small.primary', { type: 'button', text: st.error ? 'Reinstall' : 'Set up' });
+      go.onclick = () => engineSetup();
+      actionsBox.append(go);
     }
-    for (const r of await (await import('./stemformat.js')).settingsRows(setting)) el.append(r);
+    emit('engine');
+  };
+  api.engine.status(true).then(draw);
 
-    const quality = h('select.input', { 'aria-label': 'Quality' });
-    for (const [v, l] of [
-      [1, 'Standard'],
-      [2, 'Better (2× slower)'],
-      [4, 'Best (4× slower)'],
-    ])
-      quality.append(h('option', { value: String(v), text: l, selected: Number(s.stems.shifts) === v ? true : null }));
-    quality.onchange = () => saveSettings({ stems: { shifts: Number(quality.value) } });
-    el.append(setting('Quality', 'Higher quality averages several passes over the song, which reduces bleed between instruments.', quality));
+  const model = h('select.input', { 'aria-label': 'Separation model' });
+  const models = state.info.models;
+  for (const [k, v] of Object.entries(models)) model.append(h('option', { value: k, text: v.label, selected: s.stems.model === k ? true : null }));
+  model.onchange = () => saveSettings({ stems: { model: model.value } });
+  el.append(row('model', 'Splitting model', 'The 6-stem model is the only one that separates guitar and keys. Songs you already split keep their stems.', model));
+  for (const r of await (await import('./stemformat.js')).settingsRows(setting)) el.append(mark(r, 'stem-format'));
 
-    const device = h('select.input', { 'aria-label': 'Device' });
-    for (const [v, l] of [
-      ['auto', 'Use the GPU when available'],
-      ['cpu', 'Always use the CPU'],
-    ])
-      device.append(h('option', { value: v, text: l, selected: s.stems.device === v ? true : null }));
-    device.onchange = async () => {
-      await saveSettings({ stems: { device: device.value } });
-      draw(await api.engine.status());
-    };
-    el.append(setting('Processor', 'Use the CPU only if separating stems makes your games stutter while they run together.', device));
+  const quality = h('select.input', { 'aria-label': 'Quality' });
+  for (const [v, l] of [
+    [1, 'Standard'],
+    [2, 'Better (2× slower)'],
+    [4, 'Best (4× slower)'],
+  ])
+    quality.append(h('option', { value: String(v), text: l, selected: Number(s.stems.shifts) === v ? true : null }));
+  quality.onchange = () => saveSettings({ stems: { shifts: Number(quality.value) } });
+  el.append(row('quality', 'Splitting quality', 'Higher quality averages several passes over the song, which reduces bleed between instruments.', quality));
 
-    const gpu = h('select.input', { 'aria-label': 'Graphics card' });
-    for (const [v, l] of [
-      ['full', 'Flat out (fastest)'],
-      ['gentle', 'Gentle (leaves room for games)'],
-    ])
-      gpu.append(h('option', { value: v, text: l, selected: (s.stems.gpuLoad || 'full') === v ? true : null }));
-    gpu.onchange = () => saveSettings({ stems: { gpuLoad: gpu.value } });
-    el.append(setting('Graphics card', 'How hard separation works your graphics card. “Flat out” gives it as much of the song at once as it has memory for. Either way it eases off while a song plays, so the highway stays smooth.', gpu));
+  const device = h('select.input', { 'aria-label': 'Device' });
+  for (const [v, l] of [
+    ['auto', 'Use the GPU when available'],
+    ['cpu', 'Always use the CPU'],
+  ])
+    device.append(h('option', { value: v, text: l, selected: s.stems.device === v ? true : null }));
+  device.onchange = async () => {
+    await saveSettings({ stems: { device: device.value } });
+    draw(await api.engine.status());
+  };
+  el.append(row('processor', 'Processor', 'Use the CPU only if separating stems makes your games stutter while they run together.', device));
 
-    const load = h('select.input', { 'aria-label': 'CPU load' });
-    for (const [v, l] of [
-      ['full', 'All cores (fastest, runs hottest)'],
-      ['half', 'Half the cores (cooler)'],
-      ['low', 'A quarter of the cores (quietest, slowest)'],
-    ])
-      load.append(h('option', { value: v, text: l, selected: (s.stems.cpuLoad || 'full') === v ? true : null }));
-    load.onchange = () => saveSettings({ stems: { cpuLoad: load.value } });
-    el.append(setting('CPU load', 'How hard separation works the CPU when it runs there. “All cores” uses every real core. Songs split in the background run at low priority and, while you play, on half the cores, so playing stays smooth; the song you’re waiting for gets full speed. On a GPU the CPU stays mostly idle either way.', load));
+  const gpu = h('select.input', { 'aria-label': 'Graphics card' });
+  for (const [v, l] of [
+    ['full', 'Flat out (fastest)'],
+    ['gentle', 'Gentle (leaves room for games)'],
+  ])
+    gpu.append(h('option', { value: v, text: l, selected: (s.stems.gpuLoad || 'full') === v ? true : null }));
+  gpu.onchange = () => saveSettings({ stems: { gpuLoad: gpu.value } });
+  el.append(row('graphics-card', 'Graphics card', 'How hard separation works your graphics card. “Flat out” gives it as much of the song at once as it has memory for. Either way it eases off while a song plays, so the highway stays smooth.', gpu));
 
-    el.append(setting('Split songs automatically', 'When you open a song without stems, start separating it straight away. Clicking a song once only plays a preview.', toggleCtl(s.stems.auto, (v) => saveSettings({ stems: { auto: v } }), 'Split automatically')));
-    el.append(setting('Wait for the stems', 'When you open a song to play, it starts once its stems are split and loaded (they’re split for you), so the mix never changes under you. You can always press Play now.', toggleCtl(s.stems.waitFirst !== false, (v) => saveSettings({ stems: { waitFirst: v } }), 'Wait for the stems')));
-    el.append(setting('Switch to stems when ready', 'Play through the stem mixer as soon as a song’s stems load, instead of the full mix.', toggleCtl(s.stems.preferStems, (v) => saveSettings({ stems: { preferStems: v } }), 'Prefer stems')));
+  const load = h('select.input', { 'aria-label': 'CPU load' });
+  for (const [v, l] of [
+    ['full', 'All cores (fastest, runs hottest)'],
+    ['half', 'Half the cores (cooler)'],
+    ['low', 'A quarter of the cores (quietest, slowest)'],
+  ])
+    load.append(h('option', { value: v, text: l, selected: (s.stems.cpuLoad || 'full') === v ? true : null }));
+  load.onchange = () => saveSettings({ stems: { cpuLoad: load.value } });
+  el.append(row('cpu-load', 'CPU load', 'How hard separation works the CPU when it runs there. “All cores” uses every real core. Songs split in the background run at low priority and, while you play, on half the cores, so playing stays smooth; the song you’re waiting for gets full speed. On a GPU the CPU stays mostly idle either way.', load));
+}
+
+/** Saving and backups. */
+function savingRows(el) {
+  const s = state.settings;
+  el.append(
+    row(
+      'how-saving',
+      'How saving works',
+      'When you save details, Stagehand writes a new copy of the .psarc beside the original, changing only the edited text inside the song manifests. It then reads the copy back and checks every file inside it against the original before swapping it in. If anything fails, your original is left exactly as it was.'
+    )
+  );
+  el.append(row('keep-backup', 'Keep a backup before each save', 'Backups go to Stagehand’s own folder, not your Rocksmith folder, so the game never sees duplicates.', toggleCtl(s.backups.enabled, (v) => saveSettings({ backups: { enabled: v } }), 'Keep backups')));
+  const keep = h('select.input', { 'aria-label': 'Backups to keep' });
+  for (const n of [1, 3, 5, 10, 25]) keep.append(h('option', { value: String(n), text: `${n} per song`, selected: s.backups.keep === n ? true : null }));
+  keep.onchange = () => saveSettings({ backups: { keep: Number(keep.value) } });
+  el.append(row('backups-keep', 'Backups to keep', 'Older backups of the same file are removed automatically.', keep));
+  const open = h('button.btn.small', { type: 'button', text: 'Open backup folder' });
+  open.onclick = () => api.shell.openPath(state.info.dirs.backups);
+  el.append(row('backup-folder', 'Backup folder', esc(state.info.dirs.backups), open));
+}
+
+/** What takes space, then the optional downloads. */
+async function spaceRows(el) {
+  el.append(h('p', { text: 'Measuring…', style: { color: 'var(--ink-3)' } }));
+  const info = (await api.cache.info().catch(() => null)) || {};
+  el.innerHTML = '';
+  const space = mark(h('div'), 'space');
+  el.append(space);
+  const s = state.settings;
+  const sizeRow = (title, desc, size, which) => {
+    const ctl = [h('span', { text: fmtBytes(size), style: { color: 'var(--ink-2)', fontVariantNumeric: 'tabular-nums' } })];
+    if (which) {
+      const b = h('button.btn.small.ghost', { type: 'button', text: 'Clear' });
+      b.onclick = async () => {
+        if (which === 'stems' && !(await confirmDialog({ title: 'Delete all stems?', message: 'Every separated song will need to be split again.', confirm: 'Delete stems', danger: true }))) return;
+        await api.cache.clear(which);
+        if (which === 'stems') {
+          state.stems.clear();
+          await loadLibrary();
+          emit('stems');
+        }
+        if (which === 'pianoparts') (await import('./piano-saved.js')).forgetAll();
+        spaceRows((el.innerHTML = '', el));
+      };
+      ctl.push(b);
+    }
+    space.append(setting(title, desc, ...ctl));
+  };
+  sizeRow('Stems', 'Separated instruments for each song. These take time to make, so they are never removed automatically.', info.stems || 0, 'stems');
+  sizeRow('Piano and drum parts', 'The parts Stagehand has written, so each song opens straight away. Clear them and each is written again when you next play it. Drum charts found online stay on this PC.', info.pianoparts || 0, 'pianoparts');
+  sizeRow('Decoded audio', 'Playable copies of song audio. Rebuilt quickly when needed.', info.audio || 0, 'audio');
+  sizeRow('Album art', 'Cover images converted for display.', info.art || 0, 'art');
+  sizeRow('Backups', 'Copies of songs from before you edited them.', info.backups || 0, null);
+  sizeRow('Your own parts', 'Your recorded takes and the charts made from them. Delete one from its song.', info.parts || 0, null);
+  const lim = h('select.input', { 'aria-label': 'Decoded audio limit' });
+  for (const n of [2, 4, 8, 16]) lim.append(h('option', { value: String(n), text: `${n} GB`, selected: s.cache.audioLimitGB === n ? true : null }));
+  lim.onchange = () => saveSettings({ cache: { audioLimitGB: Number(lim.value) } });
+  el.append(row('audio-limit', 'Decoded audio limit', 'The least recently played songs are removed first.', lim));
+  // Add-ons: every optional download, with Get and Delete (extras.js)
+  const { EXTRAS, removeExtra } = await import('./extras.js');
+  el.append(sub('addons', 'Add-ons'));
+  for (const x of EXTRAS) {
+    const st = (await x.status().catch(() => null)) || { installed: false };
+    if (x.hidden && !st.installed) continue;
+    const ctl = [h('span', { class: `status-pill ${st.installed ? 'ok' : 'warn'}`, text: st.installed ? 'Installed' : 'Not installed' })];
+    if (st.installed) {
+      ctl.push(h('span', { text: fmtBytes(info[x.sizeKey] || 0), style: { color: 'var(--ink-2)', fontVariantNumeric: 'tabular-nums' } }));
+      const del = h('button.btn.small.ghost', { type: 'button', text: 'Delete' });
+      del.onclick = async () => {
+        if (await removeExtra(x.id)) spaceRows((el.innerHTML = '', el));
+      };
+      ctl.push(del);
+    } else {
+      const get = h('button.btn.small.primary', { type: 'button', text: `Get · ${x.size}` });
+      get.onclick = async () => {
+        await x.get();
+        spaceRows((el.innerHTML = '', el));
+      };
+      ctl.push(get);
+    }
+    el.append(setting(x.title, x.what, ...ctl));
+  }
+}
+
+async function aboutPage(el, close) {
+  const vg = (await api.tools.vgmstream().catch(() => null)) || {};
+  el.append(
+    mark(h('div.about-brand', null, h('img', { src: 'splash/logo-256.png', alt: 'Noisewater Labs', title: 'Noisewater Labs', width: '44', height: '44' }), h('div', { style: { lineHeight: '1.5' } }, h('div', { style: { fontSize: '20px', fontWeight: '750', fontStretch: '118%', color: 'var(--ink)' }, text: 'Stagehand' }), aboutVersion())), 'version')
+  );
+  const ups = await (await import('./updates.js')).aboutRows(setting, toggleCtl, saveSettings);
+  mark(ups[0], 'updates');
+  el.append(...ups);
+  el.append(row('decoder', 'Audio decoder', vg.path ? esc(vg.path) : 'Not installed yet. It installs the first time you play a song.', h('span', { class: `status-pill ${vg.path ? 'ok' : 'warn'}`, text: vg.path ? 'Installed' : 'Missing' })));
+  el.append(row('credits', 'Credits', 'Audio decoding by vgmstream. Stem separation by Demucs (Meta AI). Sheet music from PDMX (CC BY 4.0), written out by the MuseScore community. Artist and album data from MusicBrainz; album covers from the Cover Art Archive. Interface set in Archivo by Omnibus-Type.'));
+  const logBtn = h('button.btn.small', { type: 'button', text: 'Show log' });
+  logBtn.onclick = async () => {
+    const lines = await api.app.log();
+    const box = h('div.logbox', { style: { height: '320px' } });
+    box.textContent = lines.join('\n') || 'Nothing logged yet.';
+    modal({ title: 'Activity log', body: box, wide: true });
+  };
+  el.append(row('log', 'Troubleshooting', 'Recent errors and saves, useful when something does not work.', logBtn));
+  el.append(sub('sec-help', 'Help'));
+  el.append(row('getting-started', 'Getting started', 'How everything works, a page at a time.', btn('Open', () => (close(), import('./guide.js').then((g) => g.openGuide())))));
+  el.append(row('app-tour', 'App tour', 'Encore walks you round the app.', btn('Start', () => (close(), import('./tour.js').then((t) => t.startTour())))));
+}
+
+const PANES = {
+  async sound(el) {
+    await (await import('./guitarsettings.js')).soundPane(part(el), setting);
   },
-
-  async saving(el) {
+  async instruments(el, close) {
+    const guitar = await import('./guitarsettings.js');
+    el.append(sub('sec-guitar', 'Guitar and bass'));
+    await guitar.guitarPane(part(el), setting);
+    el.append(sub('sec-amps', 'Real amps'));
+    await (await import('./realamps.js')).pane(part(el), setting);
+    el.append(sub('sec-piano', 'Piano'), ...guitar.pianoRows(setting));
+    el.append(sub('sec-singing', 'Singing'), ...guitar.singingRows(setting));
+    el.append(sub('sec-drums', 'Drums'));
+    el.append(row('drum-kit', 'Drum kit', 'Plug your kit in and show Stagehand which pad is which.', btn('Set up your kit', () => (close(), setPage('drums')))));
+  },
+  async songs(el) {
     const s = state.settings;
-    el.append(
-      setting(
-        'How saving works',
-        'When you save details, Stagehand writes a new copy of the .psarc beside the original, changing only the edited text inside the song manifests. It then reads the copy back and checks every file inside it against the original before swapping it in. If anything fails, your original is left exactly as it was.'
-      )
-    );
-    el.append(setting('Keep a backup before each save', 'Backups go to Stagehand’s own folder, not your Rocksmith folder, so the game never sees duplicates.', toggleCtl(s.backups.enabled, (v) => saveSettings({ backups: { enabled: v } }), 'Keep backups')));
-    const keep = h('select.input', { 'aria-label': 'Backups to keep' });
-    for (const n of [1, 3, 5, 10, 25]) keep.append(h('option', { value: String(n), text: `${n} per song`, selected: s.backups.keep === n ? true : null }));
-    keep.onchange = () => saveSettings({ backups: { keep: Number(keep.value) } });
-    el.append(setting('Backups to keep', 'Older backups of the same file are removed automatically.', keep));
-    const open = h('button.btn.small', { type: 'button', text: 'Open backup folder' });
-    open.onclick = () => api.shell.openPath(state.info.dirs.backups);
-    el.append(setting('Backup folder', esc(state.info.dirs.backups), open));
+    el.append(sub('sec-folders', 'Your folders'));
+    folderBlock(el);
+    el.append(sub('sec-playing', 'Opening and playing'));
+    el.append(row('hear-on-click', 'Hear a song when you click it', 'In Songs, clicking a song plays a short clip of it. It stops when you play a song, click another, or leave Songs. It never plays while a song is playing.', toggleCtl(s.playback.preview !== false, (v) => {
+      saveSettings({ playback: { preview: v } });
+      if (!v) import('./preview.js').then((p) => p.stopPreview());
+    }, 'Hear a song when you click it')));
+    el.append(row('autoplay', 'Start playing when a song opens', 'When this is off, double-clicking a song loads it paused so you can set up the mix first. The play buttons on covers always play.', toggleCtl(s.playback.autoplay, (v) => saveSettings({ playback: { autoplay: v } }), 'Autoplay')));
+    el.append(row('song-end', 'When a song ends', 'Looping a section keeps playing that section regardless of this setting.', select('When a song ends', [['stop', 'Stop'], ['next', 'Play the next song']], s.playback.endAction, (v) => saveSettings({ playback: { endAction: v } }))));
+    el.append(sub('sec-stems', 'Separate instruments'));
+    stemRows(el);
+    el.append(sub('sec-tidy', 'Tidy up'));
+    el.append(row('rename', 'Rename files', 'Name your song files from their details.', btn('Rename…', () => organize())));
+    el.append(row('duplicates', 'Find duplicate songs', 'Songs you have more than once.', btn('Look…', () => duplicates())));
   },
-
+  async highway(el) {
+    el.append((await import('./hwlooks-pane.js')).lookSection(setting, await highwayRows()));
+  },
+  async look(el) {
+    el.append(sub('sec-look', 'Look'));
+    (await import('./identity.js')).appearancePane(part(el));
+    el.append(sub('sec-screen', 'Screen'));
+    await (await import('./displaysettings.js')).pane(part(el));
+    el.append(mark((await import('./encore.js')).settingsSection(), 'encore'));
+  },
   async storage(el) {
-    el.append(h('p', { text: 'Measuring…', style: { color: 'var(--ink-3)' } }));
-    const info = await api.cache.info();
-    el.innerHTML = '';
-    const s = state.settings;
-    const row = (title, desc, size, which) => {
-      const ctl = [h('span', { text: fmtBytes(size), style: { color: 'var(--ink-2)', fontVariantNumeric: 'tabular-nums' } })];
-      if (which) {
-        const b = h('button.btn.small.ghost', { type: 'button', text: 'Clear' });
-        b.onclick = async () => {
-          if (which === 'stems' && !(await confirmDialog({ title: 'Delete all stems?', message: 'Every separated song will need to be split again.', confirm: 'Delete stems', danger: true }))) return;
-          await api.cache.clear(which);
-          if (which === 'stems') {
-            state.stems.clear();
-            await loadLibrary();
-            emit('stems');
-          }
-          if (which === 'pianoparts') (await import('./piano-saved.js')).forgetAll();
-          PANES.storage((el.innerHTML = '', el));
-        };
-        ctl.push(b);
-      }
-      el.append(setting(title, desc, ...ctl));
-    };
-    row('Stems', 'Separated instruments for each song. These take time to make, so they are never removed automatically.', info.stems, 'stems');
-    row('Piano and drum parts', 'The parts Stagehand has written, so each song opens straight away. Clear them and each is written again when you next play it. Drum charts found online stay on this PC.', info.pianoparts || 0, 'pianoparts');
-    row('Decoded audio', 'Playable copies of song audio. Rebuilt quickly when needed.', info.audio, 'audio');
-    row('Album art', 'Cover images converted for display.', info.art, 'art');
-    row('Backups', 'Copies of songs from before you edited them.', info.backups, null);
-    row('Your own parts', 'Your recorded takes and the charts made from them. Delete one from its song.', info.parts || 0, null);
-    // Add-ons: every optional download, with Get and Delete (extras.js)
-    const { EXTRAS, removeExtra } = await import('./extras.js');
-    el.append(h('h3', { text: 'Add-ons', style: { margin: '18px 0 6px', fontSize: '13px', color: 'var(--ink-2)' } }));
-    for (const x of EXTRAS) {
-      const st = await x.status().catch(() => ({ installed: false }));
-      if (x.hidden && !st.installed) continue;
-      const ctl = [h('span', { class: `status-pill ${st.installed ? 'ok' : 'warn'}`, text: st.installed ? 'Installed' : 'Not installed' })];
-      if (st.installed) {
-        ctl.push(h('span', { text: fmtBytes(info[x.sizeKey] || 0), style: { color: 'var(--ink-2)', fontVariantNumeric: 'tabular-nums' } }));
-        const del = h('button.btn.small.ghost', { type: 'button', text: 'Delete' });
-        del.onclick = async () => {
-          if (await removeExtra(x.id)) PANES.storage((el.innerHTML = '', el));
-        };
-        ctl.push(del);
-      } else {
-        const get = h('button.btn.small.primary', { type: 'button', text: `Get · ${x.size}` });
-        get.onclick = async () => {
-          await x.get();
-          PANES.storage((el.innerHTML = '', el));
-        };
-        ctl.push(get);
-      }
-      el.append(setting(x.title, x.what, ...ctl));
-    }
-    const lim = h('select.input', { 'aria-label': 'Decoded audio limit' });
-    for (const n of [2, 4, 8, 16]) lim.append(h('option', { value: String(n), text: `${n} GB`, selected: s.cache.audioLimitGB === n ? true : null }));
-    lim.onchange = () => saveSettings({ cache: { audioLimitGB: Number(lim.value) } });
-    el.append(setting('Decoded audio limit', 'The least recently played songs are removed first.', lim));
+    el.append(sub('sec-space', 'What takes space'));
+    // (measuring takes a while: the rest of the page doesn't wait for it)
+    const space = spaceRows(part(el)).catch((err) => console.warn('Settings storage', err));
+    el.append(sub('sec-saving', 'Saving and backups'));
+    savingRows(el);
+    const fold = mark(h('details.set-fold', null, h('summary', { text: 'How songs are split' })), 'sec-split');
+    el.append(fold);
+    await splitRows(part(fold));
+    await space;
   },
-
-  async about(el) {
-    const vg = (await api.tools.vgmstream().catch(() => null)) || {};
-    el.append(
-      h('div.about-brand', null, h('img', { src: 'splash/logo-256.png', alt: 'Noisewater Labs', title: 'Noisewater Labs', width: '44', height: '44' }), h('div', { style: { lineHeight: '1.5' } }, h('div', { style: { fontSize: '20px', fontWeight: '750', fontStretch: '118%', color: 'var(--ink)' }, text: 'Stagehand' }), aboutVersion()))
-    );
-    el.append(...(await (await import('./updates.js')).aboutRows(setting, toggleCtl, saveSettings)));
-    el.append(setting('Audio decoder', vg.path ? esc(vg.path) : 'Not installed yet. It installs the first time you play a song.', h('span', { class: `status-pill ${vg.path ? 'ok' : 'warn'}`, text: vg.path ? 'Installed' : 'Missing' })));
-    el.append(setting('Credits', 'Audio decoding by vgmstream. Stem separation by Demucs (Meta AI). Sheet music from PDMX (CC BY 4.0), written out by the MuseScore community. Artist and album data from MusicBrainz; album covers from the Cover Art Archive. Interface set in Archivo by Omnibus-Type.'));
-    const logBtn = h('button.btn.small', { type: 'button', text: 'Show log' });
-    logBtn.onclick = async () => {
-      const lines = await api.app.log();
-      const box = h('div.logbox', { style: { height: '320px' } });
-      box.textContent = lines.join('\n') || 'Nothing logged yet.';
-      modal({ title: 'Activity log', body: box, wide: true });
-    };
-    el.append(setting('Troubleshooting', 'Recent errors and saves, useful when something does not work.', logBtn));
+  async quest(el) {
+    await (await import('./questsettings.js')).pane(part(el), setting);
   },
+  about: aboutPage,
 };
+
+// ------------------------------------------------------------- the window --
+/** Scrolls to a row (or a part of a page) once it's there, and lights it for a moment. */
+function reveal(section, id) {
+  let lit = null;
+  const go = () => {
+    const el = section.querySelector(`[data-set="${id}"]`);
+    if (!el) return;
+    for (let d = el.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
+    const heading = el.matches('h3, details');
+    if (el !== lit && !heading) el.classList.add('set-flash');
+    lit = el;
+    el.scrollIntoView({ block: heading ? 'start' : 'center' });
+  };
+  // parts above may still be loading: hold the place until you touch it
+  const watch = new MutationObserver(go);
+  const stop = () => watch.disconnect();
+  watch.observe(section, { childList: true, subtree: true });
+  for (const t of ['wheel', 'mousedown', 'keydown']) section.addEventListener(t, stop, { once: true });
+  setTimeout(stop, 2500);
+  requestAnimationFrame(go);
+}
+
+/** The search box's results: the real rows, taken from their pages, each with the page's name. */
+function results(section, query, setting, open, close) {
+  const hits = find(query);
+  const watchers = [];
+  section.innerHTML = '';
+  section.scrollTop = 0;
+  section.append(h('div.set-count', { text: `${hits.length ? hits.length : 'No'} setting${hits.length === 1 ? '' : 's'} found for “${query}”` }));
+  const stash = h('div', { hidden: true });
+  const pages = new Map();
+  for (const hit of hits) {
+    const where = h('button.set-where', { type: 'button', text: hit.pageName, title: `Open ${hit.pageName}`, onclick: () => open(hit.page, hit.id) });
+    const link = setting(hit.label, hit.say, h('button.btn.small', { type: 'button', text: 'Open', onclick: () => open(hit.page, hit.id) }));
+    link.querySelector('.d').prepend(where);
+    const slot = h('div.set-hit', null, link);
+    section.append(slot);
+    if (hit.big) continue;
+    if (!pages.has(hit.page)) pages.set(hit.page, []);
+    pages.get(hit.page).push({ hit, slot, where });
+  }
+  section.append(stash);
+  for (const [page, list] of pages) {
+    const box = stash.appendChild(h('div'));
+    const place = () => {
+      for (const { hit, slot, where } of list) {
+        const el = box.querySelector(`[data-set="${hit.id}"]`);
+        if (!el || el.hidden) continue;
+        (el.querySelector('.d') || el).prepend(where);
+        slot.replaceChildren(el);
+      }
+    };
+    const watch = new MutationObserver(() => {
+      place();
+      // a row that rewrites its own words gets its tag back
+      for (const { slot, where } of list) if (!slot.contains(where)) (slot.querySelector('.d') || slot.firstElementChild || slot).prepend(where);
+    });
+    watch.observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+    for (const { slot } of list) watch.observe(slot, { childList: true, subtree: true });
+    watchers.push(watch);
+    PANES[page](box, close).then(place).catch((err) => console.warn('Settings search', err));
+  }
+  return () => watchers.forEach((w) => w.disconnect());
+}
+
+let shownSettings = null;
+/** Opens Settings. tab: a page, an old page name or one setting's id; focus: a part of the page to show. */
+export async function settings(tab = 'sound', focus = null) {
+  state.settings = await api.settings.get();
+  if (shownSettings) shownSettings.close();
+  const nav = h('nav');
+  const section = h('section');
+  const wrap = h('div.settings', null, nav, section);
+  const search = h('input.input.set-search', { type: 'search', placeholder: 'Search all settings', 'aria-label': 'Search all settings', spellcheck: 'false' });
+  let current = 'sound';
+  let drop = null; // lets go of the search's pages
+  const leave = () => (drop && drop(), (drop = null));
+  const m = modal({ title: 'Settings', body: wrap, wide: true, onClose: () => (leave(), (shownSettings = null)) });
+  shownSettings = m;
+  m.body.style.padding = '0';
+  m.el.classList.add('panel-modal', 'settings-modal'); // 4.5: one steady size for every section
+  const head = m.el.querySelector('header');
+  head.insertBefore(search, head.querySelector('.icon-btn'));
+  setTimeout(() => document.activeElement === search && search.blur(), 60);
+  const lightTab = (key) => nav.querySelectorAll('.nav-item').forEach((b) => b.setAttribute('aria-current', String(b.dataset.tab === key)));
+  let turn = 0;
+  const show = async (key, at = null) => {
+    leave();
+    search.value = '';
+    current = key;
+    lightTab(key);
+    const box = h('div');
+    section.replaceChildren(box);
+    section.scrollTop = 0;
+    const mine = ++turn;
+    if (at) reveal(section, at);
+    await PANES[key](box, m.close).catch((err) => mine === turn && console.warn('Settings', err));
+  };
+  search.oninput = () => {
+    const q = search.value.trim();
+    if (!q) return show(current);
+    leave();
+    turn++;
+    lightTab('');
+    drop = results(section, q, setting, show, m.close);
+  };
+  search.onkeydown = (e) => {
+    if (e.key !== 'Escape' || !search.value) return;
+    e.preventDefault();
+    e.stopPropagation();
+    show(current);
+  };
+  for (const [k, label] of PAGES) {
+    const b = h('button.nav-item', { type: 'button', text: label });
+    b.dataset.tab = k;
+    b.onclick = () => show(k);
+    nav.append(b);
+  }
+  nav.append(decorativeImage('settings', 'roadshow-settings-art', {next:true}),
+    h('p.roadshow-caption', {text:'The roadie handles the details.'}));
+  const to = resolve(tab, focus);
+  show(to.page, to.at);
+}
 
 // ---------------------------------------------------------------- organize --
 const PRESETS = ['{artist} - {title}', '{artist} - {title}_v{version}', '{artist}_{title}', '{title} ({artist})'];
@@ -887,7 +1039,7 @@ export async function duplicates() {
 }
 
 /**
- * 4.5: the version line in Settings › About. Clicking it seven times turns developer mode on
+ * 4.5: the version line in Settings › About and help. Clicking it seven times turns developer mode on
  * (or off): the developer menu (Ctrl+Shift+F12) only works while it's on.
  */
 function aboutVersion() {

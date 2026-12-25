@@ -42,8 +42,7 @@ const shot = (page, n) => page.screenshot({ path: path.join(outDir, `${n}.png`) 
   console.log('  advice:', status.advice.kind, '|', status.advice.detail);
 
   // Settings > Stems
-  await page.click('#btn-settings');
-  await page.click('.settings .nav-item[data-tab="stems"]');
+  await page.evaluate(async () => (await import('./js/dialogs.js')).settings('stems'));
   await page.waitForSelector('text=Switch to GPU', { timeout: 10000 });
   await wait(400);
   await shot(page, 'g1-settings');

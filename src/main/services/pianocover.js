@@ -38,7 +38,7 @@ class PianoCover extends EventEmitter {
 
   _run(args, onLine) {
     const py = this.tools.enginePython();
-    if (!py) return Promise.reject(new Error('The stem engine isn’t set up yet (Settings › Storage).'));
+    if (!py) return Promise.reject(new Error('The stem engine isn’t set up yet (Settings › Storage and add-ons).'));
     return new Promise((resolve, reject) => {
       const child = track(spawn(py, ['-u', ...args], { env: { ...process.env, ...this.tools.engineEnv(), HF_HUB_DISABLE_TELEMETRY: '1' }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }));
       let err = '';
@@ -70,7 +70,7 @@ class PianoCover extends EventEmitter {
     if (this._setup) return this._setup;
     this._setup = (async () => {
       const py = this.tools.enginePython();
-      if (!py) throw new Error('Get the stem engine first (Settings › Storage).');
+      if (!py) throw new Error('Get the stem engine first (Settings › Storage and add-ons).');
       await fsp.mkdir(this.dir, { recursive: true });
       onProgress({ step: 'Installing Pop2Piano’s parts', value: 0.05 });
       const uv = path.join(this.tools.engineDir, 'uv', 'uv' + (IS_WIN ? '.exe' : ''));
@@ -112,7 +112,7 @@ class PianoCover extends EventEmitter {
     const key = `${songId}|${composer}`;
     if (this.busy.has(key)) return this.busy.get(key);
     const job = (async () => {
-      if (!(await this.status()).installed) throw new Error('Get the Pop2Piano add-on first (Settings › Storage).');
+      if (!(await this.status()).installed) throw new Error('Get the Pop2Piano add-on first (Settings › Storage and add-ons).');
       onProgress(0);
       const info = await this.audio.prepare(song);
       const wav = this.audio.wavPath(info.key);

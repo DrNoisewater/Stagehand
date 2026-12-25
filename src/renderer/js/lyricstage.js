@@ -1,7 +1,8 @@
 /**
  * The lyrics while you play (highway and piano). One line stands up front; light runs through the word being sung, letter
- * by letter, for exactly as long as it's sung, and glows on for a moment after (or, if you like it better, the word turns
- * gold and a bar runs under it: Lyrics light up, in Sound & settings). The next line waits small underneath and moves up when its turn comes.
+ * by letter, for exactly as long as it's sung, and glows on for a moment after. A held word heats up as it's held, gold to
+ * orange to pink, so its colour says how long is left (or, if you like it better, the word turns
+ * gold and a bar runs under it: Lyrics light up, in the quick menu). The next line waits small underneath and moves up when its turn comes.
  * After a break in the singing, three lights count you in.
  *
  * Which line and how far is worked out from the clock alone (lyric-lines.js), so a jump, a pause, a loop or a change of
@@ -47,6 +48,12 @@ export function lyricsLookRow() {
   } }, h('span', { class: `lys-try ${v}`, 'aria-hidden': 'true' }, h('span', { text }), h('i', { text })), h('span.lys-try-name', { text }));
   return h('div.hw-opt-group.hl-looks.lys-late', null, h('span.hw-opt-label', { text: 'Lyrics light up' }), h('div.lys-looks', { role: 'radiogroup', 'aria-label': 'How the lyrics light up' }, pick('glow', 'Glow'), pick('line', 'Line')));
 }
+
+/**
+ * How hot a word's light is, 0 (gold) to 1 (pink), `p` of the way through it. A word held for a second and a half or
+ * more goes all the way; a quick one stays gold (else every short word would flash through the colours).
+ */
+export const heatOf = (d, p) => Math.max(0, Math.min(1, (d - 0.35) / 1.15)) * Math.max(0, Math.min(1, p));
 
 const lateText = (ms) => (ms ? `${Math.abs(ms)} ms ${ms > 0 ? 'later' : 'sooner'}` : 'In time');
 
@@ -173,7 +180,10 @@ export function createLyricStage() {
         if (p !== x.p) {
           x.p = p;
           if (look === 'line') x.bar.style.transform = `scaleX(${p.toFixed(3)})`;
-          else x.el.style.setProperty('--p', p.toFixed(3));
+          else {
+            x.el.style.setProperty('--p', p.toFixed(3));
+            x.el.style.setProperty('--heat', `${Math.round(heatOf(x.w.d, p) * 100)}%`);
+          }
         }
       }
       for (const x of wholes) {

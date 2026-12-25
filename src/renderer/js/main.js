@@ -50,9 +50,10 @@ function tickStems() {
   }, 1000);
 }
 import { setPage, goBack } from './store.js';
+import { openJump, closeJump, jumpOpen } from './jumpbox.js';
 import './jam.js';
 import './activity.js';
-import './displaysettings.js'; // 4.23: the TV safe area and Settings › Display // 4.23: what's going on in the background, at the bottom of the menu
+import './displaysettings.js'; // 4.23: the TV safe area (Settings › Look and screen) // 4.23: what's going on in the background, at the bottom of the menu
 import './song-auto.js';
 import './companion-link.js'; // 4.16: the Quest companion (does nothing until a headset connects)
 
@@ -63,6 +64,7 @@ function back() {
   const now = performance.now();
   if (now - lastBack < 300) return; // Windows can send both the button and the app command
   lastBack = now;
+  if (jumpOpen()) return closeJump();
   if (document.querySelector('.menu[role="menu"]')) return document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
   if (window.__jam && window.__jam.state.open) return window.__jam.close();
   if (window.__shHighway && window.__shHighway.open()) return window.__shHighway.leave();
@@ -138,6 +140,7 @@ setTimeout(() => import('./encore.js').then((enc) => enc.home()).catch(() => {})
 setTimeout(() => import('./encore.js').then((enc) => enc.news() || enc.welcome()).catch(() => {}), 5200);
 // and now and then turns up on a page, like a picture come to life
 on('page', () => import('./encore.js').then((enc) => enc.ambient(state.page)).catch(() => {}));
+setTimeout(() => import('./clues.js').then((c) => c.watch()).catch(() => {}), 4000);
 
 // 4.1.6: the search box (suggestions, Tab to finish, recent searches) lives in searchbox.js
 document.getElementById('btn-settings').onclick = () => dialogs.settings();
@@ -145,6 +148,10 @@ document.getElementById('btn-settings').onclick = () => dialogs.settings();
 on('reveal', (id) => library.revealSong(id));
 
 // ---------------------------------------------------------------- keys --
+// Ctrl+K: "Go to", from anywhere, a song or a dialog included
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') (e.preventDefault(), e.repeat || openJump());
+}, true);
 document.addEventListener('keydown', (e) => {
   if (e.defaultPrevented) return;
   const m = topModal();

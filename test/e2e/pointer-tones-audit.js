@@ -67,7 +67,7 @@ module.exports = async ({ page, check }) => {
   const [a, b] = slots;
   const active = () => page.evaluate(() => { const r = window.__rig; return r.toneId; });
   const want = (n) => page.evaluate(async (n) => (await import('./js/tonelib.js')).bySlot(n).id, n);
-  await page.evaluate(async () => (await import('./js/dialogs.js')).settings('library'));
+  await page.evaluate(async () => (await import('./js/dialogs.js')).settings('songs'));
   await page.waitForSelector('.settings-modal');
   await page.waitForTimeout(600);
   await page.locator('.settings-modal .nav-item').first().focus();

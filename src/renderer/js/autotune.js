@@ -2,7 +2,7 @@
  * Auto-tune and the voice changer for singing (4.17): your voice from the
  * microphone, moved onto the right notes (and made deep, high…) and played
  * with the song. Off until you pick a style or a voice (the Sing menu on the
- * highway, the Karaoke page, or Settings › Guitar & audio), or ask just to
+ * highway, the Karaoke page, or Settings › Instruments), or ask just to
  * hear your own voice (4.17.2: no tuning, nothing changed, not late at all).
  *
  * The tuning itself is worklets/autotune-worklet.js. This file decides when

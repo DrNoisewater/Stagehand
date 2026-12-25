@@ -2,7 +2,7 @@
  * 4.26: hear a song when you click it in Songs. A short clip (the song's own preview, or a slice of
  * the song when it has none) fades in, fades out at its end, and stops by itself when:
  *   another song is clicked · you leave Songs · a song is played · you press the small Stop.
- * Never starts while a song is playing in the player. Off with Settings › Playback.
+ * Never starts while a song is playing in the player. Off with Settings › Songs.
  * It plays through the player's extra sound bus (engine.extraOut()), like every other sound in the app.
  *
  * 4.29.1: the clip is fetched whole and decoded off the page (decodeAudioData), then played from

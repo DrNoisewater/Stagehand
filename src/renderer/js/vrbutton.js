@@ -75,7 +75,7 @@ async function go(btn) {
 
 /** The highway's Enter VR chip; glows when a headset is connected. */
 export function vrChip() {
-  const btn = h('button.hw-chip.hw-vr', { type: 'button', title: 'Play this in your Quest headset', html: `${GOGGLES}<span>Enter VR</span>` });
+  const btn = h('button.hw-chip.hw-vr', { type: 'button', title: 'Play this in your Quest headset', html: `${GOGGLES}<span>VR</span>` });
   btn.onclick = () => go(btn);
   // 4.58: the arrow beside it: does the song play out of the computer or the headset
   const more = h('button.hw-chip.hw-more', { type: 'button', title: 'Where the music plays', 'aria-label': 'Where the music plays', 'aria-haspopup': 'menu', html: icon('chevron') });

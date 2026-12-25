@@ -787,7 +787,7 @@ engine.addEventListener('stopped', (e) => {
   jot(`Song stopped at ${at.toFixed(1)} s by ${how}`);
   if (performance.now() - touched < 3000 || SAYS_WHY.test(how) || document.querySelector('.hw-syncbox:not([hidden])')) return;
   // 4.66: never a song that stops for no reason you can see
-  toast({ title: 'The song stopped by itself', message: 'You didn’t stop it. Why is written down in Settings › About › Show log.', kind: 'info', timeout: 9000, actions: [{ label: 'Play on', onClick: () => !engine.playing && toggle() }] });
+  toast({ title: 'The song stopped by itself', message: 'You didn’t stop it. Why is written down in Settings › About and help › Show log.', kind: 'info', timeout: 9000, actions: [{ label: 'Play on', onClick: () => !engine.playing && toggle() }] });
 });
 // the speakers went quiet while it played (audio-engine.js _check wakes them)
 engine.addEventListener('sound', (e) => {

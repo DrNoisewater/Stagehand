@@ -1,6 +1,6 @@
 /**
  * 4.50: the singer reader add-on. A model trained to pick out a singing voice's notes in real songs
- * (RMVPE, MIT, downloaded in Settings › Storage), run on the vocals stem. It gives the same line
+ * (RMVPE, MIT, downloaded in Settings › Storage and add-ons), run on the vocals stem. It gives the same line
  * vocal-melody.js's own reader gives ({ t0, hop, midi, clear }), so Sing along and the piano read
  * syllables off it the same way; Stagehand's own reader stays as the fallback.
  *

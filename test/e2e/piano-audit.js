@@ -22,7 +22,7 @@ module.exports = async ({ page, outDir, check }) => {
   });
 
   // ---- Settings › Guitar & audio › Piano keyboard
-  await page.evaluate(async () => (await import('./js/dialogs.js')).settings('guitar'));
+  await page.evaluate(async () => (await import('./js/dialogs.js')).settings('instruments'));
   await page.waitForTimeout(900);
   const row = page.locator('.setting', { hasText: 'Piano keyboard' });
   check((await row.count()) === 1, 'Settings › Guitar & audio has the piano keyboard');

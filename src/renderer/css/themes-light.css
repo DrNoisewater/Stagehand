@@ -1,4 +1,4 @@
-/* LIGHT THEMES (4.29): Tweed, Studio Daylight, Gig Poster. Picked in Settings › Appearance › Theme (html[data-skin]).
+/* LIGHT THEMES (4.29): Tweed, Studio Daylight, Gig Poster. Picked in Settings › Look and screen › Theme (html[data-skin]).
    The Rehearsal Room is dark and many pages hard-code dark colours; the shared part first maps those onto --L-* colours,
    then each theme sets its --L-* colours and its own menu and banner. Loaded after themes.css. */
 

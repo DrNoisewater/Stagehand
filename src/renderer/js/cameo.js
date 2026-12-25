@@ -2,7 +2,7 @@
  * 4.9: cameos. A character or a scrap of paper that makes an entrance at a moment that
  * matters: a level up, the end of a song, a new best, the tuning card, a saved tone…
  * Decoration only: no audio, scoring or highway dependencies. Hidden with
- * Settings › Appearance › Less decoration; no motion with Calmer interface or the
+ * Settings › Look and screen › Less decoration; no motion with Calmer interface or the
  * system's reduced motion (css/cameo.css).
  *
  *   cameo('event-best', { enter: 'rise', place: 'top-right' })   a character from an art pool

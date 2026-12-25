@@ -205,7 +205,7 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
     h('div.ced-tab', null, h('div.ced-tabbar', null, posBar, h('span.grow'), keys), scroller),
     h('div.card.ced-dock', null, playBtn, timeEl, h('span.ced-vsep'), hearSeg, backBtn, speedSeg, loopBtn, h('span.grow'), vols, h('span.ced-vsep'), zoomOut, zoomIn)
   );
-  // inside the app, so your appearance (Settings › Appearance) styles it like everything else
+  // inside the app, so your appearance (Settings › Look and screen) styles it like everything else
   (document.getElementById('app') || document.body).append(root);
   // the appearance's main button colour marks loops, notes to check and the playhead
   root.style.setProperty('--ced-acc', getComputedStyle(saveBtn).backgroundColor);

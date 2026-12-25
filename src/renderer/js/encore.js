@@ -9,7 +9,8 @@
  *
  *   show({ near, aim, text, options, mood, size, hold, kind }) · hide()
  *   afterSong(...) (the score card) · news() (once per update) · coachHello(...) (Coach page)
- *   level(): 'often' | 'big' (only the big moments) | 'never', set in Settings › Display.
+ *   level(): 'key' (when it matters: big moments and clues.js; the rest of the time only his eyes at the foot of the
+ *   menu) | 'often' (always about, as before) | 'never', set in Settings › Look and screen.
  * He never shows while a song plays.
  */
 import { h, icon, esc } from './ui.js';
@@ -191,17 +192,23 @@ const follow = (cur, want, rate, dt) => cur + (want - cur) * (1 - Math.exp(-rate
 export function level() {
   try {
     const v = localStorage.getItem(KEY);
-    return v === 'big' || v === 'never' ? v : 'often';
+    return v === 'often' || v === 'never' ? v : 'key'; // ('big' was the big moments only)
   } catch (_) {
-    return 'often';
+    return 'key';
   }
 }
 export function setLevel(v) {
   try {
     localStorage.setItem(KEY, v);
   } catch (_) {}
-  if (v === 'never') hide();
+  mark();
+  if (v !== 'often') hide({ force: true });
 }
+/** The page knows too: his room in the menu is small unless he lives there (encore.css). */
+const mark = () => typeof document !== 'undefined' && document.documentElement && (document.documentElement.dataset.encore = level());
+mark();
+/** Is he out, on his way, or taking you round? (clues.js waits) */
+export const busy = () => touring || guideOpen() || !!(E && !E.s.docked && (E.dir > 0 || E.p > 0));
 
 // ------------------------------------------------------------------ the rig --
 let E = null; // built on first show
@@ -788,36 +795,16 @@ export function hide({ force = false } = {}) {
  * the last release or two, so a fresh install isn't toured through history).
  */
 export const FEATURES = [
+  { id: '4.66-goto', at: '.go-key', acts: ['present'], text: 'The key opens <em>every door</em> in the house: a page, a setting, a song. <em>Ctrl K</em> works anywhere, even in a song.' },
+  { id: '4.66-quick', at: '.nav-section[data-page="songs"]', acts: ['conduct'], open: 'songs', text: 'In a song, move the mouse to the <em>right edge</em>. Sound, practice, you, the look: one menu. The <em>gear</em> holds it open.' },
+  { id: '4.66-settings', at: '#btn-settings', acts: ['nod'], text: '<em>Settings</em> has eight tidy rooms now, and a search box. The menu on the left can hide what you don’t play.' },
   { id: '4.66-looproad', at: '.nav-section[data-page="drums"]', acts: ['present'], open: 'drums', text: 'Record a beat on the <em>Drums</em> page and it rolls down a <em>little highway</em> of its own, round and round. Like the bassist, but on time.' },
-  { id: '4.66-glow', at: '.nav-section[data-page="songs"]', acts: ['present'], open: 'songs', text: 'The <em>lyrics</em> glow again, letter by letter, as they’re sung. Liked the line better? <em>Lyrics light up</em>, in Sound & settings on the highway.' },
+  { id: '4.66-tones', at: '.nav-section[data-page="tones"]', acts: ['present'], open: 'tones', text: 'Every new tone gets a <em>name</em> now. Short and loud, like a good encore. You see it <em>big</em> when you switch.' },
+  { id: '4.66-glow', at: '.nav-section[data-page="songs"]', acts: ['present'], open: 'songs', text: 'The <em>lyrics</em> glow as they’re sung, hotter the longer you hold it. <em>Click the words</em> in a song: colours, lettering, all yours.' },
   { id: '4.66-sheet', at: '.nav-section[data-page="wind"]', acts: ['conduct'], open: 'wind', text: 'The <em>ocarina’s</em> music bar reads like real music now. Dots and lines not your thing? Switch it to <em>Buttons</em> or <em>Letters</em>, right there on the bar.' },
   { id: '4.65-drums', at: '.nav-section[data-page="drums"]', acts: ['present'], open: 'drums', text: '<em>Drums</em>! Press the drum on any song and play it on the <em>highway</em>, on an electronic kit, your computer keys, or as air drums in the Quest headset. Set up your kit and freestyle on the new <em>Drums</em> page.' },
   { id: '4.65-charts', at: '.nav-section[data-page="drums"]', acts: ['present'], open: 'drums', text: 'Real <em>drum charts</em>, made by players! Press <em>Get drum charts</em> on the Drums page: everything, a few bands or a batch. They’re yours for good.' },
   { id: '4.65-ocarina', at: '.nav-section[data-page="wind"]', acts: ['present'], open: 'wind', text: 'Got an <em>ocarina</em> gathering dust? It has a home now, under <em>Wind instruments</em> on the left. It <em>listens</em>, shows your fingers live, and waits for you note by note. Know a Zelda song by heart? <em>Just play</em> it and see what happens. Bring an umbrella.' },
-  { id: '4.64-questapp', acts: ['present'], text: 'Got a <em>Quest 3</em>? Stagehand has its own <em>app</em> for it now. Settings, Quest headset, <em>Put it on my Quest</em>: one cable, one time. After that it finds this computer by itself. If I’m not open, it tells you to wake me.' },
-  { id: '4.63.1-vrbar', acts: ['present'], text: 'At the piano in the <em>headset</em>, look down: a <em>tool bar at your waist</em>. Tap Pause and it pauses. Tap <em>Move</em> and nudge the notes onto your keys while the song plays. Lost? <em>Recalibrate</em>.' },
-  { id: '4.63.1-match', acts: ['conduct'], text: 'Is the music <em>out of step</em> with your piano? Open the <em>Mixer</em> and press <em>Match</em>: press any key with each beat, and the notes wait for those speakers from then on. <em>Piano louder</em> is there too, and both are under Sound on the headset’s tool bar.' },
-  { id: '4.63.1-vrflat', acts: ['conduct'], text: 'The falling notes in the <em>headset</em> lie down now, nearly <em>flat</em>, and take their time. Too lazy or too keen? The menu’s Piano page has <em>Coming at you</em>: slow, normal, fast.' },
-  { id: '4.63-vrfind', acts: ['present'], text: 'In the <em>headset</em>: a proper <em>Search</em>, with real keys. Typos welcome, sheet music included. Then press the <em>▶</em> beside a song and it just plays. No soundcheck, no paperwork.' },
-  { id: '4.63-vrback', acts: ['conduct'], text: 'Take the <em>headset</em> off, walk away, get a sandwich. Come back and there’s one button: <em>Keep playing</em>. Same song, same second. The sandwich is optional.' },
-  { id: '4.62-ghost', acts: ['conduct'], text: 'Your piano parts are written by a <em>ghost</em> now, and you can watch him work. Better: open the arrow beside <em>Watch</em> and pick <em>Watch the ghost play</em>. All bones, perfect timing.' },
-  { id: '4.62-saved', acts: ['present'], text: 'A piano part is written <em>once</em>. After that it opens straight away, even after a restart. Don’t like it? <em>Regenerate</em>. He’s dead, he’s got time.' },
-  { id: '4.62-pick', at: '.pick', acts: ['present'], text: 'One button says what you play: <em>guitar, bass or piano</em>. Vocals have a switch of their own. Pick once and it sticks, everywhere.' },
-  { id: '4.62-mixer', acts: ['present'], text: 'While you play, press the speaker at the top for the <em>mixer</em>: the song and your piano, each with its own volume and its own speakers. And a Test button, so you stop guessing.' },
-  { id: '4.62-vrpiano', acts: ['present'], text: 'In the <em>headset</em>, your piano finally stays put: press your lowest key, then your highest, and <em>lock it</em>. Lean, turn, headbang: the notes stay on the keys.' },
-  { id: '4.62-vrhandles', acts: ['present'], text: 'Notes beside your keys in the <em>headset</em>? Pinch a glowing ball and <em>pull the keyboard onto yours</em>. The buttons come to you now, too. No more stretching like it’s leg day.' },
-  { id: '4.62-vrmenus', acts: ['present'], text: 'Menu in your face in the <em>headset</em>? Pinch the bar under it, <em>drag it where you like</em>, let go. It remembers. Unlike the bassist.' },
-  { id: '4.62-words', acts: ['sing'], text: 'Lyrics early or late on some song? <em>Words timing</em>, in the play screen’s settings, nudges them until they land.' },
-  { id: '4.61-sheets', at: '.nav-section[data-page="piano"]', acts: ['present'], open: 'piano', text: 'The <em>Piano</em> page is a music library now: 601 free pieces by the original rock stars, mostly too dead to sue. Don’t know them by name? You know the tune: press <em>Listen</em>. Got a MIDI or MusicXML file? <em>Drop it on the window</em>.' },
-  { id: '4.61-pianist', acts: ['conduct'], text: 'The pianist sobered up. It follows the <em>band</em> now, not the singer (rookie mistake), and it stopped sitting on five keys at once. It shows off while it works, too: watch the screen.' },
-  { id: '4.61-dials', acts: ['present'], text: 'Three little dials on the piano: how loud, the <em>lows</em> and the <em>highs</em>. Turn them mid-song, like a roadie with opinions.' },
-  { id: '4.61-hits', acts: ['cackle'], text: 'Hit a note and the strings <em>light up</em>, right where you’re looking. Half a ring on top: you rushed. Half below: you dragged. And float the mouse to the right edge: the volumes come out for an encore.' },
-  { id: '4.61-lyrics', acts: ['sing'], text: 'The lyrics finally got a lighting budget: big, and each word <em>catches fire</em> as it’s sung. Three lights count you in, so there’s no excuse.' },
-  { id: '4.61-vr', acts: ['present'], text: 'In the <em>headset</em>: the new lyrics, hits you can see, the sheet music, and a piano trail that comes in low and mean instead of falling on your head.' },
-  { id: '4.61-cf', at: '#search', acts: ['present'], text: 'Searching for a song you don’t have? <em>CustomsForge</em> is right there in the list now.' },
-  { id: '4.60-coach', at: '.nav-section[data-page="coach"]', acts: ['conduct'], text: 'The <em>Coach</em> is all new. It tells you what to do next and why, with a path of 55 lessons and a dial for every skill. And it <em>listens</em> now: bends, vibrato, palm mutes. No more passing a bend lesson without bending.' },
-  { id: '4.60-fresh', at: '.nav-section[data-page="coach"]', acts: ['present'], text: 'Never run out of practice: in <em>Coach › Skills</em>, press <em>Fresh drill</em> for one made on the spot, or <em>From my songs</em> to learn the best bends or slides out of your own songs, slowly.' },
-  { id: '4.60-vibrato', acts: ['sing'], text: 'Vibrato on the highway is now a string of <em>beads</em>: push the string once for every bead. Fat beads mean wide. They turn gold while yours is going.' },
 ];
 const FSEEN = 'stagehand.encoreFeatures';
 function seenSet() {
@@ -903,7 +890,7 @@ export function coachHello(target, minutes, start) {
 
 /**
  * The score card: how it went, the section that got away, and a button to loop it.
- * Often: after every scored song; big moments only: a new best or a mastered song.
+ * Always about: after every scored song; when it matters: a new best, a mastered song, a part that got away.
  */
 export function afterSong({ card, acc, prev, notes, weakest, onRepeat, speed = 1 }) {
   const lv = level();
@@ -913,8 +900,9 @@ export function afterSong({ card, acc, prev, notes, weakest, onRepeat, speed = 1
   const full = speed >= 0.999;
   const best = full && (prev === null || prev === undefined ? notes >= 20 : acc > prev + 0.005);
   const mastered = full && acc >= 0.9 && (prev === null || prev === undefined || prev < 0.9);
-  if (lv === 'big' && !best && !mastered) return;
   const w = weakest && weakest.acc < 0.9 ? weakest : null;
+  // when it matters: a best, a mastered song, or one part that clearly got away
+  if (lv === 'key' && !best && !mastered && !(w && w.acc < 0.6)) return;
   const bar = w ? [...card.querySelectorAll('.hw-card-bar')].find((b) => (b.title || '').startsWith(`${esc(w.label)}:`)) : null;
   let text;
   let mood = 'calm';
@@ -927,13 +915,13 @@ export function afterSong({ card, acc, prev, notes, weakest, onRepeat, speed = 1
   setTimeout(() => !card.hidden && show({ near: card, aim: bar || card, text, options, mood, size: 0.85, acts }), 500);
 }
 
-/** Settings › Display: how often he shows. */
+/** Settings › Look and screen: how often he shows. */
 export function settingsSection() {
-  const box = h('div.disp-sec', null, h('h3', { text: 'Encore' }), h('p.disp-sub', { text: 'Your shadow maestro: after songs, new things and your Coach. Never while you play.' }));
+  const box = h('div.disp-sec', null, h('h3', { text: 'Encore' }), h('p.disp-sub', { text: 'He turns up for big moments, and opens his eyes in the dark beside something when he has a tip: point at them. Never while you play.' }));
   const seg = h('div.disp-seg', { role: 'group', 'aria-label': 'How often Encore shows' });
   const draw = () => {
     seg.innerHTML = '';
-    for (const [v, label] of [['often', 'After every song'], ['big', 'Just the big moments'], ['never', 'Never']]) {
+    for (const [v, label] of [['key', 'When it matters'], ['often', 'Always about'], ['never', 'Never']]) {
       const b = h('button', { type: 'button', text: label, 'aria-pressed': String(level() === v) });
       b.onclick = () => {
         setLevel(v);
@@ -1035,7 +1023,7 @@ let lastPoke = Date.now();
 function dockWatch() {
   if (!E) return;
   const s = E.s;
-  const can = level() !== 'never' && !engine.playing && !document.body.classList.contains('page-now') && !document.getElementById('app')?.classList.contains('page-now') && !!homeSlot();
+  const can = (level() === 'often' || guideOpen()) && level() !== 'never' && !engine.playing && !document.body.classList.contains('page-now') && !document.getElementById('app')?.classList.contains('page-now') && !!homeSlot();
   if (s.docked) {
     // his home moved (the guide opened or closed): out of the old place, into the new one
     if (can && E.homeEl && homeEl() !== E.homeEl && E.p > 0 && E.dir >= 0) return hide({ force: true });
@@ -1069,7 +1057,8 @@ function goHome() {
 }
 /** Start him at home (main.js, once the app is up). */
 export function home() {
-  if (level() === 'never') return;
+  eyesAtHome();
+  if (level() !== 'often') return;
   if (!E) build();
   if (E.dir === 0 && E.p === 0) goHome();
 }
@@ -1089,19 +1078,31 @@ export function moment({ text, acts = ['nod'], options = [], mood = 'calm', hold
   return !!show({ peek: 'corner', size: 0.7, text, acts, options, mood, hold: options.length ? 0 : hold });
 }
 
+/** His eyes at the foot of the menu, when he doesn't live there: click them and he comes out. */
+function eyesAtHome() {
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest && e.target.closest('.enc-home:not(.gs-enc-home)');
+    if (!el || level() !== 'key') return;
+    show({ near: el, size: 0.7, acts: ['hello'], text: 'What now?', options: whatChoices() });
+  });
+}
+
 /** Clicked at home: what shall we do? */
-function whatNow() {
-  E.acts = ['beckon'];
-  E.act = null;
+const whatChoices = () => {
   const go = (page) => import('./store.js').then((st) => st.setPage(page));
-  say('What now?', [
+  return [
     { label: 'Practise', go: () => go('coach') },
     { label: 'Surprise me', cheer: true, go: () => surprise() },
     { label: 'Just jam', go: () => go('play') },
     { label: 'Show me around', stay: true, go: () => import('./tour.js').then((t) => t.startTour()) },
     { label: 'What’s new', stay: true, go: () => news({ all: true }) },
     { label: 'Tell me something', alt: true, stay: true, go: () => { const i = Math.floor(Math.random() * QUIPS.length); E.acts = ['laugh']; say(QUIPS[i], [], 3600); } },
-  ]);
+  ];
+};
+function whatNow() {
+  E.acts = ['beckon'];
+  E.act = null;
+  say('What now?', whatChoices());
 }
 async function surprise() {
   const st = await import('./store.js');
@@ -1114,6 +1115,7 @@ async function surprise() {
 
 /** Once a day when Stagehand opens: hello, from home. */
 export function welcome() {
+  if (level() !== 'often') return;
   const day = `stagehand.encoreHello.${new Date().toDateString()}`;
   try {
     if (localStorage.getItem(day)) return;

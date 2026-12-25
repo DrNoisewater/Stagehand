@@ -14,7 +14,7 @@ module.exports = async ({page, outDir, check, baseline}) => {
   const row=page.locator('.scroller .row').first(); if(await row.count()) {await row.click();await shot('song-details');}
   await page.locator('#search').fill('no-song-matches-identity'); await page.waitForTimeout(400); await shot('songs-empty');
   await page.locator('#search').fill(''); await page.waitForTimeout(350);
-  await page.evaluate(async()=> (await import('./js/dialogs.js')).settings('guitar'));await shot('settings');await page.keyboard.press('Escape');
+  await page.evaluate(async()=> (await import('./js/dialogs.js')).settings('instruments'));await shot('settings');await page.keyboard.press('Escape');
   for(const size of [{width:1280,height:800},{width:1024,height:768}]) {
     await page.setViewportSize(size);
     for(const name of ['play','songs','tones','discover','progress','greenroom']) {await go(name);await shot(name+'-'+size.width);}

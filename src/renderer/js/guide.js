@@ -267,7 +267,7 @@ const PAGES = [
         null,
         p('Stagehand teaches you songs on your real guitar or bass. The notes come toward you on a moving “highway”, you play them, and Stagehand listens and tells you how you did.'),
         steps(['Plug in', 'Connect your guitar or bass with the cable.'], ['Get songs', 'Download a song, or use the ones you have.'], ['Play', 'Open the song, tune up, and play along.']),
-        p('Just the basics: six short pages. After that, Encore can show you around the rest of the app. Leave any time; this guide is always under Getting started in the menu.'),
+        p('Just the basics: six short pages. After that, Encore can show you around the rest of the app. Leave any time; this guide is always in Settings › About and help.'),
         h('div.gs-actions', null, btn('I’m set up: show me around', { iconName: 'sparkle', onClick: () => (close(), import('./tour.js').then((t) => t.startTour())) }))
       ),
   },
@@ -282,7 +282,7 @@ const PAGES = [
         p('Stagehand uses the Rocksmith Real Tone Cable: one end goes in your guitar or bass like a normal cable, the other into a USB port on your PC. You don’t need the game.'),
         p('Plug it in and Stagehand finds it by itself. You hear yourself through your PC speakers or headphones, with an amp sound already set up.'),
         rig.on ? status(true, 'Your instrument is connected. Strum a string: you should hear it.') : status(false, 'No cable found yet. Plug it in; this turns green when Stagehand hears it.'),
-        h('p.fine', { text: 'Too loud, too quiet, or a delay? Settings › Guitar & audio has the input level and the “fastest” sound mode.' })
+        h('p.fine', { text: 'Too loud, too quiet, or a delay? Settings › Instruments has the input level, and Settings › Sound the “fastest” mode.' })
       ),
   },
   {
@@ -319,7 +319,7 @@ const PAGES = [
         steps(['Search', 'On CustomsForge, type an artist or song you know. Pick something not too fast.'], ['Download', 'Press download. Pick the PC version when there’s a choice.'], ['It arrives', 'Stagehand adds it and says so in the corner.']),
         h('div.gs-actions', null, btn('Open CustomsForge', { iconName: 'external', cls: 'primary', onClick: () => api.discover.customsforge({ open: true }).catch(() => {}) }), btn('Look in Downloads now', { iconName: 'search', onClick: lookNow })),
         n ? status(true, `You have ${n} song${n === 1 ? '' : 's'}. On to playing!`) : status(false, 'No songs yet. This turns green when the first one arrives.'),
-        h('p.fine', { text: 'A song that comes as a .zip: drag it onto the Stagehand window. Already have Rocksmith songs? Add their folder in Settings › Library.' })
+        h('p.fine', { text: 'A song that comes as a .zip: drag it onto the Stagehand window. Already have Rocksmith songs? Add their folder in Settings › Songs.' })
       );
       return box;
     },
@@ -410,7 +410,7 @@ const PAGES = [
           btn('Take the app tour with Encore', { iconName: 'sparkle', cls: 'primary', onClick: () => (close(), import('./tour.js').then((t) => t.startTour())) }),
           btn('Go to my songs', { iconName: 'library', onClick: () => (close(), setPage('songs')) }),
           btn('Jam', { iconName: 'guitar', onClick: () => (close(), setPage('play')) })),
-        h('p.fine', { text: 'The App tour is always in the menu, under Getting started. Everything in more detail: Read more, in the list on the left.' })
+        h('p.fine', { text: 'The App tour is always in Settings › About and help. Everything in more detail: Read more, in the list on the left.' })
       ),
   },
   {
@@ -507,7 +507,7 @@ const PAGES = [
           ['Click him', 'What now? Practise, Surprise me (a random song), Just jam, What’s new, or a bit of nonsense.'],
           ['Never while you play', 'He keeps out of the way once a song is playing.']
         ),
-        h('div.gs-actions', null, btn('How often he shows: Settings › Display', { iconName: 'sliders', onClick: () => (close(), openSettings('display')) }))
+        h('div.gs-actions', null, btn('How often he shows: Settings › Look and screen', { iconName: 'sliders', onClick: () => (close(), openSettings('encore')) }))
       ),
   },
   {
@@ -542,7 +542,7 @@ const PAGES = [
           ['Songs bring their tones', 'Stagehand switches to the song’s own tone as you play, unless you pick one.'],
           ['Create tone', 'Build your own on a pedalboard: pick pedals, an amp and a cabinet, turn the knobs, save it to a key.'],
           ['Gear', 'Its own page in the menu: every amp, cabinet and pedal as a photo with knobs that turn, and what real gear it’s based on.'],
-          ['Real amps', 'Recordings of real amps in place of the built-in ones (free TONE3000 account). Set up once in Settings › Real amps.'],
+          ['Real amps', 'Recordings of real amps in place of the built-in ones (free TONE3000 account). Set up once in Settings › Instruments, under Real amps.'],
           ['The MX-50', 'A multi-effects unit with ready-made sounds in the style of famous bands, and 50 places for your own. Create a tone › Use the MX-50, or on the Jam page.']
         )
       ),
@@ -595,7 +595,7 @@ const PAGES = [
         null,
         p('Record yourself and see what other players are up to.'),
         steps(
-          ['Record a clip', 'On the highway: Tools › Record a video clip. Jam can record too.'],
+          ['Record a clip', 'On the highway: the gear, Practice, Record. Jam can record too.'],
           ['My clips', 'Everything you’ve recorded, with the song, the part and your tone.'],
           ['Show it', 'Press Show backstage on a clip and everyone with Stagehand can watch it. Try their tones, or message them.']
         )
@@ -634,7 +634,7 @@ const PAGES = [
           ['Read it your way', 'Real sheet music on top, glowing notes falling onto a keyboard below.'],
           ['Take it easy', 'Easy, Medium or Hard; one hand or both. Every note is scored.']
         ),
-        h('div.gs-actions', null, btn('Pick my keyboard in Settings', { iconName: 'piano', onClick: () => (close(), openSettings('guitar')) }))
+        h('div.gs-actions', null, btn('Pick my keyboard in Settings', { iconName: 'piano', onClick: () => (close(), openSettings('piano-keyboard')) }))
       ),
   },
   {
@@ -700,12 +700,12 @@ const PAGES = [
         null,
         p('Make Stagehand look the way you like.'),
         steps(
-          ['Highway styles', 'On the highway, Sound & settings: fifteen styles, some with real HD graphics, with any venue or moving background.'],
+          ['Highway styles', 'On the highway, the gear, Look: fifteen styles, some with real HD graphics, with any venue or moving background.'],
           ['Moving backgrounds', 'Fluid, Nebula, Northern lights and more: they react to the song and to your playing.'],
-          ['The whole app', 'Settings › Appearance: over twenty looks, from warm rooms to something completely different. Less decoration and Calmer interface if you like it quiet.'],
-          ['On a TV', 'Settings › Display: Stagehand’s size, and a border for TVs that cut off the edges.']
+          ['The whole app', 'Settings › Look and screen: over twenty looks, from warm rooms to something completely different. Less decoration and Calmer interface if you like it quiet.'],
+          ['On a TV', 'Settings › Look and screen: Stagehand’s size, and a border for TVs that cut off the edges.']
         ),
-        h('div.gs-actions', null, btn('Open Settings › Appearance', { iconName: 'sparkle', onClick: () => (close(), openSettings('appearance')) }))
+        h('div.gs-actions', null, btn('Open Settings › Look and screen', { iconName: 'sparkle', onClick: () => (close(), openSettings('appearance')) }))
       ),
   },
 ];

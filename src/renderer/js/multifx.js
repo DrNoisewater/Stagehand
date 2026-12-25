@@ -21,7 +21,8 @@ import { h, icon, toneToast, toast, modal } from './ui.js';
 import { api } from './api.js';
 import { rig } from './rig.js';
 import { on, emit } from './store.js';
-import { nowPlayingTone, orderedGear, knobsOf, saveTone, assignSlot, useTone, bySlot, activeSlot, slotKeyWords, SLOT_COUNT } from './tonelib.js';
+import { NAME_MAX, nameProblem, suggestName } from './tonename.js';
+import { tonelib, nowPlayingTone, orderedGear, knobsOf, saveTone, saveNewTone, assignSlot, useTone, bySlot, activeSlot, slotKeyWords, SLOT_COUNT } from './tonelib.js';
 import { gearInfo, gearName } from './gearspec.js';
 import { knobDrag } from './knobdrag.js';
 import { fmtKnob } from './rigui.js';
@@ -594,12 +595,13 @@ export function multifx() {
         emit('multifx');
         note(`STORED as U${pad2(s.n)}: ${name}`, 2800);
       } else {
-        const made = await saveTone({ name, kind: t.kind, gear: orderedGear(t), slot: null, from: null, ir: t.ir || null, autoCab: t.autoCab !== false, capture: t.capture || null, cabId: t.cabId || null });
+        const made = await saveNewTone({ name: curName() || '', kind: t.kind, gear: orderedGear(t), slot: null, from: null, ir: t.ir || null, autoCab: t.autoCab !== false, capture: t.capture || null, cabId: t.cabId || null });
+        if (!made) return;
         await assignSlot(made.id, s.n);
         pend = null;
         screen = null;
         useTone(made.id);
-        note(`On key ${slotKeyWords(s.n)}: ${name}`, 2800);
+        note(`On key ${slotKeyWords(s.n)}: ${made.name}`, 2800);
       }
     } catch (e) {
       note(`Not stored: ${(e && e.message) || 'something went wrong.'}`, 4000);
@@ -1042,8 +1044,8 @@ const remember = (open) => {
 function saveAsTone() {
   const t = curTone();
   if (!t) return;
-  const input = h('input.input', { type: 'text', maxlength: '80', 'aria-label': 'Name' });
-  input.value = String(curName() || 'My tone').slice(0, 80);
+  const input = h('input.input', { type: 'text', maxlength: String(NAME_MAX), placeholder: 'Name your tone', 'aria-label': 'Name' });
+  input.value = suggestName(curName(), tonelib.list || []);
   const pick = h('select', { 'aria-label': 'Put it on a key' });
   pick.append(h('option', { value: '', text: 'No key: just keep it in Your tones' }));
   for (let n = 2; n <= SLOT_COUNT; n++) {
@@ -1059,9 +1061,11 @@ function saveAsTone() {
   });
   cancel.onclick = () => m.close();
   go.onclick = async () => {
+    const bad = nameProblem(input.value, tonelib.list || []);
+    if (bad) return toast({ title: 'About the name', message: bad, kind: 'info', timeout: 3500 }), input.focus();
     go.disabled = true;
     try {
-      const made = await saveTone({ name: input.value.trim() || 'My tone', kind: t.kind, gear: orderedGear(t).map((g) => ({ ...g, knobs: { ...(g.knobs || {}) } })), slot: null, from: null, ir: t.ir || null, autoCab: t.autoCab !== false, capture: t.capture || null, cabId: t.cabId || null });
+      const made = await saveTone({ name: input.value.trim(), kind: t.kind, gear: orderedGear(t).map((g) => ({ ...g, knobs: { ...(g.knobs || {}) } })), slot: null, from: null, ir: t.ir || null, autoCab: t.autoCab !== false, capture: t.capture || null, cabId: t.cabId || null });
       if (pick.value) await assignSlot(made.id, Number(pick.value));
       pend = null;
       useTone(made.id);

@@ -638,8 +638,9 @@ async function tryTone(tone, who) {
 
 async function keepTone(tone, who) {
   try {
-    const { saveTone } = await import('./tonelib.js');
-    const saved = await saveTone({ name: tone.name, kind: tone.kind === 'bass' ? 'bass' : 'guitar', gear: tone.gear, capture: tone.capture || null, cabId: tone.cabId || null, autoCab: tone.autoCab !== false, from: { song: `${who} (Backstage)` } });
+    const { saveNewTone } = await import('./tonelib.js');
+    const saved = await saveNewTone({ name: tone.name, kind: tone.kind === 'bass' ? 'bass' : 'guitar', gear: tone.gear, capture: tone.capture || null, cabId: tone.cabId || null, autoCab: tone.autoCab !== false, from: { song: `${who} (Backstage)` } });
+    if (!saved) return;
     const { emit } = await import('./store.js');
     emit('tones');
     did('backstage-tone');
@@ -723,7 +724,7 @@ function toneCard(p, c) {
 }
 async function equipMenu(e, tone, who) {
   const r = e.currentTarget.getBoundingClientRect();
-  const { bySlot, saveTone, SLOT_COUNT, slotKeyWords } = await import('./tonelib.js');
+  const { bySlot, saveNewTone, SLOT_COUNT, slotKeyWords } = await import('./tonelib.js');
   const items = [{ heading: true, label: 'Put a copy on key…' }];
   for (let n = 2; n <= (SLOT_COUNT || 20); n++) {
     const cur = bySlot(n);
@@ -732,7 +733,8 @@ async function equipMenu(e, tone, who) {
       onClick: async () => {
         if (cur && !(await confirmDialog({ title: `Put it on key ${slotKeyWords(n)}?`, message: `Key ${slotKeyWords(n)} has “${cur.name}”. That tone stays in your tones; only the key changes.`, confirm: `Use key ${slotKeyWords(n)}` }))) return;
         try {
-          const saved = await saveTone({ name: tone.name, kind: tone.kind === 'bass' ? 'bass' : 'guitar', gear: tone.gear, capture: tone.capture || null, cabId: tone.cabId || null, autoCab: tone.autoCab !== false, slot: n, from: { song: `${who} (Backstage)` } });
+          const saved = await saveNewTone({ name: tone.name, kind: tone.kind === 'bass' ? 'bass' : 'guitar', gear: tone.gear, capture: tone.capture || null, cabId: tone.cabId || null, autoCab: tone.autoCab !== false, slot: n, from: { song: `${who} (Backstage)` } });
+          if (!saved) return;
           const { emit } = await import('./store.js');
           emit('tones');
           did('backstage-tone');
@@ -767,7 +769,7 @@ async function renderMine() {
   const line = !st || !st.joined ? 'Show a video backstage and everyone can watch it while your Stagehand is open.' : showing ? `${showing} clip${showing === 1 ? '' : 's'} backstage. People can watch ${showing === 1 ? 'it' : 'them'} while your Stagehand is open.` : 'Nothing backstage yet. Press Show on a video to put it there.';
   panel.append(h('div.gr-minehead', null, h('span.gr-share-ic', { html: icon('people') }), h('span.grow', { text: line }), folder));
   if (!all.length) {
-    panel.append(h('div.gr-empty', null, decorativeImage('empty-greenroom'), h('b', { text: 'Nothing recorded yet' }), h('p', { text: 'Record a clip on the highway (Tools › Record a video clip), a jam in Jam (Record video), or a loop with the looper. Then press Show backstage to let everyone watch or hear it while your Stagehand is open.' })));
+    panel.append(h('div.gr-empty', null, decorativeImage('empty-greenroom'), h('b', { text: 'Nothing recorded yet' }), h('p', { text: 'Record a clip on the highway (the gear, Practice, Record), a jam in Jam (Record video), or a loop with the looper. Then press Show backstage to let everyone watch or hear it while your Stagehand is open.' })));
     return;
   }
   const catOf = (t) => (t.kind === 'video' ? ((t.about || {}).part === 'jam' ? 'jam' : 'clip') : 'loop');
@@ -775,7 +777,7 @@ async function renderMine() {
   const list = h('div.gr-list');
   let focus = V.focus;
   const shownTakes = all.filter((t) => V.cat === 'all' || catOf(t) === V.cat);
-  if (!shownTakes.length) list.append(h('p.np-fine.gr-none', { text: V.cat === 'loop' ? 'No loops yet. In Jam, record one with the looper.' : V.cat === 'jam' ? 'No jams yet. In Jam, press Record video.' : 'No clips yet. On the highway, Tools › Record a video clip.' }));
+  if (!shownTakes.length) list.append(h('p.np-fine.gr-none', { text: V.cat === 'loop' ? 'No loops yet. In Jam, record one with the looper.' : V.cat === 'jam' ? 'No jams yet. In Jam, press Record video.' : 'No clips yet. On the highway, the gear, Practice, Record.' }));
   for (const t of shownTakes) list.append(mineRow(t, focus === t.id));
   if (focus && all.some((t) => t.id === focus)) {
     V.focus = null;

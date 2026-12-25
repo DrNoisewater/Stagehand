@@ -37,7 +37,7 @@ function load() {
   }
 }
 const prefs = load();
-// 4.2: string order is set in Settings › Playback
+// 4.2: string order is set in Settings › Highway
 window.addEventListener('stagehand:highway-pref', (e) => {
   const d = e.detail || {};
   if (d.key === 'lowTop') prefs.lowTop = !!d.value;

@@ -297,7 +297,7 @@ class Captures extends EventEmitter {
   /** Opens a TONE3000 page in your browser and waits for it to send you back here. */
   async _authorize(extra) {
     const clientId = this.data.t3k.clientId;
-    if (!clientId) throw Object.assign(new Error('Connect TONE3000 first (Settings › Real amps).'), { code: 'nokey' });
+    if (!clientId) throw Object.assign(new Error('Connect TONE3000 first (Settings › Instruments).'), { code: 'nokey' });
     // a new request replaces one still waiting (e.g. TONE3000 showed an error and never sent you back)
     if (this._pending) this._pending.cancel();
     const verifier = b64url(crypto.randomBytes(48));

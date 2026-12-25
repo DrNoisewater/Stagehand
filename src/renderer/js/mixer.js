@@ -29,7 +29,6 @@ export function balanceWords(piano, song, who = 'Your piano') {
 /** who(): 'piano' | 'drums' | 'guitar' | 'bass' | null (only the words). */
 export function createMixer(root, { who }) {
   const { engine } = stage;
-  const chip = h('button.hw-chip.hw-mixer-chip', { type: 'button', 'aria-expanded': 'false', title: 'Mixer: the song and what you play, how loud and on which speakers', html: `${icon('volume')}<span>Mixer</span>` });
 
   function strip(cls) {
     const name = h('b');
@@ -330,22 +329,15 @@ export function createMixer(root, { who }) {
   function setOpen(on) {
     if (on === !pop.hidden) return;
     pop.hidden = !on;
-    chip.setAttribute('aria-expanded', String(on));
-    chip.setAttribute('aria-pressed', String(on));
     cancelAnimationFrame(raf);
     heard.song = heard.you = 0;
     // closed with the beats going: that's a “never mind” too
     if (!on && songSync.match && songSync.match.step === 'tap') songSync.stop();
     if (!on) return;
-    const r = chip.getBoundingClientRect();
-    const R = root.getBoundingClientRect();
-    pop.style.right = `${Math.max(12, Math.round(R.right - r.right))}px`;
-    pop.style.top = `${Math.round(r.bottom - R.top + 8)}px`;
     paint();
     raf = requestAnimationFrame(tick);
   }
-  chip.onclick = () => setOpen(pop.hidden);
-  shut.onclick = () => (setOpen(false), chip.focus());
+  shut.onclick = () => setOpen(false);
   pop.addEventListener('keydown', (e) => e.key === 'Escape' && (e.stopPropagation(), setOpen(false)));
   songSync.addEventListener('change', () => {
     if (pop.hidden) return;
@@ -358,5 +350,5 @@ export function createMixer(root, { who }) {
   for (const t of ['sink', 'route']) engine.addEventListener(t, again);
   let plug = 0;
   if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', () => (clearTimeout(plug), (plug = setTimeout(again, 1600))));
-  return { chip, el: pop, setOpen, paint: again, get open() { return !pop.hidden; } };
+  return { el: pop, setOpen, paint: again, get open() { return !pop.hidden; } };
 }

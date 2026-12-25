@@ -227,23 +227,30 @@ body.hw-showing.hw-showing .menu :is(button,.menu-item):hover { background:#3a33
 
 /* 4.23: the highway's top bar on a narrower window (1280, a TV at a big scale): Tools and Settings keep their
    icons (names on hover) so nothing runs off the right edge; the play modes keep their names longest */
-@media (max-width:1365px) {
-  .highway .hw-top .hw-tools-btn > span, .highway .hw-top .hw-set-btn > span { display:none; }
-  .highway .hw-top .hw-tools-btn, .highway .hw-top .hw-set-btn { padding-inline:9px; }
+@media (max-width:1450px) {
+  .highway .hw-top .hw-set-btn > span { display:none; }
+  .highway .hw-top .hw-set-btn { padding-inline:9px; }
 }
 @media (max-width:1180px) {
   .highway .hw-top .hw-rig-tone > span:not(.real) { display:none; }
 }
 /* 4.24: a long tone name ("Song tone · guitar", a capture's name) shrinks first, so Tools and Settings stay on screen */
 .highway .hw-top .hw-rig { min-width:0; flex-shrink:1; }
-.highway .hw-top .hw-rig .hw-rig-tone { min-width:0; flex-shrink:1; max-width:220px; }
+.highway .hw-top .hw-rig .hw-rig-tone { min-width:0; flex-shrink:1; max-width:260px; font-weight:700; }
+.highway .hw-tone-key { flex:none; min-width:20px; padding:1px 5px; border-radius:3px; text-align:center; font-size:12px; font-weight:800; color:#120f0c; background:var(--gel); }
+@media (min-width:1451px) { .highway .hw-top .hw-rig:has(.hw-rig-tone:not([hidden])) { min-width:232px; } }
+@media (max-width:1450px) { .highway .hw-top .hw-rig .hw-rig-tone { min-width:104px; padding-inline:6px; } .highway .hw-top .hw-rig-tone > svg:last-child { display:none; } }
+/* the bar is full: the big number is your accuracy (hover says so), the gold one your best */
+@media (max-width:2100px) {
+  .highway .hw-score > span:not(.hw-best + span), .highway .hw-score > b:not(:first-child, .hw-best) { display:none; }
+  .highway .hw-rig .hw-rig-tone .real-badge { display:none; } /* (the gold edge says it) */
+}
+@media (max-width:1450px) { .highway .hw-score > .hw-best { display:none; } }
 @media (max-width:1700px) {
-  .highway .hw-top .hw-tools-btn > span, .highway .hw-top .hw-set-btn > span { display:none; }
-  .highway .hw-top .hw-tools-btn, .highway .hw-top .hw-set-btn { padding-inline:9px; }
-  .highway .hw-top .hw-rig .hw-rig-tone { max-width:160px; }
+  .highway .hw-top .hw-rig .hw-rig-tone { max-width:190px; }
 }
 
-/* 4.30: highway looks and graphics (hwlooks-pane.js): in Sound & settings and Settings › Display.
+/* 4.30: highway looks and graphics (hwlooks-pane.js): in Sound & settings and Settings › Highway.
    Cards like the app's stickers: a little picture, a tape label, NEW on a slip of tape. */
 .hl-looks { --hl-ink:var(--sc-ink, var(--ink, #eee)); --hl-ink3:var(--sc-ink-3, var(--ink-3, #aaa)); --hl-gold:var(--sc-gold, var(--tungsten, #ffb547)); --hl-line:#554a3b; color:var(--hl-ink); font-size:12.5px; }
 .hl-fold { margin-top:6px; }
@@ -312,43 +319,88 @@ body.hw-showing.hw-showing .menu :is(button,.menu-item):hover { background:#3a33
 .highway .hw-tl-more { opacity:.6; font-size:16px; }
 
 /* ================================================= 4.61: the ghost menu and the glance box
-   The ghost menu (ghostmenu.js): a light strip where Sound & settings comes out, see-through until the pointer gets there. */
+   The quick menu (ghostmenu.js, quickmenu.js): light and see-through at the right edge until the pointer gets there. */
 .highway .hw-ghost {
-  position:absolute; right:16px; top:96px; z-index:16; display:grid; gap:9px; padding:10px; border-radius:3px;
+  position:absolute; right:16px; top:96px; z-index:16; width:424px; max-width:calc(100vw - 32px); padding:10px; border-radius:3px;
   border:1px solid #5b504388; background:#14120f73; color:var(--sc-ink);
   opacity:0; visibility:hidden; pointer-events:none; transform:translateX(18px);
   transition:opacity .24s ease, transform .24s var(--ease, ease), background-color .16s ease, border-color .16s ease, visibility 0s .24s;
 }
-.highway .hw-ghost.on { opacity:.72; visibility:visible; pointer-events:auto; transform:none; transition-delay:0s; }
+.highway .hw-ghost.on { opacity:.78; visibility:visible; pointer-events:auto; transform:none; transition-delay:0s; }
 .highway .hw-ghost.on.solid { opacity:1; background-color:#191613f2; border-color:var(--sc-line); box-shadow:-3px 5px 0 #0008; }
-.highway.hw-quiet .hw-ghost { opacity:0; pointer-events:none; }
-.hw-ghost-faders { display:flex; gap:9px; }
+.highway.hw-quiet .hw-ghost:not(.pinned) { opacity:0; pointer-events:none; }
+.qm { display:grid; gap:10px; }
+.qm button { font:inherit; }
+.qm-tabs { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+.qm-tab { --tab:var(--sc-ink); display:grid; justify-items:center; align-content:center; gap:3px; height:58px; padding:0; border:1px solid var(--sc-line-2); border-radius:2px; background:#2a2622cc; color:var(--sc-ink-2); cursor:pointer; }
+.qm-tab.sound { --tab:#ffb547; } .qm-tab.practice { --tab:#8fe08a; } .qm-tab.you { --tab:#fff3d6; } .qm-tab.look { --tab:#d7a4ff; }
+.qm-tab svg { width:27px; height:27px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; color:var(--tab); }
+.qm-tab span { font-size:12.5px; font-weight:800; }
+.qm-tab:hover { border-color:#8a7a62; color:var(--sc-ink); }
+.qm-tab[aria-selected='true'] { background:var(--tab); border-color:#fff9; color:#17120b; }
+.qm-tab[aria-selected='true'] svg { color:#17120b; }
+.qm-body { display:grid; gap:9px; align-content:start; min-width:0; max-height:calc(100vh - 330px); overflow:hidden auto; scrollbar-width:thin; }
+.qm-body > * { min-width:0; }
+.qm-h { font-weight:900; font-size:10.5px; letter-spacing:.12em; text-transform:uppercase; color:var(--sc-ink-3); }
+.qm-row { display:flex; gap:6px; min-width:0; }
+.qm-row.sound { gap:7px; }
+.qm-parts { flex:1; min-width:0; display:grid; gap:5px; align-content:start; margin-left:4px; padding-left:10px; border-left:1px solid var(--sc-line-2); }
+.qm-row.cols { display:grid; grid-template-columns:repeat(auto-fit,minmax(34px,1fr)); gap:4px; }
+.qm-col { display:grid; justify-items:center; gap:4px; flex:none; font-size:11px; font-weight:800; color:var(--sc-ink-2); white-space:nowrap; }
+.qm-row.cols .qm-col { grid-template-columns:minmax(0,1fr); min-width:0; font-size:10.5px; letter-spacing:-.01em; }
+.qm-note { margin:0; font-size:12.5px; color:var(--sc-ink-2); }
 .hw-ghost-fader {
-  --fg:var(--gel); position:relative; width:54px; height:156px; overflow:hidden; border-radius:2px; border:1px solid #0009;
+  --fg:var(--gel); position:relative; width:54px; height:172px; overflow:hidden; border-radius:2px; border:1px solid #0009;
   background:linear-gradient(90deg,#0c0b0a,#1d1915 50%,#0c0b0a); box-shadow:inset 0 2px 5px #000c,0 1px 0 #ffffff14; cursor:ns-resize; touch-action:none;
 }
+.qm-row.cols .hw-ghost-fader { width:100%; height:128px; }
 .hw-ghost-fader:focus { outline:none; }
 .hw-ghost-fill, .hw-ghost-live { position:absolute; inset:0; transform:scaleY(0); transform-origin:bottom; }
 .hw-ghost-fill { background:color-mix(in srgb,var(--fg) 34%,transparent); box-shadow:inset 0 2px 0 var(--fg); }
 .hw-ghost-live { left:0; right:auto; width:5px; background:var(--fg); }
-.hw-ghost-ic { position:absolute; left:50%; bottom:7px; width:36px; height:36px; margin-left:-18px; display:grid; place-items:center; padding:0; border:0; border-radius:50%; background:#000a; color:var(--sc-ink); cursor:pointer; }
+.hw-ghost-ic { position:absolute; left:50%; bottom:7px; width:36px; height:36px; margin-left:-18px; display:grid; place-items:center; padding:0; border:0; border-radius:50%; background:#000b; color:var(--sc-ink); cursor:pointer; }
 .hw-ghost-ic:hover { background:#000d; color:#fff; }
-.hw-ghost-ic svg, .hw-ghost-btn svg { width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.hw-ghost-ic svg, .qm-btn svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.qm-row.cols .hw-ghost-ic { left:2px; right:2px; bottom:4px; width:auto; height:30px; margin:0; border-radius:3px; color:var(--fg); }
+/* YOU: nothing else here looks like it, a bright plate with the word on it */
+.hw-ghost-fader.you { width:62px; border:2px solid #fff3d6; }
+.hw-ghost-fader.you .hw-ghost-ic { left:4px; right:4px; bottom:4px; width:auto; height:38px; margin:0; border-radius:2px; background:#fff3d6; color:#17120b; }
+.hw-ghost-fader.you .hw-ghost-ic b { font-weight:900; font-stretch:80%; font-size:19px; letter-spacing:.03em; }
+.hw-ghost-fader.you + span { color:#fff3d6; }
+.hw-ghost-fader.speed .hw-ghost-ic { left:4px; right:4px; width:auto; margin:0; border-radius:2px; background:none; font-weight:900; font-size:15px; }
 /* silent: seen at a glance, as everywhere: a red crossed-out speaker, a slow pulse */
 .hw-ghost-fader.silent { --fg:#7a7266; animation:sh-silent 1.6s ease-in-out infinite; }
-.hw-ghost-fader.silent .hw-ghost-ic { color:var(--danger, #ff5d6c); }
-.hw-ghost-btns { display:flex; gap:6px; }
-.hw-ghost-btn { flex:1; min-width:0; height:30px; display:grid; place-items:center; padding:0; border:1px solid var(--sc-line-2); border-radius:2px; background:#2a2622cc; color:var(--sc-ink-2); font:800 11px var(--font); cursor:pointer; position:relative; }
-.hw-ghost-btn[hidden] { display:none; }
-.hw-ghost-btn:hover { color:var(--sc-ink); border-color:#8a7a62; background:#3a332b; }
-.hw-ghost-btn svg { width:19px; height:19px; }
-.hw-ghost-btn.speed.slow { color:var(--sc-gold); }
-.hw-ghost-btn.all { color:var(--sc-gold-ink); background:var(--sc-gold); border-color:#ffe9ac; }
-.hw-ghost-btn.all:hover { background:var(--sc-gold-hi); color:var(--sc-gold-ink); }
-.hw-ghost-btn.part .cross { display:none; }
-.hw-ghost-btn.part.off { color:var(--sc-ink-3); }
-.hw-ghost-btn.part.off .cross { display:block; position:absolute; left:50%; top:50%; width:24px; height:2px; margin:-1px 0 0 -12px; background:var(--danger, #ff5d6c); transform:rotate(-45deg); }
-/* the glance box: streak and accuracy beside the strings, only while Sound & settings covers the right side */
+.hw-ghost-fader.silent .hw-ghost-ic, .qm-row.cols .hw-ghost-fader.silent .hw-ghost-ic { color:var(--danger, #ff5d6c); }
+.hw-ghost-fader.you.silent { border-color:var(--danger, #ff5d6c); }
+.hw-ghost-fader.you.silent .hw-ghost-ic { background:#000b; }
+.qm-btn { display:flex; align-items:center; justify-content:center; gap:7px; min-width:0; min-height:36px; padding:4px 8px; border:1px solid var(--sc-line-2); border-radius:2px; background:#2a2622cc; color:var(--sc-ink); cursor:pointer; }
+.qm-btn span { font-size:13px; font-weight:750; line-height:1.15; overflow:hidden; text-overflow:ellipsis; }
+.qm-btn svg { width:18px; height:18px; flex:none; }
+.qm-btn:hover { border-color:#8a7a62; background:#3a332b; }
+.qm-btn:disabled { opacity:.38; cursor:default; }
+.qm-btn[aria-pressed='true'] { border-color:var(--sc-gold); background:#4a3b1ce6; color:var(--sc-gold-hi, #ffe9ac); }
+.qm-row > .qm-btn { flex:1; }
+.qm-row.five { display:grid; grid-template-columns:repeat(5,1fr); }
+.qm-btn.tall { flex-direction:column; gap:3px; min-height:58px; padding:4px 2px; }
+.qm-btn.tall svg { width:25px; height:25px; }
+.qm-btn.tall span { font-size:12px; }
+.qm-solo { width:100%; min-height:24px; padding:0; border:1px solid var(--sc-line-2); border-radius:2px; background:#2a2622cc; color:var(--sc-ink-2); font-size:10.5px !important; font-weight:800 !important; cursor:pointer; }
+.qm-solo:hover { color:var(--sc-ink); border-color:#8a7a62; }
+.qm-solo[aria-pressed='true'] { background:var(--sc-gold); border-color:#ffe9ac; color:var(--sc-gold-ink); }
+.qm-row.practice { gap:12px; }
+.qm-side { flex:1; min-width:0; display:grid; gap:6px; align-content:start; }
+.qm-secs { display:flex; flex-wrap:wrap; gap:5px; max-height:118px; overflow:hidden auto; scrollbar-width:thin; }
+.qm-secs .qm-btn { flex:1 0 auto; max-width:100%; min-height:32px; }
+.qm-two { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.qm-foot { display:grid; grid-template-columns:1.15fr .85fr 1.1fr; gap:6px; padding-top:10px; border-top:1px solid var(--sc-line-2); }
+.qm-foot .qm-btn { min-height:34px; padding:2px 5px; }
+.qm-btn.gold { color:var(--sc-gold-ink); background:var(--sc-gold); border-color:#ffe9ac; }
+.qm-btn.gold:hover { background:var(--sc-gold-hi); }
+.qm-x { display:none; position:absolute; right:-1px; top:-31px; width:30px; height:30px; place-items:center; padding:0; border:1px solid var(--sc-line); border-bottom:0; border-radius:3px 3px 0 0; background:#191613f2; color:var(--sc-ink-2); cursor:pointer; }
+.qm-x svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; }
+.qm-x:hover { color:#fff; }
+.hw-ghost.pinned .qm-x { display:grid; }
+/* the glance box: streak and accuracy beside the strings, only while the quick menu covers the right side */
 .highway .hw-glance {
   position:absolute; left:50%; top:53%; z-index:2; width:92px; margin-left:calc(-21vw - 104px); display:grid; justify-items:end; gap:5px; pointer-events:none;
   opacity:0; transform:translateY(6px); transition:opacity .3s ease, transform .3s ease;

@@ -1780,6 +1780,7 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
     /** 4.58: true while Wait for me holds the song. */
     waiting: () => !!(live() && S.stuck),
     control,
+    level: () => prefs().level,
     setSong(song) {
       if (S.song && song && S.song.id === song.id) return;
       release(false); // a new song plays (or not) by itself

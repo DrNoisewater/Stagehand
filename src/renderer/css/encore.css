@@ -53,7 +53,26 @@
 @media (min-height: 760px) {
   .enc-home { position: sticky; bottom: -20px; z-index: 2; margin-inline: -8px; background: linear-gradient(180deg, transparent, var(--house, #0d0c0b) 38%); }
 }
-html[data-decoration='reduced'] .enc-home { height: 0; }
+/* when it matters (not always about): only his eyes in the dark, and the list has the room */
+html[data-encore='key'] .enc-home:not(.gs-enc-home) { position: relative; bottom: auto; height: 46px; background: none; pointer-events: auto; cursor: pointer; }
+html[data-encore='never'] .enc-home:not(.gs-enc-home) { height: 0; }
+html[data-encore='key'] .enc-home:not(.gs-enc-home)::before, html[data-encore='key'] .enc-home:not(.gs-enc-home)::after, .clue-eyes i {
+  content: ''; position: absolute; width: 13px; height: 7px; border-radius: 80% 12% 70% 40%; background: radial-gradient(circle at 60% 55%, #1a0d02 0 1.6px, #ffcf5a 2.2px, #ff8a1c); box-shadow: 0 0 9px #ff9a2acc; animation: enc-blink 7s infinite;
+}
+html[data-encore='key'] .enc-home:not(.gs-enc-home)::before { left: calc(50% - 17px); top: 20px; opacity: .55; }
+html[data-encore='key'] .enc-home:not(.gs-enc-home)::after { left: calc(50% + 4px); top: 20px; opacity: .55; transform: scaleX(-1); }
+html[data-encore='key'] .enc-home:not(.gs-enc-home):hover::before, html[data-encore='key'] .enc-home:not(.gs-enc-home):hover::after { opacity: 1; }
+@keyframes enc-blink { 0%, 94%, 100% { clip-path: inset(-12px); } 97% { clip-path: inset(3px -12px); } }
+/* a clue (clues.js): his eyes open in a wisp of dark beside what it's about */
+.clue { position: fixed; z-index: 298; width: 72px; height: 44px; padding: 0; border: 0; cursor: pointer; opacity: 0; transform: scale(.7); transition: opacity .5s ease, transform .5s ease;
+  background: radial-gradient(closest-side, #050302 45%, #050302cc 65%, #0503020d 95%, transparent); }
+.clue.open { opacity: 1; transform: none; }
+.clue-eyes { position: absolute; left: 50%; top: 50%; }
+.clue-eyes i { left: -19px; top: -5px; width: 16px; height: 9px; box-shadow: 0 0 12px #ff9a2a; animation: enc-blink 3.2s infinite; }
+.clue-eyes i + i { left: 3px; transform: scaleX(-1); }
+.clue:focus-visible { outline: 2px solid #ffd497; }
+@media (prefers-reduced-motion: reduce) { .clue { transition: none; } .clue-eyes i, .enc-home::before, .enc-home::after { animation: none !important; } }
+html[data-decoration='reduced'] .enc-home:not(.gs-enc-home) { height: 0 !important; overflow: hidden; }
 /* in Getting started: his place in the side column, and what he says at the top of each page */
 .enc-home.gs-enc-home { position: static; height: 170px; margin: 12px -4px 0; background: none; }
 .gs-says { position: relative; display: flex; flex-direction: column; gap: 2px; margin: 4px 0 12px; padding: 10px 14px; border-radius: 14px; background: #f3e7cf; color: #1a130c; font-weight: 650; box-shadow: 0 0 0 2px #1a130c; }

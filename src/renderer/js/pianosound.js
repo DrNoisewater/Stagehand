@@ -12,7 +12,7 @@
  * go out with the song, set ahead of time on its own clock, so they land exactly with it.
  * The sustain pedal holds notes and lets them go cleanly when it comes up (4.49: down past 60%, up below
  * 35%, so a pedal that sends every position doesn't flutter); the soft pedal plays quieter; the middle pedal
- * holds the notes already down. Settings › Guitar & bass › Piano keyboard, and the Piano chip's menu.
+ * holds the notes already down. Settings › Instruments › Piano keyboard, and the Piano chip's menu.
  */
 import { keyboard } from './midi.js';
 import { engine } from './stage.js';

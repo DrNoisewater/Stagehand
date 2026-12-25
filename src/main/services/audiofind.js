@@ -333,7 +333,7 @@ class AudioFinder {
     if (found.size > 1) {
       const list = [...found.values()].map((r) => `${r.mediaId} in ${r.path} (bank ${r.bank.path})`).join('; ');
       this.log(`Audio: ${who}: ${found.size} different recordings match: ${list}`);
-      throw new AudioFindError('More than one different recording matches this song in your files, so Stagehand won’t guess which is right. The Activity log (Settings › About) lists them.', 'AUDIO_AMBIGUOUS', { matches: [...found.values()] });
+      throw new AudioFindError('More than one different recording matches this song in your files, so Stagehand won’t guess which is right. The Activity log (Settings › About and help) lists them.', 'AUDIO_AMBIGUOUS', { matches: [...found.values()] });
     }
     this.log(`Audio: ${who}: bank found but its audio is missing: ${dead.join('; ') || 'the bank names no audio'}; searched ${searched()}`);
     throw new AudioFindError(`Stagehand found this song’s sound bank (${path.basename(banks[0].path)}), but the audio it plays isn’t in any of your files. If it plays in Rocksmith, send the Activity log so this can be tracked down.`, 'AUDIO_NO_MEDIA');

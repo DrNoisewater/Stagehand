@@ -1,4 +1,4 @@
-/* THEMES (4.29): the user picks the colours of the whole app in Settings › Appearance › Theme.
+/* THEMES (4.29): the user picks the colours of the whole app in Settings › Look and screen › Theme.
    html[data-skin] is set by identity.js: brown (the Rehearsal Room itself, rockopera.css, nothing here), mahogany,
    bluenote, recordshop; club is in club.css. Each sits on top of the Rehearsal Room, loaded after it.
    Scope: #app (menus and pages) and windows over the app. Never touched: the note highway, the Jam visualizer. */
@@ -132,7 +132,7 @@ html[data-look='opera']:is([data-skin='mahogany'],[data-skin='bluenote'],[data-s
 html[data-look='opera']:is([data-skin='mahogany'],[data-skin='bluenote'],[data-skin='recordshop']) body:not(.hw-showing.hw-showing) #overlays .modal .btn.soft { background:var(--th-modal-2); border-color:var(--th-modal-line); }
 html[data-look='opera']:is([data-skin='mahogany'],[data-skin='bluenote'],[data-skin='recordshop']) body:not(.hw-showing.hw-showing) #overlays .settings .nav-item[aria-current='true'] { background:var(--th-modal-2); border-left:3px solid var(--th-modal-acc); color:#fff; }
 
-/* the theme picker in Settings › Appearance */
+/* the theme picker in Settings › Look and screen */
 .theme-picks { display:grid; gap:8px; margin:6px 0 4px; }
 .theme-row { display:flex; flex-wrap:wrap; align-items:flex-start; gap:6px; }
 .theme-row-name { flex:0 0 100%; font-size:11px; letter-spacing:.08em; text-transform:uppercase; opacity:.7; margin:2px 0 -1px; }

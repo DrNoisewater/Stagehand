@@ -2,7 +2,7 @@
  * The recording bar (4.42): while you record a take or a riff, a small bar floats at the top of the
  * screen, over the highway too: a red pulse, the time, how loud you're coming in (green, amber, red
  * if you clip), the last few seconds of your playing scrolling past, and Stop.
- * It takes its colours from your appearance (Settings › Appearance).
+ * It takes its colours from your appearance (Settings › Look and screen).
  *
  *   const bar = recBar({ label: 'Riff', seconds: () => s, level: () => 0..1, onStop, key: 'R' });
  *   bar.close();

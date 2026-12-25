@@ -881,6 +881,7 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
       return (S.sent = out);
     },
     setPref,
+    level: () => LEVELS[levelOf(prefs.level)].id,
     strike, // the headset's hits
     /** How the split is going ({ state, progress, … }; null: it isn't). carded: the splitter's own card shows it. Once it's in, the part is read. */
     split(st, carded = false) {

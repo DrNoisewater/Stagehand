@@ -1,0 +1,52 @@
+/**
+ * Every keyboard shortcut Stagehand has, in one list. The jump box (jumpbox.js) shows them.
+ * A new or changed key belongs here too. No imports, so tests can read it.
+ */
+export const SHORTCUTS = [
+  { id: 'goto', keys: 'Ctrl K', label: 'Go to anything', where: 'Anywhere' },
+  { id: 'search', keys: 'Ctrl F', label: 'Search songs, tones and artists', where: 'Anywhere' },
+  { id: 'settings', keys: 'Ctrl ,', label: 'Settings', where: 'Anywhere' },
+  { id: 'back', keys: 'Alt ←', label: 'Back to the screen before', where: 'Anywhere' },
+  { id: 'tuner', keys: 'U', label: 'Tuner', where: 'Anywhere' },
+  { id: 'play', keys: 'Space', label: 'Play or pause', where: 'Anywhere' },
+  { id: 'highway', keys: 'H', label: 'Open the highway', where: 'Anywhere' },
+  { id: 'tab', keys: 'T', label: 'Tab view', where: 'Anywhere' },
+  { id: 'mix', keys: 'M', label: 'Full mix or separate stems', where: 'Anywhere' },
+  { id: 'loop', keys: 'L', label: 'Repeat this section', where: 'Anywhere' },
+  { id: 'speed', keys: '[ ]', label: 'Slower or faster, 5% at a time', where: 'Anywhere' },
+  { id: 'drop', keys: 'D', label: 'Drop tuning on or off', where: 'Anywhere' },
+  { id: 'loopswitch', keys: 'B', label: 'Jump between the tone’s two loops', where: 'Anywhere' },
+  { id: 'tones', keys: '1 to 0', label: 'Tones 1 to 10', where: 'Anywhere' },
+  { id: 'tones2', keys: 'Shift 1 to 0', label: 'Tones 11 to 20', where: 'Anywhere' },
+  { id: 'mute', keys: 'Ctrl 1 to 9', label: 'Mute a stem', where: 'Anywhere' },
+  { id: 'solo', keys: 'Ctrl Alt 1 to 9', label: 'Solo a stem', where: 'Anywhere' },
+  { id: 'seek', keys: '← →', label: 'Back or on 5 seconds', where: 'Highway and Now playing' },
+  { id: 'seekfar', keys: 'Shift ← →', label: 'Back or on 15 seconds', where: 'Now playing' },
+  { id: 'zoom', keys: '+ −', label: 'Zoom the waveform', where: 'Now playing' },
+  { id: 'zoomback', keys: 'Ctrl 0', label: 'Zoom back out', where: 'Now playing' },
+  { id: 'unloop', keys: 'Esc', label: 'Stop repeating', where: 'Now playing' },
+  { id: 'drumpause', keys: 'P', label: 'Pause while you drum', where: 'Highway, on drums' },
+  { id: 'drumkeys', keys: 'Letters and Space', label: 'Play the drums', where: 'Highway, on drums' },
+  { id: 'listplay', keys: 'Enter', label: 'Play the picked song', where: 'Song list' },
+  { id: 'listmove', keys: 'Arrows, Home, End', label: 'Move through the songs', where: 'Song list' },
+  { id: 'listall', keys: 'Ctrl A', label: 'Pick every song', where: 'Song list' },
+  { id: 'edit', keys: 'F2 or Ctrl E', label: 'Edit song details', where: 'Song list' },
+  { id: 'listremove', keys: 'Del', label: 'Take out of the setlist', where: 'Song list' },
+  { id: 'jam', keys: 'J', label: 'Open Jam full screen', where: 'Anywhere' },
+  { id: 'riff', keys: 'R', label: 'Record a riff', where: 'Jam' },
+  { id: 'jamdrums', keys: 'Space', label: 'Drums on or off', where: 'Jam, full screen' },
+  { id: 'octave', keys: 'Z X', label: 'Lower or higher keys', where: 'Piano, on the computer keys' },
+  { id: 'ocarina', keys: 'Space', label: 'Start or stop the song', where: 'Ocarina' },
+  { id: 'banks', keys: 'PgUp PgDn', label: 'Change bank', where: 'Multi-effects' },
+  { id: 'edplay', keys: 'Space', label: 'Play or pause', where: 'Edit chart' },
+  { id: 'edfret', keys: '↑ ↓ or numbers', label: 'Change the fret', where: 'Edit chart' },
+  { id: 'edstring', keys: 'Shift ↑ ↓', label: 'Another string', where: 'Edit chart' },
+  { id: 'edmove', keys: '← →', label: 'Move the note in time', where: 'Edit chart' },
+  { id: 'eddel', keys: 'Del', label: 'Remove the note', where: 'Edit chart' },
+  { id: 'edundo', keys: 'Ctrl Z', label: 'Undo', where: 'Edit chart' },
+  { id: 'edsave', keys: 'Ctrl S', label: 'Save', where: 'Edit chart' },
+  { id: 'close', keys: 'Esc', label: 'Close or go back', where: 'Anywhere' },
+];
+
+/** The keys for one of them ('' when there's no such shortcut). */
+export const keysFor = (id) => (SHORTCUTS.find((s) => s.id === id) || {}).keys || '';

@@ -11,7 +11,7 @@ import { h, icon, esc, toast, showMenu, holdButton } from './ui.js';
 import { rig } from './rig.js';
 import { api } from './api.js';
 import { slotGrid, playingSlot } from './slotgrid.js';
-import { tonelib, byId, useSlot, useTone, slotKeyWords, nowPlayingTone, saveTone, freeSlot, knobsOf, orderedGear, TYPE_GELS, TYPE_NAMES, shortGearName } from './tonelib.js';
+import { tonelib, byId, useSlot, useTone, slotKeyWords, nowPlayingTone, saveTone, saveNewTone, freeSlot, knobsOf, orderedGear, TYPE_GELS, TYPE_NAMES, shortGearName } from './tonelib.js';
 import { chainEl, gearFaceplate, rotaryKnob, fmtKnob, gearSummary } from './rigui.js';
 import { createTuner } from './tuner.js';
 import { drums, PATTERNS } from './drums.js';
@@ -94,7 +94,8 @@ async function saveDraft() {
     const mine = d.base.id && byId(d.base.id);
     let saved;
     if (mine) saved = await saveTone({ ...mine, gear: d.gear });
-    else saved = await saveTone({ name: d.base.name || 'My tone', kind: d.base.kind, gear: d.gear, slot: freeSlot(), from: d.base.key ? { song: (d.base.songLabel || null), toneKey: d.base.key } : null });
+    else saved = await saveNewTone({ name: d.base.name || '', kind: d.base.kind, gear: d.gear, slot: freeSlot(), from: d.base.key ? { song: (d.base.songLabel || null), toneKey: d.base.key } : null });
+    if (!saved) return;
     P.draft = null;
     useTone(saved.id);
     toast({ title: `Saved ${saved.name}`, message: saved.slot ? `In slot ${saved.slot}.` : 'In your tones.', kind: 'ok' });
@@ -186,7 +187,8 @@ async function saveHere(n) {
     const mine = tone.id && byId(tone.id);
     let saved;
     if (mine && !P.draft) saved = await saveTone({ ...mine, slot: n });
-    else saved = await saveTone({ name: tone.name || np.name || 'My tone', kind: tone.kind, gear: tone.gear, slot: n, from: mine ? mine.from : tone.key ? { toneKey: tone.key, song: tone.songLabel || null } : null });
+    else saved = await saveNewTone({ name: tone.name || np.name || '', kind: tone.kind, gear: tone.gear, slot: n, from: mine ? mine.from : tone.key ? { toneKey: tone.key, song: tone.songLabel || null } : null });
+    if (!saved) return;
     P.draft = null;
     useTone(saved.id);
     toast({ title: `${saved.name} is on key ${slotKeyWords(n)}`, message: `Press ${n <= 10 ? slotKeyWords(n) : slotKeyWords(n).replace('+', ' and ')} anywhere to switch to it.`, kind: 'ok' });

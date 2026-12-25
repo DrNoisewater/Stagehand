@@ -67,7 +67,15 @@ const ICONS = {
   person: '<circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5a7 7 0 0 1 14 0"/>',
   copy: '<rect x="8" y="8" width="11" height="11" rx="2"/><path d="M16 8V6.5A1.5 1.5 0 0 0 14.5 5h-8A1.5 1.5 0 0 0 5 6.5v8A1.5 1.5 0 0 0 6.5 16H8"/>',
   wand: '<path d="M5 19l10-10M14 6l1-2 1 2 2 1-2 1-1 2-1-2-2-1z"/>',
-  guitar: '<path d="M14 4l6 6-9 9H5v-6z"/><path d="M12 6l6 6"/>',
+  // each one its own shape: a guitar, a bass's headstock, a chord box (rhythm), and you
+  guitar: '<path fill="currentColor" stroke-width="1.2" d="M11.3 9.600c-1.2-.6-2.7-.2-3.3.9-.4.8-.9 1.2-1.9 1.5-2.6.7-4.3 2.6-4 5.1.3 2.7 2.2 4.6 4.9 4.9 2.5.3 4.4-1.4 5.1-4 .3-1 .7-1.5 1.5-1.9 1.1-.6 1.5-2.1.9-3.300l-1-.2-2-2z"/><path stroke-width="2.6" d="M12.2 11.8 19 5"/><path fill="currentColor" stroke-width="1.2" d="M18 3.800l2.3-2.2 2.1 2.1-2.2 2.300z"/>',
+  bass: '<path fill="currentColor" stroke-width="1.2" d="M9 22v-9l-2-2.500v-8l6.5-1v9.500l-1 2v9z"/><path stroke-width="2.2" d="M7 3.800H3.500M7 7.900H3.500M13.6 3.300H18M13.6 7.400H18"/>',
+  chords: '<path stroke-width="1.2" d="M4.5 5v15M9.5 5v15M14.5 5v15M19.5 5v15M4.5 10h15M4.5 15h15M4.5 20h15"/><path stroke-width="3" d="M4.5 4.500h15"/><g fill="currentColor" stroke="none"><circle cx="9.5" cy="12.5" r="2.1"/><circle cx="14.5" cy="12.5" r="2.1"/><circle cx="4.5" cy="17.5" r="2.1"/></g>',
+  you: '<circle cx="12" cy="7" r="4" fill="currentColor"/><path fill="currentColor" d="M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7z"/>',
+  palette: '<path d="M12 3a9 9 0 1 0 0 18c1.6 0 2.2-1.1 1.7-2.3-.6-1.5.3-2.9 1.9-2.900H18a3 3 0 0 0 3-3C21 7 17 3 12 3z"/><g fill="currentColor" stroke="none"><circle cx="7.6" cy="12" r="1.5"/><circle cx="10" cy="7.7" r="1.5"/><circle cx="15" cy="7.7" r="1.5"/></g>',
+  metronome: '<path d="M8.5 3h7L19 21H5z"/><path d="M12 16l5.5-9.500M6 16.500h12"/>',
+  key: '<circle cx="7" cy="12" r="4"/><path d="M11 12h10.5M17 12v4.500M20.500 12v3.500"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="6.4"/><path stroke-width="3" d="M12 2.800v2.400M12 18.800v2.400M2.8 12h2.400M18.8 12h2.400M5.5 5.500l1.7 1.700M16.8 16.800l1.7 1.700M18.5 5.500l-1.7 1.700M7.2 16.800l-1.7 1.7"/>',
   neck: '<path d="M3 9h18v6H3z"/><path d="M8 9v6M12.5 9v6M16.5 9v6M20 9v6"/><circle cx="10.2" cy="12" r="1"/>',
   chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/>',
@@ -490,19 +498,38 @@ export function isTyping() {
  * @param {string} name the tone's name
  * @param {Promise<{ok:boolean,tone?:object,standIn?:boolean,error?:string}>} [done]
  */
-export function toneToast(number,name,done){
- document.querySelector('.tone-toast')?.remove();
- const el=h('div.tone-toast',{role:'status',text:`Tone ${number} — ${name}`});document.body.append(el);
- let timer=null;
- const leave=(ms)=>{clearTimeout(timer);timer=setTimeout(()=>{el.classList.add('leaving');setTimeout(()=>el.remove(),250);},ms);};
- if(!done){leave(2000);return;}
- el.classList.add('pending');el.textContent=`Tone ${number} — loading ${name}…`;
- Promise.resolve(done).then((r)=>{
-  if(!el.isConnected)return;
-  el.classList.remove('pending');
-  if(r&&r.ok){el.textContent=`Tone ${number} — ${name}`;leave(2000);}
-  else{el.classList.add('bad');el.textContent=`Tone ${number} didn’t change: ${(r&&r.error)||'the sound engine didn’t answer.'}`;leave(5000);}
- },()=>{el.classList.remove('pending');el.classList.add('bad');el.textContent=`Tone ${number} didn’t change.`;leave(5000);});
+export function toneToast(number, name, done, gel = '') {
+  document.querySelector('.tone-toast')?.remove();
+  // big enough to catch out of the corner of an eye while you play: the key, then the name
+  const say = h('small.tt-say');
+  const el = h('div.tone-toast', { role: 'status', style: gel ? { '--gel': gel } : null }, h('b.tt-key', { text: String(number) }), h('span.tt-main', null, h('span.tt-name', { text: name }), say));
+  document.body.append(el);
+  let timer = null;
+  const leave = (ms) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      el.classList.add('leaving');
+      setTimeout(() => el.remove(), 250);
+    }, ms);
+  };
+  if (!done) return void leave(2000);
+  el.classList.add('pending');
+  say.textContent = 'loading…';
+  const failed = (why) => {
+    el.classList.add('bad');
+    say.textContent = `didn’t change${why ? `: ${why}` : ''}`;
+    leave(5000);
+  };
+  Promise.resolve(done).then((r) => {
+    if (!el.isConnected) return;
+    el.classList.remove('pending');
+    if (!(r && r.ok)) return failed((r && r.error) || 'the sound engine didn’t answer.');
+    say.textContent = '';
+    leave(2000);
+  }, () => {
+    el.classList.remove('pending');
+    failed('');
+  });
 }
 export function holdButton(button,action){
  let timer=null,start=0,held=false;const stop=()=>{clearTimeout(timer);timer=null;};

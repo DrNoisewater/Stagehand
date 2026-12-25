@@ -2,7 +2,7 @@
  * 4.37: the App tour. Encore walks you round the real app: he opens each part of Stagehand,
  * glides over to the thing he's talking about, points at it (a glowing ring round it) and says
  * what it's for in a line or two. Next, Back, Read more (the detailed page in Getting started)
- * and End tour. Started from the menu (App tour), the end of Getting started, or Encore's
+ * and End tour. Started from Settings (About and help), the end of Getting started, or Encore's
  * What now? › Show me around. Getting started itself is only the basics.
  */
 import { h } from './ui.js';
@@ -22,8 +22,8 @@ const STOPS = [
   { go: () => setPage('greenroom'), at: '.nav-section[data-page="greenroom"]', acts: ['wave'], more: 'Backstage', text: '<em>Backstage</em>: record clips of yourself, show them off, and try other players’ tones.' },
   { go: () => setPage('karaoke'), at: ['.nav-item[data-kind="karaoke"]', '.nav-section[data-page="songs"]'], acts: ['sing'], more: 'Sing and Karaoke', text: '<em>Karaoke</em> and <em>Sing</em>: any microphone, auto-tune, and some very silly voices.' },
   { at: '#btn-settings', acts: ['nod'], more: 'Looks', text: '<em>Settings</em>: your guitar, real amps, a piano keyboard, the Quest headset, the look of the app, and how often I turn up.' },
-  { at: '.nav-section[data-page="guide"]', acts: ['beckon'], text: 'Stuck? <em>Getting started</em> has the basics, and <em>Read more</em> on everything.' },
-  { at: '.enc-home', acts: ['bow'], text: 'And that’s where I live. Click me any time and ask <em>What now?</em> Enjoy the show.' },
+  { at: '#btn-settings', acts: ['beckon'], text: 'Stuck? <em>Getting started</em> is in <em>Settings › About and help</em>: the basics, and <em>Read more</em> on everything.' },
+  { at: '.enc-home', acts: ['bow'], text: 'And that’s where I live. See <em>two eyes</em> in the dark? Point at them. I only look when I know something. Enjoy the show.' },
 ];
 
 let T = null; // { i, ring, raf }

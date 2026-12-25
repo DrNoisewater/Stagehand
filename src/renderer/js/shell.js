@@ -10,6 +10,7 @@ import { rig } from './rig.js';
 import { guitarCardHost } from './sidebar.js';
 import { overview, drawBars, fmtTime } from './wave.js';
 import * as stage from './stage.js';
+import { goToButton } from './jumpbox.js';
 
 const app = document.getElementById('app');
 const PAGES = ['play', 'songs', 'discover', 'tones', 'gear', 'progress', 'coach', 'now', 'greenroom', 'piano', 'drums', 'wind', 'ocarina'];
@@ -46,6 +47,9 @@ function applyPage() {
 }
 on('page', applyPage);
 applyPage();
+
+// "Go to", right after the search box
+document.querySelector('.titlebar .search')?.after(goToButton());
 
 // ------------------------------------------------------------ bottom bar --
 const bar = document.getElementById('nowbar');

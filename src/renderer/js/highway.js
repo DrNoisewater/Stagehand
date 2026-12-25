@@ -13,7 +13,7 @@ import { createLyricStage, lyricLines, lyricsTimingRow, lyricsLookRow } from './
 import { h, icon, esc, showMenu, toast, instrumentTag, stemsLeft } from './ui.js';
 import { rig, TONES } from './rig.js';
 import { songToneChoice, saveToneChoice } from './tab.js';
-import { tonelib, useTone, nowPlayingTone, activeSlot, slotKey } from './tonelib.js';
+import { tonelib, useTone, nowPlayingTone, activeSlot, slotKey, SLOT_GELS } from './tonelib.js';
 import { linkChains, markRakes, noteTech, heldBend, bendStart, bendLabel, vibOf, vibPulse, vibratoAt, tremoloRate } from './performance-math.js';
 import { TechniqueEar, FLASH, SKILLS, summarize, lessonMark, remember } from './technique.js';
 import { createScope, miniGraph } from './lessonscope.js';
@@ -35,6 +35,7 @@ import { createFluid } from './fluidbg.js';
 import { tuningName, tuningPlan, myTuning, myCents, refLabel } from './tuning.js';
 import { tuningGuide, checkTuning } from './tuning-check.js';
 import { vrChip } from './vrbutton.js';
+import { goToButton, openJump } from './jumpbox.js';
 import { dropSection, dropInUse } from './dropui.js';
 import { capoLabel } from './songbadges.js';
 import { createTuner } from './tuner.js';
@@ -44,6 +45,10 @@ import { stemCard, loadUnmixer, unmixerReady } from './stemcard.js';
 import { StruggleWatch, nearestPick } from './struggle.js';
 import { createHitFx, HIT_LEVELS, HIT_ROWS, hitFeel, wayOf, streakStep, hearHold } from './hitfx.js';
 import { createGhostMenu } from './ghostmenu.js';
+import { createClickTrack } from './clicktrack.js';
+import { MIN_SPEED, MAX_SPEED } from './speed.js';
+import { KEYS_LEVELS } from './piano-arrange.js';
+import { LEVELS as DRUM_LEVELS } from './drumlevels.js';
 import { createMixer } from './mixer.js';
 import { pianoSound } from './pianosound.js';
 import { state, on, splitFirst, setPage } from './store.js';
@@ -171,8 +176,8 @@ export function createHighway(stage) {
   const canvas = h('canvas.hw-canvas');
   const top = h('div.hw-top');
   const back = h('button.hw-back', { type: 'button', title: 'Back (Esc)', html: `${icon('chevronLeft')}<span>Back</span>` });
-  // 4.18: every page of Stagehand is one click away from the highway (the song keeps playing)
-  const goBtn = h('button.hw-chip.hw-go icon-only'.replace(' icon-only', '.icon-only'), { type: 'button', title: 'Go to another page of Stagehand', 'aria-label': 'Go to another page', 'aria-haspopup': 'menu', html: icon('grid') });
+  // every page of Stagehand is one click away from the highway (the song keeps playing): jumpbox.js
+  const goBtn = goToButton('hw-go');
   const titleBox = h('div.hw-title');
   // what you play: one button with every part, the piano and only the words; Vocals on or off beside it. Each has its
   // options (level and the rest) at its end while it's on
@@ -194,12 +199,10 @@ export function createHighway(stage) {
   const guitarBtn = h('button.hw-rig-mute', { type: 'button' });
   const toneBtn = h('button.hw-chip.hw-rig-tone', { type: 'button', title: 'Tone for your guitar' });
   const rigBox = h('div.hw-rig', null, guitarBtn, toneBtn);
-  // 4.12: Sound & settings opens from a button at the end of the top bar, next to Tools
-  // (it was a tab on the right edge, with Tools floating beside it)
-  const mixBtn = h('button.hw-chip.hw-set-btn', { type: 'button', title: 'Sound & settings: the mix, Drop and tuning, timing, how the highway looks', 'aria-label': 'Sound and settings', html: `${icon('sliders')}<span>Settings</span>` });
-  const mixPanel = h('div.hw-mix');
-  const dock = h('div.hw-dock', null, mixPanel);
-  let mixOpen = !!prefs.mixOpen;
+  // the gear at the top right opens the quick menu and keeps it there (ghostmenu.js, quickmenu.js); a mouse heading for
+  // the right edge brings the same menu up for a moment
+  const mixBtn = h('button.hw-chip.hw-set-btn', { type: 'button', title: 'Quick menu: sound, practice, what you play, how it looks', 'aria-expanded': 'false', html: `${icon('gear')}<span>Settings</span>` });
+  let mixOpen = false; // the quick menu is pinned open
   // 4.29: every change to the mix or the guitar (each stem as it loads, a song tone) rebuilt the top
   // bar, the section strip and the whole open Settings panel (a blink). Now each piece is only redone
   // when what it shows changed.
@@ -241,7 +244,7 @@ export function createHighway(stage) {
   const lyricsBox = lyricStage.el;
   // the repeat bar hangs under the section strip
   const repBar = createRepeatBar(rep, stage.engine, { cls: 'hw-rep-bar' });
-  root.append(glCanvas, canvas, top, sections, repBar, bottom, msg, statusBox, capoBox, dock, fpsBox, lyricsBox);
+  root.append(glCanvas, canvas, top, sections, repBar, bottom, msg, statusBox, capoBox, fpsBox, lyricsBox);
   document.body.append(root);
   marksBody(root);
   // 4.12: sing along, an add-on. Off until its chip is pressed; its lane sits where the lyrics are.
@@ -397,35 +400,6 @@ export function createHighway(stage) {
     }
     wasAside = now;
   }
-  goBtn.onclick = () => {
-    const r = goBtn.getBoundingClientRect();
-    const go = (page) => () => {
-      close();
-      if (page === 'guide') return (setPage('songs'), import('./guide.js').then((g) => g.openGuide()));
-      if (page === 'settings') return (setPage('songs'), import('./dialogs.js').then((m) => m.settings()));
-      setPage(page);
-    };
-    showMenu(r.left, r.bottom + 6, [
-      { heading: true, label: 'Go to' },
-      { label: 'Songs', icon: 'library', onClick: go('songs') },
-      { label: 'Karaoke songs', icon: 'mic', onClick: go('karaoke') },
-      '-',
-      { label: 'Jam', icon: 'guitar', onClick: go('play') },
-      { label: 'Piano', icon: 'piano', onClick: go('piano') },
-      { label: 'Drums', icon: 'drums', onClick: go('drums') },
-      { label: 'Wind instruments', icon: 'ocarina', onClick: go('wind') },
-      '-',
-      { label: 'Tones', icon: 'tones', onClick: go('tones') },
-      { label: 'Gear', icon: 'amp', onClick: go('gear') },
-      { label: 'Coach', icon: 'target', onClick: go('coach') },
-      { label: 'Progress', icon: 'chart', onClick: go('progress') },
-      { label: 'Discover', icon: 'compass', onClick: go('discover') },
-      { label: 'Backstage', icon: 'people', onClick: go('greenroom') },
-      '-',
-      { label: 'Settings', icon: 'sliders', onClick: go('settings') },
-      { label: 'Getting started', icon: 'info', onClick: go('guide') },
-    ]);
-  };
   /** The song's parts for the piano part: lead, rhythm and bass (whichever it has), its words and beats. */
   async function pianoParts(song) {
     const list = H.song && H.song.id === song.id && H.parts ? H.parts : await api.tab.list(song.id);
@@ -436,6 +410,18 @@ export function createHighway(stage) {
   H.openSync = () => openSync();
   // practice.js logs your sessions (Progress) from the highway's own score while it's open
   window.__shHighway = { open: () => H.open, judge: () => (scoreOn() && rig.on && !aside() ? H.judge : null), songId: () => H.song && H.song.id, part: () => (H.tab ? (H.tab.type === 'combo' ? 'lead' : H.tab.type) : null), tab: () => H.tab, targets: () => H.targets, leave: () => leave(),
+    // the part of the song you keep stopping at, round and round and slower (clues.js)
+    again: (t) => {
+      const secs = (H.tab && H.tab.sections) || [];
+      const i = secs.findIndex((x) => t >= x.start - 0.5 && t < x.end);
+      if (i >= 0 && secs[i].end - secs[i].start < 45) repeatSections(i, i);
+      else rep.start({ start: Math.max(0, t - 3), end: t + 9, label: 'That bit' });
+      stage.engine.setSpeed(0.75);
+      jumpTo(rep.loop ? rep.loop.start : t);
+      if (!stage.engine.playing) stage.toggle();
+    },
+    // for "Go to" (jumpbox.js): close without picking a page, and what can be done here
+    close: () => close(), pickAs: (i) => choose({ i }), tuner: () => H.toggleTuner(), openSpeed: () => speedChip.click(), actions: () => jumpActions(),
     // 4.16: for the Quest companion's highway (the same venue, string order, and whether the neck stepped aside)
     venue: () => H.decorVenue || VENUE_ALIAS[prefs.venue] || prefs.venue || 'warehouse', lowTop: () => prefs.lowTop !== false, aside: () => !!aside(), piano: () => (keys.active ? keys.part() : null), keys, drums: () => (drumming() ? drums.part() : null), drumkit: () => drums,
     // 4.61: for the headset: the words' lines, and the notes just heard right (before they are scored)
@@ -445,8 +431,26 @@ export function createHighway(stage) {
   // the song and what you play, how loud and on which speakers (mixer.js); on the piano it takes the guitar's place in the bar
   const mixer = createMixer(root, { who: () => (sing.karaoke ? null : keys.active ? 'piano' : drumming() ? 'drums' : instrument() === 'bass' ? 'bass' : 'guitar') });
   H.mixer = mixer; // tests
-  rigBox.after(mixer.chip);
-  top.append(mixBtn); // after Tools: the last thing in the top bar
+  top.append(mixBtn); // the last thing in the top bar
+  /** What "Go to" can do on the highway right now: the same things its own buttons do. */
+  function jumpActions() {
+    const list = [];
+    const add = (label, icon, words, run, where = 'Highway', key = '') => list.push({ label, icon, words, run, where, key });
+    add('Quick menu: sound, practice, look', 'sliders', ['sound and settings', 'volume', 'mix', 'timing', 'drop tuning', 'venue', 'how the highway looks'], () => setMixOpen(true), 'This song');
+    add('Mixer: volumes and speakers', 'volume', ['volume', 'speakers', 'headphones', 'louder', 'quieter', 'output'], () => mixer.setOpen(true), 'Sound');
+    if (!voiceBox.hidden && !voiceBtn.hidden) add('Vocals on or off', 'mic', ['sing', 'microphone', 'mic', 'karaoke'], () => voiceBtn.click(), 'This song');
+    if (!watchBox.hidden) {
+      add(prefs.watch ? 'Stop watching and play' : 'Watch the song play', 'eye', ['watch', 'demo', 'show me'], () => watchBtn.click(), 'This song');
+      if (!keys.active && !drumming()) add('Watch on real guitar', 'neck', ['watch', 'neck', 'fingers', 'fretboard'], openNeck, 'This song');
+    }
+    if (H.tab && H.tab.mine) add('Edit chart', 'edit', ['fix notes', 'chart editor'], () => editBtn.click(), 'This song');
+    if (H.song) {
+      add(extras.recording() ? 'Stop and save the clip' : 'Record a video clip', 'record', ['record', 'video', 'clip', 'film'], () => extras.record());
+      add('Score attack', 'star', ['points', 'score', 'leaderboard'], () => extras.attack());
+      add(click.on ? 'Metronome off' : 'Metronome on', 'clock', ['metronome', 'click', 'tempo', 'count', 'beat'], () => click.turn(!click.on), 'This song');
+    }
+    return list;
+  }
   const practiceCheckpoint = () => window.__shPractice && window.__shPractice.checkpoint();
   const ctx = canvas.getContext('2d');
   const R3 = createRenderer3D(glCanvas);
@@ -575,7 +579,6 @@ export function createHighway(stage) {
   // A small panel instead of a long menu: what you change most, as buttons
   // you can see at a glance. Timing is set by a sync check, not by guessing.
   // 3.9: the options live in the Master Settings pullout, with the mix and the Drop
-  const opts = h('div.hw-master-opts');
   function toggle(label, on, onFlip, sub) {
     const b = h('button.hw-opt-toggle', { type: 'button', role: 'switch', 'aria-checked': String(!!on) }, h('span.hw-switch'), h('span', null, h('b', { text: label }), sub ? h('small', { text: sub }) : null));
     // 4.33: flip just this switch; rebuilding the whole block made the side menu jump back to the top
@@ -587,35 +590,31 @@ export function createHighway(stage) {
     return b;
   }
   // 4.31: style, background and graphics quality (hwlooks-pane.js), then the switches in three groups;
-  // the frame rate counter and everything else about the look live in Settings › Display
+  // the frame rate counter and everything else about the look live in Settings › Highway
   function group(label, ...items) {
     return h('div.hw-opt-group', null, h('span.hw-opt-label', { text: label }), h('div.hw-opt-toggles', null, ...items));
   }
-  function renderOpts() {
-    opts.innerHTML = '';
-    opts.append(
-      h('div.hw-master-sec', { text: 'Highway' }),
-      drawerLooks({
-        venue: () => H.decorVenue || VENUE_ALIAS[prefs.venue] || prefs.venue || 'warehouse',
-        pick: (id) => { setPref('venue', id); did('venue'); },
-        bgOpen: () => prefs.venueOpen === true,
-        onBgFold: (v) => setPref('venueOpen', v),
-        more: () => import('./dialogs.js').then((m) => m.settings('display', 'highway')),
-      }),
-      group('Show',
-        toggle('Lyrics', prefs.lyrics !== false, () => setPref('lyrics', prefs.lyrics === false)),
-        toggle('Chord names', prefs.chordNames !== false, () => setPref('chordNames', prefs.chordNames === false))),
-      lyricsLookRow(),
-      lyricsTimingRow(H.lyricLines),
-      hitFeelRow(),
-      group('Effects',
-        toggle('Fire on a streak', prefs.fx, () => setPref('fx', !prefs.fx)),
-        toggle('String sway', prefs.stringSway !== false, () => setPref('stringSway', prefs.stringSway === false))),
-      group('Scoring',
-        toggle('Practice without a score', !prefs.detect, () => setPref('detect', !prefs.detect)),
-        toggle('Offer help when notes aren’t counting', !prefs.struggleOff, () => setPref('struggleOff', !prefs.struggleOff)))
-    );
-  }
+  /** The quick menu's Look page: style, background and picture quality (hwlooks-pane.js), then what shows. */
+  const looksBox = drawerLooks({
+    venue: () => H.decorVenue || VENUE_ALIAS[prefs.venue] || prefs.venue || 'warehouse',
+    pick: (id) => { setPref('venue', id); did('venue'); },
+    bgOpen: () => prefs.venueOpen === true,
+    onBgFold: (v) => setPref('venueOpen', v),
+    more: () => { setMixOpen(false); import('./dialogs.js').then((m) => m.settings('display', 'highway')); },
+  });
+  const lookRows = () => [
+    looksBox,
+    group('Show',
+      toggle('Lyrics', prefs.lyrics !== false, () => setPref('lyrics', prefs.lyrics === false)),
+      toggle('Chord names', prefs.chordNames !== false, () => setPref('chordNames', prefs.chordNames === false))),
+    lyricsLookRow(),
+    lyricsTimingRow(H.lyricLines),
+    hitFeelRow(),
+    group('Effects',
+      toggle('Fire on a streak', prefs.fx, () => setPref('fx', !prefs.fx)),
+      toggle('String sway', prefs.stringSway !== false, () => setPref('stringSway', prefs.stringSway === false)),
+      toggle('Offer help when notes aren’t counting', !prefs.struggleOff, () => setPref('struggleOff', !prefs.struggleOff))),
+  ];
   /** 4.61: how much light a note you hit makes (hitfx.js). It took over from the Hit burst switch. */
   function hitFeelRow() {
     const seg = h('div.hl-seg', { role: 'group', 'aria-label': 'Hit feedback' });
@@ -628,12 +627,6 @@ export function createHighway(stage) {
       seg.append(b);
     }
     return h('div.hw-opt-group.hl-looks', null, h('span.hw-opt-label', { text: 'Hit feedback' }), seg);
-  }
-  function syncButton() {
-    const off = prefs.offsetMs || 0;
-    const sync = h('button.hw-sync', { type: 'button' }, h('span.hw-sync-icon', { html: icon('clock') }), h('span', null, h('b', { text: 'Timing check' }), h('small', { text: off ? `Notes ${Math.abs(off)} ms ${off > 0 ? 'later' : 'earlier'}` : 'Play a short warm-up to set the timing' })));
-    sync.onclick = () => openSync();
-    return sync;
   }
   // the Drop and your tuning, right here (3.9: there was nowhere to drop on the highway)
   const dropBox = h('div.hw-drop.drop3', {style:{'--gel':'var(--gel-bass)'}});
@@ -652,7 +645,7 @@ export function createHighway(stage) {
       extra.push(h(`div.dc-need${plan.same ? '.ok' : ''}`, null, h('span', { text: need }), g));
     }
     // 4.8: folded under its own head; it opens by itself when the Drop is in use. Folding it
-    // yourself holds while this song is open (Sound & settings rebuilds often).
+    // yourself holds while this song is open (the quick menu's page is drawn often).
     const sid = H.song && H.song.id;
     if (dropFold.song !== sid) dropFold = { song: sid, open: undefined };
     dropBox.append(dropSection({ kind, compact: true, extra, open: dropFold.open, onOpen: (v, why) => why !== 'start' && (dropFold.open = v), onTuningChange: () => H.tab && rig.setSongTuning(H.tab.tuning, kind, H.tab.cents || 0) }));
@@ -661,14 +654,14 @@ export function createHighway(stage) {
   // (the console updates itself on Drop changes)
 
   // 4.8: the Drop pops out on the highway on its own when it's in use or the song wants it,
-  // without opening all of Sound & settings. Fold it to its head, or × to hide it until it
-  // starts working again. Hidden while Sound & settings is open (the Drop is in there).
+  // without opening the quick menu. Fold it to its head, or × to hide it until it
+  // starts working again. Hidden while the quick menu is pinned (the Drop is in there).
   const dropPop = h('div.hw-droppop', { hidden: true });
   let pop = { song: undefined, kind: null, el: null, closed: false, seen: false };
   function renderDropPop() {
     const kind = instrument() === 'bass' ? 'bass' : 'guitar';
     const sid = H.song && H.song.id;
-    if (!dropPop.isConnected) root.insertBefore(dropPop, dock);
+    if (!dropPop.isConnected) root.append(dropPop);
     if (!pop.el || pop.song !== sid || pop.kind !== kind) {
       if (pop.el && pop.el.destroy) pop.el.destroy(); // (or one stays listening for every song opened)
       pop = { song: sid, kind, el: null, closed: false, seen: false };
@@ -1007,7 +1000,7 @@ export function createHighway(stage) {
     if (first) {
       cancel.onclick = () => {
         closeSync();
-        toast({ title: 'Any time you like', message: 'The timing check is under Tools › Timing check on the highway.', kind: 'info', timeout: 6000 });
+        toast({ title: 'Any time you like', message: 'The timing check is in the quick menu: the gear at the top right.', kind: 'info', timeout: 6000 });
       };
       syncBox.append(
         cameo('event-timing', { enter: 'rise', cls: 'sync-cameo' }) || '',
@@ -1015,7 +1008,7 @@ export function createHighway(stage) {
         h('h3', { text: 'First, a 30-second timing check' }),
         h('p', { text: 'Every PC plays sound a little late, some more than others. This lines Stagehand up with your PC and how you play, so notes you hit on time count as hits. You only do it once.' }),
         h('p', { text: `It’s a short, easy song: play each note as it reaches the strings, only on the ${topStrings(kind)}, open or the first few frets.` }),
-        h('p.fine', { text: 'Later: Tools › Timing check, any time.' }),
+        h('p.fine', { text: 'Later: the gear at the top right, Timing check.' }),
         h('div.hw-sync-actions', null, cancel, go)
       );
     } else {
@@ -1432,7 +1425,7 @@ export function createHighway(stage) {
       pause: () => stage.engine.playing && stage.toggle(),
     });
   toneBtn.onclick = () => toneMenuAt(toneBtn);
-  // 4.35: one line in Sound & settings for the tone (and the Loop switcher's side); it opens
+  // 4.35: one line on the quick menu's You page for the tone (and the Loop switcher's side); it opens
   // the same tone menu as the top bar's chip, so the panel stays short
   function toneLine() {
     const np = nowPlayingTone() || {};
@@ -1450,20 +1443,12 @@ export function createHighway(stage) {
     return b;
   }
 
-  // --------------------------------------------------------------- mix --
-  function setMixOpen(on) {
-    mixOpen = on;
-    prefs.mixOpen = on;
-    save();
-    dock.classList.toggle('collapsed', !on);
-    mixBtn.setAttribute('aria-pressed', String(on));
-    mixBtn.setAttribute('aria-expanded', String(on));
-    if (!on && typeof hwTuner !== 'undefined') hwTuner.hide(); // closed: stop listening
-    if (typeof syncDropPop === 'function') syncDropPop();
-    else if (on && tunerOn && H.open) hwTuner.show();
-    renderMix();
+  // --------------------------------------------------------- quick menu --
+  function setMixOpen(on, page = '') {
+    if (on) ghost.pin(page);
+    else ghost.hide(true);
   }
-  // 4.2: the tuner, folded into Sound & settings (it was a floating box from the Tools menu).
+  // 4.2: the tuner, on the quick menu's You page (it was a floating box from the Tools menu).
   // Closed until you open it (U, or its row); it only listens while it's showing.
   const hwTuner = createTuner();
   hwTuner.el.classList.add('hw-tuner');
@@ -1479,20 +1464,25 @@ export function createHighway(stage) {
   }
   function setTunerOpen(on) {
     tunerOn = on;
-    if (on && mixOpen && H.open) hwTuner.show();
-    else hwTuner.hide();
+    hearTuner();
     renderTunerSec();
   }
   H.toggleTuner = () => {
-    if (mixOpen && tunerOn) return setTunerOpen(false);
-    if (!mixOpen) setMixOpen(true);
+    if (mixOpen && tunerOn && ghost.pages.page === 'you') return setTunerOpen(false);
+    setMixOpen(true, 'you');
     setTunerOpen(true);
     tunerSec.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   };
+  /** The tuner only listens while you can see it. */
+  function hearTuner() {
+    if (tunerOn && H.open && ghost.shown && ghost.pages.page === 'you') hwTuner.show();
+    else hwTuner.hide();
+  }
   mixBtn.onclick = () => setMixOpen(!mixOpen);
-  // 4.61: the ghost menu: the core of Sound & settings, light and see-through, when the mouse heads that way (ghostmenu.js)
   const mine = () => (drumming() ? 'drums' : instrument());
-  const myStem = () => (H.tab && !keys.active && stage.stems().includes(mine()) ? stage.engine.tracks[stage.trackIndex(mine())] || null : null);
+  const click = createClickTrack({ engine: stage.engine, beats: () => H.tab && H.tab.beats, tickAt: (at, strong) => pianoSound.tickAt(at, strong) });
+  H.click = click; // tests
+  const plainSong = () => !!(H.song && (H.song.piece || H.song.riff)); // (sheet music and riffs: nothing to split)
   const ghost = createGhostMenu(root, {
     songLevel: () => stage.songLevel(),
     setSong: (v) => stage.setSongLevel(v),
@@ -1503,159 +1493,113 @@ export function createHighway(stage) {
     muted: () => (drumming() ? !!drumSound.muted : !keys.active && (!rig.on || !!rig.muted)),
     setMuted: (m) => (drumming() ? drumSound.setMuted(m) : rig.on ? rig.setMuted(m) : guitarBtn.click()),
     canMute: () => !keys.active,
-    part: () => { const t = myStem(); return t ? { label: stage.label(mine()).toLowerCase(), on: !t.muted } : null; },
-    flipPart: () => { const t = myStem(); if (t) stage.setStem(mine(), { muted: !t.muted }); },
-    speed: () => stage.engine.speed || 1,
-    openSpeed: (b) => openSpeedPopover(b, { engine: stage.engine, repeat: rep }),
-    openMenu: () => setMixOpen(true),
-    levels: (out) => {
-      out[0] = Math.sqrt(stage.engine.masterLevel ? stage.engine.masterLevel() : 0) * 1.4;
-      out[1] = !keys.active && !drumming() && rig.on ? Math.sqrt((rig.levels() || {}).output || 0) * 1.5 : 0;
+    level: (which) => (which === 'song' ? Math.sqrt(stage.engine.masterLevel ? stage.engine.masterLevel() : 0) * 1.4 : !keys.active && !drumming() && rig.on ? Math.sqrt((rig.levels() || {}).output || 0) * 1.5 : 0),
+    /** The recording's own instruments; or, while it isn't split, what to say about that. */
+    parts() {
+      const list = plainSong() ? [] : stage.stems().map((name) => ({
+        id: name,
+        name: name === 'piano' ? 'Keys' : stage.label(name),
+        color: stage.gel(name),
+        get: () => stage.engine.tracks[stage.trackIndex(name)] || {},
+        set: (o) => stage.setStem(name, o),
+        level: () => stage.engine.level(stage.trackIndex(name)) * 2.6,
+      }));
+      if (list.length || plainSong() || !H.song) return { list };
+      const st = splitNow();
+      if (st.state === 'queued' || st.state === 'running') return { list, note: splitText(st), pct: st.state === 'running' ? Math.max(2, Math.round((st.progress || 0) * 100)) : 0 };
+      return { list, note: 'Split this song to set the drums, bass, vocals and guitar separately.', pct: null, split: stage.requestStems ? () => stage.requestStems() : null };
     },
-    // never while the settings, a check or lesson, the neck view, a menu or a dialog is up (look: worth a proper look round)
-    allowed: (look) => H.open && !H.preview && !mixOpen && !H.training && !trainSnap && syncBox.hidden && !neck && !(keys.active && keys.state && keys.state.loading) && !root.classList.contains('hw-quiet')
-      && !(look && document.querySelector('.menu[role="menu"], .modal-backdrop, .popover:not([hidden]), .perf-panel:not([hidden]), .speed-pop, .hw-card:not([hidden])')),
+    speakers: () => mixer.setOpen(true),
+    speed: () => stage.engine.speed || 1,
+    setSpeed: (v) => { stage.engine.setSpeed(v); if (v < 1) did('slow'); },
+    speedMin: MIN_SPEED,
+    speedMax: MAX_SPEED,
+    sections() {
+      const secs = (H.tab && H.tab.sections) || [];
+      const r = loopSections(rep.loop);
+      return secs.length < 2 ? [] : secs.map((x, i) => {
+        const isOn = !!r && i >= r[0] && i <= r[1];
+        return { label: secLabel(i), on: isOn, flip: () => (isOn ? rep.stop() : repeatSections(i, i)) };
+      });
+    },
+    /** Easy to Expert: the piano's and the drums' (guitar songs have one level). */
+    levels() {
+      if (keys.active) return { now: keys.level(), list: Object.entries(KEYS_LEVELS).map(([id, l]) => ({ id, name: l.name, title: l.hint })), set: (id) => keys.control('level', id) };
+      if (drumming()) return { now: drums.level(), list: DRUM_LEVELS.map((l) => ({ id: l.id, name: l.name, title: l.hint })), set: (id) => drums.setPref('level', id) };
+      return null;
+    },
+    click: () => click.on,
+    flipClick: () => click.turn(!click.on),
+    scored: () => !!prefs.detect,
+    flipScore: () => setPref('detect', !prefs.detect),
+    attack: { can: () => !aside(), on: () => extras.attacking(), flip: () => extras.attack() },
+    clip: { on: () => extras.recording(), flip: () => extras.record() },
+    /** What you can play in this song, and what you're on. */
+    playing() {
+      const s = (H.song && state.songs.get(H.song.id)) || H.song;
+      const at = sing.karaoke ? 'voice' : keys.active ? 'piano' : drumming() ? 'drums' : typeOf(H.tab);
+      const has = (k) => (H.parts || []).some((p) => typeOf(p) === k);
+      const NAMES = { lead: 'Lead', rhythm: 'Rhythm', bass: 'Bass', piano: 'Piano', drums: 'Drums' };
+      return {
+        parts: INSTRUMENTS.filter(([k]) => NAMES[k]).map(([k, , , ic]) => ({ name: NAMES[k], icon: ic, on: at === k, ok: k === 'piano' || k === 'drums' ? !!s && canPlay(s, k) : has(k), pick: () => at !== k && choose({ i: k }) })),
+        words: !voiceBtn.disabled,
+        singing: !sing.karaoke && sing.active,
+      };
+    },
+    flipSing: () => !voiceBtn.disabled && !sing.karaoke && voiceBtn.click(),
+    youRows() {
+      renderTunerSec();
+      if (!aside()) renderDropBox();
+      return aside() ? [tunerSec] : [toneLine(), tunerSec, dropBox];
+    },
+    lookRows,
+    timing: () => openSync(),
+    goTo: () => openJump(),
+    allSettings: () => import('./dialogs.js').then((m) => m.settings()),
+    /** What a page shows that can change from outside it. */
+    key(page) {
+      const song = H.song && H.song.id;
+      if (page === 'sound') {
+        const st = splitNow();
+        return [song, mine(), keys.active, stage.stems().map((n) => [n, !!(stage.engine.tracks[stage.trackIndex(n)] || {}).solo]).join(), stage.stems().length ? '' : `${st.state}${Math.round((st.progress || 0) * 100)}${splitText(st)}`].join('|');
+      }
+      if (page === 'practice') return [song, H.tab && H.tab.id, keys.active ? keys.level() : drumming() ? drums.level() : '', rep.loop ? `${rep.loop.start}-${rep.loop.end}` : '', click.on, prefs.detect, extras.attacking(), extras.recording()].join('|');
+      if (page === 'you') {
+        const kind = instrument();
+        const np = nowPlayingTone() || {};
+        return [song, H.tab && H.tab.id, sing.karaoke, keys.active, drumming(), sing.active, voiceBtn.disabled, np.name, np.gel, activeSlot(), rig.hasLoopSwitch() && rig.loopSide(), myTuning(kind), myCents(kind)].join('|');
+      }
+      return [song, H.lyricLines ? H.lyricLines.length : 0].join('|');
+    },
+    shows: () => hearTuner(),
+    pinned(yes) {
+      mixOpen = yes;
+      mixBtn.setAttribute('aria-pressed', String(yes));
+      mixBtn.setAttribute('aria-expanded', String(yes));
+      syncDropPop();
+      hearTuner();
+    },
+    // never while a check or lesson, the neck view, a menu or a dialog is up (look: worth a proper look round)
+    allowed: (look) => H.open && !H.preview && mixer.el.hidden && !H.training && !trainSnap && syncBox.hidden && !neck && !(keys.active && keys.state && keys.state.loading) && !root.classList.contains('hw-quiet')
+      && !(look && document.querySelector('.menu[role="menu"], .modal-backdrop, .jumpbox, .popover:not([hidden]), .perf-panel:not([hidden]), .speed-pop, .hw-card:not([hidden])')),
     below: () => (dropPop.hidden || !dropPop.isConnected ? 96 : dropPop.getBoundingClientRect().bottom - root.getBoundingClientRect().top + 12),
   });
   H.ghost = ghost; // tests
-  setTimeout(() => setMixOpen(mixOpen));
-  const mixMeters = new Map();
-  function renderMix() {
-    if (!mixOpen) return;
-    // Don't rebuild under a volume slider that's being dragged.
-    if (document.activeElement && document.activeElement.classList.contains('stem-vol') && mixPanel.contains(document.activeElement)) return;
-    shown.set('mix', mixKey());
-    const scroll = mixPanel.scrollTop; // stay where you had scrolled to
-    mixPanel.innerHTML = '';
-    mixMeters.clear();
-    mixPanel.append(h('div.hw-master-title', null, h('b', { text: 'Sound & settings' })), syncButton(), toneLine());
-    renderMixBody();
-    mixPanel.append(h('div.hw-master-sec', { text: 'Tuning' }), tunerSec, dropBox, opts);
-    renderTunerSec();
-    renderDropBox();
-    renderOpts();
-    mixPanel.scrollTop = scroll;
-  }
-  /** What Sound & settings shows that can change from outside it (the mix, your guitar, the split, the song). */
-  function mixKey() {
-    const kind = instrument();
-    const tracks = stage.stems().map((n) => {
-      const x = stage.engine.tracks[stage.trackIndex(n)] || {};
-      return [n, !!x.muted, !!x.solo, x.volume];
-    });
-    const st = splitNow();
-    const np = nowPlayingTone() || {};
-    return JSON.stringify([np.name, np.gel, activeSlot(), rig.hasLoopSwitch() && rig.loopSide(), tracks, stage.engine.mode, rig.on, rig.muted, rig.knobs.volume, stage.songLevel(), st.state === 'queued' || st.state === 'running' ? st.state : 'none', kind, H.tab && H.tab.id, myTuning(kind), myCents(kind), prefs.offsetMs || 0, !!stage.requestStems]);
-  }
-  // 4.12: the split's progress in Sound & settings moves as the split goes (it was written
-  // once when the menu opened, so it looked stalled until the stems suddenly appeared)
-  function mixSplitText(st) {
+  /** How the open song's split is going, in words. */
+  function splitText(st) {
     if (st.state === 'queued') return `${splitFirst()}. This song is next.`;
+    if (st.state !== 'running') return '';
     const pct = Math.round((st.progress || 0) * 100);
     const left = stemsLeft(st);
     return `${pct ? `Splitting stems · ${pct}%` : stage.stemsStep ? stage.stemsStep(st) : 'Splitting stems…'}${left ? ` · ${left}` : ''}`;
-  }
-  function fillMixSplit(note, st) {
-    const text = mixSplitText(st);
-    if (note.textContent !== text) note.textContent = text;
-    const bar = note.nextElementSibling && note.nextElementSibling.firstChild;
-    if (bar) bar.style.width = `${st.state === 'running' ? Math.max(2, Math.round((st.progress || 0) * 100)) : 0}%`;
   }
   /** The open song's split, newest news first (the stage may read it a moment later). */
   function splitNow() {
     const song = stage.loadInfo ? stage.loadInfo().song : null;
     return (song && state.stems.get(song.id)) || (stage.stemStatus && stage.stemStatus()) || { state: 'none' };
   }
-  function mixSplitMoved() {
-    if (!mixOpen || !H.open) return;
-    const note = mixPanel.querySelector('.hw-mix-note[data-split]');
-    if (!note) return;
-    const st = splitNow();
-    const busy = st.state === 'queued' || st.state === 'running';
-    const was = note.dataset.split;
-    if (stage.stems().length || (busy ? st.state : 'none') !== was) return shown.get('mix') !== mixKey() && renderMix();
-    if (busy) fillMixSplit(note, st);
-  }
-  function renderMixBody() {
-    const stems = stage.stems();
-    // Two big levels first: your guitar (live, through your tone) and the whole song.
-    const level = (cls, label, sub, value, color, onInput) => {
-      const inp = h('input.stem-vol', { type: 'range', min: '0', max: '1', step: '0.01', value: String(value), 'aria-label': label });
-      inp.oninput = () => onInput(Number(inp.value));
-      const meter = h('i');
-      mixMeters.set(cls, meter);
-      const row = h(`div.hw-level.${cls}`, null, h('div.hw-level-top', null, h('b', { text: label }), h('span', { text: sub })), h('span.hw-mix-fader', null, inp, h('span.meter', null, meter)));
-      row.style.setProperty('--gel', color);
-      return row;
-    };
-    mixPanel.append(
-      h('div.hw-master-sec', { text: 'Mix' }),
-      level('you', 'Your guitar', 'what you play, live', rig.knobs.volume ?? 0.7, '#ff6b3d', (v) => stage.setYou(v)),
-      level('master', 'Whole song', 'the band, all together', stage.songLevel(), '#ffb547', (v) => stage.setSongLevel(v)),
-      H.song && (H.song.piece || H.song.riff) ? '' : h('div.hw-mix-head.sub', null, h('b', { text: 'Song stems' }), h('span', { text: stems.length ? 'Each instrument in the recording' : '' }))
-    );
-    if (H.song && (H.song.piece || H.song.riff)) return; // (sheet music and riffs: nothing to split)
-    if (!stems.length) {
-      const st = splitNow();
-      const busy = st.state === 'queued' || st.state === 'running';
-      const note = h('p.hw-mix-note', { 'data-split': busy ? st.state : 'none', text: busy ? '' : 'Split this song into stems to set the drums, bass, vocals and guitar separately.' });
-      mixPanel.append(note);
-      if (busy) {
-        note.after(h('div.hw-st-bar.hw-mix-bar', null, h('i')));
-        fillMixSplit(note, st);
-      }
-      if (!busy && stage.requestStems) {
-        const b = h('button.hw-chip', { type: 'button', html: `${icon('split')}<span>Split stems</span>` });
-        b.onclick = () => {
-          stage.requestStems();
-          setTimeout(renderMix, 300);
-        };
-        mixPanel.append(b);
-      }
-      return;
-    }
-    const inst = instrument();
-    for (const name of stems) {
-      const t = stage.engine.tracks[stage.trackIndex(name)] || {};
-      const mine = name === inst && !!H.tab;
-      const on = !t.muted;
-      const row = h(`div.hw-mix-row${on ? '' : '.off'}`);
-      row.style.setProperty('--gel', stage.gel(name));
-      const tog = h('button.hw-mix-on', { type: 'button', role: 'switch', 'aria-checked': String(on), title: on ? `Turn the ${stage.label(name).toLowerCase()} in the song off` : `Turn the ${stage.label(name).toLowerCase()} in the song on` });
-      tog.onclick = () => {
-        stage.setStem(name, { muted: !t.muted });
-        renderMix();
-      };
-      const vol = h('input.stem-vol', { type: 'range', min: '0', max: '1', step: '0.01', value: String(t.volume ?? 0.8), 'aria-label': `${stage.label(name)} in the song`, title: 'Double-click to reset' });
-      vol.oninput = () => stage.setStem(name, { volume: Number(vol.value) });
-      vol.ondblclick = () => {
-        vol.value = '0.8';
-        stage.setStem(name, { volume: 0.8 });
-      };
-      const solo = h('button.hw-mix-solo', { type: 'button', text: 'Solo', 'aria-pressed': String(!!t.solo) });
-      solo.onclick = () => {
-        stage.setStem(name, { solo: !t.solo });
-        renderMix();
-      };
-      const meter = h('i');
-      mixMeters.set(name, meter);
-      row.append(...[tog, h('span.dot'), h('span.name', { text: stage.label(name) }), mine ? h('span.you', { text: 'your part', title: 'The recorded part you’re playing. Turn it down or off to fill it in yourself.' }) : null, h('span.hw-mix-fader', null, vol, h('span.meter', null, meter)), solo].filter(Boolean));
-      mixPanel.append(row);
-    }
-  }
-  function updateMixLevels() {
-    if (!mixOpen) return;
-    for (const [name, el] of mixMeters) {
-      let v;
-      if (name === 'you') v = rig.on ? Math.sqrt((rig.levels() || {}).output || 0) * 1.5 : 0;
-      else if (name === 'master') v = Math.sqrt(stage.engine.masterLevel ? stage.engine.masterLevel() : 0) * 1.4;
-      else v = stage.engine.level(stage.trackIndex(name)) * 2.6;
-      const w = Math.round(Math.min(100, v * 100) * 2) / 2; // (only when it moved: no style work for a still meter)
-      if (el._w !== w) el.style.width = `${(el._w = w)}%`;
-    }
-  }
 
-  // 4.2: string order lives in Settings › Playback; it tells the highway here
+  // 4.2: string order lives in Settings › Highway; it tells the highway here
   // 4.5: the developer menu's venue tour shows each venue for a moment (nothing is saved)
   window.addEventListener('stagehand:preview-venue', (e) => {
     if (e.detail) H.decorVenue = e.detail;
@@ -1664,7 +1608,8 @@ export function createHighway(stage) {
     const d = e.detail || {};
     if (d.key === 'lowTop') setPref('lowTop', !!d.value);
     if (d.key === 'showFps') setPref('showFps', !!d.value); // 4.30: from the graphics settings
-    if (d.key === 'venue' && VENUES.some((v) => v.id === d.value)) { setPref('venue', d.value); did('venue'); } // 4.31: from Settings › Display
+    if (['lyrics', 'chordNames', 'fx', 'hitFeel'].includes(d.key)) setPref(d.key, d.value); // from Settings › Highway
+    if (d.key === 'venue' && VENUES.some((v) => v.id === d.value)) { setPref('venue', d.value); did('venue'); } // 4.31: from Settings › Highway
   });
   function setPref(k, v) {
     prefs[k] = v;
@@ -1781,11 +1726,19 @@ export function createHighway(stage) {
   }
 
   function close() {
+    const mode = keys.active ? keys : drumming() ? drums : null;
+    if (mode && H.song && stage.engine.duration) {
+      const easier = () => (mode === keys ? keys.control('level', 'easy') : drums.setPref('level', 'easy'));
+      const left = { done: stage.engine.position / stage.engine.duration, level: mode.level(), easier };
+      import('./clues.js').then((c) => c.leftSong(left)).catch(() => {});
+    }
     if (neck) neck.close();
     closeTraining();
     H.open = false;
     playingAs(null);
     mixer.setOpen(false);
+    ghost.hide(true);
+    click.stop();
     sing.setOpen(false);
     keys.setOpen(false);
     drums.setOpen(false);
@@ -1962,9 +1915,8 @@ export function createHighway(stage) {
     else if (b.dataset.act === 'now') stage.playNow();
   };
   on('stage-phase', () => renderStatus());
-  on('stems-update', () => H.open && (renderStatus(), mixSplitMoved()));
-  on('stems-tick', () => H.open && (renderStatus(), mixSplitMoved())); // (the time left counts down)
-  on('stage-phase', () => mixSplitMoved()); // (the stems finished loading)
+  on('stems-update', () => H.open && renderStatus());
+  on('stems-tick', () => H.open && renderStatus()); // (the time left counts down)
 
   function pickPart() {
     const i = want().i;
@@ -2316,8 +2268,9 @@ export function createHighway(stage) {
       // the capo notice stays until the song is under way
       capoBox.hidden = !(capoBox.firstChild && H.tab && H.tab.capo > 0 && !H.training && !aside() && !eng.playing && H.clock < 1.5 && statusBox.hidden);
       updateHud(H.clock);
-      updateMixLevels();
       ghost.frame();
+      if (H.training) click.stop();
+      else click.frame();
       const held = !!H.training || (keys.active && keys.state.loading) || (drumming() && drums.loading); // the timing check's own song isn't for singing; a piano part being written has the stage
       sing.hold(held);
       if (sing.active && !held) sing.frame(H.clock, vis, eng.playing, eng.speed || 1);
@@ -4231,11 +4184,14 @@ export function createHighway(stage) {
     setHtml(guitarBtn, 'guitar', icon(muted || !rig.on ? 'volumeOff' : 'volume'));
     const mineT = (tonelib.list || []).find((x) => x.id === rig.toneId);
     const cur = rig.mode === 'song' ? songToneAt(stage.engine.position) : null;
-    const toneName = rig.mode === 'song' ? `Song tone${cur && cur.name ? ` · ${cur.name}` : ''}` : rig.mode === 'live' && rig.liveTone ? rig.liveTone.name : mineT ? `${mineT.slot ? `${mineT.slot} · ` : ''}${mineT.name}` : (TONES.find((x) => x.id === rig.toneId) || {}).name || 'Tone';
-    setHtml(toneBtn, 'tone', `${icon('amp')}${instrumentTag(rig)}<span>${esc(toneName)}</span>${rig.capture ? '<span class="real-badge sm" title="A real amp is playing">REAL</span>' : ''}${icon('chevron')}`);
+    // the key it's on and its name; guitar or bass only when that isn't what you picked
+    const toneName = rig.mode === 'song' ? (cur && cur.name && !/^(default|base|tone)$/i.test(cur.name) ? cur.name : 'Song’s own tone') : rig.mode === 'live' && rig.liveTone ? rig.liveTone.name : mineT ? mineT.name : (TONES.find((x) => x.id === rig.toneId) || {}).name || 'Tone';
+    const onKey = activeSlot();
+    const odd = rig.instrument && rig.instrument !== instrument();
+    setHtml(toneBtn, 'tone', `${onKey ? `<b class="hw-tone-key" style="--gel:${onKey === 1 ? '#ff6b3d' : SLOT_GELS[onKey - 1]}">${esc(slotKey(onKey))}</b>` : icon('amp')}${odd ? instrumentTag(rig) : ''}<span>${esc(toneName)}</span>${rig.capture ? '<span class="real-badge sm" title="A real amp is playing">REAL</span>' : ''}${icon('chevron')}`);
+    toneBtn.title = `Your tone: ${toneName}${rig.mode === 'song' ? ' (the song’s own)' : ''}${rig.capture ? ', through a real amp' : ''}. Click for all of them, or press its number.`;
     toneBtn.hidden = !rig.on;
     rigBox.classList.toggle('real', !!rig.capture);
-    if (mixOpen && shown.get('mix') !== mixKey()) renderMix();
     paintSpeedChip(speedChip, stage.engine.speed || 1);
     // section strip (the same song part and length: left as it is)
     const total = (t && (stage.engine.duration || t.length)) || 1;
@@ -4396,11 +4352,6 @@ export function createHighway(stage) {
     true
   );
   rig.addEventListener('change', () => H.open && renderControls());
-  // 4.35: Sound & settings' tone line follows the keys and the Loop switcher
-  const toneMoved = () => mixOpen && H.open && shown.get('mix') !== mixKey() && renderMix();
-  rig.addEventListener('change', toneMoved);
-  rig.addEventListener('loop', toneMoved);
-  on('tones', toneMoved);
   stage.engine.addEventListener('speed', () => H.open && renderControls());
   stage.engine.addEventListener('mix', () => H.open && renderControls());
 
