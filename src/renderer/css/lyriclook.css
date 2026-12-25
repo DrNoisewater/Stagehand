@@ -1,0 +1,52 @@
+/* The Lyrics window (lyriclook.js), its buttons elsewhere, the three letterings that came with it,
+   and the outline that says the words on the highway can be clicked. */
+@font-face { font-family: 'Alfa Slab Stagehand'; src: url('../fonts/AlfaSlabOne-Regular.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'Knewave Stagehand'; src: url('../fonts/Knewave-Regular.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'Gochi Stagehand'; src: url('../fonts/GochiHand-Regular.ttf') format('truetype'); font-display: swap; }
+
+/* dark wood, brass and gold, like the quick menu, on every look */
+#overlays .modal.lyl-modal { --lyl-gold: #f1ce68; --lyl-line: #554a3b; --lyl-ink: #f3ead8; --lyl-ink2: #b9ad97; width: min(1120px, calc(100vw - 48px)); max-height: calc(100vh - 40px); border: 1px solid var(--lyl-line); border-radius: 4px; background: linear-gradient(180deg, #1d1915, #11100e); box-shadow: inset 0 0 0 3px #0c0b0a, inset 0 0 0 4px #a88d5740, 0 30px 80px #000; color: var(--lyl-ink); }
+#overlays .lyl-modal header { padding: 12px 20px 8px; background: none; }
+#overlays .lyl-modal header h2 { font: 900 22px var(--font); font-stretch: 112%; letter-spacing: 0.06em; text-transform: uppercase; color: var(--lyl-gold); }
+#overlays .lyl-modal > .body { padding: 0 20px 12px; color: var(--lyl-ink); line-height: 1.35; }
+#overlays .lyl-modal footer { padding: 10px 20px 12px; border-top: 1px solid var(--lyl-line); background: none; }
+#overlays .lyl-modal footer .btn.primary { padding-inline: 26px; border: 1px solid #ffe39a; border-radius: 3px; background: var(--lyl-gold); color: #1b1408; font-weight: 800; }
+#overlays .lyl-modal footer .left { margin-right: auto; font-size: 13px; color: var(--lyl-ink2); }
+
+.lyl-stage { position: relative; height: clamp(170px, 24vh, 260px); overflow: hidden; border: 1px solid var(--lyl-line); border-radius: 3px; background: #0b0f17 center / cover no-repeat; box-shadow: 2px 3px 0 #0008; isolation: isolate; }
+.lyl-stage:not([style*='url']) { background-image: radial-gradient(120% 90% at 50% 0%, #3a2b1d, #0b0d13 70%); }
+.lyl-stage .hw-lyrics { z-index: 1; top: 50%; translate: 0 -50%; max-width: calc(100% - 36px); }
+.lyl-stage .lys:not([data-place]) { left: 18px; }
+.lyl-from { margin: 6px 0 2px; font: 700 11.5px var(--rr-mono, monospace); letter-spacing: 0.04em; color: var(--lyl-ink2); text-align: right; }
+
+.lyl-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; }
+.lyl-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.lyl-group h3 { margin: 8px 0 5px; font: 900 11px var(--font); letter-spacing: 0.12em; text-transform: uppercase; color: var(--lyl-ink2); }
+.lyl-row { display: flex; gap: 6px; }
+.lyl-row > button { flex: 1; min-width: 0; min-height: 34px; padding: 4px 8px; border: 1px solid var(--lyl-line); border-radius: 3px; background: #26221d; color: var(--lyl-ink); font: 700 13px var(--font); cursor: pointer; }
+.lyl-row > button:hover { border-color: var(--lyl-gold); }
+.lyl-row > button[aria-checked='true'] { border-color: var(--lyl-gold); background: #3a3020; box-shadow: 0 0 0 2px #f1ce6855; color: #fff6da; }
+.lyl-sets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.lyl-sets > button { display: grid; gap: 5px; padding: 6px 6px 5px; font-size: 12px; }
+.lys-chip { display: block; height: 16px; border-radius: 2px; border: 1px solid #000a; box-shadow: inset 0 0 0 1px #ffffff22; }
+.lyl-fonts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.lyl-fonts > button { min-height: 46px; font-size: 19px; white-space: nowrap; overflow: hidden; }
+.lyl-own { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 7px; color: var(--lyl-ink2); font-size: 12px; }
+.lyl-own label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.lyl-own input { width: 34px; height: 24px; padding: 0; border: 1px solid var(--lyl-line); border-radius: 3px; background: none; cursor: pointer; }
+
+/* the buttons that open it: the quick menu's Look page, and the swatch in Settings */
+.lys-open { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: 1px solid var(--hl-line); border-radius: 3px; background: #26221d; color: var(--hl-ink); font: 700 13px var(--font); text-align: left; cursor: pointer; }
+.lys-open:hover { border-color: var(--hl-gold); }
+.lys-open .lys-chip { width: 54px; flex: 0 0 auto; }
+.lys-open > span:nth-of-type(1) { flex: 1; min-width: 0; }
+.lys-open-ic svg { width: 17px; height: 17px; color: var(--hl-gold); }
+.set-row .lys-chip, .setting .lys-chip { width: 90px; }
+
+/* on the highway, with the mouse over the words */
+.highway.hw-lys-over:not(.hw-quiet) canvas, .highway.hw-lys-over:not(.hw-quiet) { cursor: pointer; }
+.lys-tag { display: none; position: absolute; left: 14px; top: 100%; align-items: center; gap: 6px; padding: 3px 9px 3px 7px; border: 1px solid #a88d57; border-radius: 3px; background: #17130fee; color: #f1ce68; font: 800 12px var(--font); white-space: nowrap; }
+.lys-tag svg { width: 15px; height: 15px; }
+.lys[data-place='centre'] .lys-tag { left: 50%; translate: -50% 0; }
+.highway:not(.hw-quiet) .lys.over { outline: 1.5px dashed #f1ce6899; outline-offset: -2px; border-radius: 6px; }
+.highway:not(.hw-quiet) .lys.over .lys-tag { display: flex; }

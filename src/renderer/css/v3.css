@@ -771,51 +771,53 @@ body.hw-showing.hw-showing .stem-wait { display: none; }
 /* 3.6.2 highway: lyrics and the frame-rate line */
 /* the lyrics (lyricstage.js): one line up front; light runs through the word being sung (or a bar runs under it) */
 .hw-lyrics { position: absolute; left: 28px; top: 92px; z-index: 4; max-width: min(56vw, 940px); pointer-events: none; }
+/* your own choices (lyric-style.js sets the --ly- names; without them it's the look as made) */
+.lys[data-big] { max-width: min(80vw, 1400px); }
+.lys[data-place='centre'] { left: 50%; transform: translateX(-50%); width: max-content; text-align: center; }
+.lys[data-place='centre'] .lys-count { justify-content: center; }
+.lys[data-next='off'] .lys-next { display: none; }
 .hw-lyrics[hidden] { display: none; }
 .lys { padding: 12px 34px 14px 16px; isolation: isolate; }
 .lys::before { content: ''; position: absolute; inset: -12px -64px -14px -64px; z-index: -1; background: radial-gradient(closest-side, rgba(4, 5, 10, 0.72), rgba(4, 5, 10, 0.5) 72%, transparent); }
-.lys-now { --fit: 1; font: 640 calc(clamp(23px, 2.15vw, 38px) * var(--fit))/1.22 var(--font); letter-spacing: 0.004em; color: #fff; white-space: nowrap; padding-bottom: 0.16em; }
+.lys-now { --fit: 1; font: 640 calc(clamp(23px, 2.15vw, 38px) * var(--fit) * var(--ly-size, 1))/1.22 var(--font); letter-spacing: 0.004em; color: var(--ly-plain, #fff); white-space: nowrap; padding-bottom: 0.16em; }
 .lys-word { display: inline-block; }
 .lys-syl { position: relative; display: inline-block; white-space: pre; text-shadow: 0 1px 2px #000d, 0 0 9px #000a; transition: color 0.18s linear; }
 .lys-syl.sung { color: #aab1c0; }
-.lys-word.on .lys-syl.sung { color: #ffd98a; }
+.lys-word.on .lys-syl.sung { color: var(--ly-word, #ffd98a); }
 /* (the outline makes it bolder without moving its neighbours) */
-.lys-syl.now { color: #ffc648; -webkit-text-stroke: 0.028em #ffc648; transition: none; }
-.lys-syl > i { position: absolute; left: 0; right: 0; bottom: -0.07em; height: max(3px, 0.1em); background: #ffc648; box-shadow: 0 0 10px #ff9d2e99; transform: scaleX(0); transform-origin: 0 50%; opacity: 0; }
+.lys-syl.now { color: var(--ly-now, #ffc648); -webkit-text-stroke: 0.028em var(--ly-now, #ffc648); transition: none; }
+.lys-syl > i { position: absolute; left: 0; right: 0; bottom: -0.07em; height: max(3px, 0.1em); background: var(--ly-now, #ffc648); box-shadow: 0 0 10px var(--ly-bar, #ff9d2e99); transform: scaleX(0); transform-origin: 0 50%; opacity: 0; }
 .lys-word.on .lys-syl > i { opacity: 1; }
 /* Glow: (a held word heats up, gold to pink: --heat.) The plain letters stay pale; over them the same letters in light, cut off softly where the singing has got to.
    Once sung, the light glows on for a moment and goes out. */
 .lys-syl > b { display: none; }
 .lys[data-look='glow'] .lys-syl > i { display: none; }
-.lys[data-look='glow'] .lys-syl, .lys[data-look='glow'] .lys-word.on .lys-syl.sung { color: #eef1f8; -webkit-text-stroke: 0; transition: color 0.7s ease-out; }
+.lys[data-look='glow'] .lys-syl, .lys[data-look='glow'] .lys-word.on .lys-syl.sung { color: var(--ly-plain, #eef1f8); -webkit-text-stroke: 0; transition: color 0.7s ease-out; }
 .lys[data-look='glow'] .lys-syl.sung { color: #aab1c0; }
 .lys[data-look='glow'] .lys-syl > b {
   display: block; position: absolute; inset: -0.9em; padding: 0.9em; font: inherit; pointer-events: none;
-  --hot: var(--heat, 0%); --core: color-mix(in oklab, #fff3cf, #ffe1ee var(--hot)); --halo: color-mix(in oklab, #ffc648, #ff4f9a var(--hot)); --far: color-mix(in oklab, #ff9d2e, #e0218a var(--hot)); color: var(--core);
+  /* sung → held → held longest: the first half of the heat goes to the middle colour, the second to the last */
+  --hot: var(--heat, 0%); --h1: min(100%, var(--hot) * 2); --h2: max(0%, var(--hot) * 2 - 100%);
+  --core: color-mix(in oklab, color-mix(in oklab, var(--ly-core1, #fff3cf), var(--ly-core2, color-mix(in oklab, #fff3cf, #ffe1ee)) var(--h1)), var(--ly-core3, #ffe1ee) var(--h2));
+  --halo: color-mix(in oklab, color-mix(in oklab, var(--ly-halo1, #ffc648), var(--ly-halo2, color-mix(in oklab, #ffc648, #ff4f9a)) var(--h1)), var(--ly-halo3, #ff4f9a) var(--h2));
+  --far: color-mix(in oklab, color-mix(in oklab, var(--ly-far1, #ff9d2e), var(--ly-far2, color-mix(in oklab, #ff9d2e, #e0218a)) var(--h1)), var(--ly-far3, #e0218a) var(--h2));
+  color: var(--core);
   text-shadow: 0 0 0.05em var(--core), 0 0 0.2em var(--halo), 0 0 0.45em var(--halo), 0 0 0.85em var(--far); opacity: 0;
   --at: calc(0.9em + (100% - 1.8em) * var(--p, 0)); -webkit-mask-image: linear-gradient(90deg, #000 calc(var(--at) - 0.12em), transparent calc(var(--at) + 0.3em)); mask-image: linear-gradient(90deg, #000 calc(var(--at) - 0.12em), transparent calc(var(--at) + 0.3em));
 }
 .lys[data-look='glow'] .lys-syl.now > b, .lys[data-look='glow'] .lys-word.on .lys-syl.sung > b { opacity: 1; }
 .lys[data-look='glow'] .lys-syl.sung > b { -webkit-mask-image: none; mask-image: none; transition: opacity 0.7s ease-out; }
-.lys-next { --fit: 1; margin-top: 3px; font: 560 calc(clamp(15px, 1.25vw, 22px) * var(--fit))/1.3 var(--font); color: rgba(214, 221, 236, 0.64); text-shadow: 0 1px 2px #000d; white-space: nowrap; }
+.lys-next { --fit: 1; margin-top: 3px; font: 560 calc(clamp(15px, 1.25vw, 22px) * var(--fit) * var(--ly-size, 1))/1.3 var(--font); color: rgba(214, 221, 236, 0.64); text-shadow: 0 1px 2px #000d; white-space: nowrap; }
+.lys[data-font] .lys-now, .lys[data-font] .lys-next { font-family: var(--ly-font); font-weight: var(--ly-weight); font-stretch: var(--ly-stretch); text-transform: var(--ly-case); font-synthesis: none; }
 .lys-rough { margin-top: 5px; font: 560 13px/1.3 var(--font); color: #ffcf86; text-shadow: 0 1px 2px #000d; }
 .lys-count { display: flex; gap: 8px; height: 10px; margin: 0 0 8px 2px; transition: opacity 0.2s; }
 .lys-count.gone { opacity: 0; }
 .lys-count i { width: 10px; height: 10px; border-radius: 50%; background: #fff3; transition: background 0.1s, box-shadow 0.1s, transform 0.2s; }
-.lys-count i.on { background: #ffc648; box-shadow: 0 0 12px #ff9d2e; transform: scale(1.2); }
+.lys-count i.on { background: var(--ly-now, #ffc648); box-shadow: 0 0 12px var(--ly-now, #ff9d2e); transform: scale(1.2); }
 .lys.fade { animation: lys-in 0.25s ease-out; }
 @keyframes lys-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .lys.fade { animation: none; } .lys-syl, .lys-count i { transition: none; } }
-/* Lyrics light up: Glow or Line, each shown as it looks (Sound & settings) */
-.lys-looks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.lys-look { display: grid; justify-items: center; gap: 5px; padding: 10px 6px 7px; border: 1px solid var(--hl-line); border-radius: 3px; background: #100e0c; color: var(--hl-ink3); font: 650 12px var(--font); cursor: pointer; }
-.lys-look[aria-checked='true'] { border-color: var(--hl-gold); color: var(--hl-ink); }
-.lys-try { position: relative; font: 700 19px/1.2 var(--font); color: #eef1f8; }
-.lys-try > i { position: absolute; left: 0; top: 0; font-style: normal; white-space: nowrap; }
-.lys-try.glow > i { color: #fff3cf; text-shadow: 0 0 1px #ffe6a0, 0 0 4px #ffc648, 0 0 10px #ff9d2ecc; -webkit-mask-image: linear-gradient(90deg, #000 55%, transparent 80%); mask-image: linear-gradient(90deg, #000 55%, transparent 80%); }
-.lys-try.line { color: #ffc648; }
-.lys-try.line > i { right: 35%; top: auto; bottom: -3px; height: 3px; color: transparent; background: #ffc648; overflow: hidden; }
-/* the Words timing slider (Sound & settings) */
+/* Words timing, in the quick menu */
 .lys-late-row { display: flex; align-items: center; gap: 8px; min-height: 22px; }
 .lys-late-row input { flex: 1; min-width: 0; accent-color: var(--hl-gold); }
 .lys-late-row span { color: var(--hl-ink3); }
@@ -825,6 +827,7 @@ body.hw-showing.hw-showing .stem-wait { display: none; }
 .highway.hw-keys-on .hw-lyrics { left: 50%; top: calc(92px + clamp(190px, 30vh, 300px) + 62px); width: max-content; max-width: min(86vw, 1100px); padding: 10px 34px 12px; text-align: center; translate: -50% 0; }
 .highway.hw-keys-on .lys::before { background: radial-gradient(closest-side, rgba(4, 5, 10, 0.86), rgba(4, 5, 10, 0.6) 62%, transparent); }
 .highway.hw-keys-on .lys-count { justify-content: center; }
+.highway.hw-keys-on .lys[data-place='centre'] { transform: none; } /* (already in the middle here) */
 .highway.hw-keys-on.hw-repeating .hw-lyrics { top: calc(138px + clamp(190px, 30vh, 300px) + 62px); }
 .highway.hw-keys-on:has(.hw-piano[data-look='fall']) .hw-lyrics { top: 146px; }
 .hw-fps { position: absolute; left: 24px; bottom: 84px; z-index: 3; font: 700 12px var(--font); color: rgba(200, 230, 255, 0.9); background: rgba(5, 8, 15, 0.6); padding: 4px 8px; border-radius: 6px; pointer-events: none; }

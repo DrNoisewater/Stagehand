@@ -9,7 +9,8 @@ import { APPROACH_UNITS, approachDepth, chordSpan, isChordRepeat } from './highw
  */
 import { visualTime, sustainIndex, firstSustain, noteEnd, matchTiming, attackAgo } from './highway-timing.js';
 import { api } from './api.js';
-import { createLyricStage, lyricLines, lyricsTimingRow, lyricsLookRow } from './lyricstage.js';
+import { createLyricStage, lyricLines, lyricsTimingRow, watchLyricClicks } from './lyricstage.js';
+import { openLyricLook, lyricsOpenRow } from './lyriclook.js';
 import { h, icon, esc, showMenu, toast, instrumentTag, stemsLeft } from './ui.js';
 import { rig, TONES } from './rig.js';
 import { songToneChoice, saveToneChoice } from './tab.js';
@@ -245,6 +246,12 @@ export function createHighway(stage) {
   // the repeat bar hangs under the section strip
   const repBar = createRepeatBar(rep, stage.engine, { cls: 'hw-rep-bar' });
   root.append(glCanvas, canvas, top, sections, repBar, bottom, msg, statusBox, capoBox, fpsBox, lyricsBox);
+  // a click on the words: the song waits while you change their look (lyriclook.js)
+  watchLyricClicks(root, lyricsBox, [glCanvas, canvas, root], () => {
+    const was = stage.engine.playing;
+    if (was) stage.toggle();
+    openLyricLook({ onClose: () => was && H.open && !stage.engine.playing && stage.toggle() });
+  });
   document.body.append(root);
   marksBody(root);
   // 4.12: sing along, an add-on. Off until its chip is pressed; its lane sits where the lyrics are.
@@ -607,7 +614,7 @@ export function createHighway(stage) {
     group('Show',
       toggle('Lyrics', prefs.lyrics !== false, () => setPref('lyrics', prefs.lyrics === false)),
       toggle('Chord names', prefs.chordNames !== false, () => setPref('chordNames', prefs.chordNames === false))),
-    lyricsLookRow(),
+    lyricsOpenRow(() => setMixOpen(false)),
     lyricsTimingRow(H.lyricLines),
     hitFeelRow(),
     group('Effects',

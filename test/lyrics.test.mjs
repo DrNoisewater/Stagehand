@@ -11,6 +11,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { lyricLines, checkLyrics, lineAt, sungPart, textOf, wide, wordsTime, clampLate } from '../src/renderer/js/lyric-lines.js';
 import { lineAt as paneLineAt } from '../src/companion/lyricpane.js';
+import { SETS, DEFAULTS, cleanStyle, setOf, colourVars, standsOut, readable, bestLines, songbookLines, SONGBOOK, lyricStyle, lyricsLook } from '../src/renderer/js/lyric-style.js';
 import { songWorld, PICTURE } from './helpers/song-world.mjs';
 
 const require = createRequire(import.meta.url);
@@ -303,5 +304,23 @@ ok('from the first word to the last, at 50% to 150%: no drift');
   assert.equal(clampLate('47'), 50);
   assert.equal(clampLate('x'), 0);
   ok('a TV that is 120 ms late without saying so: the Words timing slider at 120 ms puts it right at 50%, 100% and 150%');
+}
+// ------------------------------------------------------------ 7. how they look --
+{
+  assert.deepEqual(lyricStyle(), cleanStyle(null));
+  assert.equal(lyricsLook(), 'glow');
+  assert.deepEqual(cleanStyle({ set: 'nope', own: ['red', '#123456'], font: 7, size: 'huge', place: null }), { ...cleanStyle(null), own: [DEFAULTS.own[0], '#123456', DEFAULTS.own[2]] });
+  assert.equal(cleanStyle('junk').set, 'gold');
+  assert.equal(colourVars(SETS[0].colors)['--ly-now'], '#ffc648', 'the default set is the look as made');
+  for (const set of SETS) for (const c of [...set.colors, ...(set.words || []).flat(), set.plain].filter(Boolean)) assert.ok(standsOut(c) >= 4.5, `${set.name}: ${c} reads on dark`);
+  assert.ok(standsOut(readable('#000040')) >= 4.5);
+  assert.ok(setOf(cleanStyle({ set: 'own', own: ['#000000', '#220000', '#000022'] })).colors.every((c) => standsOut(c) >= 4.5));
+  const oh = lyricLines([{ t: 1, d: 0.5, w: 'oh' }, { t: 2, d: 0.5, w: 'oh+' }, { t: 3, d: 0.5, w: 'yeah' }, { t: 4, d: 0.5, w: 'oh+' }]);
+  assert.equal(bestLines(oh), null, 'filler alone is not shown');
+  const best = bestLines(lyricLines([...oh.flatMap((l) => l.words).map((w) => ({ t: w.t, d: w.d, w: `${w.text}+` })), ...say('the river runs beside the road+', 20, 0.4), ...say('and carries every song we know+', 23, 0.4)]));
+  assert.equal(textOf(best[0].words), 'the river runs beside the road');
+  assert.ok(best[best.length - 1].words.at(-1).d >= 2, 'a long held word to watch heat up');
+  for (const v of SONGBOOK) assert.ok(songbookLines(v).every((l) => l.words.length > 3 && wide(textOf(l.words)) <= 54));
+  ok('the look: odd saved values fall back, every set reads, the default is unchanged, filler is passed over');
 }
 console.log('lyrics: all passed');

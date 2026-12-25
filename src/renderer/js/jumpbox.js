@@ -122,6 +122,7 @@ function thingsToDo() {
     if (!hw) add('Open the highway', 'highway', ['notes', 'play along', 'watch'], () => actions.playAlong(song.id), { where: 'This song', key: 'highway' });
   }
   if (hw) for (const a of hw.actions()) add(a.label, a.icon, a.words, a.run, { where: a.where, key: a.key });
+  add('Change how the lyrics look', 'edit', ['lyrics', 'karaoke', 'words', 'font', 'colour', 'color', 'gradient'], () => import('./lyriclook.js').then((m) => m.openLyricLook()), { where: 'Look' });
   add('Tuner', 'tuning', ['tune', 'tune up', 'in tune', 'tuning'], () => (hw ? hw.tuner() : import('./tuner.js').then((t) => t.openTuner())), { key: 'tuner' });
   add('Timing check', 'clock', ['latency', 'delay', 'lag', 'out of sync', 'calibrate'], () => stage.openTimingCheck(), { where: 'Sound' });
   if (!hw || !song) add('Metronome and drum beats', 'clock', ['click', 'tempo', 'count', 'beat'], () => goPage('play'), { where: 'Jam' });

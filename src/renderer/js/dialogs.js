@@ -211,6 +211,7 @@ function setHighway(key, value) {
 async function highwayRows() {
   const { HIT_ROWS, hitFeel } = await import('./hitfx.js');
   const { lyricsLate, setLyricsLate } = await import('./lyricstage.js');
+  const { lyricsSettingCtl } = await import('./lyriclook.js');
   const hw = highwayPrefs();
   const flip = (id, key, label, desc) => row(id, label, desc, toggleCtl(hw[key] !== false, (v) => setHighway(key, v), label));
   const say = h('span.set-ms', { role: 'status' });
@@ -223,6 +224,7 @@ async function highwayRows() {
   return [
     row('strings', 'Which string is on top', 'Which string sits at the top of the highway.', select('Strings on the highway', [['low', 'Low E on top (like Rocksmith)'], ['high', 'High e on top (like tab)']], hw.lowTop === false ? 'high' : 'low', (v) => setHighway('lowTop', v === 'low'))),
     flip('lyrics', 'lyrics', 'Lyrics', 'The words of the song, while you play.'),
+    row('lyrics-look', 'How lyrics look', 'Colours, lettering, size and place, with a live preview.', ...lyricsSettingCtl()),
     flip('chord-names', 'chordNames', 'Chord names', 'The name of each chord as it comes.'),
     row('hits', 'Hits', 'How much light a note you hit makes.', segment('Hit feedback', HIT_ROWS, hitFeel(hw), (v) => setHighway('hitFeel', v))),
     flip('fire', 'fx', 'Fire on a streak', 'Flames when you hit many notes in a row.'),

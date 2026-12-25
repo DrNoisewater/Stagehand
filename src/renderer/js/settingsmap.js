@@ -74,6 +74,7 @@ const ROWS = {
     ['graphics-quality', 'Graphics quality', 'How much the graphics card does.', 'performance fps slow stutter low high ultra'],
     ['strings', 'Which string is on top', 'Low E or high e at the top.', 'string order flip upside down tab'],
     ['lyrics', 'Lyrics', 'The words of the song, while you play.', 'words karaoke text'],
+    ['lyrics-look', 'How lyrics look', 'Colours, lettering, size and place, with a live preview.', 'lyrics karaoke words font colour color gradient glow line'],
     ['chord-names', 'Chord names', 'The name of each chord as it comes.', 'chords'],
     ['hits', 'Hits', 'How much light a note you hit makes.', 'hit feedback sparks burst effects'],
     ['fire', 'Fire on a streak', 'Flames when you hit many notes in a row.', 'flames effects'],

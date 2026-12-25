@@ -4243,3 +4243,9 @@ html.cursor-idle, html.cursor-idle * { cursor: none !important; }
 .tn-count { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 12px; opacity: 0.6; pointer-events: none; }
 .tn-why { margin: 0; min-height: 1.4em; font-size: 13px; opacity: 0.75; }
 .tn-why.bad { opacity: 1; color: #ffb26b; }
+/* the same brass wherever it opens, over a song too (as the lyrics window: lyriclook.css) */
+#overlays .modal:has(.tn) { border: 1px solid #554a3b; background: linear-gradient(#1f1a15, #14110e); color: #f3ead8; }
+#overlays .modal:has(.tn) :is(header, footer) { background: none; border-color: #554a3b; }
+#overlays .modal:has(.tn) header h2 { color: #f1ce68; }
+#overlays .modal:has(.tn) footer .btn.primary { border: 1px solid #ffe39a; background: #f1ce68; color: #1b1408; font-weight: 800; }
+#overlays .modal .tn-in, #overlays .modal .tn-in:focus { border-color: #f1ce68; outline-color: #f1ce68; box-shadow: none; background: #0f0c0a; color: #fff6e6; }
