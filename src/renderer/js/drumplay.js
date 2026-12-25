@@ -27,7 +27,7 @@ import { LEVELS, LIMBS, levelOf, makeSong, setPart, sticking, toughest, DrumJudg
 
 export { drumSound };
 
-export const REV = 1; // raise it when the reader gets noticeably better: every part is then read again when it's next opened
+export const REV = 1; // raise it when the reader gets noticeably better: every part it read is then read again when it's next opened (a chart someone made stays)
 const KEY = 'stagehand.drumkit';
 const DEF = { level: 'easy', limbs: 'all', read: true, count: true, names: true, hands: false, aside: true, online: true, shift: {}, offered: {} };
 const ALONE = 8; // seconds without a hit before the song's own drummer takes over again
@@ -42,12 +42,17 @@ function readPrefs() {
 
 // ------------------------------------------------------ which songs have a part --
 let had = null; // songs with a saved part
+let saved = new Set(); // ...and with one an older reader wrote: a chart someone made in it stays good for ever
 let listed = null;
 const making = new Set();
 const tell = (songId) => window.dispatchEvent(new CustomEvent('drum-part', { detail: { songId } }));
 function list() {
   if (!listed)
-    listed = (api.pianoparts ? api.pianoparts.list() : Promise.resolve([])).then((l) => (had = new Set((l || []).filter((f) => f.kind === 'drums' && f.rev === REV).map((f) => f.id)))).catch(() => (had = new Set()));
+    listed = (api.pianoparts ? api.pianoparts.list() : Promise.resolve([])).then((l) => {
+      const mine = (l || []).filter((f) => f.kind === 'drums');
+      saved = new Set(mine.map((f) => f.id));
+      had = new Set(mine.filter((f) => f.rev === REV).map((f) => f.id));
+    }).catch(() => (had = new Set()));
   return listed;
 }
 /** '' no part yet, 'making' it's being read, 'ready'. */
@@ -192,7 +197,7 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
     failed: 'The song couldn’t be split, so its drums can’t be read.',
     no: 'This song’s sound wasn’t found, so it can’t be split.',
   };
-  const keep = (song, part) => api.pianoparts.put(song.id, 'drums', REV, part).then(() => had.add(song.id)).catch(() => {});
+  const keep = (song, part) => api.pianoparts.put(song.id, 'drums', REV, part).then(() => (had.add(song.id), saved.add(song.id))).catch(() => {});
   /** A chart someone made that fits this song, or null. Nothing has to be split for it. */
   async function findChart(song) {
     if (prefs.online === false || !api.drumparts.chart) return { part: null, sure: false };
@@ -217,7 +222,7 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
     S.loading = true;
     S.hold = false;
     if (fresh) S.noChart = null;
-    const own = S.own === song.id; // you asked for what Stagehand hears in it
+    let own = S.own === song.id; // you asked for what Stagehand hears in it
     paint();
     /** Shown while it's looked for; the song waits (picked just now: it stops for it. By itself this never stops a song). */
     const look = async () => {
@@ -229,10 +234,22 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
     try {
       await list();
       if (gone()) return;
-      if (!fresh && !own && had.has(song.id)) {
+      if (!fresh && !own && saved.has(song.id)) {
         const f = await api.pianoparts.get(song.id, 'drums').catch(() => null);
         if (gone()) return;
-        if (f && f.value && f.rev === REV && Array.isArray(f.value.notes)) {
+        if (f && f.value && f.value.chart && f.rev !== REV) {
+          // the chart stays; what an older reader heard is read again when it's wanted
+          const { read, use, ...part } = f.value;
+          await keep(song, part);
+          if (gone()) return;
+          if (use !== 'read') {
+            take(part);
+            return done();
+          }
+          S.raw = part;
+          S.own = song.id;
+          own = true;
+        } else if (f && f.value && f.rev === REV && Array.isArray(f.value.notes)) {
           let part = f.value;
           if (!part.chart && !part.asked && prefs.online !== false) {
             // read before charts came first: is there one? (asked once)
@@ -256,6 +273,11 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
           if (gone()) return;
           take(c.part);
           toast({ title: 'Someone has charted this song', message: `Your drum part is ${c.part.by ? `by ${c.part.by}, ` : ''}from ${c.part.from}.`, kind: 'info' });
+          return done();
+        }
+        if (S.raw && S.raw.chart) {
+          // asked for again, but it isn't to be had now: the one you have stays
+          take(S.raw);
           return done();
         }
         S.noChart = song.id;
@@ -775,7 +797,7 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
             ],
           }
         : flip('online', 'Look for a chart online', 'Drum charts made by players (Chorus Encore). Only the song’s name, artist and length are sent. When one fits your song, it’s used; otherwise Stagehand listens to the song and writes its own'),
-      { label: 'Get this part again', disabled: S.loading || !S.part, onClick: () => ((S.own = null), (S.part = S.judge = null), prepare({ fresh: true })) },
+      { label: 'Get this part again', disabled: S.loading || !S.part, onClick: () => ((S.own = S.raw && S.raw.chart && reads(S.raw) ? S.song.id : null), (S.part = S.judge = null), prepare({ fresh: true })) },
     ]);
   };
 

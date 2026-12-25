@@ -475,7 +475,7 @@ const PANES = {
       el.append(setting(title, desc, ...ctl));
     };
     row('Stems', 'Separated instruments for each song. These take time to make, so they are never removed automatically.', info.stems, 'stems');
-    row('Piano parts', 'Piano parts Stagehand has written, so each song opens straight away. Clear them and each is written again when you next play it.', info.pianoparts || 0, 'pianoparts');
+    row('Piano and drum parts', 'The parts Stagehand has written, so each song opens straight away. Clear them and each is written again when you next play it. Drum charts found online stay on this PC.', info.pianoparts || 0, 'pianoparts');
     row('Decoded audio', 'Playable copies of song audio. Rebuilt quickly when needed.', info.audio, 'audio');
     row('Album art', 'Cover images converted for display.', info.art, 'art');
     row('Backups', 'Copies of songs from before you edited them.', info.backups, null);

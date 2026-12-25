@@ -240,6 +240,14 @@ const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(d
   assert.strictEqual(asked.length, before + 2);
   assert.strictEqual(waits[waits.length - 1], 2000);
 
+  // a year on, and the site is gone, or has forgotten the song: what was found once is still there
+  web.now = () => Date.now() + 400 * 86400000;
+  answers = [() => Promise.reject(new TypeError('fetch failed'))];
+  assert.strictEqual((await web.find(q)).length, 3);
+  answers = [() => json({ data: [] }), () => json({ data: [] })];
+  assert.strictEqual((await web.find(q)).length, 3);
+  assert.strictEqual((await web.find(q)).failed, undefined);
+
   // ------------------------------------------------------------ downloading --
   for (const ranges of [true, false]) {
     const sent = [];
@@ -271,6 +279,7 @@ const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(d
     assert.ok(sent[0].endsWith(`${md5('a')}_novideo.sng`));
     if (ranges) assert.strictEqual(sent.length, 2);
     else assert.ok(sent.length === 1 && pulled < big.length - 500000, `read ${pulled}`);
+    files.fetch = async () => Promise.reject(new TypeError('the site is gone'));
     await files.get({ md5: md5('a') }); // kept on disk
     assert.strictEqual(sent.length, ranges ? 2 : 1);
   }

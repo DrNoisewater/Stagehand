@@ -3,6 +3,7 @@
  * Drum charts made by players, from Chorus Encore (enchor.us). Only the notes
  * file is ever fetched, never the song or video. Only the song's title, artist
  * and length leave this PC (length stays here: it is matched after the search).
+ * What was found is kept for good: a song's charts never need the site a second time, also when it's gone.
  */
 const crypto = require('crypto');
 const fsp = require('fs/promises');
@@ -160,6 +161,7 @@ class DrumCharts {
     const old = await readJson(path.join(this.dir, name), null);
     if (old && Array.isArray(old.found) && this.now() - old.at < (old.found.length ? FOUND_TTL : NONE_TTL)) return old.found;
 
+    const had = old && Array.isArray(old.found) && old.found.length ? old.found : null; // (never lost, whatever the site says now)
     let found = [];
     try {
       // checked charts first; any chart only if none of those fits
@@ -177,8 +179,9 @@ class DrumCharts {
       }
     } catch (err) {
       this.log(`Drum charts: search failed: ${err.message}`);
-      return failed([]);
+      return had || failed([]);
     }
+    if (!found.length && had) return had;
     found = found.sort((a, b) => b.score - a.score).slice(0, 3);
     await this._keep(name, { at: this.now(), found });
     return found;

@@ -162,6 +162,7 @@ function makeDirs() {
     takes: path.join(roaming, 'Takes'),
     parts: path.join(roaming, 'Parts'),
     pieces: path.join(roaming, 'Sheet music'),
+    drumCharts: path.join(roaming, 'Drum charts'), // found online once, kept for good (the site may be gone one day)
     captures: path.join(roaming, 'Captures'),
   };
 }
@@ -1629,7 +1630,7 @@ app.whenReady().then(async () => {
       setTimeout(() => finder.index().catch((err) => log(`Audio search: ${err.message}`)), 3000);
     }
   });
-  drumCharts = new DrumCharts({ dir: path.join(D.drumWork, 'charts'), log });
+  drumCharts = new DrumCharts({ dir: D.drumCharts, log });
   drumParts.on('update', (p) => send('drumparts:update', p));
   stems.on('update', (p) => send('stems:update', p));
   stems.on('done', (p) => send('stems:done', p));

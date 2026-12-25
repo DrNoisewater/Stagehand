@@ -49,7 +49,7 @@ const parts = {}; // the saved parts
 globalThis.window = Object.assign(new EventTarget(), {
   stagehand: {
     app: { activity: async () => {} },
-    pianoparts: { list: async () => [], get: async (id) => parts[id] || null, put: async (id, kind, rev, value) => ((parts[id] = { rev, value }), did.push('saved')) },
+    pianoparts: { list: async () => Object.keys(parts).map((id) => ({ id, kind: 'drums', rev: parts[id].rev })), get: async (id) => parts[id] || null, put: async (id, kind, rev, value) => ((parts[id] = { rev, value }), did.push('saved')) },
     drumparts: { chart: async () => ({ part: chart, sure: true }), write: () => (did.push('read'), new Promise((r) => (readNow = () => r({ notes: [{ t: 1, p: 'snare', v: 0.8 }], seconds: 9 })))) },
     stems: { status: async (id) => splits[id] || { state: 'none' }, prioritize: async () => did.push('first in line') },
   },
@@ -229,6 +229,18 @@ await test('no chart, asked once: a song that has its own part is not looked up 
   await tick();
   assert.deepEqual(did, []);
   assert.equal(S.part.notes.length, 1);
+});
+await test('a chart found once is kept for good: the site gone, a newer Stagehand', async () => {
+  chart = null; // (nothing to be had online any more)
+  parts.h.rev = 0; // saved by an older version
+  for (let i = 0; i < 2; i++) {
+    await open('h');
+    await tick();
+    assert.deepEqual(did, i ? [] : ['saved']);
+    assert.ok(S.part.notes.length === 2 && S.raw.chart);
+  }
+  const { REV } = await import('../src/renderer/js/drumplay.js');
+  assert.equal(parts.h.rev, REV);
 });
 console.log('drumorder: all good');
 process.exit(0);
