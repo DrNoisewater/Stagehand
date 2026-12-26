@@ -1926,10 +1926,10 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       // the controller drawn when there's no hand
       p.shape.visible = !!(live && !p.isHand);
       let a = null;
+      const stuck = stickHand(p.i); // (it holds a drum stick: before anything that asks)
       if (live && !stuck && !back.quiet && (menuOpen || !playing || !p.isHand || dock === belt)) a = aim(p);
       const d = handData[p.i];
       let poked = null;
-      const stuck = stickHand(p.i);
       // (thumb and finger together take hold of a panel; a finger alone presses)
       const holding = p.held || (carry && carry.p === p) || (d.on && (p.closed || pinching(d.pts) || barFrom(holdAt(p)) < 0.04));
       if (holding) p.rest = 0;
