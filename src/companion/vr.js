@@ -28,6 +28,7 @@ import { JOINTS as JOINT_NAMES, INDEX_TIP, THUMB_TIP, MIDDLE_TIP, palmToward, pi
 import { createHandsView, controllerShape } from './hands.js';
 import { createGuitarOutline } from './guitar.js';
 import { createLyricPane } from './lyricpane.js';
+import { outline } from './outline.js';
 
 const STRING = ['#ff4b55', '#ffcf3a', '#3da5ff', '#ff9a3c', '#45d07c', '#b67dff']; // the PC's string colours
 const FRET_W = 0.085; // metres per fret across
@@ -79,7 +80,7 @@ function drawDigits(c) {
     g.lineWidth = 6;
     g.strokeStyle = 'rgba(0,0,0,.85)';
     const s = i === 25 ? 'X' : String(i);
-    g.strokeText(s, x, 34);
+    outline(g, s, x, 34);
     g.fillStyle = '#fff';
     g.fillText(s, x, 34);
   }
@@ -631,7 +632,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     g.textBaseline = 'middle';
     g.lineWidth = 7;
     g.strokeStyle = 'rgba(0,0,0,.8)';
-    g.strokeText(name, 128, 34);
+    outline(g, name, 128, 34);
     g.fillStyle = '#ffe2a8';
     g.fillText(name, 128, 34);
     tex.needsUpdate = true;
@@ -658,6 +659,11 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   const lyricPane = createLyricPane(lyric);
   const wordsLate = (st) => (((st && st.lyricMs) || 0) / 1000) * ((st && st.speed) || 1); // the PC's Words timing slider
   let hasWords = false; // this song has words: the score sits higher
+  /** What the sign says before anything else: the computer is gone, or the count to the song. */
+  function noteNow() {
+    const count = goAt ? Math.max(1, Math.ceil((goAt - performance.now()) / 1000)) : 0;
+    return linkGone ? 'Lost the computer: trying again…' : count ? `Starting in ${count}` : '';
+  }
   function drawHud(now) {
     const st = getState();
     const ch = getChart();
@@ -665,8 +671,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const acc = sc && sc.judged ? `${Math.round((sc.hits / sc.judged) * 100)}%` : '–';
     const sec = sectionAt(ch, now);
     const tm = `${Math.floor(now / 60)}:${String(Math.floor(now % 60)).padStart(2, '0')}`;
-    const count = goAt ? Math.max(1, Math.ceil((goAt - performance.now()) / 1000)) : 0;
-    const note = linkGone ? 'Lost the computer: trying again…' : count ? `Starting in ${count}` : '';
+    const note = noteNow();
     const sig = `${st && st.song && st.song.id}|${acc}|${sc && sc.streak}|${sec}|${tm}|${!!ch}|${note}`;
     if (sig === hudSig) return;
     hudSig = sig;
@@ -2371,10 +2376,11 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     gemNums.geometry.attributes.tint.needsUpdate = true;
     tails.instanceMatrix.needsUpdate = true;
     if (tails.instanceColor) tails.instanceColor.needsUpdate = true;
-    // sparks for new hits
+    // sparks for new hits (a song on piano or drums has no such notes)
+    const byId = ch && ch.byId;
     while (marks.flashes.length) {
       const fl = marks.flashes.shift();
-      const x = ch && ch.byId.get(fl.id);
+      const x = byId && byId.get(fl.id);
       if (!x) continue;
       for (const [s, f] of x.n) {
         const at = { x: f === 0 ? (a.fret - 1 + a.width / 2) * FRET_W : fretX(f), y: yOf(s), s, born: wall };
@@ -2385,7 +2391,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       }
     }
     while (marks.misses.length) {
-      const x = ch && ch.byId.get(marks.misses.shift());
+      const id = marks.misses.shift();
+      const x = byId && byId.get(id);
       if (x && !x.l) for (const [s, f] of x.n) rings.push({ x: f === 0 ? (a.fret - 1 + a.width / 2) * FRET_W : fretX(f), y: yOf(s), s, born: wall, way: null, wide: 1 });
     }
     if (rings.length > 80) rings.splice(0, rings.length - 80);
@@ -2472,7 +2479,15 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       goAt = 0;
     }
     wasPlaying = playing;
+    // the computer has gone on to something else: a card about the piano or the kit goes with it
+    const about = { mark: 'piano', fit: 'piano', steps: 'piano', check: 'piano', kit: 'drums', kitAsk: 'drums' }[mm.card];
+    if (about && ch && !ch[about] && st && st.song && st.song.id === ch.song) {
+      pianoRoom.cancel();
+      closeMenu();
+    }
     waitNow(wall);
+    // (placing the kit ends with its card, whatever took that away: the road isn't drawn meanwhile)
+    if (drums.finding && mm.card !== 'kit') drums.cancelFind();
     if (openSoon && !waits && renderer.xr.isPresenting && --openSoon.frames <= 0) {
       const mid = openSoon.card || (openSoon.late && (heldSong() || (st && st.song && st.pos > 0.5)));
       if (openSoon.late && playing) linkWas = false; // (it plays: nothing in its way)
@@ -2484,11 +2499,11 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     }
     pointing(wall, playing);
     pulling(dt, playing);
-    drums.frame({ part: waits ? null : drumming, st, now, wall, dt, pointers, hands: handData, playing, menuOpen, quiet: back.quiet, head: headP });
+    drums.frame({ part: waits ? null : drumming, st, now, wall, dt, pointers, hands: handData, playing, menuOpen, quiet: back.quiet, head: headP, note: noteNow() });
     if (session && xr) drums.anchor(xr, renderer.xr.getReferenceSpace(), !blindAt);
-    // on your own kit your room shows; off it, your choice again
-    if (drums.mine !== onKit) {
-      onKit = drums.mine;
+    // on your own kit (or placing it) your room shows; off it, your choice again
+    if ((drums.mine || drums.finding) !== onKit) {
+      onKit = !onKit;
       passthrough = onKit ? canPass() : !!prefs.passthrough && (!session || sessionMode === 'immersive-ar');
       look();
     }
@@ -2677,6 +2692,10 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     get atPiano() {
       return !!session && pianoOn();
     },
+    /** Something is going on that mustn't be cut short: a song (or one about to start), or the piano or kit being set up. */
+    get busy() {
+      return (!linkGone && (isPlaying() || isWaiting())) || !!goAt || !!quick || lining() || mm.card === 'mark' || mm.card === 'kit' || !!drums.finding;
+    },
     /** For tests: the piano's place and how finding it is going. */
     get piano() {
       return { at: { ...pianoAt }, room: pianoRoom, real: pianoReal, status: pianoIs(), hits, delay: delay.now, back, card: mm.card };
@@ -2814,6 +2833,26 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     },
     stop() {
       renderer.setAnimationLoop(null);
+    },
+    /** Another copy of this code takes over on the same canvas (quest.js): all this one has on the graphics card is let go. */
+    dispose() {
+      window.removeEventListener('resize', resize);
+      const bin = new Set();
+      scene.traverse((o) => {
+        if (o.geometry) bin.add(o.geometry);
+        if (o.isInstancedMesh) bin.add(o);
+        for (const m of [].concat(o.material || [])) {
+          bin.add(m);
+          for (const t of [...Object.values(m), ...Object.values(m.uniforms || {}).map((u) => u && u.value)]) if (t && t.isTexture) bin.add(t);
+        }
+      });
+      for (const x of bin) x.dispose();
+      renderer.resetState();
+      // (three.js leaves these as they were, and a new one of it counts on them being off)
+      const gl = renderer.getContext();
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      renderer.dispose();
     },
   };
   return api;

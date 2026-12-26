@@ -291,6 +291,7 @@ contextBridge.exposeInMainWorld('stagehand', {
     setOn: (on) => call('companion:setOn', on),
     forget: (id) => call('companion:forget', id),
     newCode: () => call('companion:newCode'),
+    tryCode: (id) => call('companion:tryCode', id), // a headset the newest Stagehand didn't work on gets it once more
     askVr: () => call('companion:askVr'),
     allowFirewall: () => call('companion:allowFirewall'),
     state: (st) => ipcRenderer.send('companion:state', st),

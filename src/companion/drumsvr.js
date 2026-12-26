@@ -10,6 +10,7 @@ import { drumSound } from '../renderer/js/drumsound.js'; // (the PC's own kit, s
 import { IDS, NAMES, HEX, CYM, KICK, layout, lanePoint, kickPoint, roadPoint, Stick, loadKit, drag, airOn, HOME } from './drumhit.js';
 import { KitFind, keptKit, mineLayout } from './kitfind.js';
 import { RoomAnchor } from './roomanchor.js';
+import { outline } from './outline.js';
 
 const AT = 'stagehand.vrdrums'; // where you've put the pads, and whether they're on
 const STICK = 0.3; // metres from the hand to the stick's tip
@@ -212,7 +213,7 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
       const x = (i % COLS) * 128 + 64;
       const y = Math.floor(i / COLS) * 64 + 34;
       g.font = `800 ${w.length > 7 ? 26 : w.length > 5 ? 30 : 42}px Archivo, system-ui, sans-serif`;
-      g.strokeText(w, x, y, 122);
+      outline(g, w, x, y, 122);
       g.fillText(w, x, y, 122);
     });
     wordsTex.needsUpdate = true;
@@ -593,11 +594,28 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
     }
   }
 
-  function drawCard(st, title) {
+  /** Words over two lines at most; what doesn't fit is left off. */
+  function twoLines(g, words, wide) {
+    const out = [''];
+    for (const w of words.split(/\s+/)) {
+      const at = out.length - 1;
+      const more = out[at] ? `${out[at]} ${w}` : w;
+      if (!out[at] || g.measureText(more).width <= wide) out[at] = more;
+      else if (!at) out.push(w);
+      else {
+        out[at] += '…';
+        break;
+      }
+    }
+    return out;
+  }
+  /** said: what comes before anything the drums have to say (the computer is gone, the count to the song). */
+  function drawCard(st, title, said) {
     const sc = st && st.dscore;
     const acc = sc && sc.judged ? Math.round(sc.acc * 100) : -1;
     const run = sc ? sc.streak : 0;
-    const note = st && st.dprompt ? st.dprompt : !part || part.writing ? 'Reading the drums on the computer…' : !N.length ? 'No drum notes here' : '';
+    // (failed: why there's no part, from a PC that says so)
+    const note = said || (part && part.failed ? String(part.failed) : st && st.dprompt ? st.dprompt : !part || part.writing ? 'Reading the drums on the computer…' : !N.length ? 'No drum notes here' : '');
     const sig = `${title}|${acc}|${run}|${note}`;
     if (sig === cardSig) return;
     cardSig = sig;
@@ -614,11 +632,14 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
     g.fillText(title, 22, 40, 320);
     g.fillStyle = note ? '#ffb547' : '#97a3aa';
     g.font = '500 22px Archivo, system-ui, sans-serif';
-    g.fillText(note || (run ? `${run} in a row` : 'Play along when you’re ready'), 22, 90, 330);
+    // (nothing scored yet: the words have the whole width)
+    const wide = note && acc < 0 ? 468 : 330;
+    const lines = twoLines(g, note || (run ? `${run} in a row` : 'Play along when you’re ready'), wide);
+    lines.forEach((l, i) => g.fillText(l, 22, lines.length > 1 ? 76 + i * 28 : 90, wide));
     g.textAlign = 'right';
     g.fillStyle = '#ffb547';
     g.font = '800 48px Archivo, system-ui, sans-serif';
-    g.fillText(acc < 0 ? '–' : `${acc}%`, 490, 64);
+    if (wide < 400) g.fillText(acc < 0 ? '–' : `${acc}%`, 490, 64);
     cardTex.needsUpdate = true;
   }
 
@@ -938,7 +959,7 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
       kit = { ...HOME };
       keep();
     },
-    /** Once a frame. o: { part (null: no drums), st, now (song s), wall, dt, pointers, hands, playing, menuOpen, quiet } */
+    /** Once a frame. o: { part (null: no drums), st, now (song s), wall, dt, pointers, hands, playing, menuOpen, quiet, note } */
     frame(o) {
       const on = !!o.part;
       root.visible = on;
@@ -1008,7 +1029,7 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
         drawFound(o.wall);
         return true;
       }
-      drawCard(st, (st.song && st.song.title) || 'Drums');
+      drawCard(st, (st.song && st.song.title) || 'Drums', o.note);
       draw(songT, o.wall, o.playing);
       return true;
     },

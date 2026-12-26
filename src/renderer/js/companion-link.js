@@ -465,8 +465,23 @@ async function switchPart(id) {
   if (tv && tv.selectPart) tv.selectPart(id);
 }
 
+// 4.66.2: a headset whose app needs you to do something about the newest Stagehand: said once each time it comes to that
+const COPY_NEWS = {
+  reopen: ['Your Quest has the newest Stagehand', 'Quit Stagehand on the headset and open it again to use it.', 'info'],
+  bad: ['The newest Stagehand didn’t work on your Quest', 'It’s using an older one for now, so newer things are missing.', 'err'],
+};
+const copySaid = new Map();
+function copyNews(st) {
+  for (const d of (st && st.on && st.devices) || []) {
+    if (!d.copy || copySaid.get(d.id) === d.copy) continue;
+    copySaid.set(d.id, d.copy);
+    const [title, message, kind] = COPY_NEWS[d.copy] || [];
+    if (title) toast({ title, message, kind, timeout: 12000, actions: [{ label: 'See it in Settings', onClick: () => import('./dialogs.js').then((m) => m.settings('quest')) }] });
+  }
+}
+
 try {
-  api.on('companion:status', (st) => setClients(st && st.on ? st.clients : 0, st && st.sound, st && st.early));
+  api.on('companion:status', (st) => (setClients(st && st.on ? st.clients : 0, st && st.sound, st && st.early), copyNews(st)));
   api.on('companion:cmd', (c) => {
     sent = null; // answer straight away
     command(c).catch((e) => console.warn('Quest companion:', e));

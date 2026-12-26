@@ -176,6 +176,8 @@ export function layout(m, c) {
   const out = [];
   const b = (id, x, y, w, h, kind, label, more = {}) => out.push({ id, x, y, w, h, kind, label, ...more });
   if (m.card) return card(m, c, b, out);
+  // (the piano's or the drums' page was open, and the computer went on to something else)
+  if ((m.tab === 'piano' && !c.piano) || (m.tab === 'drums' && !c.drums)) m = { ...m, tab: 'play' };
   // always there, under every page
   const song = !!c.songId;
   // (never “Resume”: that's the headset's own button, for coming back into VR)
@@ -216,7 +218,7 @@ export function layout(m, c) {
       b('ksize-', 644, 504, 176, 80, 'btn', 'Smaller');
       b('ksize+', 832, 504, 176, 80, 'btn', 'Bigger');
     } else if (k.air || !k.kit) b('padsHome', k.kit ? 644 : 268, 504, 364, 80, 'btn', 'Put the pads back', { off: !k.air });
-    const says = k.mine ? ['Play your own kit: the notes land on your drums.', 'Kick twice starts the song'] : k.air ? ['Hit the pads with your controllers. Either trigger is the kick.', 'To move or size the pads, pause and hold the grips'] : ['Play your own kit: the notes come to the line in front of you.', ''];
+    const says = k.mine ? ['Play your own kit: the notes land on your drums.', 'Kick twice starts the song'] : k.air ? ['Hit the pads with your controllers. Either trigger is the kick.', 'To move or size the pads, pause and hold the grips'] : ['Play your own kit: the notes come to the line in front of you.', 'Press Air drums for pads round you to hit instead'];
     b('padsSay', 16, 590, 992, 62, 'label', says[0], { sub: says[1] });
     pick('sound', 660, 92, 'Music from', '', sounds);
     return out;
@@ -489,7 +491,7 @@ function card(m, c, b, out) {
   return out;
 }
 
-/** 4.64, the Quest app: what stands between you and your songs. c.pc: { kind: 'open' | 'first', long } or { kind: 'code', typed, wrong, pc }. */
+/** 4.64, the Quest app: what stands between you and your songs. c.pc: { kind: 'open' | 'first', long }, { kind: 'new' } or { kind: 'code', typed, wrong, pc }. */
 function pcCard(m, c, b, out, say) {
   const w = c.pc || {};
   if (m.card === 'code') {
@@ -500,6 +502,12 @@ function pcCard(m, c, b, out, say) {
     b('pc:0', 354, 628, 316, 104, 'btn', '0');
     b('pc:del', 684, 628, 316, 104, 'btn', 'Delete', { off: !w.typed });
     b('pcNote', 24, 748, 976, 100, 'label', w.pc || '', { sub: w.pc ? 'the computer that’s asking' : '' });
+    return out;
+  }
+  if (w.kind === 'new') {
+    b('pcPic', 24, 24, 976, 340, 'pic', '', { pic: 'looking' });
+    say(378, 'Getting the newest Stagehand', 'A moment, and you’re in your songs');
+    b('pc:quit', 24, 500, 976, 92, 'btn', 'Quit');
     return out;
   }
   const more = !!w.long || w.kind === 'first';

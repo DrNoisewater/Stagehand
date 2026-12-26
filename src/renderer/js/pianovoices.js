@@ -81,9 +81,32 @@ function wave(ctx, name, amps) {
   if (!m.has(name)) {
     const re = new Float32Array(amps.length + 1);
     const im = new Float32Array([0, ...amps]);
-    m.set(name, ctx.createPeriodicWave(re, im));
+    m.set(name, ctx.createPeriodicWave ? ctx.createPeriodicWave(re, im) : { amps, turns: new Map() });
   }
   return m.get(name);
+}
+/** The Quest app can't make its own waves: one turn of it, to go round and round (no overtone too high to hear). */
+function oneTurn(ctx, w, freq) {
+  const top = Math.max(1, Math.min(w.amps.length, Math.floor(ctx.sampleRate / 2 / freq)));
+  if (!w.turns.has(top)) {
+    const n = 2048;
+    const b = ctx.createBuffer(1, n, ctx.sampleRate);
+    const d = b.getChannelData(0);
+    // (as loud as the real thing: its highest point is 1, with every overtone in it)
+    let peak = 0;
+    for (let i = 0; i < n; i++) {
+      let all = 0;
+      w.amps.forEach((a, k) => {
+        const v = a * Math.sin((2 * Math.PI * (k + 1) * i) / n);
+        all += v;
+        if (k < top) d[i] += v;
+      });
+      peak = Math.max(peak, Math.abs(all));
+    }
+    for (let i = 0; i < n; i++) d[i] /= peak || 1;
+    w.turns.set(top, b);
+  }
+  return w.turns.get(top);
 }
 
 /** A two-pole resonance (a band-pass), run over samples in place of a filter node. */
@@ -243,10 +266,13 @@ export function soundChain(ctx, node, vol, { lows = 0, highs = 0 } = {}) {
   const dry = ctx.createGain();
   const wet = ctx.createGain();
   wet.gain.value = 0.18;
-  const verb = ctx.createConvolver();
-  verb.buffer = roomImpulse(ctx, 1.6);
   dry.connect(comp);
-  wet.connect(verb).connect(comp);
+  // (the Quest app has no room to put it in: there it's the plain sound)
+  if (ctx.createConvolver) {
+    const verb = ctx.createConvolver();
+    verb.buffer = roomImpulse(ctx, 1.6);
+    wet.connect(verb).connect(comp);
+  }
   // 4.44: louder (it was far quieter than the song): lifted about 10 dB, with a limiter
   // after it so big chords and loud sounds can't crack
   const lift = ctx.createGain();
@@ -292,6 +318,16 @@ export function makeVoice(S, kind, midi, vel, start = 0) {
   g.connect(S.wet);
   const srcs = [];
   const osc = (type, freq, det = 0) => {
+    if (type.turns) {
+      const b = ctx.createBufferSource();
+      b.buffer = oneTurn(ctx, type, freq);
+      b.loop = true;
+      b.playbackRate.value = (freq * b.buffer.length) / ctx.sampleRate;
+      b.detune.value = det;
+      b.start(t);
+      srcs.push(b);
+      return b;
+    }
     const o = ctx.createOscillator();
     if (typeof type === 'string') o.type = type;
     else o.setPeriodicWave(type);
@@ -691,7 +727,7 @@ export function makeVoice(S, kind, midi, vel, start = 0) {
     for (const [fr, q, a] of [[480, 3, 1], [1000, 4, 0.55], [2500, 6, 0.22]]) o.connect(filt('bandpass', fr, q)).connect(gain(a)).connect(voice);
     o.connect(filt('lowpass', Math.max(500, f * 1.5), 0.7)).connect(gain(0.5)).connect(voice);
     voice.gain.value = 1;
-    const skin = ctx.createWaveShaper(); // it only slaps on the push, hardly on the pull
+    const skin = ctx.createWaveShaper ? ctx.createWaveShaper() : gain(1); // it only slaps on the push, hardly on the pull (the Quest app: just the hum)
     const c = new Float32Array(2048);
     for (let i = 0; i < c.length; i++) {
       const x = (i / 1023.5 - 1) * 5;

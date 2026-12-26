@@ -72,6 +72,9 @@ const ownOrigin = (o) => !o || /^https?:\/\/(app\.local|localhost|127\.0\.0\.1)(
 /** Something only a holder of the key (hex) can work out. */
 const mac = (key, text) => crypto.createHmac('sha256', Buffer.from(key, 'hex')).update(text).digest('hex');
 const same = (a, b) => typeof a === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const ARRIVE = 12e3; // ms newer files take at most to reach the app and be put to use, if it does so at once
+const ASKS = 6000; // ms within which an app that wants newer files has asked for them
+const isCode = (h) => (/^[0-9a-f]{16}$/.test(h) ? h : null); // the name of a copy of the headset's files
 const PIECE = 60000; // letters in one message to the app: its connection takes no long ones (link.js joins them)
 /** Sends a text in pieces when it's long, never through the middle of a letter. */
 function pieces(send) {
@@ -150,6 +153,7 @@ class Companion extends EventEmitter {
     this._fwAt = 0;
     this._fwBusy = null;
     this._sockets = new Set();
+    this._left = new Map(); // how the app stood on a headset that has gone (you look here with it off your head)
     this.houseUntil = 0; // 4.64: the app just put on by cable is let in without a code
   }
 
@@ -186,7 +190,8 @@ class Companion extends EventEmitter {
       clients: online.size,
       sound: [...this.conns].filter((x) => x.device && x.sound).length, // 4.58: headsets that can be heard
       early: Math.max(0, ...[...this.conns].filter((x) => x.device && x.sound).map((x) => x.early || 0)),
-      devices: c.devices.map((d) => ({ id: d.id, name: d.name, added: d.added, seen: d.seen, online: online.has(d.id) })),
+      version: this.version,
+      devices: c.devices.map((d) => ({ id: d.id, name: d.name, added: d.added, seen: d.seen, online: online.has(d.id), copy: this._copyOf(d.id) })),
     };
   }
 
@@ -287,6 +292,7 @@ class Companion extends EventEmitter {
     }
     this.server = server;
     this.port = port;
+    this._vrCode().catch((e) => this.log(`Quest app: the headset's files couldn't be read: ${e.message}`)); // (ready before a headset asks)
     this.reach = null;
     this.firewall = null;
     this._fwAt = 0;
@@ -339,6 +345,21 @@ class Companion extends EventEmitter {
     for (const c of this.conns) if (c.device && c.device.id === id) {
       c.send(JSON.stringify({ type: 'forgotten' }));
       c.close(4001);
+    }
+    this._changed();
+    return this.status();
+  }
+
+  /**
+   * Settings › Try it again: a headset that gave up on these files gets them once more. Its app (boot.js) never takes a
+   * copy with a name that failed there, so they go under a new one.
+   */
+  tryCode(id) {
+    const now = this._code && this._codeIs;
+    if (now) {
+      this.settings.set({ companion: { devices: this.cfg().devices.map((d) => (d.id === id ? { ...d, again: { of: now, n: ((d.again && d.again.of === now && d.again.n) || 0) + 1 } } : d)) } });
+      for (const c of this.conns) if (c.app && c.device && c.device.id === id) c.close(4002); // (it's back in a moment, and hears the new name)
+      this._left.delete(id);
     }
     this._changed();
     return this.status();
@@ -626,6 +647,7 @@ exit 0`;
     const c = ws.accept(req, socket);
     if (!c) return;
     c.app = plain;
+    c.copy = { runs: null, bad: null, next: null, want: null, sent: 0, since: 0 };
     c.cable = plain && isLoopback(socket.remoteAddress);
     if (plain) c.send = pieces(c.send.bind(c));
     this._reached(socket.remoteAddress, 'link');
@@ -644,6 +666,7 @@ exit 0`;
     c.on('close', () => {
       clearTimeout(c.waitTimer);
       const had = !!c.device;
+      if (had && c.copy.want) this._left.set(c.device.id, Object.assign(c.copy, { until: Date.now() }));
       this.conns.delete(c);
       this._gone(c);
       if (had) this._changed();
@@ -685,7 +708,54 @@ exit 0`;
     if (!c.app) return rest();
     // (the app also hears where this computer can be found next time, and which headset files it has)
     const at = addresses().map((a) => ({ host: a.address, port: this.port }));
-    this._vrCode().then((code) => rest({ at, code: code.hash }), () => rest({ at }));
+    this._vrCode().then(
+      (code) => {
+        // (the name it goes by on this headset: another one than the real one after Try it again)
+        const it = c.copy;
+        const again = dev.again && dev.again.of === code.hash && it.runs !== code.hash ? dev.again.n : 0;
+        it.want = again ? hash(`${code.hash}|${again}`).slice(0, 16) : code.hash;
+        it.since = Date.now();
+        this.log(`Quest app: ${dev.id} runs ${it.runs ? `VR code ${it.runs}` : 'an older copy (4.66.1 or before)'}, this computer has ${it.want}${it.bad ? `; ${it.bad} didn't work there` : ''}`);
+        rest({ at, code: it.want });
+        if (it.runs !== it.want) this._soon(ASKS + 100, () => !it.runs && !it.sent && this.conns.has(c) && this.log(`Quest app: ${dev.id} doesn't ask for VR code ${it.want}: it didn't work there before`));
+      },
+      () => rest({ at })
+    );
+  }
+  /** Settings hears again how things stand, a little later. */
+  _soon(ms, first = () => {}) {
+    const t = setTimeout(() => this.server && (first(), this._changed()), ms);
+    if (t.unref) t.unref();
+  }
+
+  /**
+   * How an app stands with its VR code, or stood when it was last here: 'current'; 'updating'; 'soon' (it has the newest, and goes over to it
+   * when nothing's playing); 'reopen' (the same, but only when it's opened again); 'bad' (the newest didn't work
+   * there); 'dark' (it's the newest, and its picture stopped); null when there's nothing to say for sure.
+   * Copies up to 4.66.1 don't say what they are. They ask for newer files every time they connect, unless those
+   * are the very ones that failed there: that's how they're told apart.
+   */
+  _copyOf(id) {
+    const c = [...this.conns].filter((x) => x.app && x.device && x.device.id === id && x.copy.want).pop();
+    const it = c ? c.copy : this._left.get(id);
+    if (!it) return null;
+    const { runs, want, bad, next, sent, since, dark } = it;
+    if (runs === want) return dark ? 'dark' : c ? 'current' : null;
+    if (bad === want) return 'bad';
+    if (sent || next === want) return Date.now() - sent < ARRIVE ? (c ? 'updating' : null) : runs ? 'soon' : 'reopen';
+    return !runs && (it.until || Date.now()) - since > ASKS ? 'bad' : null;
+  }
+  /** The app says how its VR code is doing: something went wrong ('trouble'), or it gets no picture out ('broken'). For the log. */
+  _copySays(c, m) {
+    const it = c.copy;
+    if ((it.said = (it.said || 0) + 1) > 20) return;
+    const why = String(m.why || '').replace(/[^\x20-\x7e\u00a0-\uffff]+/g, ' ').slice(0, 900);
+    const of = isCode(m.hash);
+    this.log(`Quest app: VR code ${of} ${m.is === 'broken' ? 'gets no picture out' : 'had trouble'}: ${why}`);
+    if (m.is !== 'broken' || !of) return;
+    if (of === it.runs) it.dark = true;
+    else it.bad = of;
+    this._changed();
   }
 
   /** A headset we haven't met: it gets a key of its own to keep. */
@@ -703,6 +773,7 @@ exit 0`;
   _appHello(c, m, name) {
     const ask = () => c.send(JSON.stringify({ type: 'need-code', pc: { name: this.pcName } }));
     if (m.type === 'hello') {
+      c.copy = { runs: isCode(m.code), bad: isCode(m.bad), next: isCode(m.next), want: null, sent: 0, since: 0 }; // (which files it runs)
       c.theirs = /^[0-9a-f]{32}$/.test(m.nonce) ? m.nonce : '';
       c.nonce = crypto.randomBytes(16).toString('hex');
       c.claims = this.cfg().devices.find((d) => d.id === m.id) || null;
@@ -723,7 +794,7 @@ exit 0`;
   _vrCode() {
     if (!this._code) {
       this._code = vrCode({ staticDir: this.staticDir, rendererDir: this.rendererDir });
-      this._code.catch(() => (this._code = null));
+      this._code.then((code) => (this._codeIs = code.hash), () => (this._code = null));
     }
     return this._code;
   }
@@ -733,9 +804,14 @@ exit 0`;
     const code = await this._vrCode();
     const files = {};
     for (const [at, h] of Object.entries(code.files)) if (!have || have[at] !== h) files[at] = code.text(at);
-    const body = JSON.stringify({ hash: code.hash, all: code.files, files });
+    const body = JSON.stringify({ hash: c.copy.want || code.hash, all: code.files, files });
     const dev = this.cfg().devices.find((d) => c.device && d.id === c.device.id);
-    if (dev) c.send(JSON.stringify({ type: 'code', body, mac: mac(dev.hash, `code|${c.theirs}|${body}`) }));
+    if (!dev) return;
+    c.send(JSON.stringify({ type: 'code', body, mac: mac(dev.hash, `code|${c.theirs}|${body}`) }));
+    this.log(`Quest app: ${dev.id} asked for VR code ${c.copy.want}: ${Object.keys(files).length} files, ${Math.round(body.length / 1024)} KB`);
+    c.copy.sent = Date.now();
+    this._changed();
+    this._soon(ARRIVE + 100);
   }
 
   _message(c, m) {
@@ -771,6 +847,7 @@ exit 0`;
       return this._newDevice(c, name);
     }
     if (!c.device) return;
+    if (m.type === 'copy' && c.app) return this._copySays(c, m);
     if (m.type === 'code' && c.app) return void this._sendCode(c, m.have).catch((e) => this.log(`Quest app: its code couldn't be sent: ${e.message}`));
     // from a paired headset: the page on the PC does it, exactly as if you'd clicked there
     if (m.type === 'pick' && typeof m.id === 'string' && (this.library.get(m.id) || (this.sheets && this.sheets.list.some((x) => x.id === m.id)))) return this.emit('cmd', { type: 'pick', id: m.id, from: c.device.name });

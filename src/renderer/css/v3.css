@@ -2332,6 +2332,8 @@ body.hw-showing.hw-showing :is(.hw-opts, .hw-card, .speed-pop, .rep-bar, .modal-
 .quest-devices { display: grid; gap: 6px; margin-top: 6px; }
 .quest-dev { display: grid; grid-template-columns: auto 1fr auto auto; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--rule-soft); }
 .quest-dev-name { color: var(--ink); font-size: 13px; }
+.quest-dev-copy { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.quest-dev-copy .quest-d { margin-top: 3px; }
 /* the Quest app card: headset, cable, computer light up as it goes */
 .qapp-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .qapp-row { display: flex; align-items: center; gap: 4px; }
