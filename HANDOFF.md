@@ -56,6 +56,19 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
+### 4.66.2 — The Quest app draws again, and says so when an update doesn't work (2026-12-26; tried only in a pretend Quest 3)
+
+**Asked:** “In VR drums did not show up. I thought once it was installed Stagehand could update it remotely”; then “make sure the VR app is as clean as it can be”.
+**Why:** since 4.65.0 `pointing()` in `vr.js` used `stuck` a few lines before it was made, so every picture threw once a controller or hand was there. The app took the newer code, never got a picture out, and after three starts went back to its packed 4.64 copy: no drums, no word to anyone. Every check passed, as none drew a picture with controllers.
+**Changed:**
+- **Pictures** (`vr.js`, `drumsvr.js`, `menu.js`): that one; a guitar hit arriving as the song goes over to piano or drums; the road gone after placing a kit; cards and pages left over from another instrument. A drum part that can't be made says why (`failed` in `drumplay.js`) and the song starts; it was “Reading the drums…” for good.
+- **Piano sound in the app** (`pianovoices.js`): the app's engine has no convolver, own waves or wave shaper, so every note threw. It falls back only where one is missing; the PC's sound is as it was. **Labels** get their dark edge there too (`outline.js`).
+- **Updates** (`quest.js`, `pictures.js`, `companion.js`; how: `docs/quest-app.md`): waited for at the start, else gone over to in place once nothing has played for 15 s. No picture for a few seconds: back to the app's own copy at once, the reason in Stagehand's log. Settings › Quest headset says how each headset stands, with Try it again; the PC says it once too (`copyNews`).
+**Checked:** `companion-frames` (new, in `npm test`: real pictures with controllers and hands, every instrument; fails with the old bug), all `companion*`, `questapp`, `test/e2e/quest-update.js` (new: a 4.64 app gets today's code).
+**Known:** copies up to 4.66.1 can't go over in place: if the app is open while the PC is updated, quit it and open it once. `quest/` is unchanged, so the app needn't be put on again.
+**Open:** song words don't show with the drums in the headset; words and the guitar outline's fret numbers have no dark edge in the app (they change while you play).
+**Ask the user:** do drums show now; what Settings › Quest headset says; how the piano sounds in the headset; how long the dark moment lasts when it updates.
+
 ### 4.66.1 — A headset you're not using leaves the song alone (2026-12-25; not tried on the user's PC)
 
 **Asked:** “the song paused almost immediately and said my Quest was unplugged, but I'm not even using the Quest”.
@@ -63,26 +76,3 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 **Known cost:** press play on the PC, put the headset on, take it off without pressing anything in there: the song goes on.
 **Checked:** `companion-parts`, `companion-playing` (the messages; the PC's decision itself only read through). Which of the ways set it off on their PC isn't known.
 **Ask the user:** does it still happen; does taking the headset off still pause a song started in there.
-
-### 4.66.0 — One quick menu, a key to every page, Encore as the house ghost, tone names, no stray stops, drum loop road, ocarina sheet music (2026-12-25; not tried on the user's PC or a headset)
-
-**Asked:** no random stops; the app is getting clunky (settings, menus, getting around); a mini drum highway of the jam's loop; singing beside any instrument (two people in a room); one quick menu on the highway; VR (backgrounds, the drum road's hill, oomph); Rock Band and Guitar Hero kits; all wind instruments; real music in the ocarina's bar, with choices.
-**Changed:**
-- **Stops** (`audio-engine.js`): nobody touches the mouse while playing guitar, so Windows could switch the screen off, and the speakers in it: now it stays on while a song plays (`stems:playing` in `main.js`). The player is watched (`_check`): speakers that go quiet are woken and opened again, the notes wait for them, and a note says so. A jump back right at the end no longer stops the song. A stop nobody asked for says so on screen, with Play on (`stopped` in `stage.js`); a media key (headphones send it too) says it was that.
-- **Getting around:** the highway's Go to lists every page (Piano, Drums, Wind and Coach were missing); Back goes to the page you started the song from, not always Songs.
-- **Jam** (`looproad.js`): the loop as a small highway over the timeline; Road, Grid or Both.
-- **Ocarina's bar** (`ocarina-bar.js`, `ocarina-notes.js`): Sheet music (now the first choice), Buttons or Letters, in three sizes. Bar 1 is worked out from the long notes (the built-in tunes don't store a pickup). Every tune is written an octave down with a small 8 on the clef (`WRITTEN`): a note has one place, nothing sits above the staff (song by song, three did: the user saw it).
-- **Headset drums** (`drumhit.js`, `drumsvr.js`): every lane is one straight slope to its drum, no climb at the end; where a drum hides a lane, the lane steps round it. Hits: two knocks in the hand, sparks, ring, light, drums that spring back, a kick across the road. Quick light strokes that turn just above a drum count too. The kick bar must lie level with the notes it's played with (lower looks nearer, so early). **Nothing in front of anything** (the user saw rings over other drums): a drum's cue fills it from the middle, inside its own rim; the kick is a bar named by what plays it (trigger or foot), in a gap your drums leave (`kickSpot`).
-- **Rock Band kits** (`gameHits` in `kitinput.js`): drums and cymbals share a button there, so a cymbal was two or three hits; now one, and an Xbox one plays without setting up. Guitar Hero and other kits: hit each pad once, as before. No loudness from game kits.
-- **Lyrics** (`lyricstage.js`): light runs through the letters as they're sung, as exact as the line was; a held word heats up gold → orange → pink. Click the words (or Settings › Highway) for their window (`lyriclook.js`): colour sets, lettering, size, a live preview.
-- **Notes over the highway** (`rockopera.css`): every pop-up there had dark words on a dark card, unreadable; now light. It was so for all of them, before this version too.
-**Checked:** `songwatch` (new), `lyrics`, `stretch`, `highway-timing`, `companion-drums`, `drumjam`, `kitinput`, `ocarina`, `css-names`; the real app in pictures at PC size, before and after (song stop note and Play on, lyrics, Go to, jam, ocarina); the headset's road in pictures. Not: a real kit, headset or speakers dropping out.
-**Second half (the user: "I like the ideas", with changes):**
-- **Quick menu** (`quickmenu.js`, `ghostmenu.js`): Sound, Practice, You, Look. Comes with the mouse as before; the gear stays top right (the user: "just feels right") and holds the same menu open. The Mixer and Tools buttons and the long panel are gone. YOU is a bright plate, each instrument its own drawing.
-- **Go to** (`jumpbox.js`): a brass key with its name, same place everywhere, Ctrl+K; type for a page, setting, song; "?" lists every key.
-- **Settings**: 8 pages, a search box, old addresses still work. The list on the left in groups, "Hide what I don't play".
-- **Encore** (`clues.js`): no longer always about ("When it matters" is the default). He grins out of the dark beside a thing (his own drawing, seen from the side: one eye; the user turned down made-up cat eyes); point at him and he says one line. Clues: a key worth knowing, a bit you keep stopping at (plays it round at 75%), piano or drums too hard (Easy), a keyboard plugged in and Piano never opened. Each once, ten minutes apart, never during a song.
-- **Tones:** every new tone gets a name (24 letters, not one you have, not "My tone"); old ones untouched until renamed. The highway shows key and name (it was cut to "Son…"), switching shows both big.
-**Checked, second half:** `clicktrack`, `clues`, `jumpbox`, `settingsmap`, `lyrics`, `play`, `drop`, `drumorder`, `identity`, `css-names`; the real app in pictures at 1920 and 1366. Old picture scripts still click buttons that are gone (`test/e2e/highway.js`, `mixer-audit.js`, `stems-audit.js`, `ui3-chromium.js` near 927 and 1145, `test/hwlook/shoot.js`): mend them when next used.
-**Open:** the user's idea is Stagehand as an old haunted house, each instrument a room with its own mood and jokes (proposal given, waiting). Echoes are cut in 30 ms when a tone is switched: letting them ring out means changing the sound engine (offered, ask first). Tones page shows the same tones twice (keys and list) and the MX-50 pushes your tone down: a tidier page offered. PR #113: its Sound panel is overtaken by the quick menu; its headset work isn't. Not built: moving backgrounds in the headset; more wind instruments; add-ons per instrument (a question only).
-**Ask the user:** does a song still stop, and what does the note say; which game kit they have; which wind instruments they have.

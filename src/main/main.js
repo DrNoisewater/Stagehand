@@ -1193,6 +1193,7 @@ function registerIpc() {
   handle('companion:setOn', (on) => companion.setOn(!!on));
   handle('companion:forget', (id) => companion.forget(String(id || '')));
   handle('companion:newCode', () => companion.newCode());
+  handle('companion:tryCode', (id) => companion.tryCode(String(id || '')));
   handle('companion:askVr', () => companion.askVr());
   handle('companion:allowFirewall', () => companion.allowFirewall()); // 4.18: asks Windows (one prompt) to let the headset in
   handle('questapp:status', () => questApp.status());

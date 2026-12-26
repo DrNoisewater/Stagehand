@@ -20,6 +20,15 @@ const PICS = {
   computer: svg('<rect x="3" y="4.5" width="18" height="12" rx="1.5"/><path d="M9 20h6M12 16.5V20"/>'),
 };
 const BUSY = { tools: 'Getting ready…', app: 'Getting the app…', copy: 'Copying to your Quest…', start: 'Opening it…' };
+// how a headset's app stands with this computer's Stagehand (companion.js _copyOf): colour, the news, what to do
+const COPY = {
+  current: ['ok', 'Up to date'],
+  updating: ['ok', 'Getting the newest Stagehand…'],
+  soon: ['ok', 'The newest Stagehand is on the headset', 'It switches over by itself once nothing is playing.'],
+  reopen: ['warn', 'The newest Stagehand is ready on the headset', 'Quit Stagehand there and open it again to use it.'],
+  bad: ['bad', 'The newest Stagehand didn’t work on this headset', 'It’s using an older one for now, so newer things are missing. If trying again doesn’t help, the next update should.'],
+  dark: ['bad', 'The picture stopped on the headset', 'Quit Stagehand there and open it again.'],
+};
 // how far along the picture is at each step: computer, then cable, then headset
 const LIT = { tools: 0, app: 0, plug: 1, allow: 2, copy: 2, start: 3, done: 4 };
 const DRIVER = 'https://developers.meta.com/horizon/downloads/package/oculus-adb-drivers/';
@@ -236,7 +245,22 @@ export async function pane(el, setting) {
         st = await api.companion.forget(d.id);
         draw();
       };
-      box.append(h('div.quest-dev', null, h(d.online ? 'span.status-pill.ok' : 'span.status-pill', { text: d.online ? 'Connected' : 'Not connected' }), h('span.quest-dev-name', { text: d.name }), h('span.quest-d', { text: d.online ? '' : `last seen ${ago(d.seen)}` }), forget));
+      let copy = null;
+      if (COPY[d.copy]) {
+        const [kind, news, what] = COPY[d.copy];
+        copy = h('div.quest-dev-copy', null, h('div', null, h(`span.status-pill.${kind}`, { text: d.copy === 'current' && st.version ? `${news} with Stagehand ${st.version}` : news }), what ? h('div.quest-d', { text: what }) : null));
+        if (d.copy === 'bad' && api.companion.tryCode) {
+          const again = h('button.btn.small', { type: 'button', text: 'Try it again' });
+          again.onclick = async () => {
+            again.disabled = true;
+            st = await api.companion.tryCode(d.id).catch(() => st);
+            if (!d.online) toast({ title: 'Ready for another try', message: 'Open Stagehand on the headset and it gets the newest one again.' });
+            draw();
+          };
+          copy.append(again);
+        }
+      }
+      box.append(h('div.quest-dev', null, h(d.online ? 'span.status-pill.ok' : 'span.status-pill', { text: d.online ? 'Connected' : 'Not connected' }), h('span.quest-dev-name', { text: d.name }), h('span.quest-d', { text: d.online ? '' : `last seen ${ago(d.seen)}` }), forget, copy));
     }
     return box;
   };

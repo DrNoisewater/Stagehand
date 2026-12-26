@@ -868,10 +868,10 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
     /** The part being played, for the headset: notes [[t, piece number, strength, open for, hand]], beats and bars. */
     part() {
       if (!live()) return null;
-      const key = [S.song && S.song.id, S.token, S.loading, prefs.level, prefs.limbs, prefs.hands, prefs.read, prefs.count, prefs.names, S.part ? S.part.notes.length : -1].join('|');
+      const key = [S.song && S.song.id, S.token, S.loading, prefs.level, prefs.limbs, prefs.hands, prefs.read, prefs.count, prefs.names, S.part ? S.part.notes.length : -1, S.failed].join('|');
       if (S.sent && S.sent.key === key) return S.sent;
       const r = (x) => Math.round(x * 1000) / 1000;
-      const out = { key, opts: { ...prefs }, writing: !S.part, notes: [], bars: [], rolls: [] };
+      const out = { key, opts: { ...prefs }, writing: !S.part && !S.failed, failed: S.failed || undefined, notes: [], bars: [], rolls: [] };
       if (S.part) {
         const { clock } = S.part;
         out.notes = S.part.notes.map((n) => [r(n.t), PIECES.findIndex((p) => p.id === n.p), r(n.v), r(n.open || 0), n.h || '']);
