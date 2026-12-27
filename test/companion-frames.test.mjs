@@ -139,6 +139,8 @@ const lyrics = [[[1, 0.5, 'Oh '], [2, 0.5, 'yeah']]];
 const guitar = prepChart({ song: 's1', part: 'lead', strings: 6, lowTop: true, venue: 'warehouse', length: 60, targets, beats: every(120, (i) => [i * 0.5, i % 4 ? -1 : i / 4]), anchors: [[0, 9, 1, 4], [9, 60, 5, 4]], sections: [['Verse', 0, 60]] });
 const pianoPart = { key: 'k', lo: 21, hi: 108, level: 'hard', opts: { level: 'hard', hands: 'both', arranger: 'pianist', wait: false, names: true, size: '88', volume: 0.8, lows: 0, highs: 0 }, writing: false, notes: every(80, (k) => [1 + k * 0.4, 0.4, 48 + ((k * 5) % 30), k % 2, 80]), keyboard: true, bars: [0, 2, 4], chords: [[1, 'D'], [3, 'G']], words: [[1, 'oh'], [2, 'yeah']], pedals: [], colours: { L: '#4aa3ff', R: '#ff9a3c', rainbow: false }, name: 'D major' };
 const drumPart = { key: 'd', opts: { level: 'hard', limbs: 'all', read: true, hands: true }, writing: false, notes: every(200, (k) => [1 + k * 0.125, k % 8, 0.3 + (k % 4) * 0.2, k % 8 === 1 && k % 3 === 0 ? 0.3 : 0, ['R', 'L', ''][k % 3]]), bars: every(30, (i) => [i * 2, 4]), rolls: [[3, 4, 2, 8], [5, 6, 7, 8]], groove: [[1, 3, 0, 0, 0], [3, 5, 1, 0, 2], [5, 6, 0, 1, 0]], lanes: [[0, 4, 0b1010], [4, 9, 0b1111111]] };
+const sing = { notes: every(60, (k) => [1 + k * 0.5, 0.4, k % 7 ? 57 + (k % 9) : null, k]), level: 'easy', levels: [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']], key: '2 half steps lower', room: 1.5, karaoke: false };
+const singing = (more) => ({ ...more, lyrics, sing, canSing: true, singOn: true });
 const aside = (more) => ({ song: 's1', aside: true, lyrics: [], piano: null, drums: null, ...more });
 let chart = null;
 let state = null;
@@ -228,7 +230,8 @@ function pressAll() {
 now();
 await stage.enter('vr');
 await settle();
-const SETS = { 'a guitar': () => guitar, 'a guitar song with words': () => ({ ...guitar, lyrics }), 'a piano': () => aside({ piano: pianoPart }), drums: () => aside({ drums: drumPart }), 'nothing (no notes yet)': () => null };
+const SETS = { 'a guitar': () => guitar, 'a guitar song with words': () => ({ ...guitar, lyrics }), 'a piano': () => aside({ piano: pianoPart }), drums: () => aside({ drums: drumPart }), 'nothing (no notes yet)': () => null, 'singing with a guitar': () => singing(guitar), 'singing with a piano': () => singing(aside({ piano: pianoPart })), 'singing with drums': () => singing(aside({ drums: drumPart })), karaoke: () => ({ ...singing(aside({})), sing: { ...sing, karaoke: true } }) };
+let runs = 0;
 for (const [name, make] of Object.entries(SETS)) {
   for (const [with_, kind] of [['controllers', controller], ['hands', hand]]) {
     await test(`${name}, with ${with_}`, () => {
@@ -236,10 +239,15 @@ for (const [name, make] of Object.entries(SETS)) {
       marks.clear();
       now({ song, pos: 0, playing: false, kit: undefined });
       chart = make();
+      const voiced = !!(chart && chart.sing);
+      state.sing = voiced ? { v: 62, ok: true, lines: ++runs, of: 30, streak: 5, acc: 0.6, ev: [] } : undefined;
+      if (voiced) marks.sing({ reset: true, ev: [[0, 1], [1, 0]] });
+      said.clear();
       const held = [kind('left'), kind('right')];
       holding(...held);
       play(held);
       pressAll();
+      if (voiced) assert.ok([...said].some((t) => t.startsWith('Vocals')), 'the singing lane was never drawn');
       // one goes away, then both
       holding(held[1]);
       pictures(3);
@@ -248,6 +256,19 @@ for (const [name, make] of Object.entries(SETS)) {
     });
   }
 }
+
+await test('the tune or a piano part being made: a card that says how it’s going', () => {
+  for (const [what, prep] of [[guitar, { what: 'sing', says: 'Listening to the singer', share: 0.4, left: 'about 20 s left', holds: true }], [singing(guitar), { what: 'sing', says: 'Warming up', share: null, left: '', holds: false }], [aside({ piano: { ...pianoPart, writing: true, notes: [] } }), { what: 'piano', title: 'Creating your piano part', says: 'Writing it', share: null, left: '' }], [aside({}), { what: 'piano', title: 'Creating your piano part', says: 'Splitting the song', share: 0.2, left: '' }]]) {
+    said.clear();
+    now({ song, pos: 0, playing: false, sing: undefined, prep });
+    chart = what;
+    pictures(20);
+    if (prep.holds || prep.what === 'piano') assert.ok([...said].some((t) => t.includes(prep.says)), [...said].join(' | '));
+  }
+  state.prep = undefined;
+  chart = guitar;
+  pictures(5);
+});
 
 // ----------------------------------------------------- the computer goes on to something else --
 const onDrums = (more = {}) => aside({ drums: { ...drumPart, ...more } });

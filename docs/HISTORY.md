@@ -4,6 +4,14 @@ Everything that used to be in HANDOFF.md below its two newest releases, newest f
 **Search this file for what you need (e.g. "4.19" or a file name); never read it whole: it is very long.**
 The older reference parts near the bottom (Layout, Testing, Packaging from 1.x–3.x) are out of date; CLAUDE.md and the code win.
 
+# 4.66.1 — A headset you're not using leaves the song alone (2026-12-25; not tried on the user's PC)
+
+**Asked:** “the song paused almost immediately and said my Quest was unplugged, but I'm not even using the Quest”.
+**Changed:** 4.65's `Worn` (is it on a head?) wasn't enough: one lying about can still pass for worn, then falls asleep. Now the PC decides (`inHeadset` in `companion-link.js`): a stop nobody pressed (`gone` from `companion.js`, `auto` from `stopSong(true)` in `vr.js`) counts only if the last thing you pressed was in the headset. A click or key on the PC makes the song the PC's again. Pause pressed in the headset always works.
+**Known cost:** press play on the PC, put the headset on, take it off without pressing anything in there: the song goes on.
+**Checked:** `companion-parts`, `companion-playing` (the messages; the PC's decision itself only read through). Which of the ways set it off on their PC isn't known.
+**Ask the user:** does it still happen; does taking the headset off still pause a song started in there.
+
 # 4.66.0 — One quick menu, a key to every page, Encore as the house ghost, tone names, no stray stops, drum loop road, ocarina sheet music (2026-12-25; not tried on the user's PC or a headset)
 
 **Asked:** no random stops; the app is getting clunky (settings, menus, getting around); a mini drum highway of the jam's loop; singing beside any instrument (two people in a room); one quick menu on the highway; VR (backgrounds, the drum road's hill, oomph); Rock Band and Guitar Hero kits; all wind instruments; real music in the ocarina's bar, with choices.

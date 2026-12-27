@@ -147,8 +147,8 @@ export function songPick(s, ...extra) {
     }
     let part = null;
     if (p.i === 'piano') {
-      const [saved, keys] = await Promise.all([import('./piano-saved.js'), import('./keys.js')]);
-      part = saved.partState(s.id, keys.keysPrefs().arranger);
+      const saved = await import('./piano-saved.js');
+      part = saved.partState(s.id, 'pianist');
       if (token !== asked) return;
     }
     const drums = p.i === 'drums' ? await drumState(s.id) : null;

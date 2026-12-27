@@ -138,11 +138,12 @@ export class PcLink {
     } else if (m.type === 'sheets') this.sheets = readSheets(m.list);
     else if (m.type === 'library') this.songs = m.songs || [];
     else if (m.type === 'chart') {
-      this.chart = prepChart(m) || (m.aside ? { song: m.song, aside: true, lyrics: m.lyrics, piano: m.piano && Array.isArray(m.piano.notes) ? m.piano : null, drums: m.drums && Array.isArray(m.drums.notes) ? m.drums : null } : null);
+      this.chart = prepChart(m) || (m.aside ? { song: m.song, aside: true, lyrics: m.lyrics, piano: m.piano && Array.isArray(m.piano.notes) ? m.piano : null, drums: m.drums && Array.isArray(m.drums.notes) ? m.drums : null, sing: m.sing, canSing: m.canSing, singOn: m.singOn } : null);
       this.marks.clear();
     } else if (m.type === 'state') {
       if (m.heard) this.marks.heard(m.heard, performance.now());
       if (m.judge) this.marks.apply(m.judge, performance.now());
+      if (m.sing) this.marks.sing(m.sing);
       if (m.parts) this.parts = m.parts;
       this.was = this.state && this.state.song && this.state.song.id; // (the song before this)
       this.state = m;

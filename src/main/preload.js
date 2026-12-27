@@ -18,7 +18,6 @@ const EVENTS = new Set(['nav:back', 'win:state', 'display:changed', 'audio:searc
   'stems:model',
   'engine:progress',
   'singer:progress',
-  'pianocover:progress',
   'drumparts:update',
   'drumcharts:update',
   'tools:progress',
@@ -247,12 +246,6 @@ contextBridge.exposeInMainWorld('stagehand', {
     setup: (opts) => call('engine:setup', opts),
     cancel: () => call('engine:cancel'),
     remove: () => call('engine:remove'),
-  },
-  pianocover: {
-    status: () => call('pianocover:status'),
-    setup: () => call('pianocover:setup'),
-    remove: () => call('pianocover:remove'),
-    make: (songId, beats, opts) => call('pianocover:make', songId, beats, opts),
   },
   pianoparts: {
     list: () => call('pianoparts:list'),

@@ -215,6 +215,7 @@
 .pn-panel h2 { margin: 0; font-size: 13px; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
 .pn-panelbody { overflow-y: auto; min-height: 0; padding: 0 18px 12px; }
 .pn-row { display: flex; align-items: center; gap: 12px; margin: 10px 0; min-width: 0; }
+.pn-level-say { margin: -4px 0 12px 104px; color: var(--ink-3); font-size: 12px; line-height: 1.4; } /* what the level asks for, under its list */
 .pn-row select { flex: 1; min-width: 0; }
 .pn-row .glow-range { flex: 1; }
 .pn-hint { color: var(--ink-3); font-size: 13px; margin: 6px 0; }

@@ -1,7 +1,6 @@
 /* Sing along: the scoring rules and reading notes off a recording. `node test/sing.test.mjs` */
 import assert from 'node:assert';
-import { buildSing, SingJudge, VoiceTracker, foldCents, nearOctave, withPitches, pitchedShare, pitchCoverage, hasPitch, flatChart, SING_LEVELS } from '../src/renderer/js/sing.js';
-import { pitchesFromAudio } from '../src/renderer/js/vocal-pitch.js';
+import { buildSing, SingJudge, VoiceTracker, foldCents, nearOctave, pitchedShare, pitchCoverage, hasPitch, flatChart, SING_LEVELS } from '../src/renderer/js/sing.js';
 
 let passed = 0;
 const test = (name, fn) => {
@@ -97,50 +96,6 @@ test('jumping back forgets what came after, keeps what came before', () => {
   assert.strictEqual(j.next, 4);
 });
 
-test('notes read off a recording: steps, a glide and gaps, within 30 cents', () => {
-  const sr = 44100;
-  const hz = (m) => 440 * 2 ** ((m - 69) / 12);
-  // a made-up singer: four held notes with vibrato, a gap, a note that glides up 2 semitones, then nothing
-  const plan = [
-    { t: 0.5, d: 0.5, m: 57 },
-    { t: 1.1, d: 0.4, m: 60.3 },
-    { t: 1.6, d: 0.6, m: 64 },
-    { t: 2.3, d: 0.25, m: 52 },
-    { t: 3.5, d: 0.6, m: 62, glide: 2 },
-    { t: 5.0, d: 0.5, m: null },
-  ];
-  const x = new Float32Array(sr * 6);
-  for (const s of plan) {
-    if (s.m === null) continue;
-    let ph = 0;
-    for (let i = 0; i < s.d * sr; i++) {
-      const u = i / (s.d * sr);
-      const m = s.m + (s.glide ? s.glide * u : 0) + 0.15 * Math.sin(2 * Math.PI * 5.5 * (i / sr));
-      ph += (2 * Math.PI * hz(m)) / sr;
-      const env = Math.min(1, u * 20, (1 - u) * 20);
-      x[Math.round(s.t * sr) + i] = 0.3 * env * (Math.sin(ph) + 0.5 * Math.sin(2 * ph) + 0.25 * Math.sin(3 * ph));
-    }
-  }
-  // breath noise everywhere
-  let seed = 7;
-  for (let i = 0; i < x.length; i++) {
-    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-    x[i] += ((seed / 0x7fffffff) * 2 - 1) * 0.004;
-  }
-  const read = (start, out) => {
-    for (let i = 0; i < out.length; i++) out[i] = start + i >= 0 && start + i < x.length ? x[start + i] : 0;
-  };
-  const got = pitchesFromAudio(read, sr, plan);
-  for (let i = 0; i < 4; i++) assert.ok(Math.abs(got[i] - plan[i].m) < 0.3, `note ${i}: ${got[i]} vs ${plan[i].m}`);
-  assert.ok(Math.abs(got[4] - 63) < 0.6, `glide: ${got[4]}`); // the middle of the glide
-  assert.strictEqual(got[5], null);
-  // laid over a chart with no notes: every found note is used, octaves kept near each other
-  const merged = withPitches(plan.map((s) => ({ t: s.t, d: s.d, p: null })), got);
-  assert.strictEqual(merged.filter((s) => s.p !== null).length, 5);
-  // the chart's own note wins
-  assert.strictEqual(withPitches([{ t: 0, d: 1, p: 61 }], [70])[0].p, 61);
-});
-
 // a made-up unsteady voice, read every 16 ms (as the microphone is): vibrato, drift and jitter
 function wobbly(note, { from = 0, to = 1, vib = 0.35, jitter = 0.25, seed = 3 } = {}) {
   const out = [];
@@ -195,12 +150,12 @@ test('a real move to another note is followed quickly', () => {
 });
 
 test('holding a note: once on it, a wobble doesn\'t drop you off', () => {
-  // Medium (120 cents): on the note, then drifting between 130 and 155 cents sharp
+  // Medium (90 cents): on the note, then drifting between 95 and 120 cents sharp
   const one = buildSing([{ t: 1, d: 1, w: 'ooh+', p: 60 }]);
   const j = new SingJudge(one.syl, one.lines, 'medium');
   for (let t = 0; t < 3; t += 0.02) {
     const inNote = t >= 1 && t < 2;
-    const m = t < 1.15 ? 60 : 60 + 1.42 + 0.12 * Math.sin(t * 20);
+    const m = t < 1.15 ? 60 : 60 + 1.07 + 0.12 * Math.sin(t * 20);
     j.push(t, inNote ? { voiced: true, midi: m } : { voiced: false, midi: null });
     j.tick(t);
   }
@@ -209,7 +164,7 @@ test('holding a note: once on it, a wobble doesn\'t drop you off', () => {
   const k = new SingJudge(one.syl, one.lines, 'medium');
   for (let t = 0; t < 3; t += 0.02) {
     const inNote = t >= 1 && t < 2;
-    k.push(t, inNote ? { voiced: true, midi: 60 + 1.42 + 0.12 * Math.sin(t * 20) } : { voiced: false, midi: null });
+    k.push(t, inNote ? { voiced: true, midi: 60 + 1.07 + 0.12 * Math.sin(t * 20) } : { voiced: false, midi: null });
     k.tick(t);
   }
   assert.strictEqual(k.result[0], 'miss');

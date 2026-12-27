@@ -594,13 +594,14 @@ function paintHw() {
   const sel = (label, key, items) => {
     const s = h('select.input', { 'aria-label': label });
     for (const [v, text] of items) s.append(h('option', { value: v, text, selected: String(p[key]) === String(v) ? true : null }));
-    s.onchange = () => setKeysPref(key, s.value);
+    s.onchange = () => (setKeysPref(key, s.value), key === 'level' && paintHw());
     return h('div.pn-row', null, h('label.pn-lab', { text: label }), s);
   };
   const names = h('input', { type: 'checkbox', checked: p.names !== false ? true : null });
   names.onchange = () => setKeysPref('names', names.checked);
   hwBox.replaceChildren(
-    sel('Level', 'level', Object.entries(KEYS_LEVELS).map(([id, l]) => [id, `${l.name}: ${l.hint}`])),
+    sel('Level', 'level', Object.entries(KEYS_LEVELS).map(([id, l]) => [id, l.name])),
+    h('p.pn-level-say', { text: (KEYS_LEVELS[p.level] || KEYS_LEVELS.medium).hint }),
     sel('Hands', 'hands', KEYS_HANDS),
     sel('Show', 'look', KEYS_LOOKS),
     sel('Colours', 'colours', Object.entries(KEYS_COLOURS).map(([id, c]) => [id, c.name])),

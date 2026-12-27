@@ -18,7 +18,6 @@ const { AudioService } = require('./services/audio');
 const { ClipSessions } = require('./services/clip-sessions');
 const { AudioFinder } = require('./services/audiofind');
 const { StemService, MODELS } = require('./services/stems');
-const { PianoCover } = require('./services/pianocover');
 const { DrumParts } = require('./services/drumparts');
 const { DrumCharts } = require('./services/drumcharts');
 const { SavedParts } = require('./services/savedparts');
@@ -63,7 +62,6 @@ const BLANK_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC
 const ROOT = path.join(__dirname, '..', '..');
 const RENDERER = path.join(__dirname, '..', 'renderer');
 const DRUMS_SCRIPT = path.join(ROOT, 'engine', 'stagehand_drums.py').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
-const P2P_SCRIPT = path.join(ROOT, 'engine', 'stagehand_pop2piano.py').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
 const ENGINE_SCRIPT = path.join(ROOT, 'engine', 'stagehand_stems.py').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
 const ICON = path.join(ROOT, 'build', IS_WIN ? 'icon.ico' : 'icon.png');
 const APP_ID = 'app.stagehand.desktop'; // how Windows knows the app on the taskbar
@@ -88,7 +86,6 @@ let finder;
 let stems;
 let drumParts;
 let drumCharts;
-let pianoCover;
 let savedParts; // finished piano parts, kept so each is written once
 let art;
 let companion = null; // 4.16: the Quest companion
@@ -148,7 +145,6 @@ function makeDirs() {
     audio: path.join(local, 'Cache', 'audio'),
     art: path.join(local, 'Cache', 'art'),
     stems: path.join(local, 'Stems'),
-    pianoCover: path.join(local, 'PianoCover'),
     pianoParts: path.join(local, 'PianoParts'),
     drumWork: path.join(local, 'Cache', 'drums'),
     tools: path.join(local, 'Tools'),
@@ -1138,15 +1134,10 @@ function registerIpc() {
   handle('engine:cancel', () => tools.cancelSetup());
   handle('engine:remove', () => tools.removeEngine());
 
-  // 4.51: Pop2Piano piano covers (an add-on, to compare with Stagehand's own piano parts)
-  handle('pianocover:status', () => pianoCover.status());
-  handle('pianocover:setup', () => pianoCover.setup((p) => send('pianocover:progress', { setup: true, ...p })));
-  handle('pianocover:remove', () => pianoCover.remove());
   // finished piano parts, kept (savedparts.js)
   handle('pianoparts:list', () => savedParts.list());
   handle('pianoparts:get', (songId, kind) => savedParts.get(String(songId), String(kind)));
   handle('pianoparts:put', (songId, kind, rev, value) => savedParts.put(String(songId), String(kind), rev, value));
-  handle('pianocover:make', (songId, beats, opts) => pianoCover.cover(songId, beats, opts || {}, (value) => send('pianocover:progress', { songId, value })));
   // a song's drum part, read off its drums stem (drumparts.js); kept with the piano parts
   // A chart a player made for it comes first (drumcharts.js, core/drumlay.js): ready in seconds, nothing split or read.
   // Only a song without one is read; a chart that fits only in places is then laid onto what was read (core/drumfit.js)
@@ -1417,7 +1408,6 @@ function registerIpc() {
     backups: await dirSize(D.backups),
     engine: await dirSize(D.engine),
     singer: (await tools.singerStatus()).size,
-    pianocover: await dirSize(D.pianoCover),
     pianoparts: await dirSize(D.pianoParts),
     parts: await dirSize(D.parts),
   }));
@@ -1500,7 +1490,6 @@ app.whenReady().then(async () => {
   stems = new StemService({ stemsDir: D.stems, audio, tools, settings, library, engineScript: ENGINE_SCRIPT, log });
   savedParts = new SavedParts({ dir: D.pianoParts, library, log });
   drumParts = new DrumParts({ tools, settings, dir: D.drumWork, script: DRUMS_SCRIPT, log });
-  pianoCover = new PianoCover({ tools, audio, library, dir: D.pianoCover, script: P2P_SCRIPT, log });
   await stems.startup();
   art = new ArtService({ cacheDir: D.art });
   tabs = new TabService({ log });
@@ -1677,6 +1666,12 @@ app.whenReady().then(async () => {
   library.watch();
   setTimeout(() => library.scan(), 800);
   setTimeout(() => importer.start().catch((e) => log(`Import watcher failed: ${e.message}`)), 1500);
+  // the old Pop2Piano add-on is gone: its download and covers are cleared away, if they're still there
+  setTimeout(() => {
+    const old = path.join(D.local, 'PianoCover');
+    if (!fs.existsSync(old)) return;
+    fsp.rm(old, { recursive: true, force: true }).then(() => log('Deleted the old Pop2Piano folder'), (e) => log(`Couldn’t delete the old Pop2Piano folder: ${e.message}`));
+  }, 20000);
 });
 
 let flushed = false;

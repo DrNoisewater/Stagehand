@@ -132,6 +132,12 @@ export function createGhost(box, { onPlay, onReady = () => {} } = {}) {
   let stale = true; // something changed since the last picture
   const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   const G = { ok: false, frames: 0, ms: 0 };
+  // the card's plain moving bar stays until there's something to see here: hands with notes to play, or what went wrong
+  let seen = false;
+  const look = () => {
+    const is = !!scene && (J.score.length > 0 || J.state.stage === 'error');
+    if (is !== seen) onReady((seen = is));
+  };
 
   // whatever goes wrong with the picture, the part goes on being written
   function broken(e) {
@@ -171,7 +177,7 @@ export function createGhost(box, { onPlay, onReady = () => {} } = {}) {
         box.replaceChildren(cv);
         sync();
         G.ok = true;
-        onReady(true);
+        look();
         run();
       })
       .catch((e) => mine === opening && broken(e));
@@ -185,6 +191,7 @@ export function createGhost(box, { onPlay, onReady = () => {} } = {}) {
     scene.piano.stop(); // drawn by the loop below, with the reading place kept moving
     if (J.score.length) scene.accept({ jobId: J.job, sequence: ++J.seq, score: J.score });
     stale = true;
+    look();
   });
   const send = safe((state, score) => {
     Object.assign(J.state, state);
@@ -192,6 +199,7 @@ export function createGhost(box, { onPlay, onReady = () => {} } = {}) {
     if (!scene) return;
     scene.accept({ jobId: J.job, sequence: ++J.seq, state, ...(score ? { score } : {}) });
     stale = true;
+    look();
   });
 
   /** What the chart says where the hands are: the chord, the beat, the bar, how busy each part is. */
@@ -259,7 +267,8 @@ export function createGhost(box, { onPlay, onReady = () => {} } = {}) {
     if (scene) scene.close();
     if (canvas) canvas.remove();
     scene = canvas = null;
-    if (G.ok) (G.ok = false), onReady(false);
+    G.ok = false;
+    look();
   }
 
   return Object.defineProperties(G, Object.getOwnPropertyDescriptors({
@@ -279,6 +288,7 @@ export function createGhost(box, { onPlay, onReady = () => {} } = {}) {
       J = fresh(job, state);
       last = told = -Infinity;
       sync();
+      look();
     },
     tell(job, state) {
       if (job && job === J.job) send(state);
@@ -346,6 +356,7 @@ export function createGhost(box, { onPlay, onReady = () => {} } = {}) {
     leave() {
       if (J.job && J.score.length && J.state.followScore) spot = { song: songOf(J.job), at: J.cursor };
       J = fresh(null);
+      look();
     },
   }));
 }

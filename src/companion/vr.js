@@ -28,6 +28,7 @@ import { JOINTS as JOINT_NAMES, INDEX_TIP, THUMB_TIP, MIDDLE_TIP, palmToward, pi
 import { createHandsView, controllerShape } from './hands.js';
 import { createGuitarOutline } from './guitar.js';
 import { createLyricPane } from './lyricpane.js';
+import { createSingLane } from './singvr.js';
 import { outline } from './outline.js';
 
 const STRING = ['#ff4b55', '#ffcf3a', '#3da5ff', '#ff9a3c', '#45d07c', '#b67dff']; // the PC's string colours
@@ -659,6 +660,53 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   const lyricPane = createLyricPane(lyric);
   const wordsLate = (st) => (((st && st.lyricMs) || 0) / 1000) * ((st && st.speed) || 1); // the PC's Words timing slider
   let hasWords = false; // this song has words: the score sits higher
+  // singing: its lane stands where the words are, above them (singvr.js)
+  const singLane = createSingLane(THREE);
+  base.add(singLane.root);
+  let karaoke = false; // only the words and your voice: big, straight ahead
+  let laneUp = false; // the lane is up beside the highway: the score makes room
+  const cardP = new THREE.Vector3();
+  const singNow = { part: null, words: marks.words, voice: null, prep: null, now: 0, wall: 0, dt: 0 };
+  let onDrumCard = false; // the words and the lane stand over the drums' card
+  /** Words for a song that's on, with no piano or highway of notes to show them. */
+  function karaokeNow(ch, st) {
+    if (!ch || !st || !st.song || st.song.id !== ch.song || !ch.aside || ch.piano || ch.drums) return false;
+    if (st.prep && st.prep.what === 'piano') return false; // (a piano part being made isn't karaoke)
+    return !!(ch.sing || (ch.lyrics && ch.lyrics.length));
+  }
+  /** The lane (or the card while something's being made): where it is for what you're playing. */
+  function drawSing(ch, st, now, wall, dt, onPiano, drumming) {
+    const here = !!(ch && st && st.song && st.song.id === ch.song);
+    const prep = (st && st.song && st.prep) || null;
+    const off = waits || (drumming && drums.finding);
+    singNow.part = (here && ch.sing) || null;
+    singNow.voice = here ? st.sing : null;
+    singNow.prep = prep;
+    singNow.now = now;
+    singNow.wall = wall;
+    singNow.dt = dt;
+    const as = off ? null : singLane.update(singNow);
+    if (off) singLane.root.visible = false;
+    if (onDrumCard !== drumming) {
+      onDrumCard = drumming;
+      if (!drumming) (lyricMesh.scale.setScalar(1), base.add(singLane.root), place()); // (back beside the highway)
+    }
+    const up = !!as && !onPiano && !drumming && !karaoke;
+    if (up !== laneUp) (laneUp = up), place();
+    if (drumming) {
+      // over the drums' score card: the words, then the lane over them
+      base.worldToLocal(drums.cardAt(cardP));
+      const words = lyricMesh.visible;
+      lyricMesh.position.set(cardP.x, cardP.y + 0.27, cardP.z);
+      lyricMesh.rotation.set(0, 0, 0);
+      lyricMesh.scale.setScalar(0.65);
+      if (singLane.root.parent !== base) base.add(singLane.root);
+      singLane.root.position.set(cardP.x, cardP.y + (words ? 0.66 : 0.36), cardP.z);
+      singLane.root.rotation.set(0, 0, 0);
+      singLane.root.scale.setScalar(1.5);
+    } else if (onPiano) piano.over(singLane.root);
+    else if (singLane.root.parent !== base) base.add(singLane.root), place(); // (back from the piano)
+  }
   /** What the sign says before anything else: the computer is gone, or the count to the song. */
   function noteNow() {
     const count = goAt ? Math.max(1, Math.ceil((goAt - performance.now()) / 1000)) : 0;
@@ -672,7 +720,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const sec = sectionAt(ch, now);
     const tm = `${Math.floor(now / 60)}:${String(Math.floor(now % 60)).padStart(2, '0')}`;
     const note = noteNow();
-    const sig = `${st && st.song && st.song.id}|${acc}|${sc && sc.streak}|${sec}|${tm}|${!!ch}|${note}`;
+    const sung = karaoke && st ? st.sing : null; // (only singing: the score is your voice's)
+    const sig = `${st && st.song && st.song.id}|${acc}|${sc && sc.streak}|${sec}|${tm}|${!!ch}|${note}|${karaoke}|${sung && `${sung.acc}|${sung.lines}|${sung.of}`}`;
     if (sig === hudSig) return;
     hudSig = sig;
     const { g, c, t } = hud;
@@ -693,10 +742,10 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     g.textAlign = 'right';
     g.fillStyle = '#ffb547';
     g.font = '800 64px Archivo, system-ui, sans-serif';
-    g.fillText(acc, 990, 70);
+    g.fillText(karaoke ? (sung && sung.acc != null ? `${Math.round(sung.acc * 100)}%` : '') : acc, 990, 70);
     g.fillStyle = '#aae6ff';
     g.font = '700 30px Archivo, system-ui, sans-serif';
-    g.fillText(sc ? `${sc.streak} in a row` : ch ? 'no guitar heard' : 'notes coming from the PC…', 990, 140);
+    g.fillText(karaoke ? (sung && sung.of ? `${sung.lines}/${sung.of} good lines` : '') : sc ? `${sc.streak} in a row` : ch ? 'no guitar heard' : 'notes coming from the PC…', 990, 140);
     t.needsUpdate = true;
   }
 
@@ -1052,6 +1101,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       speed: st && st.speed,
       phase: st && st.phase,
       aside: !!(ch && ch.aside),
+      sing: ch && ch.canSing && ch.song === songId ? { on: !!ch.singOn, level: ch.sing && ch.sing.level, levels: ch.sing && ch.sing.levels, karaoke: !!(ch.sing && ch.sing.karaoke) } : null,
       piano: !!(ch && ch.piano),
       drums: ch && ch.drums ? { ...drums.info(), kit: !!(st && st.kit), opts: ch.drums.opts || {} } : null,
       opts: ch && ch.piano ? ch.piano.opts : null,
@@ -1078,7 +1128,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const c = menuCtx();
     const left = matchUntil ? Math.ceil((matchUntil - performance.now()) / 1000) : 0;
     const step = waits && waits.kind !== 'code' ? Math.floor(performance.now() / 220) : 0; // (the light on its way to the computer)
-    const sig = `${step}|${waits ? JSON.stringify(waits) : ''}|${mm.search}|${mm.q}|${mm.ftop}|${mm.digits}|${finder.version}|${finder.busy}|${!!quick}|${c.held && c.held.id}|${mm.tab}|${mm.sort}|${mm.top}|${mm.letters}|${mm.sheets}|${c.sheets}|${mm.placeWhat}|${hoverId}|${c.songId}|${c.title}|${c.playing}|${Math.floor(c.pos)}|${c.len}|${c.partId}|${c.parts.map((p) => p.id).join(',')}|${c.speed}|${c.phase}|${c.aside}|${JSON.stringify(c.drums)}|${JSON.stringify(prefs)}|${c.canPassthrough}|${passthrough}|${c.handsSeen}|${c.list.length}|${left}|${c.piano}|${c.leaving}|${c.sound}|${mm.card}|${mm.after}|${mm.been.length}|${JSON.stringify([c.opts, c.trim, c.room && { ...c.room, share: 0 }, c.locked, c.counting, c.missed, c.waiting, c.linkLost, mm.tab === 'place' && c.locked ? [Math.round(c.report.drift ?? -1), Math.round(c.report.fixed), c.delay && Math.round(c.delay.all)] : 0])}`;
+    const sig = `${step}|${waits ? JSON.stringify(waits) : ''}|${mm.search}|${mm.q}|${mm.ftop}|${mm.digits}|${finder.version}|${finder.busy}|${!!quick}|${c.held && c.held.id}|${mm.tab}|${mm.sort}|${mm.top}|${mm.letters}|${mm.sheets}|${c.sheets}|${mm.placeWhat}|${hoverId}|${c.songId}|${c.title}|${c.playing}|${Math.floor(c.pos)}|${c.len}|${c.partId}|${c.parts.map((p) => p.id).join(',')}|${c.speed}|${c.phase}|${c.aside}|${JSON.stringify([c.drums, c.sing])}|${JSON.stringify(prefs)}|${c.canPassthrough}|${passthrough}|${c.handsSeen}|${c.list.length}|${left}|${c.piano}|${c.leaving}|${c.sound}|${mm.card}|${mm.after}|${mm.been.length}|${JSON.stringify([c.opts, c.trim, c.room && { ...c.room, share: 0 }, c.locked, c.counting, c.missed, c.waiting, c.linkLost, mm.tab === 'place' && c.locked ? [Math.round(c.report.drift ?? -1), Math.round(c.report.fixed), c.delay && Math.round(c.delay.all)] : 0])}`;
     if (sig === menuSig) return;
     menuSig = sig;
     buttons = menuLayout(mm, c);
@@ -1353,6 +1403,12 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       const val = k === 'drd' ? v === 'on' : v;
       if (opts) opts[key] = val;
       send({ type: 'drum-set', k: key, v: val });
+    } else if (k === 'sing' || k === 'slv') {
+      // sing along, and how forgiving it is: the PC does it and sends the part again
+      const ch = getChart();
+      if (k === 'sing' && ch) ch.singOn = v === 'on'; // (lit straight away)
+      else if (ch && ch.sing) ch.sing.level = v;
+      send({ type: 'sing-set', k: k === 'sing' ? 'on' : 'level', v: k === 'sing' ? v === 'on' : v });
     } else if (k === 'air') st && st.kit ? drums.choose(v === 'on' ? 'air' : 'off') : drums.setAir(v === 'on', false);
     else if (k === 'kitMine') drums.choose('mine');
     else if (k === 'kitFind') {
@@ -1422,7 +1478,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   }
 
   // the old menu's names (4.16), kept so nothing that pressed them breaks
-  const PIANO_SET = { lvl: 'level', hnd: 'hands', arr: 'arranger', wait: 'wait', names: 'names' };
+  const PIANO_SET = { lvl: 'level', hnd: 'hands', wait: 'wait', names: 'names' };
   const OLD_IDS = { near: 'h:dist-', far: 'h:dist+', up: 'h:height+', down: 'h:height-', back: 'back10', fwd: 'fwd10' };
 
   /** Marks the two ends again, from the fit or the check: the song goes on after it if it was to. */
@@ -1463,12 +1519,20 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     hw.scale.setScalar(prefs.size);
     // the score: above the highway's far part, a little below straight ahead
     const far = highwayPoint(prefs, 3.6);
-    const up = hasWords ? 1.16 : 0.6;
-    hudMesh.position.set(0, far.y + up, far.z);
-    hudMesh.rotation.set(-Math.atan2(-(far.y + up), -far.z), 0, 0);
-    lyricMesh.position.set(0, far.y + 0.66, far.z);
-    lyricMesh.rotation.set(-Math.atan2(-(far.y + 0.66), -far.z), 0, 0);
-    hudMesh.scale.setScalar(1.6);
+    // (singing: the lane over the words, and the score over that; only singing: all of it straight ahead)
+    const low = hasWords ? 0.9 : 0.34; // the lane's foot, over the far end
+    const up = laneUp ? low + 0.84 : hasWords ? 1.16 : 0.6;
+    const stand = (mesh, y, z) => {
+      mesh.position.set(0, y, z);
+      mesh.rotation.set(-Math.atan2(-y, -z), 0, 0);
+    };
+    stand(hudMesh, karaoke ? 0.56 : far.y + up, karaoke ? -2.2 : far.z);
+    stand(lyricMesh, karaoke ? -0.5 : far.y + 0.66, karaoke ? -2.2 : far.z);
+    hudMesh.scale.setScalar(karaoke ? 1.3 : 1.6);
+    if (singLane.root.parent === base) {
+      stand(singLane.root, karaoke ? 0.02 : far.y + low + 0.31, karaoke ? -2.2 : far.z);
+      singLane.root.scale.setScalar(karaoke ? 2.3 : 2.1);
+    }
     pill.position.set(-0.36 * prefs.size - 0.16, prefs.height + 0.16, -prefs.dist + 0.05);
     // 4.62.1: looks just the same, but within reach of a bent arm: nearer and smaller by as much
     const near = Math.min(1, 0.5 / pill.position.length());
@@ -2184,7 +2248,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const find = FINDING[is.state];
     if (goAt) say.look = { title: String(Math.max(1, Math.ceil((goAt - wall) / 1000))), sub: 'hands on the keys', share: null };
     else if (is.state === 'mark') say.look = null; // (the card says it all)
-    else if (p.writing) say.look = { title: 'Creating your piano part', sub: 'the song starts by itself when it’s ready', share: 0 };
+    else if (p.writing && st && st.prep && st.prep.what === 'piano') say.look = null; // (the card over the board says how it's going)
+    else if (p.writing) say.look = { title: 'Creating your piano part', sub: 'the song starts by itself when it’s ready', share: null };
     else if (inVr && find && ['look', 'plug', 'hands', 'wait'].includes(is.state) && !(st && st.playing)) say.look = { title: find[0], sub: find[1], share: is.state === 'look' ? Math.round(is.share * 7) / 7 : null };
     else {
       const cs = p.chords || [];
@@ -2241,8 +2306,11 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     hw.visible = !onPiano && !drumming;
     piano.root.visible = onPiano;
     hudMesh.visible = !onPiano && !drumming; // (the piano and the drums have their own sign)
-    const sung = show && !!(ch.lyrics && ch.lyrics.length);
-    if (sung !== hasWords) (hasWords = sung), place();
+    const only = karaokeNow(ch, st);
+    if (only) hw.visible = false;
+    const here = !!(ch && st && st.song && st.song.id === ch.song);
+    const sung = (show || only || (!!drumming && here)) && !!(ch.lyrics && ch.lyrics.length);
+    if (sung !== hasWords || only !== karaoke) (hasWords = sung), (karaoke = only), place();
     lyricMesh.visible = sung && lyricPane.update(ch.lyrics, now - wordsLate(st));
     useDock(onPiano ? belt : pill);
     if (!onPiano) (beltPut = false), (moving = 0);
@@ -2448,8 +2516,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     sparks.instanceMatrix.needsUpdate = true;
     if (sparks.instanceColor) sparks.instanceColor.needsUpdate = true;
     // the guitar outline (full VR only: in passthrough you see your own guitar)
-    guitar.root.visible = !waits && !passthrough && prefs.guitar.on && !onPiano && !drumming;
-    realGuitar.visible = !passthrough && sessionMode === 'immersive-ar' && !onPiano && !drumming;
+    guitar.root.visible = !waits && !passthrough && prefs.guitar.on && !onPiano && !drumming && !karaoke;
+    realGuitar.visible = !passthrough && sessionMode === 'immersive-ar' && !onPiano && !drumming && !karaoke;
     if (guitar.root.visible) {
       let k = 0;
       for (const x of near) {
@@ -2518,6 +2586,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     }
     roomNow(onPiano ? ch.piano : null, dt, wall, xr);
     drawPiano(onPiano ? ch.piano : null, st, now, dt, wall, xr, ch && ch.lyrics);
+    drawSing(ch, st, now, wall, dt, onPiano, !!drumming);
     if (menuOpen && mm.search && !mm.card) finder.ask(mm.q, getSongs(), getSheets(), recent), finder.step(3);
     if (quick) quickNow(wall);
     if (session && wall - leftAt > 3000) noteLeft();
