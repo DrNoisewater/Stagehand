@@ -42,9 +42,9 @@
 #app .roadshow-sticker span { max-width:90px; font-size:11px; font-weight:900; line-height:1.2; letter-spacing:.04em; transform:rotate(-3deg); }
 #app .guitar-card { border-radius:2px; background:#26241f; border:1px solid #70644f; box-shadow:inset 0 0 0 2px #15130f; }
 #app .page { background:linear-gradient(#191714ee,#191714f5),url('../art/roadshow/flight-case.avif') center/950px; }
-#app :is(.card,.slot,.dis-card,.gr-card,.goal-card) { border-radius:2px; border-color:#554a3b; background-color:#26221d; box-shadow:3px 4px 0 #08070666,inset 0 0 0 1px #ffffff06; }
+#app :is(.card,.slot,.gr-card) { border-radius:2px; border-color:#554a3b; background-color:#26221d; box-shadow:3px 4px 0 #08070666,inset 0 0 0 1px #ffffff06; }
 #app .card { background-image:radial-gradient(circle at 6px 6px,#a4916f 0 1px,#14120f 1px 2px,transparent 3px),radial-gradient(circle at calc(100% - 6px) 6px,#a4916f 0 1px,#14120f 1px 2px,transparent 3px); }
-#app :is(.card-head h2,.card > h2,.tones-sec h3,.progress-head h1,.play-head h1,.gr-head h1,.discover h1) { text-transform:uppercase; font-weight:900; font-stretch:70%; letter-spacing:.02em; color:#f1dfbb; }
+#app :is(.card-head h2,.card > h2,.tones-sec h3,.play-head h1,.gr-head h1,.discover h1) { text-transform:uppercase; font-weight:900; font-stretch:70%; letter-spacing:.02em; color:#f1dfbb; }
 #app :is(.card-head h2,.card > h2) { font-size:15px; }
 #app :is(.btn,.gseg,.seg,.input,select,textarea,input[type='search'],input[type='text']) { border-radius:2px; }
 #app .btn { font-weight:750; }
@@ -94,7 +94,7 @@ body:not(.hw-showing.hw-showing) #overlays :is(.pb-pedal,.pb-choice) { backgroun
 body:not(.hw-showing.hw-showing) #overlays .pb-art { height:98px; }
 body:not(.hw-showing.hw-showing) #overlays .gs-steps { background:#201a13; border-color:#735d40; }
 body:not(.hw-showing.hw-showing) #overlays .gs { background:#28211a; }
-body:not(.hw-showing.hw-showing) :is(.menu,.context-menu,.toast) { background:#292219; color:#f1e1c4; border-color:#806b49; border-radius:2px; }
+body:not(.hw-showing.hw-showing) :is(.menu,.toast) { background:#292219; color:#f1e1c4; border-color:#806b49; border-radius:2px; }
 /* Jam's visualizer keeps its moving scene; its controls become stage hardware. */
 .jam .jam-top { background:linear-gradient(#211a12f5,#211a12cc); border-bottom:2px solid #9b7940; }
 .jam :is(.jam-chip,.jam-back) { border-radius:2px; background:#2d251a; border-color:#826b46; color:#efdcba; }

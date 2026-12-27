@@ -9,8 +9,8 @@ Look up the one you need here (search this file; don't read it whole). **Run one
 python3 -m pip install cryptography
 
 npm test                        # the whole suite: 10+ min (includes wacky-pedals.cjs, ~9 min). GitHub runs it on every pull request; don't run it here unasked
-node test/detect.test.mjs       # note detection on synthesised playing (~20 s); NOT in npm test: a few assertions can be flaky
-node test/chords.test.mjs       # chord scoring: wrong chords miss, messy right strums count (~40 s); NOT in npm test
+node test/detect.test.mjs       # note detection on synthesised playing (~30 s; also in npm test)
+node test/chords.test.mjs       # chord scoring: wrong chords miss, messy right strums count (~1 min; also in npm test)
 node --test test/instrument.test.mjs   # guitar-or-bass sensing (also in npm test)
 node --no-warnings test/autotune.test.mjs   # auto-tune and voice changer on a made-up voice (also in npm test)
 

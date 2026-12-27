@@ -1,8 +1,7 @@
 /**
  * 4.5.x: runs every amp, pedal and rack in gear2014.json through the real C engine
  * (native/build/gear_cover_test) and reports: does the piece change the sound, and does
- * each of its knobs (min vs max)? Writes src/renderer/data/gear-live.json, which the Gear
- * Showroom and Create a Tone use so a knob that does nothing is never shown as turnable.
+ * each of its knobs (min vs max)? --write keeps the numbers in native/build/gear-live.json.
  *   node test/gear-coverage.js [--write]
  */
 const { execFileSync } = require('child_process');
@@ -77,5 +76,5 @@ for (const [k, v] of Object.entries(result)) {
   const dead = Object.entries(v.knobs).filter(([, d]) => d <= -40).map(([n]) => n);
   if (dead.length) console.log(`  ${k}: no effect from ${dead.join(', ')}`);
 }
-if (process.argv.includes('--write') && !only.length) fs.writeFileSync(path.join(ROOT, 'src/renderer/data/gear-live.json'), JSON.stringify(result));
+if (process.argv.includes('--write') && !only.length) fs.writeFileSync(path.join(ROOT, 'native/build/gear-live.json'), JSON.stringify(result));
 if (process.argv.includes('--strict') && (deadKnobs > 0 || micBad > 0)) process.exit(1);

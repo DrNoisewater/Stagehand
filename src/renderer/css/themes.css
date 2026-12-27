@@ -15,7 +15,7 @@ html[data-look='opera'][data-skin='mahogany'] #app :is(.page,.library,.discover,
 html[data-look='opera'][data-skin='mahogany'] #app :is(.titlebar,.nowbar) { background:linear-gradient(180deg,#2f2016,#281b12); box-shadow:0 1px 0 #d9a44166,0 6px 14px #0006; }
 html[data-look='opera'][data-skin='mahogany'] #app .sidebar { background:linear-gradient(180deg,#2f2016,#261910); box-shadow:inset -2px 0 0 #d9a44155; }
 html[data-look='opera'][data-skin='mahogany'] #app :is(.lib-head,.tones-head,.table-head,.tones-cols,.inspector) { background:#3d291d; border-color:#6e4d37; }
-html[data-look='opera'][data-skin='mahogany'] #app :is(.card,.dis-card,.gr-card,.goal-card,.slot,.block) { background:linear-gradient(180deg,#523727,#46301f); border:1px solid #7a5640; box-shadow:0 3px 0 #0005; }
+html[data-look='opera'][data-skin='mahogany'] #app :is(.card,.gr-card,.slot,.block) { background:linear-gradient(180deg,#523727,#46301f); border:1px solid #7a5640; box-shadow:0 3px 0 #0005; }
 html[data-look='opera'][data-skin='mahogany'] #app .nav-section { color:#f3e2bd; background:var(--rr-cloth),linear-gradient(180deg,#5a3e2b,#4a3222); }
 html[data-look='opera'][data-skin='mahogany'] #app .nav-section svg { color:#e0bf7d; }
 html[data-look='opera'][data-skin='mahogany'] #app .nav-section[aria-current='page'] { background:var(--rr-grain),linear-gradient(180deg,#f6e4b5,#e2c98d); color:#2a1a0e; }
@@ -44,7 +44,7 @@ html[data-look='opera'][data-skin='bluenote'] #app :is(.titlebar,.nowbar) { back
 html[data-look='opera'][data-skin='bluenote'] #app .nowbar { box-shadow:0 -2px 0 #f59a2c; }
 html[data-look='opera'][data-skin='bluenote'] #app .sidebar { background:#1b293a; box-shadow:inset -2px 0 0 #f59a2c; }
 html[data-look='opera'][data-skin='bluenote'] #app :is(.lib-head,.tones-head,.table-head,.tones-cols,.inspector,.tones-list) { background:#22334a; border-color:#4b6684; }
-html[data-look='opera'][data-skin='bluenote'] #app :is(.card,.dis-card,.gr-card,.goal-card,.slot,.block,.tk-card,.ts-key,.ts-what) { background:#2f4560; background-image:none; border:1px solid #4b6684; box-shadow:0 3px 0 #0004; border-radius:4px; }
+html[data-look='opera'][data-skin='bluenote'] #app :is(.card,.gr-card,.slot,.block,.tk-card,.ts-key,.ts-what) { background:#2f4560; background-image:none; border:1px solid #4b6684; box-shadow:0 3px 0 #0004; border-radius:4px; }
 html[data-look='opera'][data-skin='bluenote'] #app .tk-keys { background:#4b6684; }
 html[data-look='opera'][data-skin='bluenote'] #app :is(.gseg,.seg,.input,select,input[type='text'],.search) { background:#1b293a; border-color:#4b6684; box-shadow:none; }
 html[data-look='opera'][data-skin='bluenote'] #app .nav-section { clip-path:none; border-radius:0; color:#f6f0e3; background:transparent; box-shadow:inset 0 -1px 0 #ffffff1a; font-size:16px; font-stretch:62%; letter-spacing:.02em; }
@@ -74,7 +74,7 @@ html[data-look='opera'][data-skin='recordshop'] #app .titlebar { background:#2a1
 html[data-look='opera'][data-skin='recordshop'] #app .nowbar { background:#2a190d; box-shadow:0 -3px 0 #e9b437,0 -6px 0 #e8742a,0 -9px 0 #b8432a; }
 html[data-look='opera'][data-skin='recordshop'] #app .sidebar { background:linear-gradient(90deg,transparent calc(100% - 15px),#b8432a calc(100% - 15px) calc(100% - 10px),#e8742a calc(100% - 10px) calc(100% - 5px),#e9b437 calc(100% - 5px)),#2a190d; box-shadow:none; }
 html[data-look='opera'][data-skin='recordshop'] #app :is(.lib-head,.tones-head,.table-head,.tones-cols,.inspector,.tones-list) { background:#3a2314; border-color:#6a4630; box-shadow:none; }
-html[data-look='opera'][data-skin='recordshop'] #app :is(.card,.dis-card,.gr-card,.goal-card,.slot,.block,.tk-card,.ts-key,.ts-what,.knob-well) { background:#4a2d1c; background-image:none; border:1px solid #6a4630; box-shadow:0 3px 0 #0005; border-radius:12px; }
+html[data-look='opera'][data-skin='recordshop'] #app :is(.card,.gr-card,.slot,.block,.tk-card,.ts-key,.ts-what,.knob-well) { background:#4a2d1c; background-image:none; border:1px solid #6a4630; box-shadow:0 3px 0 #0005; border-radius:12px; }
 html[data-look='opera'][data-skin='recordshop'] #app .tk-keys { background:#6a4630; border-radius:12px; overflow:hidden; }
 html[data-look='opera'][data-skin='recordshop'] #app :is(.gseg,.seg,.input,select,input[type='text'],.search) { background:#2a190d; border-color:#6a4630; box-shadow:none; }
 html[data-look='opera'][data-skin='recordshop'] #app :is(.btn,.gseg,.seg,.search) { border-radius:999px; }
@@ -94,7 +94,7 @@ html[data-look='opera'][data-skin='recordshop'] #app .row .go { color:#e9d3ab; }
 html[data-look='opera'][data-skin='recordshop'] #app .identity-banner { background:radial-gradient(120% 150% at 88% 130%,#e9b437 0 20%,#e8742a 20% 31%,#b8432a 31% 42%,transparent 42%),linear-gradient(180deg,#4a2d1c,#36210f); box-shadow:inset 0 -3px 0 #e9b437; }
 
 /* mahogany: Discover, Progress and Backstage use their own colour names; point them at this theme (4.29 pass 2) */
-html[data-look='opera'][data-skin='mahogany'] #app { --sc-ink:#fbf1dc; --sc-ink-2:#ead9b8; --sc-ink-3:#c7ad85; --sc-gold:#f0c46a; --sc-gold-hi:#f0c46a; --sc-case:#3d291d; --sc-deck:#4a3122; --sc-plate:#4a3122; --sc-line:#6e4d37; --sc-line-2:#6e4d37; }
+html[data-look='opera'][data-skin='mahogany'] #app { --sc-ink:#fbf1dc; --sc-ink-2:#ead9b8; --sc-ink-3:#c7ad85; --sc-gold:#f0c46a; --sc-gold-hi:#f0c46a; --sc-line:#6e4d37; --sc-line-2:#6e4d37; }
 html[data-look='opera'][data-skin='mahogany'] #app #discover { --dv-band:#3d291d; --dv-band-line:#6e4d37; --dv-band-ink:#fbf1dc; --dv-th:#3d291d; --dv-th-ink:#ead9b8; --dv-th-line:#6e4d37; --dv-rule:#ffffff12; --dv-panel:#4a3122; --dv-panel-line:#6e4d37; --dv-hover:#ffffff0a; --dv-pick:#f0c46a22; --dv-pick-line:#f0c46a; }
 html[data-look='opera'][data-skin='mahogany'] #app #discover :is(.card,.artist-card,.choice,.want-now,.dv-summary) { background:#4a3122; background-image:none; border-color:#6e4d37; }
 html[data-look='opera'][data-skin='mahogany'] #app #discover :is(.dv-table,.album,.imp-list).card { background:none; }
@@ -102,7 +102,7 @@ html[data-look='opera'][data-skin='mahogany'] #app #discover :is(.dv-head,.dv-ar
 html[data-look='opera'][data-skin='mahogany'] #page-progress .pg-head { background:linear-gradient(180deg,#3d291d 75%,transparent); }
 html[data-look='opera'][data-skin='mahogany'] #app .gr-count { background:#ffffff1f; color:#fbf1dc; }
 /* bluenote: Discover, Progress and Backstage use their own colour names; point them at this theme (4.29 pass 2) */
-html[data-look='opera'][data-skin='bluenote'] #app { --sc-ink:#f6f0e3; --sc-ink-2:#d5dbe3; --sc-ink-3:#a3b0c0; --sc-gold:#f59a2c; --sc-gold-hi:#f59a2c; --sc-case:#22334a; --sc-deck:#2f4560; --sc-plate:#2f4560; --sc-line:#4b6684; --sc-line-2:#4b6684; }
+html[data-look='opera'][data-skin='bluenote'] #app { --sc-ink:#f6f0e3; --sc-ink-2:#d5dbe3; --sc-ink-3:#a3b0c0; --sc-gold:#f59a2c; --sc-gold-hi:#f59a2c; --sc-line:#4b6684; --sc-line-2:#4b6684; }
 html[data-look='opera'][data-skin='bluenote'] #app #discover { --dv-band:#22334a; --dv-band-line:#4b6684; --dv-band-ink:#f6f0e3; --dv-th:#22334a; --dv-th-ink:#d5dbe3; --dv-th-line:#4b6684; --dv-rule:#ffffff12; --dv-panel:#2f4560; --dv-panel-line:#4b6684; --dv-hover:#ffffff0a; --dv-pick:#f59a2c22; --dv-pick-line:#f59a2c; }
 html[data-look='opera'][data-skin='bluenote'] #app #discover :is(.card,.artist-card,.choice,.want-now,.dv-summary) { background:#2f4560; background-image:none; border-color:#4b6684; }
 html[data-look='opera'][data-skin='bluenote'] #app #discover :is(.dv-table,.album,.imp-list).card { background:none; }
@@ -110,7 +110,7 @@ html[data-look='opera'][data-skin='bluenote'] #app #discover :is(.dv-head,.dv-ar
 html[data-look='opera'][data-skin='bluenote'] #page-progress .pg-head { background:linear-gradient(180deg,#26384d 75%,transparent); }
 html[data-look='opera'][data-skin='bluenote'] #app .gr-count { background:#ffffff1f; color:#f6f0e3; }
 /* recordshop: Discover, Progress and Backstage use their own colour names; point them at this theme (4.29 pass 2) */
-html[data-look='opera'][data-skin='recordshop'] #app { --sc-ink:#fbefd6; --sc-ink-2:#e9d3ab; --sc-ink-3:#c9a878; --sc-gold:#e9b437; --sc-gold-hi:#e9b437; --sc-case:#3a2314; --sc-deck:#4a2d1c; --sc-plate:#4a2d1c; --sc-line:#6a4630; --sc-line-2:#6a4630; }
+html[data-look='opera'][data-skin='recordshop'] #app { --sc-ink:#fbefd6; --sc-ink-2:#e9d3ab; --sc-ink-3:#c9a878; --sc-gold:#e9b437; --sc-gold-hi:#e9b437; --sc-line:#6a4630; --sc-line-2:#6a4630; }
 html[data-look='opera'][data-skin='recordshop'] #app #discover { --dv-band:#3a2314; --dv-band-line:#6a4630; --dv-band-ink:#fbefd6; --dv-th:#3a2314; --dv-th-ink:#e9d3ab; --dv-th-line:#6a4630; --dv-rule:#ffffff12; --dv-panel:#4a2d1c; --dv-panel-line:#6a4630; --dv-hover:#ffffff0a; --dv-pick:#e9b43722; --dv-pick-line:#e9b437; }
 html[data-look='opera'][data-skin='recordshop'] #app #discover :is(.card,.artist-card,.choice,.want-now,.dv-summary) { background:#4a2d1c; background-image:none; border-color:#6a4630; }
 html[data-look='opera'][data-skin='recordshop'] #app #discover :is(.dv-table,.album,.imp-list).card { background:none; }

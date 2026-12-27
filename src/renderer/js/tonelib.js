@@ -237,18 +237,6 @@ export function freeSlot() {
 /** Names songs give their tones that say nothing. */
 export const PLAIN_SONG_TONE = /^(default|base|clean|tone|guitar|bass|lead|rhythm)$/i;
 
-/** Saves a copy of a song's tone (the song keeps its own). */
-export async function saveSongTone(songTone, { song, slot = null } = {}) {
-  const generic = PLAIN_SONG_TONE.test(String(songTone.name || '').trim());
-  return saveNewTone({
-    name: song && generic ? `${song.title} · ${songTone.name}` : songTone.name,
-    kind: songTone.kind,
-    gear: songTone.gear,
-    slot,
-    from: { songId: song ? song.id : songTone.songId || null, toneKey: songTone.key, song: song ? `${song.title}${song.artist ? ` (${song.artist})` : ''}` : songTone.songLabel || null },
-  });
-}
-
 /** Every tone in every song: [{ songId, title, artist, tones }], read once and cached. */
 /** Reading your songs' tones: { done, total } while it runs (first time, or new songs), else null. */
 export const toneReading = { p: null };

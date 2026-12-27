@@ -245,7 +245,6 @@ function renderMix(box) {
   box.append(head);
   if (!loaded.length) {
     const busy = st.state === 'running' || st.state === 'queued';
-    const pct = Math.round((st.progress || 0) * 100);
     const note = h('div.np-callout');
     if (busy) {
       note.dataset.split = st.state;

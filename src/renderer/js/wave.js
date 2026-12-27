@@ -36,11 +36,6 @@ export class WaveLane {
     this.h = 0;
   }
 
-  setPalette(p) {
-    this.palette = p;
-    this.tint = null;
-  }
-
   setPeaks(peaks, duration) {
     this.peaks = peaks;
     this.duration = duration;
@@ -205,7 +200,6 @@ export class WaveLane {
         }
       }
     }
-    this.lastPx = px;
     return reveal < 1;
   }
 }

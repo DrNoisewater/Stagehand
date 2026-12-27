@@ -224,7 +224,7 @@ function buildPanel(items, level) {
   const menu = h('div.menu', { role: 'menu', tabindex: '-1' });
   const rows = [];
   const paint = () => {
-    for (const { it, b, hint, label } of rows) {
+    for (const { it, hint, label } of rows) {
       const l = val(it.label);
       const sub = it.sub ? val(it.sub) : '';
       if (label.textContent !== l + sub) label.innerHTML = `${esc(l)}${sub ? `<small class="menu-sub">${esc(sub)}</small>` : ''}`;
@@ -576,6 +576,10 @@ export function morph(live, fresh) {
       const src = y.getAttribute('src');
       for (const { name, value } of [...y.attributes]) if (name !== 'src' && x.getAttribute(name) !== value) x.setAttribute(name, value);
       x.__want = src;
+      if (!src) {
+        x.removeAttribute('src'); // (no picture here: it asked for a file called “null”)
+        continue;
+      }
       const pre = new Image();
       pre.src = src;
       (pre.decode ? pre.decode() : Promise.resolve()).catch(() => {}).then(() => {

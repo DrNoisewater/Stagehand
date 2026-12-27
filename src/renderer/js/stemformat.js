@@ -11,7 +11,6 @@ import { encodeFlac, encodeOpus, opusSupported, decodeTo, FORMATS, wavChannels }
 import * as stage from './stage.js';
 
 const fmtById = (id) => FORMATS.find((f) => f.id === id) || FORMATS[0];
-const STEM_LABEL = { guitar: 'Guitar', bass: 'Bass', drums: 'Drums', vocals: 'Vocals', piano: 'Keys', other: 'Other' };
 
 /** One stem's audio, whatever it's stored as: Int16 left/right at its rate. */
 export async function readStem(url, rate, frames) {

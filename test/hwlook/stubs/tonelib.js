@@ -9,6 +9,6 @@ export const TYPE_NAMES = { pre: 'Pedal', post: 'Pedal', amp: 'Amp', cab: 'Cabin
 export const activeSlot = () => -1; export const assignSlot = () => {}; export const byId = () => null; export const bySlot = () => null;
 export const chainText = () => ''; export const freeSlot = () => 0; export const gelOf = () => '#33c8e0'; export const kindLabel = () => '';
 export const knobsOf = () => ({}); export const loadTones = async () => []; export const nowPlayingTone = () => null; export const orderedGear = () => [];
-export const readingBar = () => ''; export const removeTone = () => {}; export const saveSongTone = () => {}; export const saveTone = () => {};
+export const readingBar = () => ''; export const removeTone = () => {}; export const saveTone = () => {};
 export const shortGearName = (x) => String(x || ''); export const songToneLibrary = async () => []; export const useSlot = () => {};
 export const momentsOf = () => [];

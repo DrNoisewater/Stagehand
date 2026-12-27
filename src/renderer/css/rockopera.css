@@ -8,14 +8,13 @@
 @font-face { font-family:'Typewriter Stagehand'; src:url('../fonts/LiberationMono-Bold.ttf') format('truetype'); font-weight:700; font-display:swap; }
 
 html[data-look='opera'] {
-  --rr-black:#0d0c0b; --rr-tolex:#151311; --rr-card:#1a1714; --rr-line:#2f2a25;
+  --rr-black:#0d0c0b; --rr-card:#1a1714; --rr-line:#2f2a25;
   --rr-bone:#e6dfcf; --rr-bone-2:#bdb3a1; --rr-bone-3:#8f8676;
   --rr-brass:#a88d57; --rr-brass-dim:#a88d5744;
   --rr-pilot:#d23a2c; --rr-pilot-glow:#ff4a2e66;
-  --rr-cream:#e3d8bf; --rr-masking:#d9cba5; --rr-gaffer:#2a2a29;
+  --rr-cream:#e3d8bf; --rr-gaffer:#2a2a29;
   --rr-mono:'Typewriter Stagehand', 'Liberation Mono', 'Courier New', monospace;
   --rr-grain:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
-  --rr-specks:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='260' height='260'><filter id='s'><feTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='2' seed='4'/><feColorMatrix values='0 0 0 0 .12  0 0 0 0 .09  0 0 0 0 .06  0 0 0 -7 3.3'/></filter><rect width='100%' height='100%' filter='url(%23s)'/></svg>");
   --rr-stains:radial-gradient(18% 22% at 82% 70%,#00000038,transparent 70%),radial-gradient(14% 18% at 12% 85%,#3a2a1a2a,transparent 70%),radial-gradient(22% 16% at 55% 10%,#00000030,transparent 70%);
   --rr-wall:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='184' height='92'><rect width='184' height='92' fill='%2318161a'/><g fill='%23221f22'><rect x='2' y='2' width='88' height='42' rx='2'/><rect x='94' y='2' width='88' height='42' rx='2' fill='%231f1c1f'/><rect x='-44' y='48' width='88' height='42' rx='2' fill='%23201d20'/><rect x='48' y='48' width='88' height='42' rx='2'/><rect x='140' y='48' width='88' height='42' rx='2' fill='%23201d20'/></g></svg>");
   --rr-paper-grain:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .2  0 0 0 0 .16  0 0 0 0 .1  0 0 0 .22 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
@@ -235,7 +234,7 @@ html[data-look='opera'] #app :is(.page,.library,.discover) {
   background:radial-gradient(60% 40% at 20% 0%,#ffd9a00c,transparent 70%),var(--rr-stains),var(--rr-grain),linear-gradient(180deg,#121110,#0c0b0a);
 }
 /* cards: worn tolex, faded piping, scuffed corner protectors */
-html[data-look='opera'] #app :is(.card,.dis-card,.gr-card,.goal-card) {
+html[data-look='opera'] #app :is(.card,.gr-card) {
   border-radius:3px; border:1px solid #2c2722; background-color:var(--rr-card);
   background-image:
     radial-gradient(circle at 0 0,#8c877e 0 2.5px,#3a3734 3px 8px,transparent 8.5px),
@@ -249,7 +248,7 @@ html[data-look='opera'] #app :is(.card-head h2,.card > h2,.tones-sec h3) {
   font-size:14px; font-weight:800; font-stretch:78%; font-style:normal; text-transform:uppercase; letter-spacing:.1em;
   color:var(--rr-bone); background:none; -webkit-text-stroke:0; filter:none;
 }
-html[data-look='opera'] #app :is(.page-title,.progress-head h1,.play-head h1,.gr-head h1,.tones-titlebar h1,.lib-head h1,.dv-title h1,.discover h1) {
+html[data-look='opera'] #app :is(.page-title,.play-head h1,.gr-head h1,.tones-titlebar h1,.lib-head h1,.dv-title h1,.discover h1) {
   font-weight:900; font-stretch:64%; font-style:normal; text-transform:uppercase; letter-spacing:.005em;
   color:var(--rr-bone); background:none; -webkit-text-stroke:0; filter:none; text-shadow:0 2px 0 #000;
 }

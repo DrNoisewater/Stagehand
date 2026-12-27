@@ -63,7 +63,6 @@ export class Analyzer {
   constructor(sr) {
     this.sr = sr;
     this.prevMag = null;
-    this.fluxHist = [];
   }
 
   frame(buf) {

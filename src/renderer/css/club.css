@@ -5,20 +5,20 @@
 
 /* the room */
 html[data-look='opera'][data-skin='club'] {
-  --rr-black:#1a1414; --rr-tolex:#211a19; --rr-card:#2a2120; --rr-line:#3f3230;
+  --rr-black:#1a1414; --rr-card:#2a2120; --rr-line:#3f3230;
   --house:#1a1414; --deck:#211a19; --deck-2:#2a2120; --riser:#3f3230; --riser-2:#47393a;
   --card:#2a2120; --card-line:#3f3230; --well:#161111; --rule:#3f3230; --rule-soft:#2a2120;
 }
 
 /* each part of the app has its own neon colour */
-html[data-skin='club'] #app { --sec:#ffb547; --sec-2:#ffd497; }
-html[data-skin='club'] #app[data-mood='songs'] { --sec:#ffb547; --sec-2:#ffd497; }
-html[data-skin='club'] #app[data-mood='play'] { --sec:#ff5a36; --sec-2:#ffa184; }
-html[data-skin='club'] #app[data-mood='tones'] { --sec:#9a7bff; --sec-2:#c9b9ff; }
-html[data-skin='club'] #app[data-mood='gear'] { --sec:#ff8a1f; --sec-2:#ffc285; }
-html[data-skin='club'] #app[data-mood='progress'] { --sec:#7fe05a; --sec-2:#c4f5a8; }
-html[data-skin='club'] #app[data-mood='discover'] { --sec:#2fd3ee; --sec-2:#a6eefb; }
-html[data-skin='club'] #app[data-mood='greenroom'], html[data-skin='club'] #app[data-mood='karaoke'] { --sec:#ff3d8b; --sec-2:#ff9cc4; }
+html[data-skin='club'] #app { --sec:#ffb547; }
+html[data-skin='club'] #app[data-mood='songs'] { --sec:#ffb547; }
+html[data-skin='club'] #app[data-mood='play'] { --sec:#ff5a36; }
+html[data-skin='club'] #app[data-mood='tones'] { --sec:#9a7bff; }
+html[data-skin='club'] #app[data-mood='gear'] { --sec:#ff8a1f; }
+html[data-skin='club'] #app[data-mood='progress'] { --sec:#7fe05a; }
+html[data-skin='club'] #app[data-mood='discover'] { --sec:#2fd3ee; }
+html[data-skin='club'] #app[data-mood='greenroom'], html[data-skin='club'] #app[data-mood='karaoke'] { --sec:#ff3d8b; }
 html[data-skin='club'] #app .nav-section { --lamp:#e8e3d6; }
 html[data-skin='club'] #app .nav-section[data-page='songs'] { --lamp:#ffb547; }
 html[data-skin='club'] #app .nav-section[data-page='play'] { --lamp:#ff5a36; }
@@ -64,7 +64,7 @@ html[data-look='opera'][data-skin='club'] #app :is(.page,.library,.discover) {
     radial-gradient(50% 50% at 100% 100%,#ff5a3612,transparent 70%),linear-gradient(180deg,#231b1a,#1a1413);
 }
 html[data-look='opera'][data-skin='club'] #app .identity-banner { box-shadow:inset 0 -2px 0 var(--sec),0 2px 18px color-mix(in srgb,var(--sec) 50%,transparent); }
-html[data-look='opera'][data-skin='club'] #app :is(.card,.dis-card,.gr-card,.goal-card) { background-color:#2a2120; border-color:#3f3230; border-radius:10px; }
+html[data-look='opera'][data-skin='club'] #app :is(.card,.gr-card) { background-color:#2a2120; border-color:#3f3230; border-radius:10px; }
 
 /* the main button on a page: lit in that part's colour */
 html[data-look='opera'][data-skin='club'] #app :is(.btn.primary,.btn.glow-primary,.jam-open.glow-primary) {

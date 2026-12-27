@@ -18,7 +18,6 @@ const KINDS = [
   { q: 'dim', iv: [0, 3, 6], extra: 0.28 },
 ];
 const MAJOR = [0, 2, 4, 5, 7, 9, 11];
-const MINOR = [0, 2, 3, 5, 7, 8, 10];
 
 const LETTER = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 function readName(name) {

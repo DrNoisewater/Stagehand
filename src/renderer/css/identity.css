@@ -134,7 +134,6 @@ html[data-decoration='reduced'] .identity-art-wrap { display:none; }
 #page-progress { background:#171b1c; }
 .prog-head h1 { font-size:22px; }
 
-.pt-value { font-weight:850; font-stretch:82%; }
 
 .lvup-card { border-radius:10px; box-shadow:0 8px 40px #0008; }
 .hw-card { background:#181d20f5; border-color:#5a686c; border-radius:10px; }
@@ -156,7 +155,6 @@ html[data-decoration='reduced'] .identity-art-wrap { display:none; }
 .hw-mix, .np-pane { background:#191f23ed; border-color:#455158; }
 .hw-bottom { border-top:1px solid #ffffff12; }
 .hw-title { font-weight:800; }
-.np-side { background:#171d21; border-color:#414b51; }
 /* Shared dialogs, onboarding, loading and error states. */
 .modal-backdrop { background:#080b0dcc; backdrop-filter:blur(5px); }
 .modal { background:#1c2226; border:1px solid #59676d; border-radius:10px; box-shadow:0 20px 70px #0009; max-width:calc(100vw - 32px); }

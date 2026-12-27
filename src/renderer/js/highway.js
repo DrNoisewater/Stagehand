@@ -23,7 +23,7 @@ import { createFluidDriver } from './reactive-bg.js';
 import { createFeatures } from './music-features.js';
 import { createVisuals } from './visuals.js';
 import { createPerformanceTools } from './performance-tools.js';
-import { VENUES, VENUE_ALIAS, createVenue, createFire } from './venues.js';
+import { VENUES, VENUE_ALIAS, createFire } from './venues.js';
 import './captures.js';
 import './realamps.js';
 import { Analyzer, OnsetTracker, Judge, targetsFromTab, tuneShift, instrumentShift } from './detect.js';
@@ -52,7 +52,7 @@ import { KEYS_LEVELS } from './piano-arrange.js';
 import { LEVELS as DRUM_LEVELS } from './drumlevels.js';
 import { createMixer } from './mixer.js';
 import { pianoSound } from './pianosound.js';
-import { state, on, splitFirst, setPage } from './store.js';
+import { state, on, splitFirst } from './store.js';
 import { createClassicHighway } from './highway-classic.js';
 import { trainingChart, trainingTimes, trainingAudio, TRAINING_SONG } from './training-song.js';
 import { lessonChart, lessonAudio, LEVELS, saveResult, stars, PASS, UNITS, lessonById, skillOf } from './lessons.js';
@@ -64,14 +64,12 @@ import { createSing, singerTrack, readerPace } from './singlane.js';
 import { createKeys } from './keys.js';
 import { createDrums, drumSound } from './drumplay.js';
 import { ZF as DRUM_ZF } from './drumroad.js';
-import { want, picked, setPick, playingAs, pickOf, instrumentOf, canPlay, INSTRUMENTS } from './pick.js';
+import { want, setPick, playingAs, pickOf, instrumentOf, canPlay, INSTRUMENTS } from './pick.js';
 import { marksBody } from './showing.js';
 import { loadPianoParts } from './piano-solo.js';
 
 const STRING = ['#ff4b55', '#ffcf3a', '#3da5ff', '#ff9a3c', '#45d07c', '#b67dff'];
 const STRING_DARK = ['#7a1d27', '#7a5e12', '#164e80', '#7a4515', '#1c6a3c', '#55307f'];
-const NAMES6 = ['E', 'A', 'D', 'G', 'B', 'e'];
-const NAMES4 = ['E', 'A', 'D', 'G'];
 const FONT = "'Archivo', 'Segoe UI', sans-serif";
 
 function load() {
@@ -831,7 +829,6 @@ export function createHighway(stage) {
     }
     const part = H.tab.type === 'combo' ? 'lead' : H.tab.type;
     const prev = H.prevBest && H.prevBest[part] !== undefined ? H.prevBest[part] : null;
-    const pct = Math.round(b.acc * 100);
     const isBest = prev === null ? b.notes >= 20 : b.acc > prev + 0.005;
     card.innerHTML = '';
     const x = h('button.hw-card-x', { type: 'button', title: 'Close', 'aria-label': 'Close', html: icon('x') });
@@ -1393,11 +1390,6 @@ export function createHighway(stage) {
   }
 
   // ------------------------------------------------------------- tones --
-  function followsSong() {
-    const st = H.tab && H.tab.songTones;
-    if (!st || !H.song) return false;
-    return !!rig.autoSong;
-  }
   function songToneAt(t) {
     const st = H.tab && H.tab.songTones;
     if (!st) return null;
@@ -2341,7 +2333,6 @@ export function createHighway(stage) {
   const level = (s) => (prefs.lowTop ? G.n - 1 - s : s);
   const nY = (L) => G.hl + L * G.gy;
   const strH = (s) => nY(level(s));
-  const strZ = () => 0;
   const zOf = (time) => approachDepth(time, G.t, prefs.flow ?? 1);
   const anX0 = (an) => XF(an.fret - 1);
   const anX1 = (an) => XF(an.fret - 1 + (an.width || 4));
@@ -2532,11 +2523,6 @@ export function createHighway(stage) {
   const PX = (x, y, z) => R3.project(x, y, z)[0];
   const PY = (x, y, z) => R3.project(x, y, z)[1];
   const scaleAt = (x, y, z) => R3.project(x, y, z)[2];
-  const rgba = (hex, a) => {
-    const v = parseInt(hex.slice(1), 16);
-    return `rgba(${(v >> 16) & 255}, ${(v >> 8) & 255}, ${v & 255}, ${a})`;
-  };
-
   /** Drums: their own camera and road, in the same room with the same look. */
   function drawDrums(t, dt) {
     drums.road.size(W, HH);
@@ -2752,7 +2738,6 @@ export function createHighway(stage) {
   }
 
   // The venue behind the highway, lit by the beat and by how well you're playing.
-  const venue = createVenue();
   const fire = createFire();
   function beatPulse(t) {
     const B = (H.tab && H.tab.beats) || [];
@@ -2851,11 +2836,6 @@ export function createHighway(stage) {
   // 4.30: the floor and stage colours come from the highway look (Classic: the same as always)
   const railCol = (a, k = 1) => mix(P.rail, P.railHot, G.heat || 0, a, k);
   const BLANK = col('#000000', 0); // no light (the soft edge of a glow)
-  function railColor(a) {
-    const k = G.heat || 0;
-    return `rgba(${Math.round(80 + 175 * k)}, ${Math.round(232 - 82 * k)}, ${Math.round(255 - 195 * k)}, ${a})`;
-  }
-
   // ------------------------------------------------------------ floor --
   function buildFloor(t, a, f0, f1) {
     const { floor, glow, soft } = R3.L;
@@ -3294,9 +3274,6 @@ export function createHighway(stage) {
   }
 
   // ------------------------------------------------------------- notes --
-  /** Bend (in half steps) of a note at song time `time`, from its real bend curve. */
-  // a held-on note keeps the bend it was left at (4.0.6)
-  const bendAt = heldBend;
   // charts often give a full bend as 1.97 or 2.03: name it by the nearest quarter step
   const maxBend = (nt) => (nt.bends && nt.bends.length ? Math.max(...nt.bends.map((p) => p.step)) : nt.bend || 0);
   const HEARD = { result: 'hit' }; // 4.61: heard right, scored in a moment

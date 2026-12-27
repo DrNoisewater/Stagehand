@@ -7,7 +7,7 @@
  *   const bar = recBar({ label: 'Riff', seconds: () => s, level: () => 0..1, onStop, key: 'R' });
  *   bar.close();
  */
-import { h, icon } from './ui.js';
+import { h } from './ui.js';
 
 const SEGS = 14;
 const HISTORY = 120; // level samples kept for the scrolling strip (about 5 s)

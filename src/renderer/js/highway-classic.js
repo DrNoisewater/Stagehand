@@ -25,13 +25,11 @@ import { marksBody } from './showing.js';
 
 const STRING = ['#ff4b55', '#ffcf3a', '#3da5ff', '#ff9a3c', '#45d07c', '#b67dff'];
 const STRING_DARK = ['#7a1d27', '#7a5e12', '#164e80', '#7a4515', '#1c6a3c', '#55307f'];
-const NAMES6 = ['E', 'A', 'D', 'G', 'B', 'e'];
-const NAMES4 = ['E', 'A', 'D', 'G'];
 const FONT = "'Archivo', 'Segoe UI', sans-serif";
 
 function load() {
   try {
-    return { ahead: 4, flow: 1, lowTop: true, detect: true, venue: 'arena', fx: true, ...(JSON.parse(localStorage.getItem('stagehand.highway') || '{}') || {}), ahead: 4 };
+    return { flow: 1, lowTop: true, detect: true, venue: 'arena', fx: true, ...(JSON.parse(localStorage.getItem('stagehand.highway') || '{}') || {}), ahead: 4 };
   } catch (_) {
     return { ahead: 4, flow: 1, lowTop: true, detect: true, venue: 'arena', fx: true };
   }
@@ -1183,31 +1181,6 @@ export function createClassicHighway(stage) {
   }
 
   // ------------------------------------------------------------- notes --
-  /** Bend (in steps) of a note at song time `time`, from its real bend curve. */
-  function bendAt(nt, time) {
-    const pts = nt.bends;
-    if (pts && pts.length) {
-      // points are song times; some charts store them relative to the note
-      const rel = pts[0].t < nt.t - 0.01;
-      let pt = nt.t;
-      let ps = 0;
-      for (const p of pts) {
-        const pt2 = rel ? nt.t + p.t : p.t;
-        if (time <= pt2) {
-          if (pt2 <= pt) return p.step;
-          return ps + ((p.step - ps) * (time - pt)) / (pt2 - pt);
-        }
-        pt = pt2;
-        ps = p.step;
-      }
-      return ps;
-    }
-    if (nt.bend) {
-      const ramp = Math.max(0.08, (nt.sus || 0.3) * 0.3);
-      return nt.bend * Math.min(1, Math.max(0, (time - nt.t) / ramp));
-    }
-    return 0;
-  }
   // bends are charted in half steps: 1 = ½, 2 = full, 3 = 1½, 4 = 2
   const bendLabel = (b0) => { const b = Math.round(b0 * 2) / 2; return ({ 0.5: '¼', 1: '½', 1.5: '¾', 2: 'full', 2.5: '1¼', 3: '1½', 3.5: '1¾', 4: '2' })[b] || `${b / 2}`; };
   const maxBend = (nt) => (nt.bends && nt.bends.length ? Math.max(...nt.bends.map((p) => p.step)) : nt.bend || 0);
@@ -1217,14 +1190,6 @@ export function createClassicHighway(stage) {
   // A point on the leaning string plane: x along the neck, L strings up from
   // the bottom one, dz how far ahead in time (0 = at the neck).
   const P3 = (x, L, dz) => [x, nY(L), dz + nZ(L)];
-  function quad(x0, x1, L0, L1, dz, lift = 0) {
-    const a = P3(x0, L0, dz);
-    const b = P3(x1, L0, dz);
-    const c = P3(x1, L1, dz);
-    const d = P3(x0, L1, dz);
-    for (const p of [a, b, c, d]) p[1] += lift;
-    poly([a, b, c, d]);
-  }
   const PAST = 0.12; // seconds a note keeps travelling past the neck toward you
 
   function drawNotes(t, a) {

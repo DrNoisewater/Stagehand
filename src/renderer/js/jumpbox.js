@@ -8,7 +8,7 @@ import { h, icon, closeMenu, topModal, toast } from './ui.js';
 import { state, setPage, setView } from './store.js';
 import { SHORTCUTS, keysFor } from './shortcuts.js';
 import { scoreEntry, scoreSong, best } from './jumpmatch.js';
-import { canPlay, want, INSTRUMENTS, setPick, picked } from './pick.js';
+import { canPlay, want, INSTRUMENTS, setPick } from './pick.js';
 import * as actions from './actions.js';
 import * as stage from './stage.js';
 import { openSpeedPopover, closeSpeedPopover } from './speedpop.js';

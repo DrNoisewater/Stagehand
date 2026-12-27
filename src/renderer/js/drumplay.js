@@ -17,7 +17,6 @@
 import { api } from './api.js';
 import { h, icon, showMenu, toast, modal, stemsLeft } from './ui.js';
 import { want } from './pick.js';
-import { state } from './store.js';
 import { readStem } from './stemformat.js';
 import { createDrumRoad } from './drumroad.js';
 import { kitInput } from './kitinput.js';

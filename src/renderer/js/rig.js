@@ -399,7 +399,6 @@ class WebBackend {
     const s = track && track.getSettings ? track.getSettings() : {};
     this.latency = Math.round(((ctx.baseLatency || 0) + (ctx.outputLatency || 0) + (s.latency || 0.01)) * 1000);
     this.info = { mode: 'in-app', inName: track ? track.label : '', outName: '' };
-    this.inputId = id;
   }
 
   stop() {
@@ -657,7 +656,6 @@ export class Rig extends EventTarget {
     const b=this.backend;
     if(this.kind==='native'&&b&&b.port&&!(this._monitors&&this._monitors.size))b._cmd({cmd:'monitor',on:0});
   }
-  async monitorProcessed(){ return this._monitor('processed'); }
   async monitorMix(){ return this._monitor('mixed'); }
   async _monitor(kind){
     if(!this.on||!this.backend)throw Error('Connect your instrument first.');
@@ -787,7 +785,6 @@ export class Rig extends EventTarget {
     try {
       const list = await this.devices();
       const cable = list.find((d) => d.rocksmith) || (this.deviceId && list.find((d) => d.id === this.deviceId));
-      this.cablePresent = !!cable;
       if (!cable) {
         this.status = 'nocable';
         this.dispatchEvent(new Event('change'));
@@ -850,10 +847,6 @@ export class Rig extends EventTarget {
   async _wantNative() {
     if (this.engineChoice === 'web') return false;
     return this.nativeAvailable();
-  }
-
-  get engineName() {
-    return this.kind === 'native' ? 'native' : this.kind === 'web' ? 'in-app' : null;
   }
 
   async start() {
@@ -1038,12 +1031,6 @@ export class Rig extends EventTarget {
     const inst = this.instrument;
     const part = this.songKind === 'bass' ? 'bass' : 'guitar';
     instrumentShift.st = !inst || inst === part ? 0 : inst === 'guitar' ? 12 : -12;
-  }
-
-  /** "That's wrong, it's a guitar (or bass)": put the guess right without leaving "tell by what I play". */
-  correctInstrument(kind) {
-    if (kind !== 'guitar' && kind !== 'bass') return;
-    return this.setInstrumentPref(kind);
   }
 
   _instrumentChanged(sensed) {
@@ -1310,14 +1297,6 @@ export class Rig extends EventTarget {
     this.knobs[name] = Math.max(0, Math.min(1, Number(v)));
     this._param(name);
     if (this.mode === 'preset' || name === 'input' || name === 'volume') this._saveSoon();
-  }
-
-  /** Back to the tone's own value. */
-  resetKnob(name) {
-    if (name === 'gain') delete this.knobs.gain;
-    else this.knobs[name] = DEFAULT_KNOBS[name];
-    this._param(name);
-    this._saveSoon();
   }
 
   _param(name) {

@@ -8,7 +8,7 @@
  */
 import { api } from './api.js';
 import { state, on, setPage } from './store.js';
-import { h, icon, esc, toast, showMenu, isTyping, topModal } from './ui.js';
+import { h, icon, toast, showMenu, isTyping, topModal } from './ui.js';
 import { mic } from './mic.js';
 import { ocarinaEar } from './ocarina-mic.js';
 import { engine } from './stage.js';
@@ -26,7 +26,6 @@ const KEY = 'stagehand.ocarina';
 const MINE_GELS = ['#ff9a4d', '#5fd068', '#33c8e0', '#b78cff', '#ffd23f', '#ff6b9a'];
 const LABELS = [['buttons', 'Buttons'], ['names', 'Names'], ['both', 'Both'], ['none', 'No labels']];
 const now = () => performance.now() / 1000;
-const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.decoration === 'reduced';
 const shown = () => state.page === 'ocarina';
 
 // ------------------------------------------------------------- what's kept --
@@ -951,9 +950,10 @@ function leave() {
   answering++;
   cancelAnimationFrame(raf);
   raf = 0;
-  hands.stop();
-  bar.stop();
-  air.stop();
+  // (without 3D the page never got them; the microphone must still be let go)
+  hands?.stop();
+  bar?.stop();
+  air?.stop();
   ocarinaEar.stop();
 }
 

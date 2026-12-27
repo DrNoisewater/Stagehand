@@ -432,13 +432,6 @@ const FIELDS = {
   jpArtist: { json: 'JapaneseArtistName', type: 'string' },
 };
 
-function sortableName(s) {
-  return String(s || '')
-    .trim()
-    .replace(/^the\s+/i, '')
-    .trim();
-}
-
 /** Validates/normalises user input. Throws with a field-specific message. */
 function normalizeChanges(changes) {
   const out = {};
@@ -578,7 +571,6 @@ module.exports = {
   bankMedia,
   buildEdit,
   normalizeChanges,
-  sortableName,
   tuningName,
   centsLabel,
   parseToolkitVersion,

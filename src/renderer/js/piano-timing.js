@@ -341,7 +341,6 @@ export function setClock(grid, events, strong) {
   grid.even = base; // the step's own place, before anyone leans on it
   grid.real = real;
   grid.struck = (k) => own.has(k);
-  grid.feelOf = feelAt;
   grid.swungAt = (k) => feelAt(k) === 'swing';
   const swung = grid.bars.filter((bar, b) => barFeel[b] === 'swing').length;
   grid.feel = swung > grid.bars.length / 2 ? 'swing' : 'straight';

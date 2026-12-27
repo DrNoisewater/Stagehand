@@ -5,7 +5,7 @@
  * drawn on one canvas (what's written where comes from ocarina-notes.js); the two small choices sit at its right.
  */
 import { BUTTON_AT } from './ocarina-songs.js';
-import { noteName, LOW, HIGH } from './ocarina.js';
+import { noteName } from './ocarina.js';
 import { engrave, spell, ledgers, shape, keyFor, keyAlter, WRITTEN, SIG_STEPS } from './ocarina-notes.js';
 
 export const VIEWS = [['sheet', 'Sheet music'], ['buttons', 'Buttons'], ['letters', 'Letters']];

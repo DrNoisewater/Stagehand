@@ -36,13 +36,11 @@ function stamp() {
 const sha1 = (buf) => crypto.createHash('sha1').update(buf).digest('hex');
 
 async function renameWithRetry(from, to) {
-  let last;
   for (let i = 0; i < 8; i++) {
     try {
       await fsp.rename(from, to);
       return;
     } catch (err) {
-      last = err;
       if (!['EPERM', 'EBUSY', 'EACCES'].includes(err.code)) throw err;
       await new Promise((r) => setTimeout(r, 150 * (i + 1)));
     }

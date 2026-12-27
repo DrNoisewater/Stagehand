@@ -4010,7 +4010,6 @@ ol.how-steps li b {
 .hw-st-box.bad { border-color: #ff5d5d66; }
 .hw-st-acts { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; justify-content: center; }
 .hw-st-bar { width: 260px; height: 6px; border-radius: 3px; background: #ffffff14; overflow: hidden; }
-.hw-st-bar.hw-mix-bar { width: 100%; margin: 6px 0 10px; }
 .hw-st-bar > i { display: block; height: 100%; background: linear-gradient(90deg, #33c8e0, #ffb547); transition: width 0.4s; }
 .hw-st-spin { width: 22px; height: 22px; border-radius: 50%; border: 3px solid #33c8e033; border-top-color: #33c8e0; animation: hw-spin 0.9s linear infinite; }
 @keyframes hw-spin { to { transform: rotate(360deg); } }
@@ -4215,7 +4214,6 @@ html.cursor-idle, html.cursor-idle * { cursor: none !important; }
 /* Settings: small headings, the search box, a row you were sent to */
 .settings h3.set-h { margin:22px 0 4px; padding-bottom:6px; border-bottom:1px solid var(--rule-soft); font-size:13px; letter-spacing:.06em; color:var(--ink); }
 .settings section > div > h3.set-h:first-child { margin-top:12px; }
-.settings .set-note { color:var(--ink-3); font-size:12.5px; margin:6px 0; }
 .settings-modal header .set-search { flex:0 1 360px; min-width:0; margin-left:auto; margin-right:14px; }
 .set-count { padding:14px 0 2px; color:var(--ink-3); font-size:12.5px; }
 .set-hit { border-bottom:1px solid var(--rule-soft); }

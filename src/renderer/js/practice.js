@@ -63,10 +63,6 @@ export const practice = new (class extends EventTarget {
   get kind() {
     return this.tab && this.tab.type === 'bass' ? 'bass' : 'guitar';
   }
-  get partName() {
-    return this.tab ? { lead: 'Lead', rhythm: 'Rhythm', bass: 'Bass', combo: 'Lead' }[this.tab.type] || 'Part' : '';
-  }
-
   async setSong(song) {
     this.flush();
     this.song = song;

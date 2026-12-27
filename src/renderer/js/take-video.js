@@ -22,14 +22,14 @@ export function createClipRecorder({rig,engine,title=()=>'Jam Session',songId=()
     try{const t=nowPlayingTone().tone;if(t&&Array.isArray(t.gear)&&t.gear.length)tone={name:t.name,kind:t.kind||instrument,gear:t.gear,capture:t.capture||null,cabId:t.cabId||null,autoCab:t.autoCab!==false};}catch(_){}
     return{...a,instrument,tone};};
   let startedAt=0;
-  let recorder=null,video=null,monitor=null,extra=null,dest=null,timer=null,done=null,session=null,send=Promise.resolve(),beat=0,pieces=Promise.resolve(),soundBytes=0;
+  let recorder=null,video=null,monitor=null,extra=null,dest=null,timer=null,done=null,session=null,send=Promise.resolve(),beat=0,pieces=Promise.resolve();
   let pcm=null; // native: {handle, track (clip-sound.js), rate}
   let watch=0,lostAt=0,lostTold=false;
   function clean(){clearTimeout(timer);clearInterval(beat);clearInterval(watch);video?.getTracks().forEach(t=>t.stop());extra?.disconnect(dest);monitor?.close();pcm?.handle?.close();video=monitor=extra=dest=null;recorder=null;api.app.activity('').catch(()=>{});}
   // pieces go out one after another, in order; a full disk or the size limit stops the recording
   const put=(kind,bytes)=>{const id=session;send=send.then(()=>id&&api.clips.chunk(id,kind,bytes)).then(r=>{if(r&&r.full&&recorder?.state==='recording'){toast({title:'Recording stopped',message:'It reached the size limit.',kind:'info'});recorder.stop();}}).catch(e=>{if(recorder?.state==='recording'){toast({title:'Recording stopped',message:e.message,kind:'err'});recorder.stop();}});return send;};
   // the sound so far, on the recording's clock (gaps are filled with silence: clip-sound.js)
-  const flushSound=(end=false)=>{if(!pcm)return;const all=pcm.track.take(performance.now(),{end});if(!all)return;soundBytes+=all.byteLength;put('a',new Uint8Array(all.buffer));};
+  const flushSound=(end=false)=>{if(!pcm)return;const all=pcm.track.take(performance.now(),{end});if(!all)return;put('a',new Uint8Array(all.buffer));};
   const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
   /** 4.1.2: never record without sound. Wait until the engine's sound reaches us;
    *  if it doesn't, ask again, then restart the engine once; if it still doesn't,
@@ -89,7 +89,7 @@ export function createClipRecorder({rig,engine,title=()=>'Jam Session',songId=()
         if(!mime)throw Error('Video recording is unavailable on this system.');
         const name=title()||'Jam Session';
         session=await api.clips.begin({title:name,songId:songId(),rate:pcm?pcm.rate:48000,about:details()});
-        send=Promise.resolve();pieces=Promise.resolve();soundBytes=0;
+        send=Promise.resolve();pieces=Promise.resolve();
         // 10 Mbit/s: the saved MP4 is made again from this at full quality, so more only costs disk
         recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:10000000,...(audioTracks.length?{audioBitsPerSecond:256000}:{})});
         done=new Promise((resolve,reject)=>{
@@ -99,7 +99,7 @@ export function createClipRecorder({rig,engine,title=()=>'Jam Session',songId=()
             const endAt=performance.now();
             // the last piece of video arrives just before this: let it go out, then the sound
             // (topped up to the full length if it was cut short at the end)
-            await pieces;if(pcm){const a=pcm.track.take(endAt,{end:true});if(a){soundBytes+=a.byteLength;put('a',new Uint8Array(a.buffer));}}await send;
+            await pieces;if(pcm){const a=pcm.track.take(endAt,{end:true});if(a){put('a',new Uint8Array(a.buffer));}}await send;
             const id=session;session=null;clean();pcm=null;
             const seconds=(performance.now()-startedAt)/1000;
             toast({title:'Saving the video…',message:`${fmt(seconds)} long.`,kind:'info',timeout:3000});
