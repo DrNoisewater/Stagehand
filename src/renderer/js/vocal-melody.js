@@ -287,7 +287,17 @@ export function readSyllable(track, s, { skip = 0.03 } = {}) {
  */
 export function melodyFromAudio(read, sr, syl, line = null) {
   const out = new Array(syl.length);
-  // stretches of singing: syllables less than 0.6 s apart are followed in one go (20 s at most)
+  for (const [i, k, end] of stretches(syl)) {
+    const track = trackVoice(read, sr, Math.max(0, syl[i].t - 0.3), end + 0.3);
+    for (let n = i; n <= k; n++) out[n] = readSyllable(track, syl[n]);
+    if (line) line.push(...singerLine(track, syl.slice(i, k + 1)));
+  }
+  return out;
+}
+
+/** Words sung in one go: less than 0.6 s apart, 20 s at most. → [first, last] pairs of `syl` */
+function stretches(syl) {
+  const out = [];
   let i = 0;
   while (i < syl.length) {
     let k = i;
@@ -296,12 +306,35 @@ export function melodyFromAudio(read, sr, syl, line = null) {
       k++;
       end = Math.max(end, syl[k].t + syl[k].d);
     }
-    const track = trackVoice(read, sr, Math.max(0, syl[i].t - 0.3), end + 0.3);
-    for (let n = i; n <= k; n++) out[n] = readSyllable(track, syl[n]);
-    if (line) line.push(...singerLine(track, syl.slice(i, k + 1)));
+    out.push([i, k, end]);
     i = k + 1;
   }
   return out;
+}
+
+/**
+ * The voice's line through the whole song, wherever there are words, as the singer reader add-on gives it
+ * ({ t0, hop, midi, clear }, and pieces along the way: onPiece(share, { from, to, midi })), so singpart.js reads both alike.
+ */
+export async function wholeLine(read, sr, seconds, syl, onPiece = async () => {}) {
+  const N = Math.ceil(seconds / HOP);
+  const midi = new Float32Array(N).fill(NaN);
+  const clear = new Float32Array(N);
+  let told = 0;
+  for (const [i, , end] of stretches(syl)) {
+    const from = Math.max(0, syl[i].t - 0.4);
+    const part = trackVoice(read, sr, from, Math.min(seconds, end + 1.6));
+    for (let f = 0; f < part.midi.length; f++) {
+      const k = Math.round((part.t0 + f * HOP) / HOP);
+      if (k < 0 || k >= N || !Number.isFinite(part.midi[f])) continue;
+      midi[k] = part.midi[f];
+      clear[k] = part.clear[f] / 2; // (0.6 is sure here, 0.3 on the add-on's scale)
+    }
+    const to = Math.min(1, end / seconds);
+    await onPiece(to, { from: told, to, midi: midi.slice(Math.floor(told * N), Math.floor(to * N)).filter((_, k) => k % 5 === 0) });
+    told = to;
+  }
+  return { t0: 0, hop: HOP, midi, clear };
 }
 
 /**

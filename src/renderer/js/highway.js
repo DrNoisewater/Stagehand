@@ -717,7 +717,7 @@ export function createHighway(stage) {
   }
   // 4.12: how the singing went, when Sing was on: a line on the card, or a card of its own
   // when the guitar wasn't being scored
-  const SING_LEVEL = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+  const SING_LEVEL = { open: 'Just sing', easy: 'Easy', medium: 'Medium', hard: 'Hard' };
   /**
    * 4.23: the singing numbers, each on its own: pitch (only where there was a note to sing), words
    * sung (a voice heard), good lines, and how much of the song had a note at all. "Pitch not scored"
@@ -727,6 +727,7 @@ export function createHighway(stage) {
   function singFacts(v) {
     const facts = h('div.hw-card-facts.sing-facts');
     const fact = (val, l, title) => facts.append(h('div', { title: title || '' }, h('b', { text: val }), h('span', { text: l })));
+    if (v.key) fact(`${Math.abs(v.key)} ${v.key < 0 ? 'lower' : 'higher'}`, 'your key', 'Where you sang it, against the singer. It’s kept for next time');
     fact(v.pitch === null || v.pitch === undefined ? 'Not scored' : pctOf(v.pitch), 'pitch', 'Of the time with a note to sing, how much you were on it');
     fact(pctOf(v.takingPart), 'words sung', 'Words where your voice was heard, note or not');
     fact(`${v.goodLines}/${v.lines}`, 'good lines', 'Lines where most words counted');
@@ -759,16 +760,22 @@ export function createHighway(stage) {
     };
     return h('div.hw-card-actions', null, again);
   }
+  /** A word on how it went: dry, and always on your side. */
+  const singCheer = (x) => (x >= 0.9 ? 'The singer has asked who that was.' : x >= 0.7 ? 'People have paid to hear worse. Often.' : x >= 0.45 ? 'You had it, and it had you. That’s a proper gig.' : 'Nobody ever got good by staying quiet. Once more, louder.');
   function showSingCard(v) {
     card.innerHTML = '';
     const x = h('button.hw-card-x', { type: 'button', title: 'Close', 'aria-label': 'Close', html: icon('x') });
     x.onclick = hideCard;
     const best = v.notes >= 20 && (v.prev === undefined || v.prev === null || v.acc > v.prev + 0.005);
     // Match the live score and saved best. Pitch and participation remain separate below.
-    const ring = ringEl('sing', v.acc || 0, 'score', 'Share of syllables hit at this difficulty');
+    const open = v.level === 'open';
+    const ring = open ? ringEl('sing', v.takingPart || 0, 'sung', 'How much of the song you sang') : ringEl('sing', v.acc || 0, 'score', 'Share of syllables hit at this difficulty');
     const eyebrow = v.full === false ? 'Stopped early' : best ? (v.prev === undefined || v.prev === null ? 'First time singing it' : 'New best!') : 'Song complete';
     const how = `${v.karaoke ? 'Karaoke' : 'Sing & play'} · ${SING_LEVEL[v.level] || 'Medium'}${v.mode === 'rhythm' ? ' · timing only' : v.mode === 'stem' ? ' · notes from the recording' : ' · notes from the chart'}`;
-    card.append(h('div.hw-card-head', null, ring, h('div.hw-card-titles', null, h('div.hw-card-eyebrow', { text: eyebrow }), titleEl(), h('p', { html: `${icon('mic')} ${esc(how)}` })), x), singFacts(v), againButton());
+    card.append(h('div.hw-card-head', null, ring, h('div.hw-card-titles', null, h('div.hw-card-eyebrow', { text: eyebrow }), titleEl(), h('p', { html: `${icon('mic')} ${esc(how)}` })), x));
+    card.append(h('p.hw-card-say', { text: singCheer(open ? v.takingPart : v.acc) }));
+    if (v.bestLine) card.append(h('p.hw-card-line', null, h('b', { text: 'Your best line' }), h('span', { text: `“${v.bestLine}”` })));
+    card.append(singFacts(v), againButton());
     card.hidden = false;
   }
   // 4.15: how the piano went: a card of its own (the guitar isn't scored while piano is on)
@@ -1833,6 +1840,7 @@ export function createHighway(stage) {
   }
   /** The panel in the middle when the song can't play yet, and why. */
   function renderStatus() {
+    sing.look(); // (its card waits while the splitter's is up)
     const info = stage.loadInfo ? stage.loadInfo() : null;
     if (!H.open || !info || !info.song || H.training) {
       statusBox.hidden = true;
@@ -2364,7 +2372,7 @@ export function createHighway(stage) {
     },
   });
   instBox.append(drums.chip);
-  if (stage.setGate) stage.setGate(() => drums.holds());
+  if (stage.setGate) stage.setGate(() => drums.holds() || sing.holds());
   // the kit at the front of the road can be played by touch or mouse too
   root.addEventListener('pointerdown', (e) => {
     if (!H.open || !drumming() || (e.target !== canvas && e.target !== glCanvas) || (e.button && e.pointerType === 'mouse')) return;

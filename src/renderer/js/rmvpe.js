@@ -21,31 +21,44 @@ const SURE_AT = 0.3;
 /** Frames run through the model at once, and the frames of context kept on each side of a piece. */
 const PIECE = 2048;
 const EDGE = 64;
+/** A stretch that never gets this loud (0…1) has nobody singing in it. */
+const QUIET = 0.004;
 
-/** The recording at 16 kHz, mono (a windowed-sinc resampler, cut off below the new Nyquist). */
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+
+/**
+ * The recording at 16 kHz, mono (a windowed-sinc resampler, cut off below the new Nyquist).
+ * The filter repeats every few samples (160 at 44.1 kHz, 1 at 48), so it's worked out once: the same sound as
+ * before in a fraction of a second, where a song used to take several with nothing to show for it.
+ */
 export function resample(read, sr, frames) {
   const n = Math.floor((frames * SR) / sr);
-  const out = new Float32Array(n);
   const buf = new Float32Array(frames);
   read(0, buf);
   if (sr === SR) return buf;
-  const ratio = sr / SR;
-  const fc = Math.min(1, 1 / ratio) * 0.92; // cut-off, as a share of the input's Nyquist
+  const out = new Float32Array(n);
+  const fc = Math.min(1, SR / sr) * 0.92; // cut-off, as a share of the input's Nyquist
   const half = 16;
-  for (let i = 0; i < n; i++) {
-    const x = i * ratio;
-    const c = Math.floor(x);
+  const taps = half * 2;
+  const unit = gcd(sr, SR);
+  const phases = SR / unit;
+  const table = new Float32Array(phases * taps);
+  for (let p = 0; p < phases; p++) {
     let sum = 0;
-    let wsum = 0;
-    for (let k = c - half + 1; k <= c + half; k++) {
-      if (k < 0 || k >= frames) continue;
-      const d = x - k;
+    for (let j = 0; j < taps; j++) {
+      const d = p / phases + half - 1 - j;
       const s = d === 0 ? fc : Math.sin(Math.PI * fc * d) / (Math.PI * d);
-      const w = 0.5 + 0.5 * Math.cos((Math.PI * d) / (half + 1));
-      sum += buf[k] * s * w;
-      wsum += s * w;
+      sum += table[p * taps + j] = s * (0.5 + 0.5 * Math.cos((Math.PI * d) / (half + 1)));
     }
-    out[i] = wsum ? sum / wsum : 0;
+    for (let j = 0; j < taps; j++) table[p * taps + j] /= sum;
+  }
+  for (let i = 0; i < n; i++) {
+    const at = i * sr;
+    const row = ((at % SR) / unit) * taps;
+    const first = Math.floor(at / SR) - half + 1;
+    let v = 0;
+    for (let j = Math.max(0, -first), end = Math.min(taps, frames - first); j < end; j++) v += buf[first + j] * table[row + j];
+    out[i] = v;
   }
   return out;
 }
@@ -74,26 +87,33 @@ export function melBasis(fmin = 30, fmax = 8000) {
   return W;
 }
 
+const COS = Float64Array.from({ length: N_FFT / 2 }, (_, k) => Math.cos((2 * Math.PI * k) / N_FFT));
+const SIN = Float64Array.from({ length: N_FFT / 2 }, (_, k) => Math.sin((2 * Math.PI * k) / N_FFT));
 /** A 1024-point FFT, in place (re, im). */
 function fft(re, im) {
-  const n = re.length;
+  const n = N_FFT;
   for (let i = 1, j = 0; i < n; i++) {
     let bit = n >> 1;
     for (; j & bit; bit >>= 1) j ^= bit;
     j ^= bit;
     if (i < j) {
-      [re[i], re[j]] = [re[j], re[i]];
-      [im[i], im[j]] = [im[j], im[i]];
+      const r = re[i];
+      re[i] = re[j];
+      re[j] = r;
+      const m = im[i];
+      im[i] = im[j];
+      im[j] = m;
     }
   }
   for (let len = 2; len <= n; len <<= 1) {
-    const ang = (-2 * Math.PI) / len;
+    const h = len >> 1;
+    const turn = n / len;
     for (let i = 0; i < n; i += len) {
-      for (let k = 0; k < len / 2; k++) {
-        const wr = Math.cos(ang * k);
-        const wi = Math.sin(ang * k);
+      for (let k = 0; k < h; k++) {
+        const wr = COS[k * turn];
+        const wi = -SIN[k * turn];
         const a = i + k;
-        const b = a + len / 2;
+        const b = a + h;
         const tr = re[b] * wr - im[b] * wi;
         const ti = re[b] * wi + im[b] * wr;
         re[b] = re[a] - tr;
@@ -117,24 +137,49 @@ export function logMel(x, basis = melBasis()) {
     return i >= 0 && i < x.length ? x[i] : 0;
   };
   const win = Float32Array.from({ length: N_FFT }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N_FFT));
+  // each band listens to a few neighbouring bins only: where it starts and stops
+  const lo = new Uint16Array(N_MELS);
+  const hi = new Uint16Array(N_MELS);
+  for (let m = 0; m < N_MELS; m++) {
+    let a = 0;
+    let b = nb;
+    while (a < nb && !basis[m * nb + a]) a++;
+    while (b > a && !basis[m * nb + b - 1]) b--;
+    lo[m] = a;
+    hi[m] = b;
+  }
   const out = new Float32Array(N_MELS * T);
   const re = new Float64Array(N_FFT);
   const im = new Float64Array(N_FFT);
   const mag = new Float32Array(nb);
-  for (let t = 0; t < T; t++) {
-    const s = t * HOP - pad;
-    for (let i = 0; i < N_FFT; i++) {
-      re[i] = at(s + i) * win[i];
-      im[i] = 0;
-    }
-    fft(re, im);
-    for (let b = 0; b < nb; b++) mag[b] = Math.sqrt(re[b] * re[b] + im[b] * im[b]);
+  const other = new Float32Array(nb);
+  const bands = (t, from) => {
     for (let m = 0; m < N_MELS; m++) {
       let v = 0;
-      const row = m * nb;
-      for (let b = 0; b < nb; b++) v += basis[row + b] * mag[b];
+      for (let b = lo[m], row = m * nb; b < hi[m]; b++) v += basis[row + b] * from[b];
       out[m * T + t] = Math.log(Math.max(v, 1e-5));
     }
+  };
+  // two moments at a time: one as the real half, the next as the imaginary one, told apart afterwards
+  for (let t = 0; t < T; t += 2) {
+    const s = t * HOP - pad;
+    const inside = s >= 0 && s + HOP + N_FFT <= x.length;
+    for (let i = 0; i < N_FFT; i++) {
+      re[i] = (inside ? x[s + i] : at(s + i)) * win[i];
+      im[i] = (inside ? x[s + HOP + i] : at(s + HOP + i)) * win[i];
+    }
+    fft(re, im);
+    for (let b = 0; b < nb; b++) {
+      const c = (N_FFT - b) & (N_FFT - 1);
+      const ar = re[b] + re[c];
+      const ai = im[b] - im[c];
+      const br = im[b] + im[c];
+      const bi = re[c] - re[b];
+      mag[b] = Math.sqrt(ar * ar + ai * ai) / 2;
+      other[b] = Math.sqrt(br * br + bi * bi) / 2;
+    }
+    bands(t, mag);
+    if (t + 1 < T) bands(t + 1, other);
   }
   return { mel: out, T };
 }
@@ -171,8 +216,11 @@ export async function trackWithModel(x, run, onProgress) {
     const n = Math.ceil(len / 32) * 32;
     const m = new Float32Array(N_MELS * n).fill(Math.log(1e-5));
     for (let b = 0; b < N_MELS; b++) m.set(mel.subarray(b * T + from, b * T + to), b * n);
-    const sal = await run(m, n);
-    for (let t = a; t < Math.min(T, a + PIECE); t++) {
+    // an intro or a solo with nobody singing isn't worth the model's time
+    let loud = 0;
+    for (let i = a * HOP; i < Math.min(x.length, (a + PIECE) * HOP); i++) loud = Math.max(loud, Math.abs(x[i]));
+    const sal = loud > QUIET ? await run(m, n) : null;
+    for (let t = a; sal && t < Math.min(T, a + PIECE); t++) {
       const f = decodeFrame(sal, (t - from) * BINS);
       midi[t] = f.midi;
       clear[t] = Number.isFinite(f.midi) ? Math.min(1, (f.conf / SURE_AT) * 0.6) : 0;

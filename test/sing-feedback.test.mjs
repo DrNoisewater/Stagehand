@@ -72,8 +72,8 @@ test('Easy aims at the steady note while Hard follows the slide', () => {
   for (const level of ['easy','hard'])
     assert.equal(new SingJudge([],[],level).target(s,1),level === 'hard' ? 65 : 60);
 });
-test('The existing three levels retain their own best scores', () => {
-  assert.deepEqual(Object.keys(SING_LEVELS), ['easy','medium','hard']);
+test('Every level keeps its own best score', () => {
+  assert.deepEqual(Object.keys(SING_LEVELS), ['open','easy','medium','hard']);
   const stats = new Stats('');
   stats.saveSoon = () => {};
   stats.log({songId:'a',part:'vocals',notes:30,seconds:30,accuracy:0.8,vocal:{level:'easy',scoring:SING_SCORING}});

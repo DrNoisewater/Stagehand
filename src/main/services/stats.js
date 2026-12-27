@@ -132,7 +132,7 @@ class Stats {
       e.vocal = {
         scoring: Number(v.scoring) || 0,
         mode: v.mode === 'karaoke' ? 'karaoke' : 'singplay',
-        level: ['easy', 'medium', 'hard'].includes(v.level) ? v.level : 'medium',
+        level: ['open', 'easy', 'medium', 'hard'].includes(v.level) ? v.level : 'medium',
         source: ['charted', 'stem', 'rhythm'].includes(v.source) ? v.source : 'charted',
         pitch: num(v.pitch),
         takingPart: num(v.takingPart),

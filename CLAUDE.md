@@ -41,7 +41,7 @@ A session once started from a copy several versions old (3.9 while GitHub had 4.
 - `src/renderer/`: the UI (ES modules, no bundler, no build step). Main parts, all under `js/` unless shown:
   - `rig.js` the rig; `knobdrag.js` the one drag every knob uses (up or right is more); `detect.js` note detection; `instrument.js` guitar or bass.
   - `hdstyle.js` + `styles/<id>.js`: the highway styles with their own HD graphics (guide: `docs/hd-styles.md`).
-  - Sing along (add-on, off until its chip is pressed): `sing.js`, `singlane.js`, `mic.js`, `vocal-melody.js` (the singer's pitch line read off the vocals stem).
+  - Sing along (add-on, off until its chip is pressed): `sing.js` (levels, scoring), `singlane.js` (the lane, finding the part), `singpart.js` (the singer's line written as notes to sing; raise `SING_REV` when it writes better), `singhelp.js` (your key and your timing), `singwait.js` (the card while the part is found), `mic.js`, `vocal-melody.js` + `rmvpe.js` (the singer's pitch line read off the vocals stem).
   - Auto-tune and voice changer: `autotune.js` + `worklets/autotune-worklet.js`.
   - `activity.js` Activity; `stemcard.js` the stem splitting card (the user's Unmixer animation, `vendor/unmixer/`); `displaysettings.js` + `src/main/services/display.js` Settings › Look and screen.
   - What you play: `pick.js` (one choice for the whole app: instrument, and vocals on or off), its buttons in `playmodes.js`. The play screen's mixer: `mixer.js`, speakers in `outputs.js`; late speakers and song/piano balance: `songsync.js` + `songlag.js`.

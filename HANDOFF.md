@@ -56,6 +56,19 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
+### 4.67.0 — Singing for everybody (2026-12-27; not released, not tried with a real voice)
+
+**Asked:** a much more accurate singer's chart, “something they can actually pull off”; show what it's doing from the first moment, for singing and the piano; then “I seem to sing along and it's so far off, it just makes me not want to play it at all”.
+**Why it was so far off:** most charts carry no real notes (3 of the 4 songs sent), the tune was a wavy line, your voice was counted 60 ms late whatever the microphone, and only the singer's key counted.
+**Changed:**
+- **The part** (`singpart.js`): the singer's line becomes steady notes, in tune with the song, starting where the word does. Rapped or shouted lines, and words the reader hears differently each time, are timing only. Below Hard, a word an octave away from its neighbours comes back to them. Saved on disk (`sing`).
+- **You** (`singhelp.js`): Easy and the new **Just sing** (no score) follow your key (kept per song); your delay is found as you sing (kept per microphone; Mic delay › Automatic). Room grows after a bad line (`give`). Easy is the start; an old Medium becomes Easy once (`start: 2` in `stagehand.sing`).
+- **Karaoke:** the singer stays softly under you on those two levels, louder when a line gets away (`setAside`, the mixer is untouched). Words light the moment they count.
+- **Waiting** (`singwait.js`): a card with the steps, the tune as it's heard, a bar, Sing now. The song waits, then starts. The piano's card shows at once too (`keys.js`, `pianoghost.js`). The reader's own work is about 8 times quicker (`rmvpe.js`).
+- Menus: lines of explanation no longer sit on top of the next item (`v3.css`).
+**Checked:** `singpart` (new, in `npm test`), `sing`, `sing-feedback`, `melody`, `rmvpe`, `savedparts`. On 40 test singers with hand-written notes: right 74 → 85% of the singing (two people agree 90%), wrong 11 → 13%, missing 15 → 2%. Made-up singers on the user's songs, Easy: 4 half steps low 39–48 → 90–95%; late microphone 67–86 → 92–96%. The lane was run in Chromium with a pretend stage; the piano's card not seen.
+**Ask the user:** does Easy feel fair in their own voice; does the key it says fit; is the singer beside them too loud or too quiet.
+
 ### 4.66.2 — The Quest app draws again, and says so when an update doesn't work (2026-12-26; tried only in a pretend Quest 3)
 
 **Asked:** “In VR drums did not show up. I thought once it was installed Stagehand could update it remotely”; then “make sure the VR app is as clean as it can be”.
@@ -68,11 +81,3 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 **Known:** copies up to 4.66.1 can't go over in place: if the app is open while the PC is updated, quit it and open it once. `quest/` is unchanged, so the app needn't be put on again.
 **Open:** song words don't show with the drums in the headset; words and the guitar outline's fret numbers have no dark edge in the app (they change while you play).
 **Ask the user:** do drums show now; what Settings › Quest headset says; how the piano sounds in the headset; how long the dark moment lasts when it updates.
-
-### 4.66.1 — A headset you're not using leaves the song alone (2026-12-25; not tried on the user's PC)
-
-**Asked:** “the song paused almost immediately and said my Quest was unplugged, but I'm not even using the Quest”.
-**Changed:** 4.65's `Worn` (is it on a head?) wasn't enough: one lying about can still pass for worn, then falls asleep. Now the PC decides (`inHeadset` in `companion-link.js`): a stop nobody pressed (`gone` from `companion.js`, `auto` from `stopSong(true)` in `vr.js`) counts only if the last thing you pressed was in the headset. A click or key on the PC makes the song the PC's again. Pause pressed in the headset always works.
-**Known cost:** press play on the PC, put the headset on, take it off without pressing anything in there: the song goes on.
-**Checked:** `companion-parts`, `companion-playing` (the messages; the PC's decision itself only read through). Which of the ways set it off on their PC isn't known.
-**Ask the user:** does it still happen; does taking the headset off still pause a song started in there.

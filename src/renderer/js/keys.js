@@ -238,7 +238,9 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
     job: null, // the part being written { id, song, ctl }: one at a time
     noSplit: null, // the song you chose to play without waiting for its stems
     stemsFirst: false, // the part waits for the song's stems, then it's written from them
-    peek: false, // looking for a saved part: a moment, so no card
+    peek: false, // a saved part may open in a moment: the card is held back briefly
+    saved: false, // a saved part is being opened (nothing is being written yet)
+    begins: 0, // the latest begin(): an older one waiting on the keyboard does nothing
     finished: false, // just written, and nothing has started the song: the card says so, with Play lit
     failed: '', // why it couldn't be written
     why: '', // why a part there already is being written again
@@ -423,8 +425,15 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
     for (const t of [src.lead, src.rhythm, src.bass]) for (const e of partEvents(t)) for (const m of e.midis) weights[m % 12]++;
     return weights.some(Boolean) ? findKey(weights) : null;
   }
+  /** Two pictures on screen (or a moment, when the window isn't drawing), so what was just put up is seen. */
+  const painted = () => new Promise((go) => {
+    const late = setTimeout(go, 150);
+    requestAnimationFrame(() => requestAnimationFrame(() => (clearTimeout(late), go())));
+  });
   /** 4.62.1: a first draft from the chart alone (a moment's work), for the ghost's hands to play until the real part is ready. */
-  function draftFor(job, src) {
+  async function draftFor(job, src) {
+    await painted(); // (the card first: the draft holds the page for up to a second)
+    if (S.job !== job) return;
     let notes = [];
     try {
       notes = pianistArrangement({ ...src, track: null }).levels.medium;
@@ -460,8 +469,8 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
       const st = S.split;
       const j = S.waitJob;
       let doing = S.step;
-      let title = 'Creating your piano part';
-      let status = null; // null: the scene's own words for the step
+      let title = S.saved ? 'Opening your piano part' : 'Creating your piano part';
+      let status = S.saved ? 'Looking for it' : null; // null: the scene's own words for the step
       let pct = null;
       let footer = S.why || (S.song ? [S.song.title, S.song.artist].filter(Boolean).join(' · ') : '');
       if (S.failed) {
@@ -484,14 +493,18 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
         if (j && j.kind === 'pianocover') pct = p;
         else if (doing === 'tune' && p !== null) pct = SHARE.tune[0] + p * (SHARE.tune[1] - SHARE.tune[0]);
         else if (S.reading && SHARE[doing] && doing !== 'tune') pct = SHARE[doing][0];
-        if (j && p === null && j.phase && doing === 'tune') status = j.phase; // (opening the song, getting ready)
+        if (j && j.phase && doing === 'tune') status = j.phase; // (opening the song, getting ready, listening)
       }
       const words = status || S.waitText || (doing === 'ready' ? 'Press Play when you’re ready' : 'Getting started…');
       waitTitle.textContent = title;
       waitStep.textContent = `${words}${pct !== null && pct < 1 ? ` · ${Math.floor(pct * 100)}%` : ''}`;
       waitBar.hidden = !!S.failed || S.finished;
+      // from sliding to a number: go there at once, or the fill would shrink back from the slider's width
+      const jump = pct !== null && waitBar.classList.contains('busy');
+      if (jump) waitFill.style.transition = 'none';
       waitBar.classList.toggle('busy', pct === null);
       waitFill.style.width = pct === null ? '' : `${Math.round(pct * 1000) / 10}%`;
+      if (jump) (void waitFill.offsetWidth, (waitFill.style.transition = ''));
       if (S.job && !S.finished && !S.failed) ghost.tell(S.job.id, { stage: doing, title, status, progress: pct, footer });
       waitStop.hidden = !!st;
       waitStop.textContent = S.failed ? 'Try again' : S.finished ? 'Look at it first' : 'Stop';
@@ -500,7 +513,7 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
       waitGo.textContent = S.finished || (st && S.arr) ? 'Play now' : 'Play without it';
       const info = stage.loadInfo ? stage.loadInfo() : {};
       const starts = S.held || !!st || stage.engine.playing || info.phase !== 'ready';
-      waitNote.textContent = S.failed ? '' : S.finished ? 'Saved: it opens straight away from now on' : !st && !S.hold ? 'Playing while it’s written' : starts ? 'The song starts by itself when it’s ready' : 'Press Play when it’s ready';
+      waitNote.textContent = S.failed || S.saved ? '' : S.finished ? 'Saved: it opens straight away from now on' : !st && !S.hold ? 'Playing while it’s written' : starts ? 'The song starts by itself when it’s ready' : 'Press Play when it’s ready';
     }
     ghost.show(!wait.hidden);
     if (!S.loading && !S.failed) release();
@@ -548,7 +561,7 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
     S.token++;
     dropJob();
     if (j) setPartState(j.song.id, null);
-    S.loading = false;
+    S.loading = S.peek = S.saved = false;
     release(false);
     paintWhich();
     paintBadge('Stopped: there’s no piano part for this song yet.', { label: 'Create it', onClick: () => prepare() });
@@ -713,7 +726,8 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
     };
     autoStop();
     cueStop();
-    S.refreshPending = S.finished = S.unsaved = S.reading = S.stemsFirst = false;
+    S.refreshPending = S.finished = S.unsaved = S.reading = S.stemsFirst = S.peek = S.saved = false;
+    S.step = 'chart';
     S.failed = '';
     if (isPiece()) return preparePiece(song, token);
     const kind = (S.kind = prefs().arranger || 'pianist');
@@ -732,11 +746,19 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
     try {
       const wants = await (async () => {
         if (fresh || why) return true;
-        // a part that's there opens without the card, and without holding the song
+        // a part that's there opens without the card, and without holding the song; if it takes more than a
+        // moment, the card says it's being opened
+        S.peek = true;
+        setTimeout(() => {
+          if (token !== S.token || !S.loading || !S.peek) return;
+          S.peek = false;
+          paintWait();
+        }, 250);
         await listParts();
         if (token !== S.token) return false;
-        S.peek = hasPart(song.id, kind);
-        S.hold = !S.peek;
+        S.saved = hasPart(song.id, kind);
+        S.hold = !S.saved;
+        if (!S.saved) S.peek = false; // (it will be written: the card shows now)
         paintWhich();
         const [had, here] = await Promise.all([savedPart(song, kind, async () => (src = await parts(song))), madeOf(song)]);
         if (token !== S.token) return false;
@@ -747,7 +769,7 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
           else {
             S.arr = had.arr;
             S.made = had.made;
-            S.loading = S.peek = S.hold = false;
+            S.loading = S.peek = S.saved = S.hold = false;
             S.took('saved');
             setPartState(song.id, null);
             paintWhich();
@@ -759,7 +781,7 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
         return true;
       })();
       if (!wants || token !== S.token) return;
-      S.peek = false;
+      S.peek = S.saved = false;
       S.hold = true;
       const info = stage.loadInfo ? stage.loadInfo() : {};
       if (!S.split && info.waiting && info.song && info.song.id === song.id) S.split = info.waiting;
@@ -778,7 +800,7 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
         paintWhich();
         const j = S.job;
         src = src || (await parts(song).catch(() => null)); // (only for the ghost: the part itself reads it again)
-        if (src && token === S.token && S.job === j) draftFor(j, src);
+        if (src && token === S.token && S.job === j) await draftFor(j, src);
         return;
       }
       const job = newJob();
@@ -790,7 +812,8 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
       if (token !== S.token) return;
       S.madeFrom = { chart: chartMark(src), ...here };
       S.took('read');
-      draftFor(job, src);
+      await draftFor(job, src);
+      if (token !== S.token) return;
       if (['pianist', 'melody'].includes(prefs().arranger)) return void (await prepareMelody(src, song, token, job, fresh));
       // Solo also checks pitched songs for runs and incorrect chart phrases.
       // A long run of a single placeholder pitch is common in lyric-only CDLC.
@@ -878,7 +901,7 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
     } catch (e) {
       if (token !== S.token) return;
       console.warn('Piano part', e);
-      S.loading = S.peek = false;
+      S.loading = S.peek = S.saved = false;
       S.arr = null;
       S.failed = `Couldn’t write the piano part: ${e.message}`;
       setPartState(song.id, 'attention', S.failed);
@@ -911,13 +934,17 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
     view.hidden = false;
     paintLook();
     onShow && onShow(true);
-    const ok = await keyboard.start('keys');
-    if (!live()) return;
-    if (!ok && !S.arr && !S.loading) paintBadge('Plug your piano in by USB to play along (you can still watch)');
+    const turn = ++S.begins;
+    // asking Windows for the keyboard can take seconds: the part is got ready alongside, not after it
+    const asked = keyboard.start('keys');
     pace();
-    if (!S.arr && !S.loading) await prepare();
+    const had = !!S.arr && !S.loading;
+    if (!S.arr && !S.loading) prepare();
     else if (S.loading) paintWait(); // (it went on being written while you were away)
-    else if (S.arr) paintBadge(ok ? '' : 'Plug your piano in by USB to play along (you can still watch)');
+    const ok = await asked;
+    if (!live()) return void keyboard.stop('keys'); // (you left while it was being asked for)
+    if (turn !== S.begins) return;
+    if (had && S.arr && !S.loading) paintBadge(ok ? '' : 'Plug your piano in by USB to play along (you can still watch)');
   }
 
   function end() {
@@ -926,7 +953,7 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
     cueStop();
     S.finished = false;
     S.failed = '';
-    if (S.stemsFirst || S.peek) (S.token++, dropJob(), (S.loading = S.peek = S.stemsFirst = false)); // (nothing being written yet: begin() asks again)
+    if (S.stemsFirst || S.saved) (S.token++, dropJob(), (S.loading = S.peek = S.saved = S.stemsFirst = false)); // (nothing being written yet: begin() asks again)
     release();
     pace();
     if (S.refreshPending) S.arr = null;
@@ -1795,7 +1822,7 @@ export function createKeys({ root, stage, parts, onShow, notesFromStem, singerTr
       S.lastResult = null;
       S.best = undefined;
       S.token++;
-      S.loading = S.peek = S.finished = S.stemsFirst = false;
+      S.loading = S.peek = S.saved = S.finished = S.stemsFirst = false;
       S.failed = S.why = '';
       S.split = null;
       S.made = null;

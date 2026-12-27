@@ -98,7 +98,7 @@ let listed = null;
 export function listParts() {
   if (!listed)
     listed = (api.pianoparts ? api.pianoparts.list() : Promise.resolve([])).then((list) => {
-      for (const f of list || []) if (f.kind !== 'singer') note(f.id, f.kind, f.rev);
+      for (const f of list || []) if (f.kind !== 'singer' && f.kind !== 'sing') note(f.id, f.kind, f.rev);
       tell(null);
     }).catch(() => {});
   return listed;
