@@ -56,7 +56,7 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
-### 4.67.0 — Singing for everybody (2026-12-27; not released, not tried with a real voice or a real headset)
+### 4.67.0 — Singing for everybody (2026-12-27; not tried with a real voice or a real headset)
 
 **Asked:** a much more accurate singer's chart, “something they can actually pull off”; show what it's doing from the first moment, for singing and the piano; “it's so far off, it just makes me not want to play it at all”. Then: “force the player to be accurate, but more forgiving on different levels”; clear out the old singing versions and Pop2Piano; the piano's real progress; menus with text on top of text; all of it in the headset too.
 **Why it was so far off:** most charts carry no real notes (3 of the 4 songs sent), the tune was a wavy line, your voice was counted 60 ms late whatever the microphone, and only the singer's key counted.
