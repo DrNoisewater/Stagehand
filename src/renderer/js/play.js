@@ -367,7 +367,6 @@ drums.addEventListener('change', renderDrums);
 let lastTempoNotice=0;drums.addEventListener('tempo-locked',()=>{if(Date.now()-lastTempoNotice>2500){lastTempoNotice=Date.now();toast({title:'Loop tempo is locked',message:'Clear the loop to change tempo without changing its pitch.',kind:'info'});}});
 
 // ----------------------------------------------------------------- drop --
-const DROP_STEPS = [1, 2, 3, 4, 5, 6, 7, 12];
 let changingDropFace = false;
 export function renderDrop() {
   if (changingDropFace) return;

@@ -2,6 +2,7 @@
 import { transcribe } from '../js/transcribe.js';
 import { notesFrom } from '../js/basicpitch.js';
 import { mergeChords } from '../js/chordmerge.js';
+import { engineProgram } from '../js/ortwasm.js';
 
 let model = null; // { ort, session } once loaded; the chord listener (Basic Pitch) is built in
 async function chordListener() {
@@ -11,6 +12,7 @@ async function chordListener() {
       ort.env.wasm.numThreads = 1;
       ort.env.wasm.proxy = false;
       ort.env.wasm.wasmPaths = new URL('../vendor/onnxruntime/', import.meta.url).href;
+      ort.env.wasm.wasmBinary = await engineProgram();
       const bytes = new Uint8Array(await (await fetch(new URL('../vendor/basic-pitch/nmp.onnx', import.meta.url))).arrayBuffer());
       return { ort, session: await ort.InferenceSession.create(bytes) };
     })();

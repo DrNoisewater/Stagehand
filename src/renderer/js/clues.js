@@ -11,7 +11,7 @@
  *
  * Never while a song plays, never over a window, and never two within ten minutes.
  */
-import { h, icon } from './ui.js';
+import { h } from './ui.js';
 import { engine } from './stage.js';
 import { state, on, setPage } from './store.js';
 import { keysFor } from './shortcuts.js';

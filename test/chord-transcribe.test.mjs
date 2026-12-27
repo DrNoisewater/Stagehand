@@ -11,10 +11,12 @@ import { transcribe } from '../src/renderer/js/transcribe.js';
 import { mergeChords } from '../src/renderer/js/chordmerge.js';
 import { buildTab, openStrings } from '../src/renderer/js/tabfit.js';
 import { addString, seeded } from './helpers/strings.mjs';
+import { unsqueeze } from '../src/renderer/js/ortwasm.js';
 
 const vendor = new URL('../src/renderer/vendor/', import.meta.url);
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.wasmPaths = pathToFileURL(fileURLToPath(new URL('onnxruntime/', vendor))).href + '/';
+ort.env.wasm.wasmBinary = await unsqueeze(fs.readFileSync(new URL('onnxruntime/ort-wasm-simd-threaded.wasm.gz', vendor)));
 const session = await ort.InferenceSession.create(fs.readFileSync(new URL('basic-pitch/nmp.onnx', vendor)));
 const SR = 48000;
 

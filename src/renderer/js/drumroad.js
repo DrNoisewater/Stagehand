@@ -236,8 +236,7 @@ export function createDrumRoad({ R3, HX, calm = () => false }) {
     Q = new T.Quaternion(),
     E3 = new T.Euler(),
     P3 = new T.Vector3(),
-    S3 = new T.Vector3(),
-    C3 = new T.Color();
+    S3 = new T.Vector3();
   const RGB = new Map();
   const rgb = (hex) => {
     let c = RGB.get(hex);

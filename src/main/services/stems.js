@@ -25,7 +25,6 @@ const MODELS = {
 
 const EXT = { wav: 'wav', flac: 'flac', opus192: 'opus', opus128: 'opus', opus256: 'opus' };
 
-const IS_WIN = process.platform === 'win32';
 const { killTree } = require('./proctree');
 // songs split ahead because you picked them in the list: at most this many waiting
 const AHEAD_MAX = 3;

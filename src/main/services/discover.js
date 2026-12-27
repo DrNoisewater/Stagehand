@@ -620,11 +620,6 @@ class Discover extends EventEmitter {
     this.saveSoon();
     return this.updates();
   }
-
-  // -------------------------------------------------------- CustomsForge --
-  ignitionUrl() {
-    return IGNITION;
-  }
 }
 
 module.exports = { Discover, IGNITION };

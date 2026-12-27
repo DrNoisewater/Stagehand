@@ -10,7 +10,6 @@
   --card: #1c2023;
   --card-line: #343b40;
   --well: #141719;
-  --glow-k: 1;
 }
 
 @keyframes shBreathe { 0% { opacity: 0.2 } 17% { opacity: 0.45 } 29% { opacity: 0.3 } 46% { opacity: 0.5 } 62% { opacity: 0.25 } 81% { opacity: 0.4 } 100% { opacity: 0.2 } }
@@ -464,12 +463,6 @@ input[type='range'].glow-range:disabled { opacity: 0.4; }
 #page-progress { background: radial-gradient(1000px 460px at 30% -8%, rgba(155, 219, 90, 0.06), transparent 70%); }
 .prog-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 
-.pt-dots { display: flex; gap: 4px; }
-.pt-dots span { width: 11px; height: 11px; border-radius: 4px; background: #232a40; }
-.pt-dots span.on { background: var(--gel); }
-.pt-dots span.on:last-child { box-shadow: 0 0 6px color-mix(in srgb, var(--gel) 60%, transparent); }
-.pt-ring { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--gel) 0 var(--deg), rgba(255, 255, 255, 0.1) var(--deg) 360deg); filter: drop-shadow(0 0 4px color-mix(in srgb, var(--gel) 40%, transparent)); }
-.pt-ring i { width: 42px; height: 42px; border-radius: 50%; background: var(--card); }
 
 .bars { display: flex; align-items: flex-end; gap: 8px; height: 210px; padding-top: 10px; }
 .bars .bar { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; }
@@ -719,12 +712,8 @@ body.hw-showing.hw-showing .stem-wait { display: none; }
 
 .hw-opt-label { font: 700 11px var(--font); letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-3); }
 
-.hw-sync { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 11px; border: 1px solid rgba(255, 181, 71, 0.45); background: rgba(255, 181, 71, 0.1); color: var(--ink); text-align: left; cursor: pointer; }
-.hw-sync:hover { background: rgba(255, 181, 71, 0.18); }
-.hw-sync b, .hw-opt-toggle b { display: block; font: 700 13px var(--font); }
-.hw-sync small, .hw-opt-toggle small { display: block; font: 500 11px var(--font); color: var(--ink-3); margin-top: 1px; }
-.hw-sync-icon { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--tungsten); color: var(--tungsten-ink); flex: none; }
-.hw-sync-icon svg { width: 18px; height: 18px; }
+.hw-opt-toggle b { display: block; font: 700 13px var(--font); }
+.hw-opt-toggle small { display: block; font: 500 11px var(--font); color: var(--ink-3); margin-top: 1px; }
 .hw-opt-toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .hw-opt-toggle { display: flex; align-items: center; gap: 9px; padding: 8px; border: 0; border-radius: 9px; background: rgba(255, 255, 255, 0.04); color: var(--ink); text-align: left; cursor: pointer; }
 .hw-opt-toggle:hover { background: rgba(255, 255, 255, 0.08); }
@@ -946,10 +935,6 @@ sup.acc.full { color: #1a1306; background: linear-gradient(135deg, #ffe08a, #ffb
 .hw-mix { width: 400px; max-height: calc(100vh - 130px); gap: 9px; }
 .hw-dock.collapsed { transform: translateX(400px); }
 .hw-dock { top: 84px; }
-.hw-master-title { display: flex; align-items: center; justify-content: space-between; padding-bottom: 2px; }
-.hw-master-title b { font-size: 17px; font-weight: 800; letter-spacing: 0.01em; }
-.hw-master-sec { margin-top: 8px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.07); font: 700 11px var(--font); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
-.hw-master-opts { display: grid; gap: 10px; }
 .hw-drop { display: grid; gap: 8px; padding: 10px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, #8c7bff 35%, transparent); background: color-mix(in srgb, #8c7bff 9%, transparent); }
 
 .hw-mix .hw-venues { grid-template-columns: repeat(4, 1fr); }
@@ -1802,7 +1787,7 @@ body.modal-open .toasts { right: auto; left: 18px; width: min(320px, calc(100vw 
 
 /* ---- 4.3: Backstage gets its own look: stage lights, a neon sign, passes, glowing "here" dots -- */
 #page-greenroom {
-  --gr: #b48cff; --gr2: #ff5fa8; --gr3: #3fe0d0; --live: #45d07c; --neon: #ff4fd2; --tube: #ff5a5a;
+  --gr: #b48cff; --gr2: #ff5fa8; --live: #45d07c; --neon: #ff4fd2; --tube: #ff5a5a;
   position: relative; isolation: isolate;
   /* a dark purple wall lit by the sign (4.3: a little dimmer than before) */
   background:
@@ -2275,7 +2260,7 @@ html[data-calm='true'] .hw-sing .sw-tune.sw-tune-new { animation: none; }
 /* 4.12: while the highway shows, nothing floating over it blurs the moving picture behind it.
    On Windows a blur over a picture redrawn 165 times a second can flicker when a panel opens;
    these panels are nearly solid anyway, so they look the same without it. */
-body.hw-showing.hw-showing :is(.hw-opts, .hw-card, .speed-pop, .rep-bar, .modal-backdrop) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+body.hw-showing.hw-showing :is(.hw-card, .speed-pop, .rep-bar, .modal-backdrop) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 
 /* 4.15 piano (an add-on): sheet music on a road case up top, glowing notes falling onto a keyboard below */
 

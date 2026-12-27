@@ -46,16 +46,10 @@
 .pg-rhythm em { font-style:normal; color:var(--ink-3); font-size:12.5px; align-self:center; }
 
 .pg-nextgig { display:grid; gap:8px; padding:14px; border-radius:12px; background:#0000002e; border:1px dashed #ffffff22; }
-.pg-gigrow { display:grid; grid-template-columns:96px minmax(0,1fr); gap:12px; align-items:center; }
-.pg-gigrow b { display:block; font-size:19px; font-weight:900; }
-.pg-gigrow small { color:var(--ink-3); }
 .pg-vpic { position:relative; display:block; width:96px; height:64px; border-radius:8px; overflow:hidden; background:#000; }
 .pg-vpic img, .pg-vpic .vsw { width:100%; height:100%; object-fit:cover; display:block; }
 .pg-vpic.locked img, .pg-vpic.locked .vsw { filter:grayscale(.65) brightness(.6); }
 .pg-vlock { position:absolute; inset:auto 6px 6px auto; width:20px; height:20px; color:#fff; filter:drop-shadow(0 1px 2px #000); }
-.pg-gigbar { height:8px; border-radius:4px; background:#ffffff10; overflow:hidden; }
-.pg-gigbar i { display:block; height:100%; background:linear-gradient(90deg,#33c8e0,#9bdb5a); }
-.pg-gigleft { color:var(--ink-2); font-weight:700; }
 /* moving-scene swatches (no photo) */
 .vsw { background:#111; }
 .vsw.sc-fluid { background:radial-gradient(60% 70% at 30% 40%,#ff4d8d,transparent 60%),radial-gradient(60% 70% at 70% 60%,#33c8e0,transparent 60%),#120a1e; }
@@ -204,9 +198,7 @@ html[data-look='opera'] #app .pg-nextgig { position:relative; border:0; border-r
   background:var(--rr-paper-grain),linear-gradient(180deg,#e9dfc8,#d6c9aa); box-shadow:0 10px 22px #000c; padding:16px 16px 14px; }
 html[data-look='opera'] #app .pg-nextgig::before { content:''; position:absolute; top:-9px; left:50%; width:84px; height:20px; transform:translateX(-50%) rotate(-3deg); background:#d9cba5cc; box-shadow:0 1px 2px #0004; }
 html[data-look='opera'] #app .pg-nextgig .pg-eyebrow { color:#7a2a20; font-weight:900; }
-html[data-look='opera'] #app .pg-nextgig small, html[data-look='opera'] #app .pg-gigleft { color:#4a4036; }
-html[data-look='opera'] #app .pg-gigbar { background:#0002; }
-html[data-look='opera'] #app .pg-gigbar i { background:var(--rr-pilot); }
+html[data-look='opera'] #app .pg-nextgig small { color:#4a4036; }
 html[data-look='opera'] #app .pg-bignum b { font-family:inherit; }
 html[data-look='opera'] #app .pg-bignum.k-chords b { color:#e8b25a; }
 html[data-look='opera'] #app .pg-bignum.k-notes b { color:#e6dfcf; }

@@ -16,7 +16,7 @@
 import { api } from './api.js';
 import { rig } from './rig.js';
 import { emit } from './store.js';
-import { h, icon, toast, confirmDialog, showMenu } from './ui.js';
+import { h, icon, toast, confirmDialog } from './ui.js';
 import { renderTone } from './render.js';
 import { steadyMarks } from './transcribe.js';
 import { buildTab, setNeckHabit, openStrings } from './tabfit.js';
@@ -312,19 +312,6 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
         oL[j] = L[i];
         oR[j] = R[i];
       }
-    }
-    return { L: oL, R: oR };
-  }
-  function place(L, R, offSec) {
-    const n = len();
-    const oL = new Float32Array(n);
-    const oR = new Float32Array(n);
-    const off = Math.round(offSec * rate);
-    for (let i = 0; i < L.length; i++) {
-      const j = i + off;
-      if (j < 0 || j >= n) continue;
-      oL[j] = L[i];
-      oR[j] = R[i];
     }
     return { L: oL, R: oR };
   }

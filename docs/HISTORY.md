@@ -4,6 +4,19 @@ Everything that used to be in HANDOFF.md below its two newest releases, newest f
 **Search this file for what you need (e.g. "4.19" or a file name); never read it whole: it is very long.**
 The older reference parts near the bottom (Layout, Testing, Packaging from 1.x–3.x) are out of date; CLAUDE.md and the code win.
 
+# 4.66.2 — The Quest app draws again, and says so when an update doesn't work (2026-12-26; tried only in a pretend Quest 3)
+
+**Asked:** “In VR drums did not show up. I thought once it was installed Stagehand could update it remotely”; then “make sure the VR app is as clean as it can be”.
+**Why:** since 4.65.0 `pointing()` in `vr.js` used `stuck` a few lines before it was made, so every picture threw once a controller or hand was there. The app took the newer code, never got a picture out, and after three starts went back to its packed 4.64 copy: no drums, no word to anyone. Every check passed, as none drew a picture with controllers.
+**Changed:**
+- **Pictures** (`vr.js`, `drumsvr.js`, `menu.js`): that one; a guitar hit arriving as the song goes over to piano or drums; the road gone after placing a kit; cards and pages left over from another instrument. A drum part that can't be made says why (`failed` in `drumplay.js`) and the song starts; it was “Reading the drums…” for good.
+- **Piano sound in the app** (`pianovoices.js`): the app's engine has no convolver, own waves or wave shaper, so every note threw. It falls back only where one is missing; the PC's sound is as it was. **Labels** get their dark edge there too (`outline.js`).
+- **Updates** (`quest.js`, `pictures.js`, `companion.js`; how: `docs/quest-app.md`): waited for at the start, else gone over to in place once nothing has played for 15 s. No picture for a few seconds: back to the app's own copy at once, the reason in Stagehand's log. Settings › Quest headset says how each headset stands, with Try it again; the PC says it once too (`copyNews`).
+**Checked:** `companion-frames` (new, in `npm test`: real pictures with controllers and hands, every instrument; fails with the old bug), all `companion*`, `questapp`, `test/e2e/quest-update.js` (new: a 4.64 app gets today's code).
+**Known:** copies up to 4.66.1 can't go over in place: if the app is open while the PC is updated, quit it and open it once. `quest/` is unchanged, so the app needn't be put on again.
+**Open:** song words don't show with the drums in the headset; words and the guitar outline's fret numbers have no dark edge in the app (they change while you play).
+**Ask the user:** do drums show now; what Settings › Quest headset says; how the piano sounds in the headset; how long the dark moment lasts when it updates.
+
 # 4.66.1 — A headset you're not using leaves the song alone (2026-12-25; not tried on the user's PC)
 
 **Asked:** “the song paused almost immediately and said my Quest was unplugged, but I'm not even using the Quest”.
@@ -3921,3 +3934,11 @@ release-4.11.0 78c86b52cc0967559b533bd6a6212430666885bd
 sheet-under-controls 1d6d2018d6e2637668007b399bb7849623cd933f
 smaller-art 1dcb1a4fd075f458ecf9a1b23dafd8c1b00a4408
 ```
+
+# Notes moved out of HANDOFF.md on 2026-12-27 (done or overtaken)
+
+The chart editor and parts from stems planned here for after 4.37.0 were built in 4.38.0 (below): edits are kept beside the song (your own parts, `Parts/`), the editor is `charteditor.js`, parts from stems `stempart.js`, polyphony by Basic Pitch with Stagehand's detector for timing. Not done from that plan: editing a song's *own* parts (the editor edits your riffs and parts; a fix to an official part would need its overlay on `tab:load`), and snapping to beats while editing.
+
+**Next:** 4.44.0 released (Piano tab, 33 sounds, Move to fret, Enter VR at the top); waiting on the user's tries: piano loudness next to the song, how the new sounds (fart, cat) sound, the Piano tab on screen. Open: a downloaded real-instrument sound set (e.g. FluidR3) as an add-on, a guitar-tab model.
+
+**Clean-up (2026-12-02, not released yet):** removed the Rocksmith-list screens retired in 3.7.0 (Add to Rocksmith menu, Settings › Rocksmith page, the song-list view), Glimpse's sound line (the user no longer needs it), unused background calls (profile edits, setlist reorder, title bar, finder close), ~25 unused functions, unused imports (start-up load order checked identical), 4 broken old e2e scripts, scratch/trial/mockup files, 3.x release notes. README: no Development section, older What's new folded. Old working notes and the deleted GitHub branches' last commits are at the end of `docs/HISTORY.md`. GitHub: cloud sessions can't delete releases or branches or edit the page settings, so `.github/workflows/tidy.yml` (Actions › Tidy GitHub, run by hand after merging) keeps the newest 3 releases and deletes old tags and work branches (not main, open pull requests, or ones touched in the last 3 days). Kept on purpose: the Rocksmith profile writer (Discover › Imports adds new songs to an in-game list with it), the pre-4.5 levels move and old highway style names (they convert old saves).

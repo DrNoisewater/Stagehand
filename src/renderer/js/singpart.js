@@ -169,7 +169,7 @@ function runs(L, hop, starts, tuning, scale, K) {
  * nothing to hear (the same note sung on), it keeps its place.
  */
 function heard(syl, notes, L, { t0, hop }) {
-  const { ok, w } = L;
+  const { ok } = L;
   const time = (f) => t0 + f * hop;
   const at = [];
   let end = -99;

@@ -717,11 +717,6 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
   const tex = (k, w, hh, draw) => texCache[k] || (texCache[k] = canvasTex(w, hh, draw));
   const CS = 256, CR = 100, CK = (2 * CR) / CS; // marker picture size, marker radius, share of the picture it fills
   const FONT = (wt, px) => `${wt} ${px}px "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif`;
-  const shade = (hex, k) => {
-    const c = new THREE.Color(hex);
-    c.offsetHSL(0, 0, k);
-    return '#' + c.getHexString();
-  };
   // where a bend or slide has to arrive: a dashed ring, solid once it's reached
   function ghostTex(s, lock) {
     return tex(`g${s}${lock}`, CS, CS, (g) => {
@@ -1327,7 +1322,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
     for (const it of live) (byT[it.n.t.toFixed(3)] || (byT[it.n.t.toFixed(3)] = [])).push(it);
     let hint = null, hintAt = null, chord = null;
     for (const it of items) {
-      const { n, act, past, dtA, fr, x, sf, st, p } = it, hitAge = now - n.t, s = n.s, C = COL[s];
+      const { n, act, past, dtA, fr, x, sf, p } = it, hitAge = now - n.t, s = n.s, C = COL[s];
       const state = act ? 'on' : n.t === nextT ? 'next' : 'later', txt = label === 'finger' ? String(n.g || 0) : String(Math.round(fr));
       const op = act ? 1 : dtA > 0 ? clamp(1.6 - dtA / LOOK, 0.55, 1) : clamp(1 - (now - n.t - n.d) / 0.15, 0, 1);
       const covered = !act && !past && live.some((o) => o.act && o.n.s === s && Math.hypot(o.p.x - p.x, o.p.z - p.z) < 0.5 * it.size);

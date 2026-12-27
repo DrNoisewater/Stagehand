@@ -16,6 +16,9 @@ stub, out, root = sys.argv[1:4]
 APP = ['package.json', 'src', 'engine', 'build', 'native/bin']
 SKIP_DIRS = {'__pycache__', 'node_modules', '.git'}
 ART_EXT = {'.png', '.jpg', '.jpeg', '.webp', '.avif', '.gif', '.mp4', '.webm', '.ttf', '.otf', '.woff', '.woff2', '.wav', '.mp3', '.ogg', '.ico'}
+# 4.67.1: big files that hardly ever change are kept apart the same way, so an update doesn't carry them again
+# (they're squeezed already: apart, they're no bigger to fetch than inside the payload)
+ART_EXT |= {'.gz', '.npz', '.bin'}
 ART_MIN = 8192  # tiny pictures stay in the payload (fewer downloads, almost no size)
 tmp = out + '.zip'
 LEVEL = 9

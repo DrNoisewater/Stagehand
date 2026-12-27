@@ -428,7 +428,6 @@ export function setPage(page, { quiet = false, keepSearch = false } = {}) {
   if (page === 'karaoke') return setView({ kind: 'karaoke' }, { keepSearch });
   // (the Ocarina is a side step, opened from the instrument button: never the page to go back to)
   const side = state.page === 'now' || state.page === 'ocarina';
-  if (page !== 'now' && !side) state.lastPage = state.page;
   if (page === 'now' && !side) state.backPage = state.page;
   const changed = state.page !== page;
   if (changed) remember();

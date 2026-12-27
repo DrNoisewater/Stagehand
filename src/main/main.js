@@ -345,6 +345,10 @@ function notFound() {
   return new Response('Not found', { status: 404 });
 }
 
+// 4.67.1: the app's own code and styles come straight off the disk. A start asks for some 250 small files, and passing
+// each one through the file loader made the window a third slower to be ready.
+const CODE_TYPES = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json' };
+
 async function serve(req) {
   const u = new URL(req.url);
   const parts = decodeURIComponent(u.pathname).split('/').filter(Boolean);
@@ -353,6 +357,11 @@ async function serve(req) {
     file = path.join(RENDERER, ...parts);
     if (!(file + path.sep).startsWith(RENDERER + path.sep)) return notFound();
     if (!parts.length) file = path.join(RENDERER, 'index.html');
+    const type = CODE_TYPES[path.extname(file)];
+    if (type) {
+      const body = await fsp.readFile(file).catch(() => null);
+      return body ? new Response(body, { status: 200, headers: { 'Content-Type': type } }) : notFound();
+    }
   } else if (u.host === 'audio') {
     // 4.27.1: preview clips are named pv<hex> (4.26); this used to turn them all away, so previews were silent
     if (parts.length !== 1 || !/^(pv)?[a-f0-9]{8,40}\.wav$/.test(parts[0])) return notFound();
@@ -1153,7 +1162,6 @@ function registerIpc() {
   });
   handle('drumparts:write', async (songId, sound) => {
     const s = library.get(String(songId));
-    const seconds = sound && sound.rate ? (sound.pcm.byteLength || 0) / 4 / sound.rate : (s && s.duration) || 0;
     // the charts that couldn't be told to fit on the whole song get a second try on its drums alone, before anything is read
     const online = !!(s && sound && sound.online !== false);
     if (online) {

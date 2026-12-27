@@ -767,7 +767,7 @@ export function createTabView(host, stage) {
     if (lyrics) {
       const ly = tab.lyrics;
       let k = lowerBound(ly, t0 - 2);
-      const y = staffBottom + (techLabels.some((l) => l.below) || true ? 46 : 30);
+      const y = staffBottom + 46;
       ctx.font = `500 13px ${FONT}`;
       ctx.textAlign = 'left';
       let lastEnd = -Infinity;

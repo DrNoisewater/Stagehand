@@ -62,7 +62,7 @@ look.onchange = () => {
 };
 const controls=h('div.jam-controls',null,look);
 root.append(controls);
-let savedMix=null,wasPlaying=false,backingSong=null,savedMode=null;
+let savedMix=null,backingSong=null,savedMode=null;
 const snapshot=()=>stage.engine.tracks.map(t=>({muted:t.muted,solo:t.solo,volume:t.volume}));
 function restore(){if(savedMix && backingSong===state.nowPlaying)savedMix.forEach((p,i)=>stage.engine.setTrack(i,p));savedMix=null;}
 function applyPart(){if(!savedMix)return;restore();savedMix=snapshot();stage.engine.tracks.forEach((t,i)=>{if(t.loaded)stage.engine.setTrack(i,{muted:t.name===part.value,solo:false});});}
@@ -150,7 +150,6 @@ export function openJam() {
   J.open = true;
   did('jam');
   setPage('play');controls.prepend(backingControls);controls.append(recordControl,recordingsControl);
-  wasPlaying=stage.engine.playing;
   J.ink = guitarInk();
   J.beat = -1;
   J.last = performance.now();

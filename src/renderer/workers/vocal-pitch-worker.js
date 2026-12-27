@@ -2,6 +2,7 @@
 import { pcmReader } from '../js/vocal-pitch.js';
 import { wholeLine } from '../js/vocal-melody.js';
 import { resample, trackWithModel } from '../js/rmvpe.js';
+import { engineProgram } from '../js/ortwasm.js';
 
 // 4.50: the singer reader add-on (when it's downloaded), loaded once and kept.
 // 4.61: on the graphics card (WebGPU) when there is one, which is many times faster than the one processor core
@@ -45,6 +46,7 @@ function singerModel(url, where, tell = () => {}) {
       ort.env.wasm.numThreads = 1;
       ort.env.wasm.proxy = false;
       ort.env.wasm.wasmPaths = new URL('../vendor/onnxruntime/', import.meta.url).href;
+      ort.env.wasm.wasmBinary = await engineProgram(gpu);
       if (gpu) ort.env.webgpu.powerPreference = 'high-performance';
       const file = await fetchModel(url, tell);
       tell(0.85);

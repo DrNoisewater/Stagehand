@@ -314,7 +314,6 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
   let N = []; // [t, piece, strength, open for, hand]
   let was = new Int8Array(0); // 0 to come, 1 hit, -1 missed
   let beats = []; // [t, number in its bar (0 first), beats in the bar]
-  let lit = 0;
   let prev = 0;
   let songT = 0;
   let speed = 1;
@@ -331,7 +330,7 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
       const next = bars[i + 1] ? bars[i + 1][0] : t + (i ? t - bars[i - 1][0] : 2);
       for (let k = 0; k < n; k++) beats.push([t + ((next - t) * k) / n, k]);
     }
-    drummed = lit = prev = 0;
+    drummed = prev = 0;
   }
   function after(list, t) {
     let lo = 0;
@@ -343,20 +342,6 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
     }
     return lo;
   }
-  /** How many beats in, and back: from the beats sent. */
-  function beatOf(t) {
-    const n = beats.length;
-    if (n < 2) return t * 2;
-    const i = Math.max(0, Math.min(n - 2, after(beats, t) - 1));
-    return i + (t - beats[i][0]) / (beats[i + 1][0] - beats[i][0] || 0.5);
-  }
-  function timeOf(b) {
-    const n = beats.length;
-    if (n < 2) return b / 2;
-    const i = Math.max(0, Math.min(n - 2, Math.floor(b)));
-    return beats[i][0] + (b - i) * (beats[i + 1][0] - beats[i][0]);
-  }
-
   // ------------------------------------------------------------- hits --
   const pads = Array.from({ length: 8 }, () => ({ at: -1e9, v: 0, p: 0, yours: false }));
   // the last hits, for what flies off them (made once, used round and round)
@@ -534,7 +519,6 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
   const way = new THREE.Vector3();
   const lean = new THREE.Quaternion();
   const BLACK = new THREE.Color(0, 0, 0);
-  const end = [0, 0, 0];
   /** A flat strip from pt to pt2, lying as the road does (it slopes and curves). */
   function span(set, w, h, up, c, k = 1) {
     way.set(pt[0] - pt2[0], pt[1] - pt2[1], pt[2] - pt2[2]);
@@ -648,7 +632,6 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
     const read = o.read !== false;
     drum.n = cym.n = 0;
     for (const s of sets) s.n = 0;
-    const bt = beatOf(t);
     // one steady speed, never tied to the beat (a wobble in the tempo pulled the whole road along: see drumroad.js)
     const zs = L.len / 2.4;
     const until = t + L.len / zs;
@@ -945,11 +928,6 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
     },
     get kit() {
       return kit;
-    },
-    /** Where the pads are, for tests: in the room. */
-    padAt(i) {
-      root.updateWorldMatrix(true, false);
-      return root.localToWorld(new THREE.Vector3(...L.pads[i].c)).toArray();
     },
     /** Where the kit's frame is, for tests. */
     get room() {

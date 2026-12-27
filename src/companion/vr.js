@@ -1044,7 +1044,6 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   wristBtn.visible = false;
   scene.add(wristBtn);
 
-  const fmtT = (t) => `${Math.floor(Math.max(0, t) / 60)}:${String(Math.floor(Math.max(0, t) % 60)).padStart(2, '0')}`;
   let matchUntil = 0; // "line it up with my hand": when the hand is read
   const isPlaying = () => {
     const st = getState();
@@ -2704,10 +2703,6 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     fakeHands(h) {
       fake = h;
     },
-    /** For tests: the flat preview as if this session could show your room. */
-    pretendRoom() {
-      sessionMode = 'immersive-ar';
-    },
     look: previewLook,
     /** For tests: put the highway somewhere (not remembered). */
     placeAt(o) {
@@ -2771,9 +2766,6 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     },
     get passthrough() {
       return passthrough;
-    },
-    get handsOpacity() {
-      return handsView.opacity;
     },
     /** For tests: the song picked with ▶, while it's opening. */
     get quick() {

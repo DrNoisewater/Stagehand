@@ -143,9 +143,6 @@ export class PianoRoom {
     this.marker = new PianoMark(size || 88);
     this.queue.length = 0;
   }
-  unmark() {
-    this.marker = null;
-  }
   /** Move piano: it can be put right (and marked afresh) until it's locked again. */
   move() {
     if (!this.pose || this.state === 'fit') return;
