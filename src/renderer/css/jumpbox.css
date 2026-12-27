@@ -36,7 +36,7 @@
 .jump-foot { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 8px 0; border-top: 1px solid var(--rule-soft); margin-top: 6px; font-size: 11.5px; color: var(--ink-3); }
 @media (max-width: 700px) { .jump-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } .jump-keys { grid-template-columns: 1fr; } }
 /* a narrow window: the highway's bar makes room, so "Go to" keeps its words */
-@media (max-width: 1450px) {
+@media (max-width: 1740px) {
   .highway .hw-top { gap: 5px; padding-left: 10px; padding-right: 10px; }
   .hw-top .hw-back > span, .hw-top :is(.hw-watch, .hw-vr) > span { display: none; }
   .hw-top .go-key { gap: 5px; padding: 0 8px; }

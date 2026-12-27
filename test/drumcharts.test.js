@@ -113,6 +113,11 @@ assert.deepStrictEqual(r.beats.slice(0, 6), [
   { t: 4.1, m: -1 },
 ]);
 assert.strictEqual(parseNotes('notes.mid', mid(hit(0, 98), 'PART REAL_DRUMS_PS')).pro, false);
+// no toms in the whole part, so nothing marked: song.ini says whether it's a pro chart
+const tomless = parseNotes('notes.mid', mid(hit(0, 98), 'PART REAL_DRUMS_PS'), { pro_drums: 'True' });
+assert.strictEqual(tomless.pro, true);
+assert.deepStrictEqual(pieces(tomless), ['hat']);
+assert.strictEqual(parseNotes('notes.mid', mid(hit(0, 98), 'PART REAL_DRUMS_PS'), { pro_drums: 'False' }).pro, false);
 
 // ------------------------------------------------------------------ .chart --
 const chart = Buffer.from(`\uFEFF[Song]\r

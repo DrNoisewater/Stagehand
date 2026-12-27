@@ -227,25 +227,35 @@ body.hw-showing.hw-showing .menu :is(button,.menu-item):hover { background:#3a33
 
 /* 4.23: the highway's top bar on a narrower window (1280, a TV at a big scale): Tools and Settings keep their
    icons (names on hover) so nothing runs off the right edge; the play modes keep their names longest */
-@media (max-width:1450px) {
+@media (max-width:1740px) {
   .highway .hw-top .hw-set-btn > span { display:none; }
   .highway .hw-top .hw-set-btn { padding-inline:9px; }
-}
-@media (max-width:1180px) {
-  .highway .hw-top .hw-rig-tone > span:not(.real) { display:none; }
 }
 /* 4.24: a long tone name ("Song tone · guitar", a capture's name) shrinks first, so Tools and Settings stay on screen */
 .highway .hw-top .hw-rig { min-width:0; flex-shrink:1; }
 .highway .hw-top .hw-rig .hw-rig-tone { min-width:0; flex-shrink:1; max-width:260px; font-weight:700; }
 .highway .hw-tone-key { flex:none; min-width:20px; padding:1px 5px; border-radius:3px; text-align:center; font-size:12px; font-weight:800; color:#120f0c; background:var(--gel); }
-@media (min-width:1451px) { .highway .hw-top .hw-rig:has(.hw-rig-tone:not([hidden])) { min-width:232px; } }
-@media (max-width:1450px) { .highway .hw-top .hw-rig .hw-rig-tone { min-width:104px; padding-inline:6px; } .highway .hw-top .hw-rig-tone > svg:last-child { display:none; } }
+@media (min-width:1741px) { .highway .hw-top .hw-rig:has(.hw-rig-tone:not([hidden])) { min-width:232px; } }
+@media (max-width:1740px) {
+  .highway .hw-top .hw-rig .hw-rig-tone { min-width:104px; padding-inline:6px; }
+  .highway .hw-top .hw-rig-tone > svg:last-child { display:none; }
+  .highway .hw-top .hw-rig:has(.hw-rig-tone:not([hidden])) { min-width:146px; } /* (never narrower than what's in it, or the name lies over Settings) */
+}
+/* no room for a name: the tone is its number (the name on hover) */
+@media (max-width:1400px) {
+  .highway .hw-top .hw-rig .hw-rig-tone { min-width:0; }
+  .highway .hw-top .hw-rig-tone > span:not(.real) { display:none; }
+  .highway .hw-top .hw-rig:has(.hw-rig-tone:not([hidden])) { min-width:74px; }
+}
+/* the smallest windows: pictures instead of words, so Settings never runs off the edge */
+@media (max-width:1300px) { .highway .hw-top .hw-title { max-width:110px; } .highway .hw-top .hw-title span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .highway .hw-top .hw-voices > button > span { display:none; } }
+@media (max-width:1190px) { .highway .hw-top .hw-parts > button > span { display:none; } }
 /* the bar is full: the big number is your accuracy (hover says so), the gold one your best */
 @media (max-width:2100px) {
   .highway .hw-score > span:not(.hw-best + span), .highway .hw-score > b:not(:first-child, .hw-best) { display:none; }
   .highway .hw-rig .hw-rig-tone .real-badge { display:none; } /* (the gold edge says it) */
 }
-@media (max-width:1450px) { .highway .hw-score > .hw-best { display:none; } }
+@media (max-width:1620px) { .highway .hw-score > .hw-best { display:none; } }
 @media (max-width:1700px) {
   .highway .hw-top .hw-rig .hw-rig-tone { max-width:190px; }
 }

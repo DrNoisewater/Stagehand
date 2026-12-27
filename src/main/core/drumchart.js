@@ -381,13 +381,18 @@ function parseChartText(buf, shift) {
 
 /**
  * notes.mid or notes.chart to { notes, beats, pro }. meta: the song.ini facts
- * (delay, in milliseconds). pro is false when the chart never says which hits
+ * (delay, in milliseconds, and pro_drums). pro is false when the chart never says which hits
  * are cymbals and which are toms.
  */
 function parseNotes(name, buf, meta = {}) {
   const delay = Number(meta.delay) / 1000;
   const shift = Number.isFinite(delay) && Math.abs(delay) < 600 ? delay : 0;
-  if (/\.mid$/i.test(name)) return parseMid(buf, shift);
+  if (/\.mid$/i.test(name)) {
+    const part = parseMid(buf, shift);
+    // a part with no toms at all has nothing to mark: song.ini says it's a pro chart (every pad is a cymbal then)
+    if (/^(true|1|yes)$/i.test(String(meta.pro_drums || '').trim())) part.pro = true;
+    return part;
+  }
   if (/\.chart$/i.test(name)) return parseChartText(buf, shift);
   throw bad('unknown notes file');
 }

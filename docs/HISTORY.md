@@ -2865,6 +2865,14 @@ User on 3.7.0 (same day): "the visualizer is good, but needs to be more fluid, t
 
 **Ask the user:** how the 3D highway looks and feels next to Rocksmith on their PC (GTX 1080 Ti): note pace (now 16 world units/s, 3 s preview), camera height/zoom, chord frames, glow (still too much?), frame rate; whether the friend's install now works; whether stem-splitter setup in the installer completed (it was only tested to the PyTorch download, which the sandbox blocks).
 
+### 4.66.1 — A headset you're not using leaves the song alone (2026-12-25; not tried on the user's PC)
+
+**Asked:** “the song paused almost immediately and said my Quest was unplugged, but I'm not even using the Quest”.
+**Changed:** 4.65's `Worn` (is it on a head?) wasn't enough: one lying about can still pass for worn, then falls asleep. Now the PC decides (`inHeadset` in `companion-link.js`): a stop nobody pressed (`gone` from `companion.js`, `auto` from `stopSong(true)` in `vr.js`) counts only if the last thing you pressed was in the headset. A click or key on the PC makes the song the PC's again. Pause pressed in the headset always works.
+**Known cost:** press play on the PC, put the headset on, take it off without pressing anything in there: the song goes on.
+**Checked:** `companion-parts`, `companion-playing` (the messages; the PC's decision itself only read through). Which of the ways set it off on their PC isn't known.
+**Ask the user:** does it still happen; does taking the headset off still pause a song started in there.
+
 ### 3.6.3: lyrics timing (user: a line disappears before it should)
 - `updateLyrics` used to move to the next line 1.2 s before it started, cutting off the end of the current one. Now the sung line stays until its last word ends (+0.1 s), then the next moves up (it already shows underneath); lyrics use the same visual time as the notes (`H.vis`, includes the sync offset). Checked by simulation on Bleed It Out and New Orleans Is Sinking: every sung word is on the shown line.
 

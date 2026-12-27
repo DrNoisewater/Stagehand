@@ -59,6 +59,10 @@ const failed = (list) => Object.defineProperty(list, 'failed', { value: true, co
 /** Did it only not come this time (the site, the line), or can the chart itself not be used? */
 const passing = (err) => err.status !== undefined || err.name === 'TimeoutError' || err.name === 'AbortError' || err instanceof TypeError || !!err.code;
 
+const UNSURE = 'This chart doesn’t say which of its hits are cymbals, so it isn’t used.';
+// (written by 4.66.2 and before, which also turned away pro charts of a part without toms: those get another look)
+const UNSURE_OLD = 'This chart doesn’t say which hits are cymbals, so it isn’t used.';
+
 /** Charter names can carry colour tags. */
 function plain(s) {
   return String(s || '').replace(/<[^>]*>/g, '').trim();
@@ -273,7 +277,7 @@ class DrumCharts extends EventEmitter {
     const name = `chart-${md5}.json`;
     const old = await readJson(path.join(this.dir, name), null);
     if (old && Array.isArray(old.notes) && old.notes.length) return old;
-    if (old && old.bad) throw new Error(old.bad); // (looked at before: it can't be used)
+    if (old && old.bad && old.bad !== UNSURE_OLD) throw new Error(old.bad); // (looked at before: it can't be used)
 
     let got;
     try {
@@ -283,7 +287,7 @@ class DrumCharts extends EventEmitter {
         if (err.status !== 404) throw err;
         got = await this._notesFrom(SITE.file(md5, !candidate.video)); // the other file name
       }
-      if (!got.pro) throw new Error('This chart doesn’t say which hits are cymbals, so it isn’t used.');
+      if (!got.pro) throw new Error(UNSURE);
     } catch (err) {
       if (!passing(err)) await this._keep(name, { bad: err.message });
       throw err;

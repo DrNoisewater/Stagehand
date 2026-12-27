@@ -221,6 +221,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 
 ## What's new
 
+- **4.66.3:** Settings no longer slips off the edge of the play screen in a smaller window, a long word stays lit until you’ve sung it, and more songs get a player’s drum chart.
 - **4.66.2:** Drums show up in the Quest app, and the piano can be heard in it. The headset takes a newer Stagehand by itself, and Settings › Quest headset says how that’s going.
 - **4.66.1:** A Quest headset you’re not playing with no longer pauses the song on the computer.
 - **4.66.0:** One quick menu on the highway (move the mouse to the right edge, or press the gear): sound, practice, you, looks. **Go to**, the brass key at the top, opens any page, setting or song. Settings are tidier, with a search. Encore only turns up when he knows something. Every tone gets a short name, shown big when you switch. The lyrics glow as they’re sung, in colours and lettering you pick. The screen stays on while you play, and a song that stops by itself tells you. Your drum loop rolls down a little highway. The ocarina’s bar shows real sheet music. Headset drums run straight to your kit. Rock Band kits: cymbals work.

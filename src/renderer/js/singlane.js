@@ -1205,7 +1205,8 @@ export function createSing({ root, stage, onKaraoke, onLeave, onVocals, onChange
           g.fill();
         }
       };
-      g.globalAlpha = fade((x0 + x1) / 2) * (x0 > W - 40 ? Math.max(0, (W - x0) / 40) : 1);
+      // (a long word stays bright until it's sung out, not just until its middle has gone by)
+      g.globalAlpha = fade(x1 > nowX ? nowX : (x0 + x1) / 2) * (x0 > W - 40 ? Math.max(0, (W - x0) / 40) : 1);
       if (res === 'hit') {
         g.shadowColor = gold ? GOLD : CYAN;
         g.shadowBlur = 8;

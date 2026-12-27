@@ -56,6 +56,16 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 
 ## Latest releases
 
+### 4.66.3 — Three small things found while filming for the website (2026-12-26; not tried on the user's PC)
+
+**Asked:** “Yes” to putting right what turned up in Stagehand while its pages on the website were made.
+**Changed:**
+- **The highway's top bar** (`stagechrome.css`, `jumpbox.css`): it had grown past its room. Around 1280 wide the tone's name lay over Settings; from about 1450 to 1690 wide Settings was off the screen. The tight layout now starts at 1740 (was 1450); below 1400 the tone shows its number only, and below 1300 and 1190 Vocals and the instrument show their picture only (names on hover).
+- **A long word when you sing** (`singlane.js`): its bar faded out once its middle had gone by, while you still sang it. Now it stays until the word is over.
+- **Players' drum charts** (`drumchart.js`, `drumcharts.js`): a part without any toms was turned away as “doesn't say which hits are cymbals”, though its song.ini says `pro_drums`. Now that counts, and charts turned away for it before are looked at once more.
+**Checked:** `drumcharts` (a new case), `sing`; the bar measured in the real page at 20 widths from 1060 to 1920; a long word in the real page.
+**Ask the user:** is everything in the bar still easy to find on their screen.
+
 ### 4.66.2 — The Quest app draws again, and says so when an update doesn't work (2026-12-26; tried only in a pretend Quest 3)
 
 **Asked:** “In VR drums did not show up. I thought once it was installed Stagehand could update it remotely”; then “make sure the VR app is as clean as it can be”.
@@ -68,11 +78,3 @@ The chart editor and parts from stems planned here for after 4.37.0 were built i
 **Known:** copies up to 4.66.1 can't go over in place: if the app is open while the PC is updated, quit it and open it once. `quest/` is unchanged, so the app needn't be put on again.
 **Open:** song words don't show with the drums in the headset; words and the guitar outline's fret numbers have no dark edge in the app (they change while you play).
 **Ask the user:** do drums show now; what Settings › Quest headset says; how the piano sounds in the headset; how long the dark moment lasts when it updates.
-
-### 4.66.1 — A headset you're not using leaves the song alone (2026-12-25; not tried on the user's PC)
-
-**Asked:** “the song paused almost immediately and said my Quest was unplugged, but I'm not even using the Quest”.
-**Changed:** 4.65's `Worn` (is it on a head?) wasn't enough: one lying about can still pass for worn, then falls asleep. Now the PC decides (`inHeadset` in `companion-link.js`): a stop nobody pressed (`gone` from `companion.js`, `auto` from `stopSong(true)` in `vr.js`) counts only if the last thing you pressed was in the headset. A click or key on the PC makes the song the PC's again. Pause pressed in the headset always works.
-**Known cost:** press play on the PC, put the headset on, take it off without pressing anything in there: the song goes on.
-**Checked:** `companion-parts`, `companion-playing` (the messages; the PC's decision itself only read through). Which of the ways set it off on their PC isn't known.
-**Ask the user:** does it still happen; does taking the headset off still pause a song started in there.
