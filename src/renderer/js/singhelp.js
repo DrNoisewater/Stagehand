@@ -70,29 +70,49 @@ export class SingHelp {
     return changed;
   }
 
-  /** The key you're in, against the tune: 0, or a steady −5…6 semitones; null when there's no telling. */
+  /**
+   * The key you're in, against the tune: 0, or a steady −5…6 semitones; null when there's no telling. It has to be the
+   * tune you're singing in it: one note held through everything sits a steady distance from one of the song's notes
+   * too, so at least three different notes must agree (fewer when the song has no more).
+   */
   _key(words, now) {
-    const bins = new Float64Array(48); // quarter semitones round the octave
+    const bins = new Map(); // the note asked for → quarter semitones round the octave
     let n = 0;
     this.heard.forEach((x, i) => {
       const w = words[i];
       if (!w || x.m === null || x.t < now - KEY_WINDOW || w[0].p === null) return;
       if (w[1] - w[0].t < 0.08) return; // (the slide onto the note)
+      const want = noteAt(w[0], w[1]);
+      const pc = ((Math.round(want) % 12) + 12) % 12;
+      if (!bins.has(pc)) bins.set(pc, new Float64Array(49));
+      const b = bins.get(pc);
       n++;
-      bins[(((Math.round((foldCents(x.m, noteAt(w[0], w[1])) / 100) * 4) % 48) + 48) % 48)]++;
+      b[48]++;
+      b[(((Math.round((foldCents(x.m, want) / 100) * 4) % 48) + 48) % 48)]++;
     });
     if (n * EVERY < 2.5) return null;
-    /** How much of it sits within a semitone or so of k (nearer counts more). */
+    /** How much of it sits within a semitone or so of k (nearer counts more), and how many different notes say so. */
     const share = (k) => {
       let s = 0;
-      for (let o = -6; o <= 6; o++) s += bins[(((k * 4 + o) % 48) + 48) % 48] * (1 - Math.abs(o) / 9);
-      return s / n;
+      let notes = 0;
+      for (const b of bins.values()) {
+        let own = 0;
+        for (let o = -6; o <= 6; o++) own += b[(((k * 4 + o) % 48) + 48) % 48] * (1 - Math.abs(o) / 9);
+        s += own;
+        if (b[48] * EVERY > 0.2 && own / b[48] > 0.35) notes++;
+      }
+      return { s: s / n, notes };
     };
-    let best = 0;
-    for (let k = -5; k <= 6; k++) if (share(k) > share(best)) best = k;
+    const asked = [...bins.values()].filter((b) => b[48] * EVERY > 0.2).length;
+    let best = { k: 0, ...share(0) };
+    for (let k = -5; k <= 6; k++) {
+      const x = share(k);
+      if (x.s > best.s) best = { k, ...x };
+    }
     // it has to be plainly better than where you are now, and home (0) is always a little nearer
-    const need = best === 0 ? 0.06 : 0.14;
-    return best !== this.key && share(best) > 0.42 && share(best) > share(this.key) + need ? best : null;
+    const need = best.k === 0 ? 0.06 : 0.14;
+    if (best.k === this.key || best.s <= 0.42 || best.s <= share(this.key).s + need) return null;
+    return best.k === 0 || best.notes >= Math.max(2, Math.min(3, asked)) ? best.k : null;
   }
 
   /** The delay that lines your voice up with the words best; null when none is plainly better. */

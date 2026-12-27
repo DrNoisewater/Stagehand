@@ -19,6 +19,7 @@ import { offerSinger, singerJob } from './singer-upgrade.js';
 import { autotune, TUNE_STYLES, TUNE_NOTES, TUNE_LEVELS, TUNE_VOICES } from './autotune.js';
 import { readPart, forLevel, SING_REV } from './singpart.js';
 import { SingHelp, keyWords } from './singhelp.js';
+import { Steady } from './steady.js';
 import { createSingWait } from './singwait.js';
 import { buildSing, SingJudge, SING_LEVELS, SING_LEVEL, SING_SCORING, pitchCoverage, pitchedShare, nearOctave, foldCents, flatChart, checkNotes, tuneNotes } from './sing.js';
 
@@ -58,19 +59,6 @@ function prefs() {
     return { level: SING_LEVEL, look: 'bars', start: 2 };
   }
 }
-/** 4.18.2: where a song's notes to sing come from: 'auto', 'chart' or 'recording' (kept per song). */
-function notesPick(song) {
-  const n = (song && prefs().notes) || {};
-  return (song && n[song.id]) || 'auto';
-}
-function setNotesPick(song, id) {
-  if (!song) return;
-  const n = prefs().notes || {};
-  if (id === 'auto') delete n[song.id];
-  else n[song.id] = id;
-  setPref('notes', n);
-}
-
 function setPref(k, v) {
   const p = prefs();
   p[k] = v;
@@ -84,30 +72,12 @@ export function setSingLook(v) {
   window.dispatchEvent(new Event('sing-look'));
 }
 
-// ------------------------------------------- notes from the vocals stem --
-const PKEY = 'stagehand.singLines'; // 4.19: each syllable's note and line ('stagehand.singNotes' held one note each)
-try {
-  localStorage.removeItem('stagehand.singNotes');
-} catch (_) {}
-function cachedNotes(key) {
+// ------------------------------------------- the part, read off the recording --
+// what older versions kept here, before the part was saved with the song
+for (const k of ['stagehand.singNotes', 'stagehand.singLines', 'stagehand.singerLine']) {
   try {
-    const c = JSON.parse(localStorage.getItem(PKEY) || '[]');
-    const e = c.find((x) => x.k === key);
-    return e ? e.n.map((x) => (x ? { p: x[0], q: x[1], c: x[2] || null } : { p: null, c: null, q: 0 })) : null;
-  } catch (_) {
-    return null;
-  }
-}
-function keepNotes(key, notes) {
-  const pack = notes.map((x) => (x.p === null ? 0 : x.c ? [x.p, Math.round(x.q * 100) / 100, x.c] : [x.p, Math.round(x.q * 100) / 100]));
-  // the last 20 songs sung (fewer when the browser's store is full)
-  for (let keep = 19; keep >= 0; keep -= 5) {
-    try {
-      const c = JSON.parse(localStorage.getItem(PKEY) || '[]').filter((x) => x.k !== key);
-      localStorage.setItem(PKEY, JSON.stringify([...c.slice(c.length - keep), { k: key, n: pack }]));
-      return;
-    } catch (_) {}
-  }
+    localStorage.removeItem(k);
+  } catch (_) {}
 }
 
 /** The words' times in one number: a chart whose words were moved gets its part written again. */
@@ -203,59 +173,6 @@ const SING_JOB = 'Finding the tune to sing';
 /** 4.61: may the singer reader use the graphics card now? Not while a song plays (the highway needs it), nor when Settings say to split on the processor. */
 const useCard = (engine) => !engine.playing && ((store.settings || {}).stems || {}).device !== 'cpu';
 
-/** Every syllable's note and line ({ p, c, q }), read off the song's vocals stem (null when it has none). */
-export async function notesFromStem(song, syl, engine, { line: wantLine = false, windows = false } = {}) {
-  const st = await api.stems.status(song.id).catch(() => null);
-  const f = st && st.state === 'ready' && Array.isArray(st.stems) ? st.stems.find((x) => x.name === 'vocals') : null;
-  if (!f || !f.url) return null;
-  // 4.50: the singer reader add-on, when it's downloaded (its notes are kept apart from the built-in reader's)
-  const withModel = !!(api.singer && (await api.singer.status().catch(() => null) || {}).installed);
-  // The same song ID and lyric count can survive a chart timing edit.
-  let timing = 2166136261;
-  for (const s of syl) {
-    timing = Math.imul(timing ^ Math.round(s.t * 1000), 16777619);
-    timing = Math.imul(timing ^ Math.round(s.d * 1000), 16777619);
-  }
-  const key = `${song.id}|${f.url}|${timing}|${syl.length}${windows ? '|windows' : ''}${withModel ? '|m' : ''}`;
-  const had = cachedNotes(key);
-  const hadLine = wantLine ? cachedLine(key) : null;
-  if (had && had.length === syl.length && (!wantLine || hadLine)) return Object.assign(had, { line: hadLine });
-  const { loadTrackData } = await import('./audio-engine.js');
-  const data = await loadTrackData(f.url, undefined, { rate: engine.sampleRate, frames: engine.frames });
-  const active = reader();
-  const id = ++jobs;
-  const found = await new Promise((resolve, reject) => {
-    const cleanup = () => {
-      active.removeEventListener('message', on);
-      active.removeEventListener('error', failed);
-      active.removeEventListener('messageerror', failed);
-      readerDone();
-      if (withModel) readingJob(song, null);
-    };
-    // A failed worker import must release every pending reader so Piano
-    // can fall back to the chart. The next request gets a fresh worker.
-    const failed = e => {
-      cleanup();
-      if (worker === active) { active.terminate(); worker = null; }
-      reject(new Error(e.message || 'Vocal reader unavailable'));
-    };
-    const on = (e) => {
-      if (e.data.id !== id) return;
-      if (e.data.progress !== undefined) return void readingJob(song, e.data.progress);
-      if (e.data.warn) return void console.warn(`Singer reader: ${e.data.warn}`);
-      cleanup();
-      e.data.error ? reject(new Error(e.data.error)) : resolve(Object.assign(e.data.notes, { line: e.data.line || null }));
-    };
-    active.addEventListener('message', on);
-    active.addEventListener('error', failed);
-    active.addEventListener('messageerror', failed);
-    active.postMessage({ id, buffer: data.buffer, dataOffset: data.wav.dataOffset, frames: data.wav.frames, channels: data.wav.channels, sampleRate: data.wav.sampleRate, syl: syl.map((s) => ({ t: s.t, d: s.d })), modelUrl: withModel ? 'stagehand://model/rmvpe.onnx' : null, gpu: useCard(engine) }, [data.buffer]);
-  });
-  keepNotes(key, found);
-  if (found.line) keepLine(key, found.line);
-  return found;
-}
-
 /**
  * 4.56: the singer's whole line (the singer reader add-on on the vocals stem, or on the song itself when
  * it hasn't been split), for the piano parts: { t0, hop, midi, clear, from: 'vocals'|'song' }.
@@ -350,7 +267,7 @@ function readTrack(song, engine, url, from, fresh, { sing = false, words = null 
       const { loadTrackData } = await import('./audio-engine.js');
       const data = await loadTrackData(url, undefined, { rate: engine.sampleRate, frames: engine.frames });
       stopped();
-      say('reader', 0);
+      say(words ? 'listen' : 'reader', 0);
       const active = reader();
       const id = ++jobs;
       const track = await new Promise((resolve, reject) => {
@@ -366,7 +283,8 @@ function readTrack(song, engine, url, from, fresh, { sing = false, words = null 
         };
         const on = (ev) => {
           if (ev.data.id !== id) return;
-          if (ev.data.step) return void say(ev.data.step, ev.data.progress);
+          // (warmed up: from here it's listening, though the first stretch isn't in yet)
+          if (ev.data.step) return void (ev.data.progress >= 1 ? say('listen', 0) : say(ev.data.step, ev.data.progress));
           if (ev.data.progress !== undefined) {
             if (ev.data.piece) {
               e.pieces.push(ev.data.piece);
@@ -392,7 +310,7 @@ function readTrack(song, engine, url, from, fresh, { sing = false, words = null 
           if (e.say) e.say();
         };
         if (e.sing) active.postMessage({ hurry: id });
-        active.postMessage({ id, buffer: data.buffer, dataOffset: data.wav.dataOffset, frames: data.wav.frames, channels: data.wav.channels, sampleRate: data.wav.sampleRate, syl: words ? words.map((s) => ({ t: s.t, d: s.d })) : [], modelUrl: words ? null : 'stagehand://model/rmvpe.onnx', wantTrack: true, gpu: useCard(engine) }, [data.buffer]);
+        active.postMessage({ id, buffer: data.buffer, dataOffset: data.wav.dataOffset, frames: data.wav.frames, channels: data.wav.channels, sampleRate: data.wav.sampleRate, words: words && words.map((s) => ({ t: s.t, d: s.d })), modelUrl: words ? null : 'stagehand://model/rmvpe.onnx', gpu: useCard(engine) }, [data.buffer]);
       });
       if (track.by === 'model') keepTrack(song, url, track);
       return track;
@@ -405,23 +323,6 @@ function readTrack(song, engine, url, from, fresh, { sing = false, words = null 
 }
 /** Tests: forget the songs read while the app has been open. */
 export const forgetTracks = () => tracks.clear();
-
-// 4.50: every note the singer sang (the piano's tune), the last 10 songs
-const LKEY = 'stagehand.singerLine';
-function cachedLine(key) {
-  try {
-    const e = JSON.parse(localStorage.getItem(LKEY) || '[]').find((x) => x.k === key);
-    return e ? e.n.map(([t, d, midi]) => ({ t, d, midi })) : null;
-  } catch (_) {
-    return null;
-  }
-}
-function keepLine(key, line) {
-  try {
-    const c = JSON.parse(localStorage.getItem(LKEY) || '[]').filter((x) => x.k !== key);
-    localStorage.setItem(LKEY, JSON.stringify([...c.slice(-9), { k: key, n: line.map((n) => [n.t, n.d, n.midi]) }]));
-  } catch (_) {}
-}
 
 // ------------------------------------------------------------ the lane --
 /** The first time your voice is played back, a word about headphones. */
@@ -476,8 +377,8 @@ mic.addEventListener('back', () => toast({ title: 'Microphone back', message: mi
 const wantVoice = () => want().v && want().i !== 'voice';
 const wantOnly = () => want().i === 'voice';
 
-/** Where each step sits on the one bar along the lane. */
-const OVERALL = { split: [0, 0.4], open: [0.4, 0.43], reader: [0.43, 0.5], listen: [0.5, 0.98], write: [0.98, 1] };
+/** The steps to the tune, and about how long each takes the first time (steady.js learns this PC's own times). */
+const WAY = [['split', 150, true], ['open', 2], ['reader', 8], ['listen', 50, true], ['write', 0.3]];
 const DOING = { split: 'Splitting the song', open: 'Opening the singer', reader: 'Warming up', listen: 'Listening to the singer', write: 'Writing down the tune' };
 const NO_SPLIT = {
   engine: 'Timing only: the notes are read from the split song, and the splitter isn’t set up yet',
@@ -637,7 +538,7 @@ export function createSing({ root, stage, onKaraoke, onLeave, onVocals, onChange
     const j = S.judge;
     if (S.told || !S.help.key || levelOf().ownKey || j.judged < 16 || j.accuracy > 0.45) return;
     S.told = true;
-    toast({ title: 'You’ve got your own key', message: `You’re singing it ${keyWords(S.help.key)}, and steadily. Easy brings the notes to you.`, kind: 'info', timeout: 12000, actions: [{ label: 'Bring them to me', onClick: () => setLevel('easy') }] });
+    toast({ title: 'You’ve got your own key', message: `You’re singing it ${keyWords(S.help.key)}, and steadily. Hard wants the singer’s; Medium goes by yours.`, kind: 'info', timeout: 12000, actions: [{ label: 'Medium', onClick: () => setLevel('medium') }] });
   }
   function setLevel(id) {
     if (prefs().level === id) return;
@@ -650,8 +551,8 @@ export function createSing({ root, stage, onKaraoke, onLeave, onVocals, onChange
   }
 
   // --------------------------------------------------- the singer beside you --
-  /** Karaoke keeps the singer softly under you (their own channel stays as you set it): on Just sing and Easy, or as you picked. */
-  const guided = () => prefs().guide ?? !!levelOf().ownKey;
+  /** Karaoke keeps the singer softly under you (their own channel stays as you set it): on Easy, or as you picked. */
+  const guided = () => prefs().guide ?? prefs().level === 'easy';
   /** How loud the singer is just now: quieter while you've got it, there for you when a line gets away. */
   function guide() {
     const v = vocalsTrack();
@@ -675,17 +576,28 @@ export function createSing({ root, stage, onKaraoke, onLeave, onVocals, onChange
   }
 
   // --------------------------------------------------- finding the part --
-  /** How the finding is going, on the card (the song waits) or along the lane (it plays on). */
-  function tell(step, progress = null) {
-    const p = S.prep && S.prep.step === step ? S.prep : (S.prep = { step, since: performance.now() });
-    p.progress = progress;
-    const took = (performance.now() - p.since) / 1000;
-    const secs = step === 'listen' && progress > 0.12 && took > 2 ? (took / progress) * (1 - progress) : 0;
-    p.left = secs > 4 ? `about ${secs > 55 ? `${Math.ceil(secs / 60)} min` : `${Math.ceil(secs / 5) * 5} s`} left` : '';
+  /** How the finding is going, on the card (the song waits) or along the lane (it plays on). rests: in a queue. */
+  function tell(step, progress = null, rests = false) {
+    if (!S.way) S.way = new Steady('sing', WAY, { length: stage.engine.duration || S.song.duration || 0 });
+    S.way.pause(rests);
+    S.way.go(step, progress);
+    S.prep = { step, says: rests ? 'Waiting its turn to be split' : DOING[step], share: 0, left: '' };
+    ticker = ticker || setInterval(paintPrep, 100);
     paintPrep();
+  }
+  let ticker = 0;
+  function stopTicking() {
+    clearInterval(ticker);
+    ticker = 0;
+    S.way = null;
   }
   function paintPrep() {
     const p = S.prep;
+    if (p && !p.done && S.way) {
+      const at = S.way.at();
+      p.share = at.share;
+      p.left = at.says;
+    }
     const splitter = stage.loadInfo ? stage.loadInfo() : {};
     // the splitter's own card is up for a song that's only just opening: one card at a time
     const carded = !!(p && p.step === 'split' && splitter.waiting);
@@ -699,14 +611,10 @@ export function createSing({ root, stage, onKaraoke, onLeave, onVocals, onChange
         S.due = true;
       }
     } else if (!want && card.shown && !(p && p.done)) card.hide();
-    if (want) card.tell({ step: p.step, progress: p.progress, left: p.left });
+    if (want) card.tell({ step: p.step, says: p.says, progress: p.share, left: p.left });
     const strip = !!(p && !p.done && !S.hold && live());
     prepBar.hidden = !strip;
-    if (strip) {
-      const at = OVERALL[p.step];
-      prepBar.classList.toggle('busy', p.progress === null);
-      prepFill.style.transform = `scaleX(${at[0] + (at[1] - at[0]) * (p.progress || 0)})`;
-    }
+    if (strip) prepFill.style.transform = `scaleX(${p.share.toFixed(4)})`;
     paintBadge();
   }
   /** Is the song about to start by itself, and does it wait for its part? (release() starts it.) */
@@ -728,6 +636,7 @@ export function createSing({ root, stage, onKaraoke, onLeave, onVocals, onChange
     S.ctl = null;
     S.reading = false;
     S.prep = null;
+    stopTicking();
     S.heardBits = [];
     prepBar.hidden = true;
     card.hide();
@@ -737,13 +646,12 @@ export function createSing({ root, stage, onKaraoke, onLeave, onVocals, onChange
    * Works out what to sing. The part comes from the singer's own recording, once per song, and is saved: split the
    * song, listen to the singer, write down the notes (singpart.js), then check the chart's against them (checkNotes).
    * It's shown from the first moment, step by step. A song that isn't playing yet waits for it; one that is plays on, with the chart's notes
-   * (or timing only) until the real ones are in. "Notes to sing" in the menu overrides it per song.
+   * (or timing only) until the real ones are in.
    */
   async function prepare(refresh = false) {
     const token = ++S.token;
     const song = S.song;
     const continuing = refresh && !!S.judge;
-    const pick = notesPick(song);
     const again = S.clicked;
     S.clicked = false;
     if (S.ctl) S.ctl.abort();
@@ -754,7 +662,7 @@ export function createSing({ root, stage, onKaraoke, onLeave, onVocals, onChange
       S.heardBits = [];
       const share = pitchedShare(S.base.syl);
       S.flat = flatChart(S.base.syl);
-      const chartOk = share > 0 && (pick === 'chart' || (pick === 'auto' && !S.flat));
+      const chartOk = share > 0 && !S.flat;
       S.mode = chartOk ? 'charted' : 'rhythm';
       if (!chartOk && share > 0) S.cur = { syl: S.base.syl.map(x => ({ ...x, p: null })), lines: S.base.lines };
       newJudge();
@@ -762,14 +670,9 @@ export function createSing({ root, stage, onKaraoke, onLeave, onVocals, onChange
       offerSinger(song);
       S.asked = performance.now();
       // (singing beside the guitar never stops a song that's already going)
-      S.hold = pick !== 'chart' && (!stage.engine.playing || (S.karaoke && again));
+      S.hold = !stage.engine.playing || (S.karaoke && again);
     }
     const gone = () => token !== S.token || !S.on;
-    if (pick === 'chart') {
-      dropPrep();
-      release();
-      return paintBadge();
-    }
     S.reading = true;
     S.failed = '';
     tell('open');
@@ -810,7 +713,7 @@ export function createSing({ root, stage, onKaraoke, onLeave, onVocals, onChange
         if (gone()) return;
         if (!model) tellReader(song);
       }
-      take(song, read, pick);
+      take(song, read);
     } catch (e) {
       if (gone()) return;
       console.warn('Singing part', e);
@@ -824,7 +727,9 @@ export function createSing({ root, stage, onKaraoke, onLeave, onVocals, onChange
     S.reading = false;
     guide(); // (the song may only just have been split)
     const seen = card.shown;
-    S.prep = seen ? { step: 'write', progress: 1, done: true } : null;
+    if (S.way && !S.failed) S.way.end();
+    stopTicking();
+    S.prep = seen ? { step: 'write', share: 1, done: true } : null;
     if (seen && !S.failed) {
       card.notes(S.cur.syl.filter((x) => x.p !== null).map((x) => ({ t: x.t, d: x.d, p: x.p })));
       card.done();
@@ -837,8 +742,8 @@ export function createSing({ root, stage, onKaraoke, onLeave, onVocals, onChange
     prepBar.hidden = true;
     paintBadge();
   }
-  function take(song, read, pick) {
-    const { syl, check, lines } = checkNotes(S.base.syl, read, S.base.lines, pick === 'recording' ? 'recording' : 'auto');
+  function take(song, read) {
+    const { syl, check, lines } = checkNotes(S.base.syl, read, S.base.lines);
     if (!(check.heard || check.talk) || !S.judge) return;
     S.full = { syl, lines };
     S.check = check;
@@ -887,7 +792,7 @@ export function createSing({ root, stage, onKaraoke, onLeave, onVocals, onChange
 
   function paintBadge() {
     const kNote = S.karaoke && S.on && !vocalsTrack() ? 'The singer stays in: split this song to sing it on your own' : '';
-    const rhythm = S.flat || notesPick(S.song) === 'recording' ? 'Timing only: this chart’s notes are guesses. Split the song to sing the singer’s real notes' : 'Timing only: this song has no notes to sing';
+    const rhythm = S.flat ? 'Timing only: this chart’s notes are guesses. Split the song to sing the singer’s real notes' : 'Timing only: this song has no notes to sing';
     const p = S.prep;
     // 4.23: what the notes are, in plain words. The old "checked: 71%" was how many of the chart's
     // notes were confirmed on the singer's recording, not your score; it now says what it is.
@@ -895,7 +800,7 @@ export function createSing({ root, stage, onKaraoke, onLeave, onVocals, onChange
     const cov = pitchCoverage(S.cur.syl);
     let txt = '';
     if (S.micDead) txt = 'No sound from the microphone. Check it’s plugged in, or pick another in this menu.';
-    else if (p && !p.done) txt = `${DOING[p.step]}${p.progress ? ` ${Math.floor(p.progress * 100)}%` : '…'}${p.left ? ` · ${p.left}` : ''}${S.mode === 'rhythm' ? ' · timing only until then' : ''}`;
+    else if (p && !p.done) txt = `${p.says} · ${Math.floor(p.share * 100)}%${p.left ? ` · ${p.left}` : ''}${S.mode === 'rhythm' ? ' · timing only until then' : ''}`;
     else if (S.failed) txt = S.failed;
     else if (S.mode === 'rhythm') txt = rhythm;
     else if (S.judge && S.judge.key) txt = `In your key: ${keyWords(S.judge.key)} than the singer`;
@@ -938,7 +843,7 @@ export function createSing({ root, stage, onKaraoke, onLeave, onVocals, onChange
   /** How the split is going. */
   function splitting() {
     const q = S.song && store.stems ? store.stems.get(S.song.id) : null;
-    if (S.split === 'working' && S.reading) tell('split', q && q.state === 'running' && q.progress > 0 ? Math.min(1, q.progress) : null);
+    if (S.split === 'working' && S.reading) tell('split', q && q.state === 'running' && q.progress > 0 ? Math.min(1, q.progress) : null, !!q && q.state === 'queued');
   }
   onStore('singer-upgrade', (u) => S.song && u && u.songId === S.song.id && S.on && paintBadge());
   onStore('stems', () => {
@@ -1109,24 +1014,6 @@ export function createSing({ root, stage, onKaraoke, onLeave, onVocals, onChange
             : [{ label: 'No microphone found', disabled: true }],
       },
       { label: () => tuneLabel(), submenu: () => tuneMenu() },
-      {
-        label: 'Notes to sing',
-        submenu: () =>
-          [
-            ['auto', 'Pick for me: the chart, checked against the singer'],
-            ['chart', S.flat ? 'The chart’s notes only (they look made up)' : 'The chart’s notes only'],
-            ['recording', 'The singer’s notes only, from the recording'],
-          ].map(([id, name]) => ({
-            label: name,
-            hint: check(() => notesPick(S.song) === id),
-            keep: true,
-            onClick: () => {
-              if (notesPick(S.song) === id) return;
-              setNotesPick(S.song, id);
-              if (S.on && S.song) prepare();
-            },
-          })),
-      },
       {
         label: 'How far ahead',
         submenu: () => AHEADS.map(([v, name]) => ({ label: name, hint: check(() => aheadSecs() === v), keep: true, onClick: () => setPref('ahead', v) })),
@@ -1341,7 +1228,7 @@ export function createSing({ root, stage, onKaraoke, onLeave, onVocals, onChange
         const gold = j && j.lineResult[s.line] === 1;
         g.fillStyle = '#000';
         g.fillText(it.text, x + 2, Z.wordY + 2);
-        const base = res === 'hit' ? (gold ? GOLD : CYAN_SOFT) : res === 'miss' && !levelOf().ownKey ? 'rgba(169, 158, 140, 0.6)' : res && s.t + s.d < t ? INK_3 : INK; // (white until it's settled: your voice arrives a moment after the word)
+        const base = res === 'hit' ? (gold ? GOLD : CYAN_SOFT) : res === 'miss' ? 'rgba(169, 158, 140, 0.6)' : res && s.t + s.d < t ? INK_3 : INK; // (white until it's settled: your voice arrives a moment after the word)
         g.fillStyle = base;
         g.fillText(it.text, x, Z.wordY);
         // the word being sung fills from the left as it goes, in the warm stage light
@@ -1447,8 +1334,7 @@ export function createSing({ root, stage, onKaraoke, onLeave, onVocals, onChange
 
     // 4.23: the band you may sing in (the level's room either side of the note), around the note
     // to sing now and the next few: wide on Easy, narrow on Hard
-    S.roomAt = (S.roomAt || j.room) + (j.room - (S.roomAt || j.room)) * 0.08; // (it opens and closes softly)
-    const band = (S.roomAt / 100) * semi;
+    const band = (LV.cents / 100) * semi;
     const bandFor = (s, x0, x1, alpha) => {
       if (s.p === null) return;
       const y = clampY(Y(s.p));
@@ -1515,7 +1401,7 @@ export function createSing({ root, stage, onKaraoke, onLeave, onVocals, onChange
         g.setLineDash([4, 4]);
         paint('rgba(245, 237, 218, 0.42)', true);
         g.setLineDash([]);
-      } else paint(res === 'miss' ? (LV.any ? 'rgba(245, 237, 218, 0.2)' : 'rgba(245, 237, 218, 0.08)') : isNow ? 'rgba(245, 237, 218, 0.5)' : 'rgba(245, 237, 218, 0.3)');
+      } else paint(res === 'miss' ? 'rgba(245, 237, 218, 0.08)' : isNow ? 'rgba(245, 237, 218, 0.5)' : 'rgba(245, 237, 218, 0.3)');
       // a note beyond the view: a small arrow on the edge says which way it goes
       if (off && !res) {
         const ay = off < 0 ? top - 2 : bot + 2;
@@ -1626,7 +1512,7 @@ export function createSing({ root, stage, onKaraoke, onLeave, onVocals, onChange
       g.fill();
       g.shadowBlur = 0;
       // Easy and Medium: an arrow beside the dot says which way to go when you're off the note
-      if (!lastP.ok && sv.want !== null && prefs().level !== 'hard' && !LV.any) {
+      if (!lastP.ok && sv.want !== null && prefs().level !== 'hard') {
         const up = lastP.p < sv.want;
         const ax = nowX + Z.dot + 8;
         g.fillStyle = TUNGSTEN;
@@ -1670,14 +1556,14 @@ export function createSing({ root, stage, onKaraoke, onLeave, onVocals, onChange
   function paintScore() {
     const j = S.judge;
     const label = S.praise && S.voiceTime < S.praise.until ? S.praise.text + '  ' : '';
-    // Just sing has no score, and Easy counts what went well; Medium and Hard keep their number
-    const so = !j || !j.judged ? '' : levelOf().ownKey ? (j.goodLines ? `${j.goodLines} good ${j.goodLines === 1 ? 'line' : 'lines'}` : '') : `${Math.round(j.accuracy * 100)}%`;
+    // Easy counts the lines that went well; Medium and Hard keep their number
+    const so = !j || !j.judged ? '' : prefs().level === 'easy' ? (j.goodLines ? `${j.goodLines} good ${j.goodLines === 1 ? 'line' : 'lines'}` : '') : `${Math.round(j.accuracy * 100)}%`;
     const txt = so ? `${label}${so}${j.streak >= 2 ? ` ×${j.streak}` : ''}` : label.trim();
     const li = j ? lineAt(S.voiceTime) : -1;
     const value = li >= 0 ? j.phrase(li) : 0;
     phraseFill.style.transform = `scaleX(${value})`;
     phraseFill.style.backgroundColor = value >= 0.7 ? GOLD : CYAN_SOFT;
-    score.title = li < 0 || levelOf().any ? 'How it’s going' : `Phrase ${Math.round(value * 100)}% · ${j.streak} good lines in a row`;
+    score.title = li < 0 ? 'How it’s going' : `Phrase ${Math.round(value * 100)}% · ${j.streak} good lines in a row`;
     const display = txt || (value > 0 ? 'Opening line' : '');
     if (scoreText.textContent !== display) scoreText.textContent = display;
     score.hidden = !display;
@@ -1715,13 +1601,13 @@ export function createSing({ root, stage, onKaraoke, onLeave, onVocals, onChange
     for (let k = line.from; k < line.to; k++) {
       const res = j ? (j.got(k) ? 'hit' : j.result[k]) : null;
       const s = syl[k];
-      const cls = res === 'hit' ? (j.lineResult[i] === 1 ? 'hit gold' : 'hit') : res === 'miss' && !levelOf().ownKey ? 'miss' : t >= s.t && t < s.t + s.d + 0.25 ? 'now' : s.t < t ? 'sung' : '';
+      const cls = res === 'hit' ? (j.lineResult[i] === 1 ? 'hit gold' : 'hit') : res === 'miss' ? 'miss' : t >= s.t && t < s.t + s.d + 0.25 ? 'now' : s.t < t ? 'sung' : '';
       if (spans[k - line.from].className !== cls) spans[k - line.from].className = cls;
     }
     // your voice against the note: the dot sits in the middle when you're on it, above when sharp
     const target = currentTarget(voice);
     const dot = meter.lastChild;
-    const cents = j ? j.room : levelOf().cents;
+    const cents = levelOf().cents;
     if (voice && voice.voiced) {
       let off = target && target.p !== null && voice.midi !== null && voice.midi !== undefined ? foldCents(voice.midi - S.judge.key, S.judge.target(target, S.voiceTime)) : 0;
       const i = target ? syl.indexOf(target) : -1;
@@ -1812,7 +1698,7 @@ export function createSing({ root, stage, onKaraoke, onLeave, onVocals, onChange
             if (S.guiding) leanOn(j.good[e.i] >= j.syl[e.i].d * 0.4);
             continue;
           }
-          const text = e.share >= 0.999 ? 'Full line!' : e.share >= 0.85 ? 'Great!' : e.share >= 0.7 ? 'Nice!' : e.share >= 0.45 && levelOf().ownKey ? 'Keep it going!' : '';
+          const text = e.share >= 0.999 ? 'Full line!' : e.share >= 0.85 ? 'Great!' : e.share >= 0.7 ? 'Nice!' : e.share >= 0.45 && prefs().level === 'easy' ? 'Keep it going!' : '';
           S.praise = text ? { text, until: tm + 1.15 } : null;
           offerKey();
         }
@@ -1843,7 +1729,45 @@ export function createSing({ root, stage, onKaraoke, onLeave, onVocals, onChange
     },
     turn,
     setKaraoke,
+    setLevel: (id) => Object.hasOwn(SING_LEVELS, id) && setLevel(id),
     holds,
+    /**
+     * For the headset: the part to sing, made small (the same object until something about it changes), or null.
+     * notes: [when, how long, note or null for timing only, which word]; room: the band either side, in semitones.
+     */
+    headset() {
+      if (!live()) return null;
+      const j = S.judge;
+      const was = S.sent;
+      if (was && was.syl === j.syl && was.key === j.key && was.level === j.level && was.out.karaoke === S.karaoke) return was.out;
+      const r = (x) => Math.round(x * 1000) / 1000;
+      const notes = [];
+      j.syl.forEach((x, i) => {
+        // a word over several notes: its line is made of steps, two points each
+        if (x.p !== null && x.c && levelOf().lines) for (let k = 0; k + 1 < x.c.length; k += 2) notes.push([r(x.c[k][0]), r(x.c[k + 1][0] - x.c[k][0]), r(x.c[k][1]), i]);
+        else notes.push([r(x.t), r(x.d), x.p === null ? null : r(x.p), i]);
+      });
+      S.sent = { syl: j.syl, key: j.key, level: j.level, out: { notes, level: j.level, levels: Object.entries(SING_LEVELS).map(([id, l]) => [id, l.name]), key: j.key ? keyWords(j.key) : '', room: levelOf().cents / 100, karaoke: S.karaoke } };
+      return S.sent.out;
+    },
+    /** For the headset, this moment: your voice on the tune (v, null when silent), whether it's on the note, and the score. */
+    headsetNow() {
+      if (!live()) return null;
+      const j = S.judge;
+      const voice = mic.last;
+      const sv = shownVoice(S.voiceTime, voice, currentTarget(voice));
+      const p = S.prep && !S.prep.done ? S.prep : null;
+      return {
+        v: sv && sv.pitched ? Math.round(sv.p * 100) / 100 : null,
+        ok: !!(sv && sv.ok),
+        lines: j.goodLines,
+        of: j.doneLines,
+        streak: j.streak,
+        acc: j.judged ? Math.round(j.accuracy * 100) / 100 : null,
+        prep: p ? { says: p.says, share: Math.round(p.share * 100) / 100, left: p.left, holds: S.hold } : undefined,
+        result: j.result,
+      };
+    },
     /** Something about the song opening changed (its own cards come and go): is ours the one to show? */
     look: () => S.prep && paintPrep(),
     state: S, // tests

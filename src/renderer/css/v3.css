@@ -2186,9 +2186,7 @@ html[data-decoration='reduced'] .guitar-card .gc-cable { display: none; }
 .sgw-bar { position: relative; flex: 1; height: 11px; border-radius: 999px; background: #ffe9a414; box-shadow: inset 0 0 0 1px #8a4a1f99; overflow: hidden; }
 .sgw-fill { position: relative; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(180deg, #fff099, #f6a639 55%, #9a4a0c); overflow: hidden; }
 .sgw-fill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 35%, #fff9 50%, transparent 65%); animation: sgw-shine 1.5s linear infinite; }
-.sgw-bar.busy .sgw-fill { width: 30%; animation: sgw-slide 1.3s ease-in-out infinite; }
 .sgw-pct { min-width: 4ch; text-align: right; font: 800 14px var(--font); font-variant-numeric: tabular-nums; color: #ffe9a4; }
-.sgw-bar.busy + .sgw-pct { display: none; }
 .sgw-foot { display: flex; justify-content: center; align-items: center; gap: 12px; }
 .sgw-foot button { cursor: pointer; border-radius: 999px; font: 800 14px var(--font); }
 .sgw-go { padding: 9px 30px; color: #2b0e02; background: linear-gradient(180deg, #ffe9a4, #f7bd5b 45%, #c67820); border: 1px solid #602709; box-shadow: 0 0 16px #ffb54744; }
@@ -2201,7 +2199,6 @@ html[data-decoration='reduced'] .guitar-card .gc-cable { display: none; }
 @keyframes sgw-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sgw-lamp { from { transform: scale(0.85); } to { transform: scale(1.12); } }
 @keyframes sgw-shine { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
-@keyframes sgw-slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 @media (prefers-reduced-motion: reduce) { .sgw, .sgw-lamp.now i, .sgw-fill::after { animation: none; } .sgw-fill::after { opacity: 0; } }
 /* the lane is a road case like the rest of the stage: dark panel, a gold rim, screws in the corners */
 .hw-sing canvas { border-radius: 4px; background: var(--sc-screws), radial-gradient(circle at 7px calc(100% - 7px), #a4916f 0 1.3px, #14120f 1.3px 2.3px, transparent 3px), radial-gradient(circle at calc(100% - 7px) calc(100% - 7px), #a4916f 0 1.3px, #14120f 1.3px 2.3px, transparent 3px), var(--sc-panel); box-shadow: inset 0 0 0 2px #0c0b0a, inset 0 0 0 3px #a88d5733, 0 10px 24px #0009; }
@@ -2247,10 +2244,7 @@ html[data-calm='true'] .hw-sing .sw-tune.sw-tune-new { animation: none; }
 .sw-badge[hidden] { display: none; }
 .sw-prep { position: absolute; left: 6px; right: 6px; top: 3px; height: 3px; overflow: hidden; border-radius: 2px; background: #0008; } /* the singer's part being found while the song plays: a thin line along the lane's edge */
 .sw-prep[hidden], .hw-sing[data-look='words'] .sw-prep { display: none; }
-.sw-prep i { display: block; height: 100%; background: linear-gradient(90deg, #b8893a, #f1ce68); transform: scaleX(0); transform-origin: left; transition: transform .4s ease-out; }
-.sw-prep.busy i { animation: sw-prep-busy 1.6s ease-in-out infinite alternate; }
-@keyframes sw-prep-busy { from { opacity: 0.35; } to { opacity: 1; } }
-html[data-calm='true'] .sw-prep.busy i { animation: none; }
+.sw-prep i { display: block; height: 100%; background: linear-gradient(90deg, #b8893a, #f1ce68); transform: scaleX(0); transform-origin: left; transition: transform .15s linear; }
 .hw-card-ring.sing { --c: #33c8e0; }
 .hw-card-titles p svg { width: 14px; height: 14px; vertical-align: -2px; fill: none; stroke: currentColor; stroke-width: 1.8; }
 .hw-card-sing { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(51, 200, 224, 0.08); box-shadow: inset 0 0 0 1px rgba(51, 200, 224, 0.25); font-size: 12.5px; color: var(--ink-2); }
@@ -2312,23 +2306,11 @@ body.hw-showing.hw-showing :is(.hw-opts, .hw-card, .speed-pop, .rep-bar, .modal-
 .hw-card-ring.keys { --c: #8fe36a; }
 .pk-badge.has-action { pointer-events: auto; }
 .pk-badge button { margin-left: 8px; padding: 2px 8px; font: 700 11px var(--font); color: #231d17; background: #f1ce68; border: 0; border-radius: 2px; cursor: pointer; }
-.pk-which { position: absolute; top: calc(clamp(190px, 30vh, 300px) + 22px); left: 14px; display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: #0009; box-shadow: 0 1px 4px #000a; pointer-events: auto; z-index: 2; }
-.hw-piano[data-look='fall'] .pk-which, .hw-piano[data-look='fall'] .pk-now { top: 16px; }
-.pk-which[hidden] { display: none; }
-.pk-which button { padding: 5px 12px; font: 700 12px var(--font); color: #fff8; background: transparent; border: 0; border-radius: 999px; cursor: pointer; }
-.pk-which button:hover { color: #fff; }
-.pk-which button.on[data-id='pianist'] { color: #0b2410; background: #6fe08a; box-shadow: 0 0 12px #6fe08aaa; }
-.pk-which button.on[data-id='stagehand'] { color: #07222a; background: #33d6f0; box-shadow: 0 0 12px #33d6f0aa; }
-.pk-which button.on[data-id='pop2piano'] { color: #2a0722; background: #ff5fc8; box-shadow: 0 0 12px #ff5fc8aa; }
-.pk-which button.on[data-id='classic'] { color: #221e18; background: #e6dfcf; }
-.pk-which button.on[data-id='mix'] { color: #2a1a02; background: #ffb43c; box-shadow: 0 0 12px #ffb43caa; }
 .pk-now { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; top: calc(clamp(190px, 30vh, 300px) + 22px); padding: 4px 12px; border-radius: 6px; font: 800 15px var(--font); letter-spacing: 0.02em; color: #33d6f0; background: #000a; border-left: 4px solid currentColor; pointer-events: none; z-index: 2; }
+.hw-piano[data-look='fall'] .pk-now { top: 16px; }
 .pk-now[data-id='pianist'] { color: #6fe08a; }
-.pk-now[data-id='mix'] { color: #ffb43c; }
-.pk-now[data-id='pop2piano'] { color: #ff5fc8; }
-.pk-now.busy { animation: pk-which-pulse 1s ease-in-out infinite alternate; }
-.pk-which button.busy { animation: pk-which-pulse 1s ease-in-out infinite alternate; }
-@keyframes pk-which-pulse { from { opacity: 1; } to { opacity: 0.45; } }
+.pk-now.busy { animation: pk-now-pulse 1s ease-in-out infinite alternate; }
+@keyframes pk-now-pulse { from { opacity: 1; } to { opacity: 0.45; } }
 /* the wait card while the piano part is written: the Ghost Piano (vendor/ghostpiano) at its own shape, whatever the window */
 .pk-wait { position: absolute; inset: 0; z-index: 3; box-sizing: border-box; padding: 10px 14px; display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; gap: 8px; color: #f4e4c9; background: radial-gradient(120% 90% at 50% 40%, #1b0f09fa, #0c0705fa 70%); pointer-events: auto; }
 .pk-wait[hidden] { display: none; }
@@ -2353,13 +2335,11 @@ body.hw-showing.hw-showing :is(.hw-opts, .hw-card, .speed-pop, .rep-bar, .modal-
 .pk-wait-step { font: 600 13px var(--font); color: #f6c069; min-height: 1.2em; }
 .pk-wait-bar { position: relative; width: 100%; height: 8px; border-radius: 999px; background: #ffe9a41c; box-shadow: inset 0 0 0 1px #8a4a1f88; overflow: hidden; }
 .pk-wait-bar[hidden] { display: none; }
-.pk-wait-fill { height: 100%; width: 0; border-radius: inherit; background: linear-gradient(180deg, #fff099, #f6a639, #833609); transition: width 0.8s ease-out; }
+.pk-wait-fill { height: 100%; width: 0; border-radius: inherit; background: linear-gradient(180deg, #fff099, #f6a639, #833609); transition: width 0.15s linear; }
 /* a light runs along it, so it's seen to be going even between numbers */
 .pk-wait-fill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 35%, #fff8 50%, transparent 65%); animation: pk-wait-shine 1.6s linear infinite; }
 @keyframes pk-wait-shine { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .pk-wait-fill::after { animation: none; opacity: 0; } }
-.pk-wait-bar.busy .pk-wait-fill { width: 30%; animation: pk-wait-slide 1.4s ease-in-out infinite; }
-@keyframes pk-wait-slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 .pk-wait-foot { width: min(100%, 1180px); display: flex; align-items: center; gap: 10px; min-height: 30px; font: 600 13px var(--font); color: #e8cfa6; }
 .pk-wait-note { flex: 1; min-width: 0; }
 .pk-wait-foot button { padding: 6px 16px; font: 800 13px var(--font); color: #2b0e02; background: linear-gradient(180deg, #ffe9a4, #f7bd5b 45%, #c67820); border: 1px solid #602709; border-radius: 999px; cursor: pointer; }

@@ -9,7 +9,6 @@
 import { api } from './api.js';
 import { state, emit } from './store.js';
 import { confirmDialog } from './ui.js';
-import { MORE_PARTS } from './pianoparts.js';
 
 export const EXTRAS = [
   {
@@ -64,41 +63,6 @@ export const EXTRAS = [
       await api.singer.remove();
     },
     keeps: 'Notes it already read are kept.',
-  },
-  {
-    // 4.51, a test: Pop2Piano writes a two-hand piano cover of the song, to compare with Stagehand's own piano part
-    id: 'pop2piano',
-    hidden: !MORE_PARTS, // only listed while it's still installed, so it can be deleted
-    title: 'Pop2Piano (test)',
-    what: MORE_PARTS
-      ? 'Writes a piano cover of a whole song, to compare with Stagehand’s own piano part (Piano part in the piano’s menu). Needs the stem engine.'
-      : 'Not used at the moment: every song uses the Pianist part. Delete it to free the space.',
-    size: 'about 300 MB',
-    sizeKey: 'pianocover',
-    async status() {
-      return api.pianocover.status().catch(() => ({ installed: false }));
-    },
-    async get() {
-      if (!(await api.pianocover.status().catch(() => ({}))).engine) {
-        if (!(await needExtra('stems', 'Pop2Piano runs on the stem engine'))) return;
-      }
-      const { setJob } = await import('./activity.js');
-      const job = (patch) => setJob('pianocover-get', { kind: 'update', label: 'Setting up Pop2Piano', song: '', ...patch });
-      const off = api.on ? api.on('pianocover:progress', (p) => p && p.setup && job({ state: 'running', progress: p.value, phase: p.step })) : null;
-      job({ state: 'running', progress: null, phase: 'Starting' });
-      try {
-        await api.pianocover.setup();
-        job({ state: 'done', progress: 1, phase: 'Ready: choose Piano part › Pop2Piano in the piano’s menu' });
-      } catch (err) {
-        job({ state: 'failed', progress: null, phase: (err && err.message) || 'The setup failed' });
-      } finally {
-        if (typeof off === 'function') off();
-      }
-    },
-    async remove() {
-      await api.pianocover.remove();
-    },
-    keeps: 'Nothing else is touched.',
   },
 ];
 

@@ -1,6 +1,6 @@
-/* Sing along: reads each syllable's note off the vocals stem, away from the page. */
+/* The singer's whole line, read off the vocals stem away from the page: for the part to sing and for the piano's tune. */
 import { pcmReader } from '../js/vocal-pitch.js';
-import { melodyFromAudio, readSyllable, singerLine, wholeLine } from '../js/vocal-melody.js';
+import { wholeLine } from '../js/vocal-melody.js';
 import { resample, trackWithModel } from '../js/rmvpe.js';
 
 // 4.50: the singer reader add-on (when it's downloaded), loaded once and kept.
@@ -65,10 +65,10 @@ const stopped = new Set();
 const hurried = new Set();
 let pace = 'full';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const between = (run, id, piano) => {
+const between = (run, id) => {
   let took = 0;
   return async (m, n) => {
-    const easy = () => piano && !hurried.has(id);
+    const easy = () => !hurried.has(id);
     await wait(easy() && pace !== 'full' ? Math.min(1500, took) : 0); // (also lets a stop arrive)
     while (easy() && pace === 'hold' && !stopped.has(id)) await wait(200);
     if (stopped.has(id)) throw new Error('stopped');
@@ -80,12 +80,12 @@ const between = (run, id, piano) => {
 };
 
 /** The singer's line with the model: on the card if it's there and free, else (or if that fails) on the processor. */
-async function trackSinger(url, audio, gpu, onPiece, id, piano, tell) {
+async function trackSinger(url, audio, gpu, onPiece, id, tell) {
   if (gpu && (await gpuThere())) {
     try {
       const run = await singerModel(url, 'gpu', tell);
       tell(1);
-      return await trackWithModel(audio, between(run, id, piano), onPiece);
+      return await trackWithModel(audio, between(run, id), onPiece);
     } catch (err) {
       if (stopped.has(id)) throw err;
       gpuFine = false;
@@ -95,53 +95,40 @@ async function trackSinger(url, audio, gpu, onPiece, id, piano, tell) {
   }
   const run = await singerModel(url, 'cpu', tell);
   tell(1);
-  return trackWithModel(audio, between(run, id, piano), onPiece);
+  return trackWithModel(audio, between(run, id), onPiece);
 }
 
+// { id, buffer, …, words: [{ t, d }] or null, modelUrl or null, gpu } → { track, by }, telling its steps on the way.
 self.onmessage = async (e) => {
   if (e.data.stop) return void stopped.add(e.data.stop);
   if (e.data.hurry) return void hurried.add(e.data.hurry);
   if (e.data.pace) return void (pace = e.data.pace);
-  const { id, dataOffset, channels, sampleRate, syl, modelUrl, wantTrack, gpu } = e.data;
+  const { id, dataOffset, channels, sampleRate, words, modelUrl, gpu } = e.data;
   let { buffer, frames } = e.data;
+  const answer = (track, by) => self.postMessage({ id, track, by }, [track.midi.buffer, track.clear.buffer]);
+  const heard = (progress, piece) => self.postMessage({ id, progress, piece });
   try {
     if (dataOffset % 2) buffer = buffer.slice(dataOffset);
     const at = dataOffset % 2 ? 0 : dataOffset;
     frames = Math.min(frames, Math.floor((buffer.byteLength - at) / (2 * channels)));
-    const pcm = new Int16Array(buffer, at, frames * channels);
-    const read = pcmReader(pcm, channels, frames);
+    const read = pcmReader(new Int16Array(buffer, at, frames * channels), channels, frames);
     if (modelUrl) {
       try {
-        const tell = (p) => wantTrack && self.postMessage({ id, step: 'reader', progress: p });
-        const track = await trackSinger(modelUrl, resample(read, sampleRate, frames), gpu !== false, (p, piece) => self.postMessage({ id, progress: p, piece: wantTrack ? piece : undefined }), id, !!wantTrack, tell);
-        // 4.56: the whole line, for the Melody piano part to read its own notes from
-        if (wantTrack) {
-          self.postMessage({ id, notes: [], line: null, track, by: 'model' }, [track.midi.buffer, track.clear.buffer]);
-          return;
-        }
-        self.postMessage({ id, notes: syl.map((s) => readSyllable(track, s)), line: singerLine(track, syl), by: 'model' });
-        return;
+        const tell = (p) => self.postMessage({ id, step: 'reader', progress: p });
+        return void answer(await trackSinger(modelUrl, resample(read, sampleRate, frames), gpu !== false, heard, id, tell), 'model');
       } catch (err) {
         if (stopped.delete(id)) return; // nobody is waiting for an answer
         self.postMessage({ id, warn: String((err && err.message) || err) });
       }
     }
-    if (wantTrack) {
-      if (!syl.length) return void self.postMessage({ id, error: 'The singer reader add-on is needed' });
-      // no add-on: Stagehand's own reader follows the voice wherever there are words
-      const seconds = frames / sampleRate;
-      const track = await wholeLine(read, sampleRate, seconds, syl, async (p, piece) => {
-        self.postMessage({ id, progress: p, piece });
-        await wait(0);
-        if (stopped.has(id)) throw new Error('stopped');
-      });
-      self.postMessage({ id, track, by: 'own' }, [track.midi.buffer, track.clear.buffer]);
-      return;
-    }
-    // 4.19: the singer's whole line through each syllable ({ p, c, q }), the lead voice only
-    const line = [];
-    const notes = melodyFromAudio(read, sampleRate, syl, line);
-    self.postMessage({ id, notes, line, by: 'own' });
+    // no add-on (or it failed): Stagehand's own reader follows the voice wherever there are words
+    if (!words || !words.length) return void self.postMessage({ id, error: 'The singer reader add-on is needed' });
+    const track = await wholeLine(read, sampleRate, frames / sampleRate, words, async (p, piece) => {
+      heard(p, piece);
+      await wait(0);
+      if (stopped.has(id)) throw new Error('stopped');
+    });
+    answer(track, 'own');
   } catch (err) {
     if (stopped.delete(id)) return;
     self.postMessage({ id, error: String((err && err.message) || err) });

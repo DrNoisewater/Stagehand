@@ -862,6 +862,11 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
     get finding() {
       return finding;
     },
+    /** Where the score card is, in the room: the words and the singing lane stand over it. */
+    cardAt(out) {
+      cardMesh.updateWorldMatrix(true, false);
+      return cardMesh.localToWorld(out.set(0, 0, 0));
+    },
     /** For the menu. */
     info: () => ({ air, mine: mode === 'mine', saved: !!mine, found: finder.count, kick: finder.kick, finding }),
     /** True once, when a kit is plugged in and hasn't been placed: time to offer it. */

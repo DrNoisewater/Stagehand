@@ -264,7 +264,7 @@ export function singNotes(track, syl, opts = {}) {
       else if (last >= 0 ? ++gap * hop > 0.16 : (f - a) * hop > 0.2) break;
     }
     if (last < 0) return null;
-    const b = last + 1;
+    let b = last + 1;
     let got = 0;
     for (let f = a; f < b; f++) got += ok[f];
     while (j > 0 && notes[j - 1].b > a) j--;
@@ -279,6 +279,11 @@ export function singNotes(track, syl, opts = {}) {
       // when you sing, so it's the same tune with a leap taken out
       let m = notes[k].m;
       if (p && Math.abs(m - p.m) >= 10) m -= 12 * Math.round((m - p.m) / 12);
+      // a far leap as the word ends, held on after it: that's a backing voice coming in, not this word
+      if (p && Math.abs(m - p.m) >= 6 && time(A) > s.t + s.d * 0.8 && time(B) > s.t + s.d + 0.1) {
+        b = p.b;
+        break;
+      }
       if (p && p.m === m) p.b = B;
       else list.push({ a: A, b: B, m });
     }
@@ -333,7 +338,7 @@ export function simpler(n, { short, most }) {
   return L;
 }
 /** What each level asks of a word sung over several notes. The tune is the same on all of them. */
-const TURNS = { open: { short: 9, most: 1 }, easy: { short: 9, most: 1 }, medium: { short: 0.13, most: 4 }, hard: { short: 0.075, most: 12 } };
+const TURNS = { easy: { short: 9, most: 1 }, medium: { short: 0.13, most: 4 }, hard: { short: 0.075, most: 12 } };
 /**
  * A word or three sung a whole octave away from the words round them (a dropped pick-up, a crack upwards) is somewhere no
  * ordinary voice wants to go: they come to the octave their neighbours are in. A verse and its high chorus stay as they are.

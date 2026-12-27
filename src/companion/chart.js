@@ -82,6 +82,12 @@ export class Marks {
     this.flashes = []; // { id, at, way } new hits, for the flash
     this.lit = new Set(); // flashed already, their score still to come
     this.misses = []; // ids just missed
+    this.words = new Map(); // singing: word → 1 sung right, 0 missed
+  }
+  /** The words just marked (or all of them again, after a jump). */
+  sing(s) {
+    if (s.reset) this.words.clear();
+    for (const [w, r] of s.ev || []) this.words.set(w, r);
   }
   /** 4.61: notes just heard right, before they're scored: [[id, early -1 / on time 0 / late 1], …]. */
   heard(list, at = 0) {
@@ -113,6 +119,7 @@ export class Marks {
     this.score = null;
     this.flashes = [];
     this.misses = [];
+    this.words.clear();
   }
   /** 1 hit, 0 missed, undefined not judged yet. */
   get(id) {

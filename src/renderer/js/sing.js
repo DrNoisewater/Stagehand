@@ -11,12 +11,11 @@ export const SING_LEVELS = {
   // 4.23: each level changes what you see as well as how strict it is: the band drawn around the note
   // (cents either side), how early or late a word may start (slack), and whether slides and runs are
   // drawn and judged along their line (Easy asks for the main note only). The song's notes never change.
-  // any: every voice counts, on the note or not. ownKey: the notes come to the key you're singing in (singhelp.js).
-  // give: how much wider the band may get after lines that went badly (it closes again as they go well).
-  open: { name: 'Just sing', cents: 250, bar: 0.25, slack: 0.3, lines: false, any: true, ownKey: true, give: 1, tell: 'No score and no wrong notes. Sing it your way: the tune is there to follow.' },
-  easy: { name: 'Easy', cents: 250, bar: 0.4, slack: 0.22, lines: false, ownKey: true, give: 1.7, tell: 'Sing in your own key. One note a word, and lots of room around it: more when a line gets away.' },
-  medium: { name: 'Medium', cents: 120, bar: 0.55, slack: 0.15, lines: true, give: 1.5, tell: 'The singer’s key, less room, and words sung over a few notes.' },
-  hard: { name: 'Hard', cents: 60, bar: 0.7, slack: 0.1, lines: true, give: 1, tell: 'Every turn and run as the singer sang it. Little room, few hints.' },
+  // every level asks for the notes; what changes is how forgiving it is.
+  // ownKey: sung in your own key it counts (singhelp.js), as long as you follow the tune.
+  easy: { name: 'Easy', cents: 150, bar: 0.45, slack: 0.18, lines: false, ownKey: true, tell: 'Follow the tune, in your own key if you like. One note a word, with room to miss a little.' },
+  medium: { name: 'Medium', cents: 90, bar: 0.55, slack: 0.13, lines: true, ownKey: true, tell: 'Closer to the note, for longer. Words sung over a few notes ask for each one.' },
+  hard: { name: 'Hard', cents: 60, bar: 0.65, slack: 0.1, lines: true, tell: 'The singer’s key, every turn and run, right on the note. No help.' },
 };
 export const SING_LEVEL = 'easy'; // where everybody starts
 /** 4.23: the way singing is counted (saved with each result, so older bests aren't compared as if the same). */
@@ -111,27 +110,6 @@ export function flatChart(syl) {
   return at(0.95) - at(0.05) <= 4 || top >= 0.6;
 }
 
-/**
- * Notes read off the recording, laid over the chart's own: the chart wins
- * where it has a note. Each note is moved by octaves to sit near the ones
- * before it, so the bars don't jump (octaves don't matter for scoring).
- */
-export function withPitches(syl, found) {
-  const out = syl.map((s, i) => ({ ...s, p: s.p !== null ? s.p : hasPitch(found && found[i]) ? found[i] : null }));
-  const recent = [];
-  for (let i = 0; i < out.length; i++) {
-    const s = out[i];
-    if (s.p === null) continue;
-    if (syl[i].p === null && recent.length) {
-      const mid = [...recent].sort((a, b) => a - b)[Math.floor(recent.length / 2)];
-      s.p = nearOctave(s.p, mid);
-    }
-    recent.push(s.p);
-    if (recent.length > 9) recent.shift();
-  }
-  return out;
-}
-
 /** How far apart (cents, any octave) a chart note and the singer's may be and still be the same note. */
 export const AGREE = 150;
 
@@ -150,15 +128,14 @@ export function noteAt(s, t) {
 }
 
 /**
- * 4.19: every chart note checked against the singer (`read`: one { p, c, q } per syllable, from
- * the vocals stem; p null where the lead wasn't clearly heard).
+ * 4.19: every chart note checked against the singer (`read`: one { p, n, t, d } per syllable, from
+ * singpart.js; p null where the lead wasn't clearly heard).
  * - Where the singer was heard, the recording wins: its note and its line are used.
  * - Where the singer wasn't, the chart's note is kept only in a line whose other notes agree with
  *   the singer (the chart is real there); in a line that disagrees (made up) it is left blank.
- * mode 'recording' drops every chart note (the singer's notes only).
  * Each syllable gets `src`: 'singer', 'chart' or null (blank). `check` says how it went.
  */
-export function checkNotes(syl, read, lines, mode = 'auto') {
+export function checkNotes(syl, read, lines) {
   const n = syl.length;
   const got = (i) => read && read[i] && hasPitch(read[i].p);
   const agrees = (i) => Math.abs(foldCents(read[i].p, syl[i].p)) <= AGREE;
@@ -171,9 +148,8 @@ export function checkNotes(syl, read, lines, mode = 'auto') {
       if (agrees(i)) same++;
     }
   }
-  const songReal = mode !== 'recording' && (both >= 4 ? same / both >= 0.6 : !flatChart(syl));
+  const songReal = both >= 4 ? same / both >= 0.6 : !flatChart(syl);
   const lineReal = (lines || []).map((L) => {
-    if (mode === 'recording') return false;
     let b = 0;
     let s = 0;
     for (let i = L.from; i < L.to; i++) {
@@ -381,7 +357,6 @@ export class SingJudge {
     this.level = SING_LEVELS[level] ? level : SING_LEVEL;
     this.slack = SING_LEVELS[this.level].slack;
     this.key = 0; // your key against the song's, in semitones (singhelp.js)
-    this.give = 1; // how much wider the band is just now
     this.reset(0);
   }
 
@@ -457,11 +432,6 @@ export class SingJudge {
     return Math.min(1, s.d / QUICK);
   }
 
-  /** The room either side of a note just now, in cents. */
-  get room() {
-    return SING_LEVELS[this.level].cents * this.give;
-  }
-
   /** The share of word i you must be on the note for. */
   need(i) {
     return SING_LEVELS[this.level].bar * (0.6 + 0.4 * this.quick(this.syl[i]));
@@ -471,14 +441,11 @@ export class SingJudge {
     return SING_LEVELS[this.level].lines ? noteAt(s, t) : s.p;
   }
 
-  // Easy gives partial credit for rhythm, but a pitched word always
-  // needs some pitch match. Other difficulties keep their original thresholds.
+  /** How much of word i you've been on the note for (0…1). */
   progress(i) {
     const s = this.syl[i];
     const match = this.good[i] / s.d;
-    if (SING_LEVELS[this.level].any) return Math.min(1, this.voiced[i] / s.d);
-    if (this.level !== 'easy' || s.p === null) return Math.min(1, match);
-    return match > 0 ? Math.min(1, match * 0.75 + 0.25 * this.voiced[i] / s.d) : 0;
+    return Math.min(1, match);
   }
 
   /** Has word i counted already? (It lights up the moment it has, not when its time is over.) */
@@ -492,7 +459,7 @@ export class SingJudge {
     if (this.lineResult[line] !== null) return this.lineResult[line];
     let total = 0;
     for (let i = l.from; i < l.to; i++) {
-      if (this.level !== 'easy' && this.result[i] === 'miss') continue;
+      if (this.result[i] === 'miss') continue;
       total += Math.min(1, this.progress(i) / this.need(i));
     }
     return total / Math.max(1, l.to - l.from);
@@ -510,7 +477,7 @@ export class SingJudge {
     if (s.p === null) return true;
     // once you're on the note, you get a little more room to stay there (holding a note is
     // the hard part; a wobble shouldn't drop you off it)
-    const room = this.room * (this.held[i] ? HOLD_ROOM : 1) * (1.6 - 0.6 * this.quick(s));
+    const room = SING_LEVELS[this.level].cents * (this.held[i] ? HOLD_ROOM : 1) * (1.4 - 0.4 * this.quick(s));
     if (voice.midi === null || voice.midi === undefined) return false;
     const midi = voice.midi - this.key;
     // Easy asks for the main note only; Medium and Hard follow a slide or run along its line
@@ -575,12 +542,9 @@ export class SingJudge {
       if (line && line.from >= this.resumeAt && i === line.to - 1) {
         let n = 0;
         for (let k = line.from; k < line.to; k++) if (this.result[k] === 'hit') n++;
-        const share = this.level === 'easy' || this.level === 'open' ? this.phrase(s.line) : n / Math.max(1, line.to - line.from);
+        const share = n / Math.max(1, line.to - line.from);
         this.lineResult[s.line] = share;
         this.doneLines++;
-        // a line that got away makes a little more room for the next; good ones take it back
-        const most = SING_LEVELS[this.level].give;
-        if (most > 1) this.give = share < 0.5 ? Math.min(most, this.give * 1.2) : share >= 0.85 ? Math.max(1, this.give / 1.12) : this.give;
         if (share >= GOOD_LINE) {
           this.goodLines++;
           this.streak++;

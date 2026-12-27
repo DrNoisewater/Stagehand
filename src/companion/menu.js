@@ -22,7 +22,6 @@ const PIANO_TABS = [TABS[0], TABS[1], { id: 'piano', label: 'Piano' }, { id: 'pl
 /** 4.65: with the drums on. */
 const DRUM_TABS = [TABS[0], TABS[1], { id: 'drums', label: 'Drums' }, TABS[2], TABS[3]];
 export const LEVELS = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['expert', 'Expert']];
-const PARTS = [['pianist', 'Pianist'], ['melody', 'Melody'], ['stagehand', 'Stagehand'], ['solo', 'Solo']];
 /** How your piano's place is, in words: [title, what to do]. */
 export const FINDING = {
   look: ['Set up your piano', 'press Recalibrate, or just play: low notes and high ones'],
@@ -167,7 +166,7 @@ const pctOf = (s) => `${Math.round((s || 1) * 100)}%`;
 /**
  * What's on the panel now. ctx: { list (sorted songs), found (what the search found), finding (it's still looking), songId, title, artist, playing, pos, len,
  * quick (one is opening and starts by itself), held (what you played last time, when the PC has nothing open: { title, pos }), parts, partId, speed, prefs, canPassthrough, handsSeen, aside, phase, sound, piano, opts (the piano's choices), room
- * (pianoroom.js status()), trim, locked, report (mm since it was locked), delay (ms from key to light) }.
+ * (pianoroom.js status()), trim, locked, report (mm since it was locked), delay (ms from key to light) }. sing (a song with words): { on, level, levels, karaoke }.
  * m.card: 'mark', 'fit', 'steps', 'back' or 'check': that alone is on the panel.
  * → buttons [{ id, x, y, w, h, kind, label, sub, on, off }]; kind: tab, btn, primary, row, label, bar, value.
  * `off` buttons are drawn dimmed and do nothing.
@@ -226,13 +225,11 @@ export function layout(m, c) {
   if (m.tab === 'piano' && c.piano) {
     const o = c.opts || {};
     const lit = (list, v) => list.map(([id, text]) => [id, text, id === v]);
-    // (the other piano parts are hidden for now, so there's more room for each line: pianoparts.js on the PC)
     const H = 82;
     const line = (i) => 112 + i * 91;
-    const y = o.more ? [0, 1, 3, 4, 5].map(line) : [0, 1, 2, 3, 4].map(line);
+    const y = [0, 1, 2, 3, 4].map(line);
     pick('lvl', y[0], H, 'How much', 'to play', lit(LEVELS, o.level));
     pick('hnd', y[1], H, 'Hands', '', lit([['both', 'Both'], ['L', 'Left'], ['R', 'Right']], o.hands));
-    if (o.more) pick('arr', line(2), H, 'Piano part', 'more on the PC', lit(PARTS, o.arranger));
     // two lines share a row: does the song wait for you, and the note names
     b('waitLabel', 16, y[2], 236, H, 'label', 'Learning', {});
     b(`wait:${o.wait ? 'off' : 'on'}`, 268, y[2], 364, H, 'btn', 'Wait for me', { on: !!o.wait, sub: 'stops until you play it' });
@@ -240,16 +237,14 @@ export function layout(m, c) {
     pick('board', y[3], H, 'The notes', 'how they lie', lit([['up', 'Upright'], ['steep', 'Sloped'], ['lean', 'Low'], ['flat', 'Flat']], p.board || 'lean'));
     pick('fall', y[4], H, 'Coming at you', 'not the song’s speed', lit([['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']], p.fall || 'normal'));
     // 4.61: the piano's three dials, a step at a time
-    if (!o.more) {
-      b('dialLabel', 16, line(5), 236, H, 'label', 'The piano', { sub: 'its sound' });
-      const say = { volume: `${Math.round((o.volume ?? 0.8) * 100)}%`, lows: signed(o.lows), highs: signed(o.highs) };
-      [['volume', 'Loud'], ['lows', 'Lows'], ['highs', 'Highs']].forEach(([k, name], i) => {
-        const x = 268 + i * 250;
-        b(`dial:${k}-`, x, line(5), 66, H, 'btn', '−');
-        b(`dialv:${k}`, x + 70, line(5), 98, H, 'value', say[k], { sub: name });
-        b(`dial:${k}+`, x + 172, line(5), 66, H, 'btn', '+');
-      });
-    }
+    b('dialLabel', 16, line(5), 236, H, 'label', 'The piano', { sub: 'its sound' });
+    const say = { volume: `${Math.round((o.volume ?? 0.8) * 100)}%`, lows: signed(o.lows), highs: signed(o.highs) };
+    [['volume', 'Loud'], ['lows', 'Lows'], ['highs', 'Highs']].forEach(([k, name], i) => {
+      const x = 268 + i * 250;
+      b(`dial:${k}-`, x, line(5), 66, H, 'btn', '−');
+      b(`dialv:${k}`, x + 70, line(5), 98, H, 'value', say[k], { sub: name });
+      b(`dial:${k}+`, x + 172, line(5), 66, H, 'btn', '+');
+    });
     pick('sound', line(6), 92, 'Music from', '', sounds);
     return out;
   }
@@ -306,31 +301,43 @@ export function layout(m, c) {
     b('down', 872, 596, 136, 159, 'btn', '▼', { off: m.letters || clampTop(m.top, list.length) >= Math.max(0, list.length - ROWS) });
   } else if (m.tab === 'play') {
     const has = !!c.songId;
+    // a song with words has a row more (Sing along): the others draw together to make room
+    const sing = c.sing;
+    const [go, part, spd, late] = sing ? [[286, 96], [392, 88], [490, 78], [578, 78]] : [[290, 120], [430, 100], [550, 92], [656, 92]];
     b('info', 16, 116, 700, 90, 'label', has ? c.title || '' : 'No song yet', { sub: has ? c.artist || '' : c.held ? `Last time: ${c.held.title}` : 'Pick one on the Songs page', big: true });
     b('time', 724, 116, 284, 90, 'label', has ? `${fmt(c.pos)} / ${fmt(c.len)}` : '', { right: true, sub: c.quick || c.phase === 'loading' ? 'Opening on the PC…' : c.phase === 'error' ? 'Didn’t open on the PC' : '' });
     b('bar', 16, 214, 992, 60, 'bar', '', { value: c.len ? Math.min(1, Math.max(0, c.pos / c.len)) : 0, off: !has });
-    b('restart', 16, 290, 220, 120, 'btn', 'Start over', { off: !has });
-    b('back10', 248, 290, 200, 120, 'btn', '−10 s', { off: !has });
-    b('play', 460, 290, 300, 120, 'primary', c.quick ? 'Opening…' : c.playing ? 'Pause' : 'Play', { off: !has, sub: c.quick ? 'starts by itself' : '' });
-    b('fwd10', 772, 290, 236, 120, 'btn', '+10 s', { off: !has });
-    b('partLabel', 16, 430, 116, 100, 'label', 'Part');
+    b('restart', 16, go[0], 220, go[1], 'btn', 'Start over', { off: !has });
+    b('back10', 248, go[0], 200, go[1], 'btn', '−10 s', { off: !has });
+    b('play', 460, go[0], 300, go[1], 'primary', c.quick ? 'Opening…' : c.playing ? 'Pause' : 'Play', { off: !has, sub: c.quick ? 'starts by itself' : '' });
+    b('fwd10', 772, go[0], 236, go[1], 'btn', '+10 s', { off: !has });
+    b('partLabel', 16, part[0], 116, part[1], 'label', 'Part');
     const parts = orderParts(c.parts).slice(0, 5);
     if (parts.length) {
       const w = (868 - (parts.length - 1) * 12) / parts.length;
-      parts.forEach((pt, i) => b(`part:${pt.id}`, 140 + i * (w + 12), 430, w, 100, 'btn', partLabel(pt), { on: pt.id === c.partId && !c.aside, sub: pt.tuning || '', type: pt.type }));
-    } else b('noParts', 140, 430, 868, 100, 'label', has ? 'The parts show once the song is open on the PC' : '');
-    b('speedLabel', 16, 550, 116, 92, 'label', 'Speed');
-    b('speed-', 140, 550, 110, 92, 'btn', '−', { off: !has });
-    b('speedVal', 256, 550, 140, 92, 'value', pctOf(c.speed));
-    b('speed+', 402, 550, 110, 92, 'btn', '+', { off: !has });
-    b('speed1', 524, 550, 160, 92, 'btn', '100%', { off: !has, on: (c.speed || 1) === 1 });
+      parts.forEach((pt, i) => b(`part:${pt.id}`, 140 + i * (w + 12), part[0], w, part[1], 'btn', partLabel(pt), { on: pt.id === c.partId && !c.aside, sub: pt.tuning || '', type: pt.type }));
+    } else b('noParts', 140, part[0], 868, part[1], 'label', has ? 'The parts show once the song is open on the PC' : '');
+    b('speedLabel', 16, spd[0], 116, spd[1], 'label', 'Speed');
+    b('speed-', 140, spd[0], 110, spd[1], 'btn', '−', { off: !has });
+    b('speedVal', 256, spd[0], 140, spd[1], 'value', pctOf(c.speed));
+    b('speed+', 402, spd[0], 110, spd[1], 'btn', '+', { off: !has });
+    b('speed1', 524, spd[0], 160, spd[1], 'btn', '100%', { off: !has, on: (c.speed || 1) === 1 });
     // 4.48: play this song on piano, straight from the headset (falling notes onto your keys)
-    b('piano', 696, 550, 150, 92, 'primary', 'On piano', { off: !has, on: !!c.piano, sub: c.piano ? 'on now' : 'play it' });
-    b('drums', 858, 550, 150, 92, 'primary', 'On drums', { off: !has, on: !!c.drums, sub: c.drums ? 'on now' : 'play it' });
-    b('timingLabel', 16, 656, 240, 92, 'label', 'Note timing', { sub: 'for the headset' });
-    b('offsetVal', 256, 656, 180, 92, 'value', p.offset ? `${p.offset > 0 ? '+' : ''}${p.offset} ms` : '0 ms');
-    b('sooner', 448, 656, 270, 92, 'btn', 'Notes sooner');
-    b('later', 730, 656, 278, 92, 'btn', 'Notes later');
+    b('piano', 696, spd[0], 150, spd[1], 'primary', 'On piano', { off: !has, on: !!c.piano, sub: c.piano ? 'on now' : 'play it' });
+    b('drums', 858, spd[0], 150, spd[1], 'primary', 'On drums', { off: !has, on: !!c.drums, sub: c.drums ? 'on now' : 'play it' });
+    b('timingLabel', 16, late[0], 240, late[1], 'label', 'Note timing', { sub: 'for the headset' });
+    b('offsetVal', 256, late[0], 180, late[1], 'value', p.offset ? `${p.offset > 0 ? '+' : ''}${p.offset} ms` : '0 ms');
+    b('sooner', 448, late[0], 270, late[1], 'btn', 'Notes sooner');
+    b('later', 730, late[0], 278, late[1], 'btn', 'Notes later');
+    if (sing) {
+      const levels = sing.on ? sing.levels || [] : [];
+      b('singLabel', 16, 668, 240, 88, 'label', sing.karaoke ? 'Your singing' : 'Sing along', { sub: sing.on && !levels.length ? 'getting ready' : 'into the PC’s mic' });
+      // (with only the words showing, singing is what you're playing: no switch)
+      const from = sing.karaoke ? 268 : 476;
+      if (!sing.karaoke) b(`sing:${sing.on ? 'off' : 'on'}`, 268, 668, 196, 88, 'btn', sing.on ? 'On' : 'Off', { on: !!sing.on });
+      const w = (1008 - from - (levels.length - 1) * 12) / Math.max(1, levels.length);
+      levels.forEach(([id, name], i) => b(`slv:${id}`, from + i * (w + 12), 668, w, 88, 'btn', name, { on: id === sing.level }));
+    }
   } else if (m.tab === 'place') {
     b('what:highway', 16, 116, 240, 64, 'btn', 'Highway', { on: m.placeWhat !== 'guitar' && m.placeWhat !== 'piano' });
     b('what:guitar', 268, 116, 300, 64, 'btn', 'Guitar outline', { on: m.placeWhat === 'guitar' });

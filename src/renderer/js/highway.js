@@ -60,7 +60,7 @@ import { createRepeat } from './repeat.js';
 import { openNeckView, neckOpen } from './neckview.js';
 import { paintSpeedChip, openSpeedPopover, createRepeatBar } from './speedpop.js';
 import { openToneMenu } from './tonemenu.js';
-import { createSing, notesFromStem, singerTrack, readerPace } from './singlane.js';
+import { createSing, singerTrack, readerPace } from './singlane.js';
 import { createKeys } from './keys.js';
 import { createDrums, drumSound } from './drumplay.js';
 import { ZF as DRUM_ZF } from './drumroad.js';
@@ -275,7 +275,6 @@ export function createHighway(stage) {
     root,
     stage,
     parts: pianoParts,
-    notesFromStem: (song, lyrics, opts) => notesFromStem(song, lyrics.map((w) => ({ t: w.t, d: w.d || 0.3 })), stage.engine, opts),
     singerTrack: (song, opts) => singerTrack(song, stage.engine, opts),
     readerPace,
     watching: () => !!prefs.watch, // 4.51: Watch plays the piano part for you
@@ -416,7 +415,7 @@ export function createHighway(stage) {
   root.__openSync = () => openSync(); // for tests
   H.openSync = () => openSync();
   // practice.js logs your sessions (Progress) from the highway's own score while it's open
-  window.__shHighway = { open: () => H.open, judge: () => (scoreOn() && rig.on && !aside() ? H.judge : null), songId: () => H.song && H.song.id, part: () => (H.tab ? (H.tab.type === 'combo' ? 'lead' : H.tab.type) : null), tab: () => H.tab, targets: () => H.targets, leave: () => leave(),
+  window.__shHighway = { sing, vocals: (v) => choose({ v }), open: () => H.open, judge: () => (scoreOn() && rig.on && !aside() ? H.judge : null), songId: () => H.song && H.song.id, part: () => (H.tab ? (H.tab.type === 'combo' ? 'lead' : H.tab.type) : null), tab: () => H.tab, targets: () => H.targets, leave: () => leave(),
     // the part of the song you keep stopping at, round and round and slower (clues.js)
     again: (t) => {
       const secs = (H.tab && H.tab.sections) || [];
@@ -433,7 +432,7 @@ export function createHighway(stage) {
     venue: () => H.decorVenue || VENUE_ALIAS[prefs.venue] || prefs.venue || 'warehouse', lowTop: () => prefs.lowTop !== false, aside: () => !!aside(), piano: () => (keys.active ? keys.part() : null), keys, drums: () => (drumming() ? drums.part() : null), drumkit: () => drums,
     // 4.61: for the headset: the words' lines, and the notes just heard right (before they are scored)
     playPart: (id) => { const p = (H.parts || []).find((x) => x.id === id); return !!p && (choose({ i: typeOf(p) }, id), true); }, // the headset picked a part
-    lyrics: () => (prefs.lyrics !== false ? H.lyricLines || [] : []), heard: () => H.hits || [] };
+    lyrics: () => (prefs.lyrics !== false || sing.active || sing.karaoke ? H.lyricLines || [] : []), heard: () => H.hits || [] };
   const extras = createPerformanceTools({root,top,stage,H,rig});
   // the song and what you play, how loud and on which speakers (mixer.js); on the piano it takes the guitar's place in the bar
   const mixer = createMixer(root, { who: () => (sing.karaoke ? null : keys.active ? 'piano' : drumming() ? 'drums' : instrument() === 'bass' ? 'bass' : 'guitar') });
@@ -717,7 +716,7 @@ export function createHighway(stage) {
   }
   // 4.12: how the singing went, when Sing was on: a line on the card, or a card of its own
   // when the guitar wasn't being scored
-  const SING_LEVEL = { open: 'Just sing', easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+  const SING_LEVEL = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
   /**
    * 4.23: the singing numbers, each on its own: pitch (only where there was a note to sing), words
    * sung (a voice heard), good lines, and how much of the song had a note at all. "Pitch not scored"
@@ -768,12 +767,11 @@ export function createHighway(stage) {
     x.onclick = hideCard;
     const best = v.notes >= 20 && (v.prev === undefined || v.prev === null || v.acc > v.prev + 0.005);
     // Match the live score and saved best. Pitch and participation remain separate below.
-    const open = v.level === 'open';
-    const ring = open ? ringEl('sing', v.takingPart || 0, 'sung', 'How much of the song you sang') : ringEl('sing', v.acc || 0, 'score', 'Share of syllables hit at this difficulty');
+    const ring = ringEl('sing', v.acc || 0, 'score', 'Share of syllables hit at this difficulty');
     const eyebrow = v.full === false ? 'Stopped early' : best ? (v.prev === undefined || v.prev === null ? 'First time singing it' : 'New best!') : 'Song complete';
     const how = `${v.karaoke ? 'Karaoke' : 'Sing & play'} · ${SING_LEVEL[v.level] || 'Medium'}${v.mode === 'rhythm' ? ' · timing only' : v.mode === 'stem' ? ' · notes from the recording' : ' · notes from the chart'}`;
     card.append(h('div.hw-card-head', null, ring, h('div.hw-card-titles', null, h('div.hw-card-eyebrow', { text: eyebrow }), titleEl(), h('p', { html: `${icon('mic')} ${esc(how)}` })), x));
-    card.append(h('p.hw-card-say', { text: singCheer(open ? v.takingPart : v.acc) }));
+    card.append(h('p.hw-card-say', { text: singCheer(v.acc) }));
     if (v.bestLine) card.append(h('p.hw-card-line', null, h('b', { text: 'Your best line' }), h('span', { text: `“${v.bestLine}”` })));
     card.append(singFacts(v), againButton());
     card.hidden = false;

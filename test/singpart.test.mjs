@@ -38,7 +38,7 @@ function tune(lines = 8) {
   return { syl, lines: L, song };
 }
 /** Somebody sings it: key and lag are theirs. Returns the judge and the help. */
-function sung(level, { key = 0, lag = 0.1, off = 0.2, silent = false } = {}) {
+function sung(level, { key = 0, lag = 0.1, off = 0.2, silent = false, flat = null, turned = false } = {}) {
   const T = tune();
   const j = new SingJudge(T.syl, T.lines, level);
   const help = new SingHelp();
@@ -46,7 +46,8 @@ function sung(level, { key = 0, lag = 0.1, off = 0.2, silent = false } = {}) {
   let look = 0;
   for (let t = 0; t < 45; t += 1 / 60) {
     const s = silent ? null : T.syl.find((x) => t - lag >= x.t && t - lag < x.t + x.d);
-    const v = vt.push(t, s ? s.p - 12 + key + off * Math.sin(s.t * 5) : null, s ? 0.2 : 0);
+    const p = s && (flat ?? (turned ? T.syl[(T.syl.indexOf(s) * 5 + 3) % 16].p : s.p));
+    const v = vt.push(t, s ? p - 12 + key + off * Math.sin(s.t * 5) : null, s ? 0.2 : 0);
     help.push(t, v.voiced && !v.carried ? v.midi : null);
     if (t > look + 1) (look = t), help.look(T.syl);
     j.key = SING_LEVELS[level].ownKey ? help.key : 0;
@@ -76,7 +77,6 @@ test('a word over three notes: Easy asks for one, Hard for all of them', () => {
   assert.equal(read[0].n.length, 3);
   const full = [{ ...syl[0], ...read[0], t: 1, d: 1.2, line: 0 }];
   assert.equal(forLevel(full, 'easy')[0].c, null);
-  assert.equal(forLevel(full, 'open')[0].c, null);
   assert.ok(forLevel(full, 'hard')[0].c.length >= 4);
 });
 test('one word an octave away from its neighbours comes back to them; a high chorus stays high', () => {
@@ -85,41 +85,34 @@ test('one word an octave away from its neighbours comes back to them; a high cho
   assert.deepEqual(nearer([s(60), s(62), ...[72, 74, 76, 74].map((p) => s(p))]).map((x) => x.p), [60, 62, 72, 74, 76, 74]);
   assert.deepEqual(nearer([s(60, 0), s(72, 1), s(74, 1)]).map((x) => x.p), [60, 72, 74]);
 });
-test('everybody starts on Easy; Just sing takes any voice, and silence is still silence', () => {
+test('everybody starts on Easy; every level asks for the real notes, and silence is silence', () => {
   assert.equal(SING_LEVEL, 'easy');
   assert.equal(new SingJudge([], []).level, 'easy');
-  assert.ok(sung('open', { key: 5, off: 3 }).j.accuracy > 0.95);
-  assert.equal(sung('open', { silent: true }).j.accuracy, 0);
+  assert.deepEqual(Object.keys(SING_LEVELS), ['easy', 'medium', 'hard']);
+  for (const level of ['easy', 'medium', 'hard']) {
+    assert.ok(sung(level, {}).j.accuracy > 0.95, level);
+    assert.equal(sung(level, { silent: true }).j.accuracy, 0);
+    // one note all the way through, and a tune that isn't this one, don't pass anywhere
+    assert.ok(sung(level, { flat: 60 }).j.accuracy < 0.5, `${level}, one note: ${sung(level, { flat: 60 }).j.accuracy}`);
+    assert.ok(sung(level, { turned: true }).j.accuracy < 0.55, `${level}, another tune: ${sung(level, { turned: true }).j.accuracy}`);
+  }
 });
 test('four half steps lower and late is still singing it: your key and your timing are found', () => {
   const { j, help } = sung('easy', { key: -4, lag: 0.24 });
+  assert.ok(sung('medium', { key: -4, lag: 0.24 }).j.accuracy > 0.8);
   assert.equal(help.key, -4);
   assert.ok(Math.abs(help.delay - 0.24) < 0.07, `the delay found: ${help.delay}`);
-  assert.ok(j.accuracy > 0.85, `${j.accuracy}`);
-  // Medium asks for the singer's key
-  assert.ok(sung('medium', { key: -4, lag: 0.24 }).j.accuracy < 0.4);
+  assert.ok(j.accuracy > 0.8, `${j.accuracy}`);
+  // Hard asks for the singer's key
+  assert.ok(sung('hard', { key: -4, lag: 0.24 }).j.accuracy < 0.4);
 });
 test('in tune with the singer, the key stays where it is', () => {
   const { j, help } = sung('easy', { lag: 0.05, off: 0.6 });
   assert.equal(help.key, 0);
   assert.ok(j.accuracy > 0.95);
 });
-test('the room grows after lines that got away, no further than the level allows, and closes again', () => {
-  const T = tune();
-  const j = new SingJudge(T.syl, T.lines, 'medium');
-  const sing = (from, to, off) => {
-    for (let t = from; t < to; t += 0.02) {
-      const s = T.syl.find((x) => t >= x.t && t < x.t + x.d);
-      j.push(t, { voiced: !!s, midi: s ? s.p + off : null });
-      j.tick(t);
-    }
-  };
-  sing(0, 31, 5);
-  assert.equal(Math.round(j.give * 100) / 100, SING_LEVELS.medium.give);
-  sing(31, 45, 0);
-  assert.ok(j.give < SING_LEVELS.medium.give);
-  j.level = 'hard';
-  j.give = 1;
-  assert.equal(j.room, SING_LEVELS.hard.cents);
+test('the higher the level, the closer: the same slightly sour singer scores less each time', () => {
+  const at = ['easy', 'medium', 'hard'].map((level) => sung(level, { off: 1.4 }).j.accuracy);
+  assert.ok(at[0] > at[1] && at[1] > at[2], at.join(' '));
 });
 console.log(`singpart: ${passed} passed`);

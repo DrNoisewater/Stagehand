@@ -140,6 +140,7 @@ class Companion extends EventEmitter {
     this.conns = new Set();
     this.last = null; // the last state from the page
     this.chart = null; // the notes the PC's highway shows
+    this.sung = new Map(); // the words sung, marked (for a headset joining late)
     this.marks = new Map(); // target id -> 1 hit / 0 miss, this time through
     this.score = null;
     this.parts = null; // 4.19: the song's parts, as the PC last listed them { song, list }
@@ -411,6 +412,20 @@ class Companion extends EventEmitter {
       this.score = j.off ? null : { ...s.judge, ev: undefined, reset: undefined };
     }
     if (st.parts && this.parts) s.parts = this.parts;
+    // singing: your voice, the lines so far and the words just marked
+    const sg = st.sing && typeof st.sing === 'object' ? st.sing : null;
+    if (!sg || sg.reset) this.sung.clear();
+    if (sg) {
+      const ev = Array.isArray(sg.ev) ? sg.ev.filter((e) => Array.isArray(e) && Number.isInteger(e[0])).slice(0, 2000).map((e) => [e[0], e[1] ? 1 : 0]) : [];
+      for (const [word, r] of ev) this.sung.set(word, r);
+      s.sing = { v: Number.isFinite(sg.v) ? sg.v : null, ok: !!sg.ok, lines: Number(sg.lines) || 0, of: Number(sg.of) || 0, streak: Number(sg.streak) || 0, acc: Number.isFinite(sg.acc) ? sg.acc : null, ev, reset: !!sg.reset };
+    }
+    // the tune to sing, or a piano part, being made: how it's going
+    const pr = st.prep;
+    if (pr && typeof pr === 'object' && (pr.what === 'sing' || pr.what === 'piano')) {
+      const say = (v) => (typeof v === 'string' ? v.slice(0, 120) : '');
+      s.prep = { what: pr.what, title: say(pr.title), says: say(pr.says), left: say(pr.left), share: Number.isFinite(pr.share) ? Math.max(0, Math.min(1, pr.share)) : null, holds: !!pr.holds };
+    }
     this.last = { ...s, judge: undefined, parts: undefined, heard: undefined };
     const text = JSON.stringify(s);
     for (const c of this.conns) if (c.device) c.send(text);
@@ -455,6 +470,7 @@ class Companion extends EventEmitter {
     if (!chart || typeof chart !== 'object' || !chart.song) return;
     this.chart = { ...chart, type: 'chart' };
     this.marks.clear();
+    this.sung.clear();
     const text = JSON.stringify(this.chart);
     for (const c of this.conns) if (c.device) c.send(text);
   }
@@ -465,7 +481,8 @@ class Companion extends EventEmitter {
     if (this.sheets) c.send(JSON.stringify(this.sheets));
     if (this.last) {
       const judge = this.score ? { ...this.score, ev: [...this.marks], reset: true } : undefined;
-      c.send(JSON.stringify({ ...this.last, judge, parts: this.parts || undefined }));
+      const sing = this.last.sing && { ...this.last.sing, ev: [...this.sung], reset: true };
+      c.send(JSON.stringify({ ...this.last, judge, sing, parts: this.parts || undefined }));
     }
   }
 
@@ -860,6 +877,7 @@ exit 0`;
     // 4.65: air drums in the headset: a hit (its time on this computer's clock), and the drums' choices
     if (m.type === 'drum-hit' && /^(crash|hat|snare|tom1|tom2|floor|ride|kick)$/.test(m.piece) && Number.isFinite(m.at)) return this.emit('cmd', { type: 'drum-hit', piece: m.piece, vel: Math.max(0, Math.min(1, Number(m.vel) || 0.7)), at: m.at, open: !!m.open, quiet: !!m.quiet });
     if (m.type === 'drum-set' && ((m.k === 'level' && /^(easy|medium|hard|expert)$/.test(m.v)) || (m.k === 'limbs' && /^(all|hands|feet)$/.test(m.v)) || (m.k === 'read' && typeof m.v === 'boolean'))) return this.emit('cmd', { type: 'drum-set', k: m.k, v: m.v });
+    if (m.type === 'sing-set' && ((m.k === 'on' && typeof m.v === 'boolean') || (m.k === 'level' && /^(easy|medium|hard)$/.test(m.v)))) return this.emit('cmd', { type: 'sing-set', k: m.k, v: m.v });
     if (m.type === 'part' && typeof m.id === 'string' && this.parts && this.parts.list.some((p) => p.id === m.id)) return this.emit('cmd', { type: 'part', id: m.id });
     if (m.type === 'speed' && Number.isFinite(Number(m.to))) return this.emit('cmd', { type: 'speed', to: Math.max(0.25, Math.min(1.5, Number(m.to))) });
     // 4.62: it's in the song now, or has left it
@@ -878,7 +896,7 @@ exit 0`;
     if (m.type === 'sound-late') return this.emit('cmd', { type: 'sound-late' });
     if (m.type === 'balance' || m.type === 'song-late') return this.emit('cmd', { type: m.type, dir: Number(m.dir) < 0 ? -1 : 1 }); // 4.63.1
     if (m.type === 'match') return this.emit('cmd', { type: 'match' });
-    if (m.type === 'piano-set' && /^(level|hands|arranger|wait|names|size)$/.test(m.k) && /^[\w-]{1,16}$/.test(String(m.v))) return this.emit('cmd', { type: 'piano-set', k: m.k, v: m.v });
+    if (m.type === 'piano-set' && /^(level|hands|wait|names|size)$/.test(m.k) && /^[\w-]{1,16}$/.test(String(m.v))) return this.emit('cmd', { type: 'piano-set', k: m.k, v: m.v });
     if (m.type === 'piano-set' && /^(volume|lows|highs)$/.test(m.k) && Number.isFinite(Number(m.v))) return this.emit('cmd', { type: 'piano-set', k: m.k, v: Math.max(-1, Math.min(1, Number(m.v))) }); // 4.61
     if (m.type === 'library') {
       if (this.sheets) c.send(JSON.stringify(this.sheets));

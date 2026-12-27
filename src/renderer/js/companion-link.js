@@ -17,6 +17,7 @@ import { kitInput } from './kitinput.js';
 import { pieces, playPiece } from './pieces.js';
 import { lyricsLate } from './lyricstage.js';
 import { toast } from './ui.js';
+import { singNews } from './companion-singnews.js';
 
 const r3 = (x) => Math.round((Number(x) || 0) * 1000) / 1000; // to a thousandth: the headset doesn't need more
 
@@ -131,6 +132,24 @@ function pianoLag(engine) {
   return Math.round(lagNow * 1000) / 1000;
 }
 
+// singing (the microphone is this computer's): your voice and the words' marks for the headset's lane
+let singSeen = null; // the marks it has; null: send them all again
+function singState() {
+  const sing = HW() && HW().sing;
+  const n = sing && sing.headsetNow ? sing.headsetNow() : null;
+  const piano = HW() && HW().keys && HW().keys.prep ? HW().keys.prep() : null;
+  const out = {};
+  if (n) {
+    const news = singNews(n.result || [], singSeen);
+    singSeen = news.seen;
+    out.sing = { v: n.v, ok: n.ok, lines: n.lines, of: n.of, streak: n.streak, acc: n.acc, ev: news.ev, reset: news.reset || undefined };
+  } else singSeen = null;
+  // what's being made now, and how it's really going
+  if (piano) out.prep = { what: 'piano', title: piano.title, says: piano.says, share: piano.share, left: piano.left };
+  else if (n && n.prep) out.prep = { what: 'sing', says: n.prep.says, share: n.prep.share, left: n.prep.left, holds: n.prep.holds };
+  return out;
+}
+
 function snapshot() {
   const song = stage.current();
   const engine = stage.engine;
@@ -152,6 +171,7 @@ function snapshot() {
     kit: (drumKit() && kitInput.connected) ? true : undefined,
     lag: drumKit() ? r3(drumLag()) : pianoLag(engine),
     dprompt: (drumKit() && drumKit().state.prompt) || undefined,
+    ...singState(),
     at: now(),
   };
 }
@@ -162,6 +182,7 @@ let chartKey = null;
 let chartTargets = null;
 let chartPiano = null;
 let chartDrums = null;
+let chartSing = null;
 const FLAG = { mute: 1, hopo: 2, bend: 4, slide: 8, harmonic: 16, vibrato: 32, palmMute: 64, tremolo: 128, accent: 256, tap: 512 };
 function flags(n) {
   let f = 0;
@@ -251,14 +272,21 @@ function sendChart() {
   const piano = aside && hw.piano ? hw.piano() : null;
   const lines = hw.lyrics ? hw.lyrics() : [];
   const lyrics = linesFor(lines);
-  const key = `${song.id}|${tab && tab.type}|${tab && tab.name}|${targets && targets.length}|${venue}|${lowTop}|${aside}|${lines.length}`;
-  if (key === chartKey && targets === chartTargets && piano === chartPiano && drums === chartDrums) return;
+  const sing = (hw.sing && hw.sing.headset && hw.sing.headset()) || undefined; // (the same one until it changes)
+  // the headset offers “Sing along” when the song has words and this computer can switch it
+  const canSing = !!(hw.sing && hw.vocals && tab && tab.lyrics && tab.lyrics.length);
+  const singOn = canSing && !!(hw.sing.active || hw.sing.karaoke);
+  const key = `${song.id}|${tab && tab.type}|${tab && tab.name}|${targets && targets.length}|${venue}|${lowTop}|${aside}|${lines.length}|${canSing}|${singOn}`;
+  if (key === chartKey && targets === chartTargets && piano === chartPiano && drums === chartDrums && sing === chartSing) return;
   chartKey = key;
   chartPiano = piano; // (the same one comes back until something about it changed)
   chartDrums = drums;
   chartTargets = targets;
+  chartSing = sing;
+  singSeen = null; // (a chart clears the headset's marks: they all go again)
+  const voice = { sing, canSing: canSing || undefined, singOn: singOn || undefined };
   try {
-    api.companion.chart(aside ? { song: song.id, aside: true, piano: piano || undefined, drums: drums ? { ...drums, groove: groove(), lanes: lanes() } : undefined, lyrics } : { ...chartOf(song, tab, targets, { venue, lowTop }), lyrics });
+    api.companion.chart(aside ? { song: song.id, aside: true, piano: piano || undefined, drums: drums ? { ...drums, groove: groove(), lanes: lanes() } : undefined, lyrics, ...voice } : { ...chartOf(song, tab, targets, { venue, lowTop }), lyrics, ...voice });
   } catch (_) {}
 }
 
@@ -291,6 +319,14 @@ function judgeNews() {
   return out;
 }
 
+/** The voice moved, a word was marked, or what's being made got further. */
+function singMoved(p, s) {
+  const a = p.sing;
+  const b = s.sing;
+  if (JSON.stringify(p.prep) !== JSON.stringify(s.prep) || !a !== !b) return true;
+  return !!b && (b.ev.length > 0 || !!b.reset || a.v !== b.v || a.ok !== b.ok || a.lines !== b.lines || a.of !== b.of || a.streak !== b.streak);
+}
+
 let ticks = 0;
 function tick() {
   timer = 0;
@@ -313,7 +349,7 @@ function tick() {
   const p = sent;
   // while paused, only when something changed (a seek, a new song) or once a second
   const moved = p && p.playing && s.playing ? Math.abs(s.pos - (p.pos + ((s.at - p.at) / 1000) * p.speed)) > 0.002 : true;
-  const changed = !p || s.playing || p.playing !== s.playing || (p.song && p.song.id) !== (s.song && s.song.id) || Math.abs(p.pos - s.pos) > 0.01 || p.phase !== s.phase || p.part !== s.part || p.partId !== s.partId || !!s.parts || p.notice !== s.notice || p.speed !== s.speed || p.sound !== s.sound || JSON.stringify(p.mix) !== JSON.stringify(s.mix) || (p.pscore || {}).streak !== (s.pscore || {}).streak || (p.pscore || {}).waiting !== (s.pscore || {}).waiting || JSON.stringify(p.dscore) !== JSON.stringify(s.dscore) || p.kit !== s.kit || p.dprompt !== s.dprompt || s.at - p.at > 1000;
+  const changed = !p || s.playing || p.playing !== s.playing || (p.song && p.song.id) !== (s.song && s.song.id) || Math.abs(p.pos - s.pos) > 0.01 || p.phase !== s.phase || p.part !== s.part || p.partId !== s.partId || !!s.parts || p.notice !== s.notice || p.speed !== s.speed || p.sound !== s.sound || JSON.stringify(p.mix) !== JSON.stringify(s.mix) || (p.pscore || {}).streak !== (s.pscore || {}).streak || (p.pscore || {}).waiting !== (s.pscore || {}).waiting || JSON.stringify(p.dscore) !== JSON.stringify(s.dscore) || p.kit !== s.kit || p.dprompt !== s.dprompt || s.at - p.at > 1000 || singMoved(p, s);
   if (changed || moved || heard.length || (jn && ((jn.ev && jn.ev.length) || jn.reset || jn.off || !p || !p.judge || p.judge.streak !== jn.streak))) {
     sent = s;
     try {
@@ -396,6 +432,7 @@ async function command(c) {
     if (!inHeadset) return;
   } else if (PRESSED.has(c.type)) inHeadset = true;
   if (c.type === 'drum-hit') return drumHit(c);
+  if (c.type === 'sing-set') return void (c.k === 'on' ? HW() && HW().vocals && HW().vocals(!!c.v) : HW() && HW().sing && HW().sing.setLevel(c.v));
   if (c.type === 'drum-set') return void (HW() && HW().drumkit && HW().drumkit() && HW().drumkit().setPref(c.k, c.v));
   const engine = stage.engine;
   const ready = !stage.loadInfo || stage.loadInfo().phase === 'ready';

@@ -795,7 +795,7 @@ export function hide({ force = false } = {}) {
  * the last release or two, so a fresh install isn't toured through history).
  */
 export const FEATURES = [
-  { id: '4.67-sing', at: '.nav-section[data-page="songs"]', acts: ['present'], open: 'songs', text: '<em>Singing</em> comes to you now: your key, your timing, and the singer softly beside you. Start on <em>Easy</em>, or pick <em>Just sing</em> and leave the judging to the neighbours.' },
+  { id: '4.67-sing', at: '.nav-section[data-page="songs"]', acts: ['present'], open: 'songs', text: '<em>Singing</em> comes to you now: your key, your timing, and the singer softly beside you. Start on <em>Easy</em>. <em>Hard</em> is for people whose neighbours have already moved.' },
   { id: '4.66-goto', at: '.go-key', acts: ['present'], text: 'The key opens <em>every door</em> in the house: a page, a setting, a song. <em>Ctrl K</em> works anywhere, even in a song.' },
   { id: '4.66-quick', at: '.nav-section[data-page="songs"]', acts: ['conduct'], open: 'songs', text: 'In a song, move the mouse to the <em>right edge</em>. Sound, practice, you, the look: one menu. The <em>gear</em> holds it open.' },
   { id: '4.66-settings', at: '#btn-settings', acts: ['nod'], text: '<em>Settings</em> has eight tidy rooms now, and a search box. The menu on the left can hide what you don’t play.' },

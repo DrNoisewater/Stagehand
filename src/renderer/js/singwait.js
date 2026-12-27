@@ -5,7 +5,7 @@
  *   const w = createSingWait(root, { onGo, onStop })
  *   w.begin({ title, artist, seconds, lines: [{ t0, t1 }], big })   show it at once (big: karaoke, the stage is free)
  *   w.tell({ step, says, progress, left })   step: 'split' | 'open' | 'reader' | 'listen' | 'write';
- *                                            progress 0..1, or null while there's no number
+ *                                            progress 0..1 of the whole job (steady.js: it only goes forward)
  *   w.piece({ from, to, midi })              a stretch just heard (from/to: shares of the song; a pitch each 50 ms,
  *                                            NaN = silent)
  *   w.notes([{ t, d, p }])                   the finished notes, in place of the raw line
@@ -84,18 +84,10 @@ export function createSingWait(root, { onGo = () => {}, onStop = () => {} } = {}
     const ease = 1 - Math.exp(-7 * dt);
 
     // the bar
-    const busy = J.progress === null && !J.ready;
-    if (bar.classList.contains('busy') !== busy) bar.classList.toggle('busy', busy);
-    if (!busy) {
-      const aim = J.ready ? 1 : J.step > 0 ? creep(J.progress, Math.min(0.995, J.progress + J.step), J.since, J.every, now) : J.progress;
-      J.shown = J.ready ? 1 : Math.max(J.shown, J.shown + (aim - J.shown) * ease);
-      const w = `${(J.shown * 100).toFixed(1)}%`;
-      if (fill.style.width !== w) fill.style.width = w;
-      text(pct, `${Math.floor(J.shown * 100 + 1e-6)}%`);
-    } else {
-      if (fill.style.width) fill.style.width = '';
-      text(pct, '');
-    }
+    J.shown = J.ready ? 1 : Math.max(J.shown, J.shown + (J.progress - J.shown) * ease);
+    const wide = `${(J.shown * 100).toFixed(1)}%`;
+    if (fill.style.width !== wide) fill.style.width = wide;
+    text(pct, `${Math.floor(J.shown * 100 + 1e-6)}%`);
 
     // the strip
     const dpr = globalThis.devicePixelRatio || 1;
@@ -241,7 +233,7 @@ export function createSingWait(root, { onGo = () => {}, onStop = () => {} } = {}
       const now = performance.now();
       J = {
         seconds: seconds > 0 ? seconds : 1, lines: seconds > 0 ? lines : [], at: -1,
-        progress: null, shown: 0, step: 0, since: now, every: 3000,
+        progress: 0, shown: 0,
         pieces: [], to: 0, span: 0.05, heardAt: now, pace: 3000, head: 0, wipe: 0, final: null, ready: false, dirty: true, last: 0,
       };
       el.className = `sgw${big ? ' big' : ''}`;
@@ -255,24 +247,11 @@ export function createSingWait(root, { onGo = () => {}, onStop = () => {} } = {}
       text(words, (spoken.textContent = 'Getting ready')); // (no lamp until told: the first step may be the split)
       raf = requestAnimationFrame(draw);
     },
-    tell({ step, says, progress = null, left: time = '' } = {}) {
+    tell({ step, says, progress = 0, left: time = '' } = {}) {
       if (!J || J.ready) return;
-      const was = J.at;
       say(step, says);
-      const p = Number.isFinite(progress) ? clamp(progress) : null;
-      const now = performance.now();
-      if (was !== J.at || p === null || J.progress === null) {
-        // a new step (or the first number): from here, not from the last one's
-        if (was !== J.at || J.progress === null) J.shown = p || 0;
-        J.step = 0;
-        J.since = now;
-      } else if (p > J.progress + 1e-4) {
-        J.every = clamp(now - J.since, 300, 8000);
-        J.step = Math.min(0.2, p - J.progress);
-        J.since = now;
-      }
-      J.progress = p;
-      text(left, time || '');
+      J.progress = clamp(progress || 0);
+      text(left, time);
     },
     piece(p) {
       if (!J || J.ready || !p || !p.midi || !(p.to > p.from)) return;

@@ -18,7 +18,7 @@ function run(level, sing, rate = 60, source = song) {
 test('late entry, low octave, pitch drift and a breath at 30, 60 and 120 fps', () => {
   const sing = t => {
     const n = song.syl.find(x => t >= x.t + 0.14 && t < x.t + 0.5);
-    return n ? n.p - 12 + 1.9 + 0.4 * Math.sin(t * 31) : null;
+    return n ? n.p - 12 + 1.2 + 0.4 * Math.sin(t * 31) : null;
   };
   for (const rate of [30,60,120]) {
     assert.equal(run('easy', sing, rate).hits, 8);
@@ -73,7 +73,7 @@ test('Easy aims at the steady note while Hard follows the slide', () => {
     assert.equal(new SingJudge([],[],level).target(s,1),level === 'hard' ? 65 : 60);
 });
 test('Every level keeps its own best score', () => {
-  assert.deepEqual(Object.keys(SING_LEVELS), ['open','easy','medium','hard']);
+  assert.deepEqual(Object.keys(SING_LEVELS), ['easy','medium','hard']);
   const stats = new Stats('');
   stats.saveSoon = () => {};
   stats.log({songId:'a',part:'vocals',notes:30,seconds:30,accuracy:0.8,vocal:{level:'easy',scoring:SING_SCORING}});

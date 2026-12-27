@@ -456,7 +456,6 @@ async function spaceRows(el) {
   el.append(sub('addons', 'Add-ons'));
   for (const x of EXTRAS) {
     const st = (await x.status().catch(() => null)) || { installed: false };
-    if (x.hidden && !st.installed) continue;
     const ctl = [h('span', { class: `status-pill ${st.installed ? 'ok' : 'warn'}`, text: st.installed ? 'Installed' : 'Not installed' })];
     if (st.installed) {
       ctl.push(h('span', { text: fmtBytes(info[x.sizeKey] || 0), style: { color: 'var(--ink-2)', fontVariantNumeric: 'tabular-nums' } }));

@@ -234,6 +234,16 @@ export function createPianoView(THREE) {
     lyricMesh.rotation.x = signMesh.rotation.x;
   }
 
+  /** Puts the singing lane (singvr.js) over the sign, above the words when they're there. It goes where the sign goes. */
+  function over(group) {
+    if (group.parent !== root) root.add(group);
+    const big = signMesh.scale.x;
+    group.position.copy(signMesh.position);
+    group.position.y += (lyricMesh.visible ? 0.3 : 0.165) * big;
+    group.scale.setScalar(0.64 * big);
+    group.rotation.set(signMesh.rotation.x, 0, 0);
+  }
+
   // your real piano, seen through the venue
   const view = roomWindow(THREE, new THREE.CapsuleGeometry(0.36, 1, 12, 32).rotateZ(Math.PI / 2), { depthTest: false }); // (the venue’s floor mustn’t cover it)
   root.add(view);
@@ -595,6 +605,7 @@ export function createPianoView(THREE) {
     root,
     view,
     words,
+    over,
     update,
     place,
     say,

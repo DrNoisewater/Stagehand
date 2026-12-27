@@ -19,7 +19,7 @@ function amplitude(buf, window, rate, hz) {
 
 // Monophonic, isolated bass only. Average down to roughly 8 kHz for YIN.
 // Demand three agreeing frames before introducing a left-hand attack.
-export function bassFromAudio(read, sr, frames) {
+export function bassFromAudio(read, sr, frames, onProgress = null) {
   const stride = Math.max(1, Math.floor(sr / 8000));
   const rate = sr / stride;
   const hop = Math.round(sr * 0.025);
@@ -35,7 +35,9 @@ export function bassFromAudio(read, sr, frames) {
   const attacks = [];
   let lastRms = 0;
   let run;
+  let k = 0;
   for (let i = 0; i < frames; i += hop) {
+    if (onProgress && ++k % 400 === 0) onProgress(i / frames);
     read(i - (raw.length >> 1), raw);
     for (let j = 0; j < buf.length; j++) {
       let sum = 0;
@@ -105,7 +107,7 @@ export function bassFromAudio(read, sr, frames) {
 }
 
 let cache;
-export async function bassFromStem(api, song, engine) {
+export async function bassFromStem(api, song, engine, onProgress = null) {
   const status = await api.stems.status(song.id);
   const url = status?.state === 'ready' && status.stems?.find(s => s.name === 'bass')?.url;
   if (!url) return [];
@@ -115,7 +117,7 @@ export async function bassFromStem(api, song, engine) {
   const worker = new Worker(new URL('../workers/piano-bass-worker.js', import.meta.url), { type: 'module' });
   try {
     const notes = await new Promise((resolve, reject) => {
-      worker.onmessage = e => resolve(e.data);
+      worker.onmessage = e => (e.data.progress === undefined ? resolve(e.data) : onProgress && onProgress(e.data.progress));
       worker.onerror = reject;
       worker.postMessage({ buffer, wav }, [buffer]);
     });
