@@ -2435,7 +2435,7 @@ export function createHighway(stage) {
   function viewFor(r) {
     let lo = r.lo - 1.6;
     let hi = r.hi + 1.4;
-    const MIN = 11;
+    const MIN = H.preview ? 9 : 11;
     if (hi - lo < MIN) {
       const c = (lo + hi) / 2;
       lo = c - MIN / 2;
@@ -2452,6 +2452,7 @@ export function createHighway(stage) {
     return { lo, hi };
   }
 
+  const PREVIEW_UP = 0.34;
   const CAM = { fov: 60, yaw: 0.075, neckY: 0.83, fill: 0.88 };
   function camera(t, dt) {
     const c = H.cam;
@@ -2475,8 +2476,10 @@ export function createHighway(stage) {
     const zoomK0 = Math.max(0, Math.min(1, (span - 9.5) / 9));
     c.zk = c.ready && c.zk !== undefined ? c.zk + (zoomK0 - c.zk) * Math.min(1, dt * 2.5) : zoomK0;
     const zoomK = c.zk;
-    const elev = 0.56 - 0.1 * zoomK; // angle from the camera down to the neck
-    const pitch = 0.36 - 0.05 * zoomK; // how far the camera looks down
+    // the edit screen looks from higher up: you're reading the notes there, not playing them
+    const up = H.preview ? PREVIEW_UP : 0;
+    const elev = 0.56 - 0.1 * zoomK + up; // angle from the camera down to the neck
+    const pitch = 0.36 - 0.05 * zoomK + up * 0.75; // how far the camera looks down
     const F = HH / 2 / Math.tan(((CAM.fov / 2) * Math.PI) / 180); // focal length in pixels
     const dView = (F * span) / (CAM.fill * W); // depth that fits the span across the screen at the neck
     const td = dView / Math.cos(elev - pitch);
@@ -2762,6 +2765,7 @@ export function createHighway(stage) {
     G.vpY = vpY;
     G.vpX = H.tab && G.zF ? R3.project(G.camX || 0, 0, G.zF * 4)[0] : W / 2;
     R3.setHorizon(vpY, G.vpX);
+    R3.venueTop = H.preview ? 0.1 : 0.22; // looking down, the crowd sits near the top edge
     // 4.35.1: a new background shows once it's ready (photo loaded, moving picture built); until then the
     // old one stays. Before, a pick showed a stand-in photo or nothing for a moment, and building the new
     // one stopped the highway (the user's "flickering and lag when selecting").

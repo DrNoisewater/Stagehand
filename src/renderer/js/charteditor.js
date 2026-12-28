@@ -22,6 +22,7 @@ import { SNAPS, perBeat, snapTime, stepAt, tighten, steadyBeats, findBeat } from
 import { STRING, GUT, RULER, CHORDS, WAVE, TOP, wavePeaks, drawTimeline, drawOverview, drawNeck, neckFrom, neckSpot } from './editview.js';
 import { editSound } from './editsound.js';
 import * as stage from './stage.js';
+import { loadLooks, themeById } from './hwlooks.js';
 
 const RIFFS = '__riffs__';
 const NOTE = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
@@ -186,6 +187,7 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
   const fitBtn = btn('.ico', 'fit', '', 'See all of it', () => fitAll(), '0');
   const hwBtn = btn('.ico', 'highway', '', 'Show or hide the highway', () => {
     root.classList.toggle('ced-nohw');
+    watchBig(false);
     remember();
     layout();
   });
@@ -198,12 +200,23 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
   const overHead = h('i.ced-overhead', { 'aria-hidden': 'true' });
   const spacer = h('div.ced-spacer', null, h('div.ced-view', null, canvas, head)); // as wide as the take; the picture stays put in it
   const scroller = h('div.ced-scroll', null, spacer);
-  const hwWrap = h('div.ced-hw', null, h('span.ced-hwlabel', { text: 'On the highway' }));
+  // the highway in a small wide box of its own, in the style you've picked; press it to watch it big
+  const hwWrap = h('button.ced-hw', { type: 'button', title: 'Watch it big (W)', 'aria-label': 'Watch it big', onclick: () => watchBig() });
+  const hwName = h('span', { text: `Your highway · ${themeById(loadLooks().theme).name}` });
+  const bigBtn = btn('.ico', 'fit', '', 'Watch it big', () => watchBig(), 'W');
+  const hwBox = h('div.ced-hwbox', null, hwWrap, h('div.ced-hwbar', null, hwName, h('span.grow'), bigBtn));
+  function watchBig(on = !root.classList.contains('ced-watch')) {
+    root.classList.toggle('ced-watch', on);
+    bigBtn.title = hwWrap.title = on ? 'Back to the small box (W)' : 'Watch it big (W)';
+    bigBtn.setAttribute('aria-pressed', String(on));
+    root.focus();
+    placePreview();
+  }
 
   // ---- the panel at the right
   const panel = h('div.ced-panel');
   const checksBox = h('div.ced-checkbox');
-  const side = h('aside.ced-side', { 'aria-label': 'The picked note' }, panel, checksBox);
+  const side = h('aside.ced-side', { 'aria-label': 'The picked note' }, hwBox, panel, checksBox);
 
   // ---- the bottom: play, loop, click, speed, levels
   const playBtn = h('button.round-play.ced-play', { type: 'button', html: icon('play'), title: 'Play or pause (Space)', 'aria-label': 'Play' });
@@ -255,7 +268,7 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
   ];
   const dock = h('div.ced-dock', null, startBtn, playBtn, timeEl, sep(), loopBtn, clickBtn, speeds, h('span.grow'), ...strips);
 
-  root.append(top, h('div.ced-main', null, h('div.ced-left', null, hwWrap, h('div.ced-tl', null, tools, h('div.ced-overbox', null, over, overHead), scroller)), side), dock);
+  root.append(top, h('div.ced-main', null, h('div.ced-left', null, h('div.ced-tl', null, tools, h('div.ced-overbox', null, over, overHead), scroller)), side), dock);
   root.classList.toggle('ced-nohw', !!mem.noHighway);
   // inside the app, so your appearance (Settings › Look and screen) styles it like everything else
   (document.getElementById('app') || document.body).append(root);
@@ -337,7 +350,7 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
     W = Math.max(300, scroller.clientWidth);
     H = Math.max(TOP + lanes * 26 + 8, scroller.clientHeight);
     // the strings share the height there is: bigger notes, easier to grab
-    lane = Math.min(74, Math.floor((H - TOP - 8) / lanes));
+    lane = Math.min(104, Math.floor((H - TOP - 8) / lanes));
     size(canvas, c, W, H);
     pxs = Math.max(pxs, (W - GUT) / (span + 0.5));
     stretch();
@@ -611,6 +624,7 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
   let card = null;
   function tempoCard() {
     if (card) return closeCard();
+    watchBig(false); // the card would sit behind it
     if (!ownBeats) return toast({ title: riff ? `${doc.bpm} BPM` : 'The song keeps the beat', message: riff ? 'It’s the groove you played over, so the bars are already right.' : 'Bars and beats come from the song.', kind: 'info', timeout: 2600 });
     const fill = () => {
       const free = doc.beats.length < 2;
@@ -708,8 +722,8 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
       panel.append(h('div.ced-neckbox', null, neck, say));
       let hv = null;
       const nc = neck.getContext('2d');
-      const nw = 276;
-      const nh = lanes === 4 ? 104 : 136;
+      const nw = Math.max(260, panel.clientWidth - 32);
+      const nh = lanes === 4 ? 98 : 124;
       size(neck, nc, nw, nh);
       const show = () => drawNeck(nc, nw, nh, { lanes, lo, solid: mine.map((q) => ({ s: q.s, f: q.f })), rings, hover: hv, colors });
       show();
@@ -849,7 +863,7 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
 
   function keysCard() {
     const rows = [
-      ['Playing', [['Space', 'play, pause'], ['Home', 'back to the start'], ['L', 'loop the picked notes, or loop on and off'], ['M', 'the click'], ['drag the bar numbers', 'loop a stretch']]],
+      ['Playing', [['Space', 'play, pause'], ['Home', 'back to the start'], ['L', 'loop the picked notes, or loop on and off'], ['M', 'the click'], ['W', 'watch the highway big'], ['drag the bar numbers', 'loop a stretch']]],
       ['Picking', [['Click', 'a note'], ['Shift + click', 'more notes'], ['drag a box', 'all of them inside'], ['Ctrl + A', 'every note'], ['Tab', 'the next note'], ['N', 'the next one worth a check']]],
       ['Changing', [['↑ ↓', 'a fret up or down'], ['0–9', 'type the fret'], ['Shift + ↑ ↓', 'another string, same note'], ['← →', 'earlier, later'], ['[ ]', 'ring shorter, longer'], ['Double-click', 'add a note'], ['Del', 'take it out'], ['C', 'it’s right']]],
       ['How it’s played', [['H', 'hammer-on or pull-off'], ['B', 'bend: ½, full, none'], ['V', 'vibrato'], ['P', 'palm mute'], ['X', 'dead note']]],
@@ -1101,7 +1115,7 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
     else if (ctrl && k === 'v') paste(sound.time);
     else if (ctrl && k === 'd') again();
     else if (ctrl) used = false;
-    else if (k === 'Escape') card ? closeCard() : some ? choose([]) : closeBtn.click();
+    else if (k === 'Escape') root.classList.contains('ced-watch') ? watchBig(false) : card ? closeCard() : some ? choose([]) : closeBtn.click();
     else if (k === 'Home') goTime(A);
     else if (k === 'End') goTime(A + span - 0.1);
     else if (k === 'Tab') {
@@ -1114,6 +1128,7 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
     else if (k === 'm') clickBtn.click();
     else if (k === 's' && bare) snapBtn.click();
     else if (k === 'n') jump(e.shiftKey ? -1 : 1);
+    else if (k === 'w') watchBig();
     else if (k === '+' || k === '=') zoom(1.4);
     else if (k === '-' || k === '_') zoom(1 / 1.4);
     else if (!some && k === '0') fitAll();
@@ -1174,14 +1189,18 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
   requestAnimationFrame(tick);
 
   // the highway preview: the real one (your look, your venue) sits exactly over its box
+  const ROAD_W = 860;
   function placePreview() {
     const r = hwWrap.getBoundingClientRect();
     const de = document.documentElement.style;
     if (r.width < 10) return;
+    // drawn as a bigger picture and shrunk into the box: the whole highway, fine and sharp, not a cut-out of it
+    const k = Math.min(1, r.width / ROAD_W);
     de.setProperty('--hwp-top', `${r.top}px`);
     de.setProperty('--hwp-left', `${r.left}px`);
-    de.setProperty('--hwp-w', `${r.width}px`);
-    de.setProperty('--hwp-h', `${r.height}px`);
+    de.setProperty('--hwp-w', `${r.width / k}px`);
+    de.setProperty('--hwp-h', `${r.height / k}px`);
+    de.setProperty('--hwp-k', String(k));
     if (previewOn) stage.previewResize();
   }
   root.__test = { notes: () => flat.map((n) => ({ ...n, x: xOf(n.t), y: laneY(n.s) })), events: () => doc.events, doc: () => doc }; // tests

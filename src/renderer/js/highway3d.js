@@ -1295,7 +1295,7 @@ export function createRenderer3D(canvas) {
       u.dpr.value = renderer.getPixelRatio();
       u.pulse.value = pulse;
       u.heat.value = heat;
-      const vp = Math.max(H * 0.22, Math.min(H * 0.6, vpY));
+      const vp = Math.max(H * (this.venueTop || 0.22), Math.min(H * 0.6, vpY));
       u.vp.value = vp;
       // the Fluid venue lives behind this canvas: draw no backdrop, clear to transparent
       u.time.value = (performance.now() / 1000) % 1000;

@@ -31,14 +31,19 @@ body:has(.ced) .modal-backdrop { z-index: 310; }
 .ced .btn.ced-done { margin-left: 6px; height: 36px; padding: 0 18px; }
 
 /* highway and timeline at the left, the note at the right */
-.ced-main { display: grid; grid-template-columns: minmax(0, 1fr) 312px; min-height: 0; }
-.ced-left { display: grid; grid-template-rows: minmax(140px, 36%) minmax(0, 1fr); min-height: 0; min-width: 0; }
-.ced-hw { position: relative; min-height: 0; margin: 10px 10px 0; border-radius: 12px; overflow: hidden; background: var(--well, var(--deck)); }
-.ced-hwlabel { position: absolute; left: 14px; top: 10px; font-size: 11px; font-weight: 700; color: var(--ink-3); }
-.ced-nohw .ced-left { grid-template-rows: minmax(0, 1fr); }
-.ced-nohw .ced-hw, body:has(.ced-nohw) .highway.hw-preview { display: none; }
+.ced-main { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) clamp(330px, 27vw, 470px); min-height: 0; }
+.ced-left { display: grid; min-height: 0; min-width: 0; }
+.ced-hwbox { flex: none; padding: 10px 12px 0; }
+.ced-hw { display: block; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: 1px solid var(--ced-line); border-radius: 10px; background: var(--well, var(--deck)); cursor: zoom-in; }
+.ced-hw:hover, .ced-hw:focus-visible { border-color: var(--ced-acc); outline: none; }
+.ced-hwbar { display: flex; align-items: center; height: 34px; padding-left: 4px; color: var(--ink-3); font-size: 12.5px; font-weight: 700; }
+.ced-hwbar .ced-b { width: 30px; height: 28px; }
+/* watching it big: over everything but the top bar and the play bar */
+.ced-watch .ced-hw { position: absolute; inset: 0; z-index: 3; aspect-ratio: auto; height: 100%; border: 0; border-radius: 0; cursor: zoom-out; }
+.ced-nohw .ced-hwbox, body:has(.ced-nohw) .highway.hw-preview { display: none; }
 /* the real highway (highway.js preview mode), exactly over .ced-hw */
-.highway.hw-preview { inset: auto; top: var(--hwp-top); left: var(--hwp-left); width: var(--hwp-w); height: var(--hwp-h); z-index: 260; border-radius: 12px; pointer-events: none; }
+.highway.hw-preview { inset: auto; top: var(--hwp-top); left: var(--hwp-left); width: var(--hwp-w); height: var(--hwp-h); transform: scale(var(--hwp-k, 1)); transform-origin: 0 0; z-index: 260; border-radius: calc(9px / var(--hwp-k, 1)); pointer-events: none; }
+body:has(.ced-watch) .highway.hw-preview { border-radius: 0; }
 .highway.hw-preview > :not(canvas) { display: none !important; }
 
 .ced-tl { display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: 0 10px 10px; }
@@ -71,7 +76,7 @@ body:has(.ced) .modal-backdrop { z-index: 310; }
 
 /* the panel */
 .ced-side { display: flex; flex-direction: column; min-height: 0; background: var(--deck); border-left: 1px solid var(--ced-line); }
-.ced-panel { flex: none; max-height: 74%; overflow-y: auto; padding: 14px 16px; scrollbar-width: thin; }
+.ced-panel { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 8px 16px 12px; scrollbar-width: thin; }
 .ced-is { display: flex; align-items: center; gap: 11px; }
 .ced-is b { display: block; font-size: 17px; font-weight: 800; line-height: 1.2; }
 .ced-is small { color: var(--ink-3); font-size: 12.5px; }
@@ -80,22 +85,22 @@ body:has(.ced) .modal-backdrop { z-index: 310; }
 .ced-doubt { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; padding: 7px 7px 7px 12px; border-radius: 9px; background: color-mix(in srgb, var(--ced-acc) 13%, transparent); color: var(--ink-2); font-size: 12.5px; }
 .ced-b.ced-yes { background: var(--ced-acc); color: #17130b; }
 .ced-b.ced-yes:hover:not(:disabled) { background: var(--ced-acc); color: #17130b; filter: brightness(1.12); }
-.ced-neckbox { margin-top: 12px; }
-.ced-neck { display: block; border-radius: 8px; background: color-mix(in srgb, #000 22%, transparent); }
-.ced-necksay { display: block; min-height: 2.6em; margin-top: 6px; color: var(--ink-3); font-size: 12px; line-height: 1.3; }
-.ced-panel h4 { margin: 8px 0 7px; font-size: 13px; font-weight: 800; color: var(--ink); text-transform: none; letter-spacing: 0; }
+.ced-neckbox { margin-top: 9px; }
+.ced-neck { display: block; max-width: 100%; border-radius: 8px; background: color-mix(in srgb, #000 22%, transparent); }
+.ced-necksay { display: block; min-height: 1.3em; margin-top: 5px; color: var(--ink-3); font-size: 12px; line-height: 1.3; }
+.ced-panel h4 { margin: 7px 0 6px; font-size: 13px; font-weight: 800; color: var(--ink); text-transform: none; letter-spacing: 0; }
 .ced-chips { display: flex; flex-wrap: wrap; gap: 5px; }
 .ced-chip { height: 29px; padding: 0 11px; border: 1px solid var(--ced-line); border-radius: 15px; background: transparent; color: var(--ink-2); font: 650 12.5px var(--font); cursor: pointer; transition: background .12s, border-color .12s; }
 .ced-chip:hover { background: var(--ced-lift); color: var(--ink); }
 .ced-chip[aria-pressed='true'] { background: var(--ced-acc); border-color: var(--ced-acc); color: #17130b; }
-.ced-row { display: flex; align-items: center; gap: 5px; margin-top: 10px; }
+.ced-row { display: flex; align-items: center; gap: 5px; margin-top: 7px; }
 .ced-lab { width: 46px; flex: none; color: var(--ink-3); font-size: 12.5px; font-weight: 600; }
 .ced-val { min-width: 74px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
 .ced-seg { display: flex; flex: 1; border-radius: 8px; background: color-mix(in srgb, #000 24%, transparent); padding: 2px; }
 .ced-seg button { flex: 1; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--ink-3); font: 700 12.5px var(--font); font-variant-numeric: tabular-nums; cursor: pointer; }
 .ced-seg button:hover { color: var(--ink); }
 .ced-seg button[aria-pressed='true'] { background: color-mix(in srgb, var(--ink) 16%, transparent); color: var(--ink); }
-.ced-acts { margin-top: 14px; }
+.ced-panel .ced-acts { margin-top: 10px; }
 .ced-acts .ced-b { flex: 1; border-color: var(--ced-line); padding: 0 6px; }
 .ced-tip b, .ced-news b { font-size: 15px; font-weight: 800; }
 .ced-tip p, .ced-news p { margin: 5px 0 12px; color: var(--ink-3); font-size: 13px; line-height: 1.5; }
@@ -103,7 +108,7 @@ body:has(.ced) .modal-backdrop { z-index: 310; }
 .ced-news p { color: var(--ink-2); }
 
 /* worth a check */
-.ced-checkbox { flex: 1; min-height: 130px; display: flex; flex-direction: column; gap: 8px; padding: 13px 10px 10px 16px; border-top: 1px solid var(--ced-line); }
+.ced-checkbox { flex: 1 0 64px; overflow: hidden; display: flex; flex-direction: column; gap: 8px; padding: 13px 10px 10px 16px; border-top: 1px solid var(--ced-line); }
 .ced-checkhead { display: flex; align-items: center; gap: 10px; }
 .ced-checkhead b { display: block; font-size: 14.5px; font-weight: 800; }
 .ced-checkhead small { color: var(--ink-3); font-size: 12px; }
@@ -145,7 +150,7 @@ body:has(.ced) .modal-backdrop { z-index: 310; }
 .ced-keys div { display: flex; align-items: baseline; gap: 10px; padding: 3px 0; font-size: 13px; color: var(--ink-2); }
 .ced-keys kbd { min-width: 118px; font: 700 12.5px var(--font); color: var(--ink); }
 
-@media (max-width: 1360px) { .ced-main { grid-template-columns: minmax(0, 1fr) 308px; } .ced-what { display: none; } .ced-strip .ced-range { width: 54px; } .ced-level .ced-range { width: 84px; } }
+@media (max-width: 1360px) { .ced-what { display: none; } .ced-strip .ced-range { width: 54px; } .ced-level .ced-range { width: 84px; } }
 @media (max-width: 1160px) { .ced-count, .ced-dock .ced-sep { display: none; } .ced-strip .ced-range { display: none; } .ced-strip { padding: 3px; } }
 @media (prefers-reduced-motion: reduce) { .ced-b, .ced-chip, .ced-range::-webkit-slider-thumb { transition: none; } }
 /* nothing walks across the notes: Encore waits outside, and messages come up over the timeline, clear of the panel */
