@@ -796,16 +796,11 @@ export function hide({ force = false } = {}) {
  */
 export const FEATURES = [
   { id: '4.67-sing', at: '.nav-section[data-page="songs"]', acts: ['present'], open: 'songs', text: '<em>Singing</em> comes to you now: your key, your timing, and the singer softly beside you. Start on <em>Easy</em>. <em>Hard</em> is for people whose neighbours have already moved.' },
-  { id: '4.66-goto', at: '.go-key', acts: ['present'], text: 'The key opens <em>every door</em> in the house: a page, a setting, a song. <em>Ctrl K</em> works anywhere, even in a song.' },
-  { id: '4.66-quick', at: '.nav-section[data-page="songs"]', acts: ['conduct'], open: 'songs', text: 'In a song, move the mouse to the <em>right edge</em>. Sound, practice, you, the look: one menu. The <em>gear</em> holds it open.' },
-  { id: '4.66-settings', at: '#btn-settings', acts: ['nod'], text: '<em>Settings</em> has eight tidy rooms now, and a search box. The menu on the left can hide what you don’t play.' },
-  { id: '4.66-looproad', at: '.nav-section[data-page="drums"]', acts: ['present'], open: 'drums', text: 'Record a beat on the <em>Drums</em> page and it rolls down a <em>little highway</em> of its own, round and round. Like the bassist, but on time.' },
-  { id: '4.66-tones', at: '.nav-section[data-page="tones"]', acts: ['present'], open: 'tones', text: 'Every new tone gets a <em>name</em> now. Short and loud, like a good encore. You see it <em>big</em> when you switch.' },
-  { id: '4.66-glow', at: '.nav-section[data-page="songs"]', acts: ['present'], open: 'songs', text: 'The <em>lyrics</em> glow as they’re sung, hotter the longer you hold it. <em>Click the words</em> in a song: colours, lettering, all yours.' },
-  { id: '4.66-sheet', at: '.nav-section[data-page="wind"]', acts: ['conduct'], open: 'wind', text: 'The <em>ocarina’s</em> music bar reads like real music now. Dots and lines not your thing? Switch it to <em>Buttons</em> or <em>Letters</em>, right there on the bar.' },
-  { id: '4.65-drums', at: '.nav-section[data-page="drums"]', acts: ['present'], open: 'drums', text: '<em>Drums</em>! Press the drum on any song and play it on the <em>highway</em>, on an electronic kit, your computer keys, or as air drums in the Quest headset. Set up your kit and freestyle on the new <em>Drums</em> page.' },
-  { id: '4.65-charts', at: '.nav-section[data-page="drums"]', acts: ['present'], open: 'drums', text: 'Real <em>drum charts</em>, made by players! Press <em>Get drum charts</em> on the Drums page: everything, a few bands or a batch. They’re yours for good.' },
-  { id: '4.65-ocarina', at: '.nav-section[data-page="wind"]', acts: ['present'], open: 'wind', text: 'Got an <em>ocarina</em> gathering dust? It has a home now, under <em>Wind instruments</em> on the left. It <em>listens</em>, shows your fingers live, and waits for you note by note. Know a Zelda song by heart? <em>Just play</em> it and see what happens. Bring an umbrella.' },
+  { id: '4.68-riff', at: '.nav-section[data-page="play"]', acts: ['present'], open: 'play', text: '<em>Record a riff</em> grew ears. It hears which <em>string</em> you were on, and your own songs teach it how hands move. Play it at the fifth fret, it stays at the fifth fret.' },
+  { id: '4.68-editor', at: '.nav-section[data-page="play"]', acts: ['conduct'], open: 'play', text: 'The riff <em>editor</em> is all new: your take, the notes and the highway on one stage. Drag, undo, <em>Tighten</em>. Nobody has to know about the third take.' },
+  { id: '4.68-pedals', at: '.nav-section[data-page="gear"]', acts: ['present'], open: 'gear', text: 'Press <em>Hear it</em> on a pedal: that’s a <em>real guitar</em> now. Sixteen riffs to pick from, none of them the forbidden one.' },
+  { id: '4.68-vr', at: '#btn-settings', acts: ['nod'], text: 'In the <em>headset</em>: touch the buttons for real, pick a <em>scene</em>, and pinch and hold to turn the stage to you. The drums keep up now. Drummers, take note.' },
+  { id: '4.68-piano', at: '.nav-section[data-page="songs"]', acts: ['present'], open: 'songs', text: 'The <em>piano’s</em> own menu moved in with the others: right edge, <em>Piano</em>. One menu. The band is speaking again.' },
 ];
 const FSEEN = 'stagehand.encoreFeatures';
 function seenSet() {

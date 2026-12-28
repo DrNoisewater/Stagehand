@@ -114,7 +114,7 @@ function yourStrings(part) {
   }
 }
 function keepStrings(part, res) {
-  if (part.kind === 'bass' || !res.mine || res.events.filter((e) => e.keep && e.stiff).length < 24) return; // too little to go on
+  if (part.kind === 'bass' || !res.mine || res.events.filter((e) => e.keep && e.stiff).length < 16) return; // too little to go on
   try {
     localStorage.setItem(STRINGS, JSON.stringify(res.mine));
   } catch (_) {}

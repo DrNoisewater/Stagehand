@@ -53,6 +53,7 @@ export function stretches(seconds, hands) {
  * Returns transcribe()'s result with every listener's notes in it.
  */
 export async function listen(pcm, sr, opts, onProgress = () => {}) {
+  onProgress = onProgress || (() => {});
   clearTimeout(idle);
   const take = ++takes;
   // one core for the page, one for the sound; the rest can listen
