@@ -93,6 +93,7 @@ export function knownShape(pos) {
   return BARRE_SHAPES.some((sh) => on(sh, b)) || SHORT_SHAPES.some((sh) => on(sh, b, lo));
 }
 
+const HEARD = 0.3; // how much the string it sounded like counts, against the hand's own sense
 const SPAN = 4; // a hand covers four frets (index on the first), a fifth up the neck
 
 /**
@@ -120,7 +121,7 @@ function choices(ev, open, o) {
       const fr = pos.filter((p) => p.f > 0).map((p) => p.f);
       let cost = t.dropped.length * 4;
       for (const p of pos) {
-        if (ev.where && ev.where[p.midi]) cost += (ev.where[p.midi][p.s] ?? 3) * (globalThis.WW ?? 0.5);
+        if (ev.where && ev.where[p.midi]) cost += Math.min(8, ev.where[p.midi][p.s] ?? 2) * HEARD; // which string it sounded like (whichstring.js)
         if (p.f > 12) cost += (p.f - 12) * 0.35;
         cost += p.f === 0 ? 0.05 : p.f * 0.04;
         if (p.f === 0) cost += bent ? 5 : openCue;

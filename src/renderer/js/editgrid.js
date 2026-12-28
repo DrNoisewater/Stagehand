@@ -108,9 +108,9 @@ export function findBeat(picks) {
     const b = fitOf(beat);
     const h = fitOf(beat / 2);
     const q = fitOf(beat / 4);
-    // picks on the beat count most, then halves, then quarters; people tap near 110
-    const taste = Math.exp(-0.5 * (Math.log2(bpm / 110) / 0.75) ** 2);
-    const score = (b.fit * 0.5 + h.fit * 0.8 + q.fit * 0.7) * (0.75 + 0.25 * taste);
+    // picks on the beat count most, then halves, then quarters; people tap near 105
+    const taste = Math.exp(-0.5 * (Math.log2(bpm / 105) / 0.5) ** 2);
+    const score = (b.fit * 0.5 + h.fit * 0.8 + q.fit * 0.7) * (0.5 + 0.5 * taste);
     if (!best || score > best.score) best = { score, bpm, fit: Math.max(b.fit, h.fit, q.fit), b, h, q };
   }
   // settle the tempo finely, on the finest grid that fits well

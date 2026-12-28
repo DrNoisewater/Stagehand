@@ -514,7 +514,9 @@ export function createHighway(stage) {
     if (stage.engine.playing) stage.toggle();
     const songId = /^riff:/.test(H.song.id) ? '__riffs__' : H.song.id;
     const { openEditor } = await import('./charteditor.js');
-    await openEditor({ songId, partId: H.tab.partId, onSaved: () => loadSong(H.song, H.tab.id).then(() => (H.cam.ready = false)) });
+    const { song, tab } = H; // the edit screen borrows this highway for its preview: back to these after
+    const done = await openEditor({ songId, partId: tab.partId });
+    if (done && done.saved && H.open) await loadSong(song, tab.id).then(() => (H.cam.ready = false));
   };
   watchBtn.onclick = () => {
     prefs.watch = !prefs.watch;
@@ -4300,7 +4302,7 @@ export function createHighway(stage) {
   document.addEventListener(
     'keydown',
     (e) => {
-      if (!H.open || neckOpen()) return; // the 3D neck view takes the keys while it's up
+      if (!H.open || H.preview || neckOpen()) return; // the 3D neck view takes the keys while it's up, the edit screen its own
       // a menu that's open handles its own keys (arrows, Enter, Escape)
       if (document.querySelector('.menu[role="menu"]')) return;
       if (!syncBox.hidden || trainSnap) {

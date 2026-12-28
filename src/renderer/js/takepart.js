@@ -11,33 +11,7 @@ import { toast } from './ui.js';
 import { takeCard } from './takecard.js';
 import { songTimeMap, steadyMarks, TRANSCRIBE_VERSION, loopPasses, passEvents } from './transcribe.js';
 import { buildTab, openStrings, neckHabit } from './tabfit.js';
-
-let worker = null;
-let seq = 0;
-const waiting = new Map();
-function work(pcm, sr, opts) {
-  if (!worker) {
-    worker = new Worker(new URL('../workers/transcribe-worker.js', import.meta.url), { type: 'module' });
-    worker.onmessage = (e) => {
-      const w = waiting.get(e.data.id);
-      if (!w) return;
-      waiting.delete(e.data.id);
-      if (e.data.error) w.reject(new Error(e.data.error));
-      else w.resolve(e.data.result);
-    };
-    worker.onerror = (e) => {
-      for (const w of waiting.values()) w.reject(new Error(e.message || 'Transcription stopped'));
-      waiting.clear();
-      worker = null;
-    };
-  }
-  const id = ++seq;
-  const copy = pcm.slice();
-  return new Promise((resolve, reject) => {
-    waiting.set(id, { resolve, reject });
-    worker.postMessage({ id, pcm: copy.buffer, sr, opts }, [copy.buffer]);
-  });
-}
+import { listen } from './listening.js';
 
 /** Only the marks needed to follow the song: where it jumped, paused or changed speed. */
 export function thinMarks(marks, sr) {
@@ -121,19 +95,22 @@ export async function choosePass(songId, id, pass) {
   return part;
 }
 
-/** Works out the notes and builds the chart. Keeps your corrections (events you changed by hand). */
-export async function chartPart(songId, id, { pcm = null, rate = null, onStep = null } = {}) {
-  const part = await api.parts.get(songId, id);
-  if (!pcm) {
-    const a = await api.parts.audio(songId, id);
-    pcm = new Float32Array(a.pcm.buffer, a.pcm.byteOffset, a.pcm.byteLength / 4);
-    rate = a.rate;
-  }
-  part.status = 'analysing';
+/** The dry recording of a part: { pcm, rate }. */
+export async function dryTake(songId, id) {
+  const a = await api.parts.audio(songId, id);
+  return { pcm: new Float32Array(a.pcm.buffer, a.pcm.byteOffset, a.pcm.byteLength / 4), rate: a.rate };
+}
+
+/** Was this part charted by an older Stagehand, that heard less? */
+export const heardByOldEars = (part) => !!part.analysis && (part.analysis.version || 1) < TRANSCRIBE_VERSION;
+
+/**
+ * Listens to a part's recording: what was heard goes on the part (heard, passes, analysis).
+ * The chart itself isn't touched. onProgress(0–1).
+ */
+export async function hearPart(part, pcm, rate, onProgress) {
   const open = openStrings(part.kind, part.take.physical);
-  if (onStep) onStep(1);
-  const res = await work(pcm, rate, { instrument: part.kind, lowest: open[0], highest: open[open.length - 1] + (part.maxFret || 24) });
-  if (onStep) onStep(2);
+  const res = await listen(pcm, rate, { instrument: part.kind, lowest: open[0], highest: open[open.length - 1] + (part.maxFret || 24) }, onProgress);
   const toSong = songTimeMap(part.take.marks, rate, part.take.delay);
   const events = res.events.map((e) => {
     const t0 = toSong(e.t);
@@ -148,17 +125,29 @@ export async function chartPart(songId, id, { pcm = null, rate = null, onStep = 
       e.unsure = { ...(e.unsure || {}), timing: 'Played while the song was paused' };
     }
     const k = `${e.t}`;
-    if (seen.has(k) && e.keep) {
+    if (!e.keep) continue;
+    if (seen.has(k)) {
       e.keep = false;
       e.unsure = { ...(e.unsure || {}), timing: 'Same moment as another note' };
     }
     seen.set(k, true);
   }
-  part.analysis = { version: TRANSCRIBE_VERSION, gateDb: res.gateDb, noiseDb: res.noiseDb, chords: res.chords, at: Date.now() };
+  part.analysis = { version: TRANSCRIBE_VERSION, gateDb: res.gateDb, noiseDb: res.noiseDb, chords: res.chords, strings: res.strings, ear: !!res.ear, at: Date.now() };
   part.heard = events; // straight from the audio, never edited
   // looping a section: each time round is a pass of its own, kept; one becomes the chart
   part.passes = loopPasses(part.take.marks, rate, pcm.length / rate);
   if (part.passes.length > 1 && (part.pass === undefined || part.pass >= part.passes.length)) part.pass = part.passes.length - 1; // the last one: the most practised
+  return part;
+}
+
+/** Works out the notes and builds the chart. Keeps your corrections (events you changed by hand). */
+export async function chartPart(songId, id, { pcm = null, rate = null, onStep = null, onProgress = null } = {}) {
+  const part = await api.parts.get(songId, id);
+  if (!pcm) ({ pcm, rate } = await dryTake(songId, id));
+  part.status = 'analysing';
+  if (onStep) onStep(1);
+  await hearPart(part, pcm, rate, onProgress);
+  if (onStep) onStep(2);
   if (!part.edited) part.events = passEvents(part);
   // your corrections win over a fresh analysis
   part.tab = buildTab({ ...part, physical: part.take.physical, drop: part.take.drop, length: part.take.backing.length });
@@ -187,7 +176,7 @@ export function finishTake(args, { onPlay } = {}) {
     if (!part) return card.close();
     const run = async () => {
       try {
-        card.done(await chartPart(part.songId, part.id, { pcm: args.di, rate: args.rate, onStep: (n) => card.step(n) }), { onPlay });
+        card.done(await chartPart(part.songId, part.id, { pcm: args.di, rate: args.rate, onStep: (n) => card.step(n), onProgress: (d) => card.listening(d) }), { onPlay });
       } catch (err) {
         card.failed(err.message, run);
       }

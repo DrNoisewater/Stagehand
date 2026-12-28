@@ -1,43 +1,91 @@
-/* Your own parts: works out the notes (and chords) in a recording, away from the page and the sound. */
+/*
+ * Works out the notes in a recording, away from the page and the sound. listening.js runs a few of
+ * these at once and gives each a job:
+ *   base    the exact picks (transcribe.js) and how long notes ring (Basic Pitch)
+ *   ear     a stretch of the recording, to the guitar ear (guitarear.js)
+ *   finish  all of it put together, and which strings it sounded like (whichstring.js)
+ */
 import { transcribe } from '../js/transcribe.js';
-import { notesFrom } from '../js/basicpitch.js';
+import { runModel, decode, resample } from '../js/basicpitch.js';
 import { mergeChords } from '../js/chordmerge.js';
+import { earNotes, mergeEar } from '../js/guitarear.js';
+import { hearStrings, readFilters, SR as STRINGS_SR } from '../js/whichstring.js';
 import { engineProgram } from '../js/ortwasm.js';
 
-let model = null; // { ort, session } once loaded; the chord listener (Basic Pitch) is built in
-async function chordListener() {
-  if (!model) {
-    model = (async () => {
+const bytesOf = async (path) => {
+  const r = await fetch(new URL(`../vendor/${path}`, import.meta.url));
+  if (!r.ok) throw new Error(`${path} is missing`);
+  return r.arrayBuffer();
+};
+let engine = null;
+function ortEngine() {
+  if (!engine) {
+    engine = (async () => {
       const ort = await import('../vendor/onnxruntime/ort.wasm.min.mjs');
       ort.env.wasm.numThreads = 1;
       ort.env.wasm.proxy = false;
       ort.env.wasm.wasmPaths = new URL('../vendor/onnxruntime/', import.meta.url).href;
       ort.env.wasm.wasmBinary = await engineProgram();
-      const bytes = new Uint8Array(await (await fetch(new URL('../vendor/basic-pitch/nmp.onnx', import.meta.url))).arrayBuffer());
-      return { ort, session: await ort.InferenceSession.create(bytes) };
+      return ort;
     })();
-    model.catch(() => (model = null));
+    engine.catch(() => (engine = null));
   }
-  return model;
+  return engine;
+}
+const models = new Map();
+function model(path) {
+  if (!models.has(path)) {
+    const p = (async () => (await ortEngine()).InferenceSession.create(new Uint8Array(await bytesOf(path))))();
+    models.set(path, p);
+    p.catch(() => models.delete(path));
+  }
+  return models.get(path);
 }
 
-self.onmessage = async (e) => {
-  const { id, pcm, sr, opts } = e.data;
-  try {
-    const x = new Float32Array(pcm);
+const kept = new Map(); // what base() heard, for finish()
+
+const jobs = {
+  async base({ take, x, sr, opts }) {
     const mono = transcribe(x, sr, opts);
-    let result = mono;
-    let chords = 'on';
-    if (opts.chords !== false) {
+    const k = { x, sr, mono, out: null, y: null, chords: 'on' };
+    try {
+      k.y = resample(x, sr, STRINGS_SR);
+      k.out = await runModel(await model('basic-pitch/nmp.onnx'), await ortEngine(), k.y);
+    } catch (err) {
+      k.chords = `off: ${String((err && err.message) || err)}`;
+    }
+    kept.set(take, k);
+    return { ok: true };
+  },
+  async ear({ x, sr, bass }, say) {
+    return earNotes(await model('guitar-ear/guitar-ear.bin'), await ortEngine(), x, sr, { bass, onPart: say });
+  },
+  async finish({ take, ear, opts }) {
+    const { x, sr, mono, out, y, chords } = kept.get(take);
+    kept.delete(take);
+    const range = { lowest: opts.lowest, highest: opts.highest };
+    if (!ear) return { ...(out ? mergeChords(x, sr, mono, decode(out), range) : mono), chords };
+    const res = mergeEar(mono, out && out.note, ear, range);
+    let strings = 'on';
+    if (opts.instrument === 'bass') strings = 'off: a bass';
+    else {
       try {
-        const { ort, session } = await chordListener();
-        const bp = await notesFrom(session, ort, x, sr);
-        result = mergeChords(x, sr, mono, bp, { lowest: opts.lowest, highest: opts.highest });
+        const filters = readFilters(await bytesOf('tabcnn/cqt.bin'));
+        await hearStrings(await model('tabcnn/tabcnn.bin'), await ortEngine(), filters, y || resample(x, sr, STRINGS_SR), res.events);
       } catch (err) {
-        chords = `off: ${String((err && err.message) || err)}`;
+        strings = `off: ${String((err && err.message) || err)}`;
       }
     }
-    self.postMessage({ id, result: { ...result, chords } });
+    return { ...res, chords, strings, ear: true };
+  },
+};
+
+self.onmessage = async (e) => {
+  const { id, job, pcm, ...rest } = e.data;
+  try {
+    if (pcm) rest.x = new Float32Array(pcm);
+    const result = await jobs[job](rest, (done) => self.postMessage({ id, done }));
+    self.postMessage({ id, result });
   } catch (err) {
     self.postMessage({ id, error: String((err && err.message) || err) });
   }

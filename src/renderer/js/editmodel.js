@@ -192,6 +192,17 @@ export function edit(events0, op, o) {
     }
     case 'tech': {
       // how it's played: { set: { vibrato: true, bend: 1, slide: 2, legato: true … } }; a falsy value takes it off
+      // an open string can't be bent, slid or shaken: the same note, held down somewhere else
+      if (op.set.bend || op.set.slide || op.set.vibrato) {
+        for (const p of ev.pos || []) {
+          if (p.f) continue;
+          const spot = placesFor(p.midi, o).filter((q) => q.f > 0 && !ev.pos.some((x) => x.s === q.s)).sort((a, b) => a.f - b.f)[0];
+          if (!spot) return { events: events0, error: 'That’s an open string: it can only ring' };
+          p.s = spot.s;
+          p.f = spot.f;
+        }
+        if (ev.pos) setNotes(ev, ev.pos);
+      }
       for (const [k, v] of Object.entries(op.set)) {
         if (k === 'legato') {
           ev.attack = v ? 'legato' : 'pick';
@@ -210,7 +221,7 @@ export function edit(events0, op, o) {
         delete ev.unsure.technique;
         if (!Object.keys(ev.unsure).length) delete ev.unsure;
       }
-      break;
+      return { events, picked: (ev.pos || []).map((p) => ({ ev: op.ev, s: p.s })) };
     }
     case 'times': {
       // several picks to new times at once: { list: [{ ev, t }] }

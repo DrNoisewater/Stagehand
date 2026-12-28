@@ -27,43 +27,47 @@ export const SURE = 0.7;
 export const SHOW = 0.2;
 const FAINT = 0.05;
 
-const COS = Float64Array.from({ length: N / 2 }, (_, k) => Math.cos((2 * Math.PI * k) / N));
-const SIN = Float64Array.from({ length: N / 2 }, (_, k) => Math.sin((2 * Math.PI * k) / N));
 const HANN = Float64Array.from({ length: N }, (_, k) => 0.5 - 0.5 * Math.cos((2 * Math.PI * k) / N));
 
-function fft(re, im) {
-  for (let i = 1, j = 0; i < N; i++) {
-    let bit = N >> 1;
-    for (; j & bit; bit >>= 1) j ^= bit;
-    j ^= bit;
-    if (i < j) {
-      let r = re[i];
-      re[i] = re[j];
-      re[j] = r;
-      r = im[i];
-      im[i] = im[j];
-      im[j] = r;
-    }
-  }
-  for (let len = 2; len <= N; len <<= 1) {
-    const half = len >> 1;
-    const turn = N / len;
-    for (let i = 0; i < N; i += len) {
-      for (let k = 0; k < half; k++) {
-        const wr = COS[k * turn];
-        const wi = -SIN[k * turn];
-        const a = i + k;
-        const b = a + half;
-        const tr = re[b] * wr - im[b] * wi;
-        const ti = re[b] * wi + im[b] * wr;
-        re[b] = re[a] - tr;
-        im[b] = im[a] - ti;
-        re[a] += tr;
-        im[a] += ti;
+/** An in-place FFT of `size` points (a power of two). */
+export function makeFft(size) {
+  const cos = Float64Array.from({ length: size / 2 }, (_, k) => Math.cos((2 * Math.PI * k) / size));
+  const sin = Float64Array.from({ length: size / 2 }, (_, k) => Math.sin((2 * Math.PI * k) / size));
+  return (re, im) => {
+    for (let i = 1, j = 0; i < size; i++) {
+      let bit = size >> 1;
+      for (; j & bit; bit >>= 1) j ^= bit;
+      j ^= bit;
+      if (i < j) {
+        let r = re[i];
+        re[i] = re[j];
+        re[j] = r;
+        r = im[i];
+        im[i] = im[j];
+        im[j] = r;
       }
     }
-  }
+    for (let len = 2; len <= size; len <<= 1) {
+      const half = len >> 1;
+      const turn = size / len;
+      for (let i = 0; i < size; i += len) {
+        for (let k = 0; k < half; k++) {
+          const wr = cos[k * turn];
+          const wi = -sin[k * turn];
+          const a = i + k;
+          const b = a + half;
+          const tr = re[b] * wr - im[b] * wi;
+          const ti = re[b] * wi + im[b] * wr;
+          re[b] = re[a] - tr;
+          im[b] = im[a] - ti;
+          re[a] += tr;
+          im[a] += ti;
+        }
+      }
+    }
+  };
 }
+const fft = makeFft(N);
 
 /** The power spectrum of frames [from, to), one every 10 ms, centred, ends mirrored. Two frames per FFT. */
 export function powerFrames(x, from, to) {
@@ -135,7 +139,7 @@ export async function earNotes(session, ort, x, sr, { bass = false, onPart = nul
     if (onPart) onPart(end / T);
   }
   const notes = peaksOf(on, T);
-  return bass ? notes.map((n) => ({ ...n, t: n.t * fast, midi: n.midi - 12 })) : notes;
+  return bass ? notes.map((n) => ({ ...n, t: Math.max(0, n.t - LATE) * fast, midi: n.midi - 12 })) : notes;
 }
 
 const BP_FPS = 22050 / 256;
@@ -209,9 +213,12 @@ export function mergeEar(mono, heard, ear, { lowest = 28, highest = 100 } = {}) 
   const r4 = (v) => Math.round(v * 10000) / 10000;
   const events = [];
   const soft = [];
+  let used = null;
   for (const g of strums(inRange.filter((n) => n.c >= SHOW))) {
     const first = g[0].t;
-    const pick = near(first);
+    let pick = near(first);
+    if (pick === used) pick = null; // (one pick, one event)
+    if (pick) used = pick;
     const t = pick && Math.abs(pick.t - first) < 0.035 ? pick.t : first;
     const length = (n) => (heard ? rang(heard, n.midi, n.t, nextOf.get(n)) : pick ? pick.dur : 0.3);
     const dur = Math.max(...g.map(length));
