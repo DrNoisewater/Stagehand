@@ -93,6 +93,7 @@ export function createGhostMenu(root, on) {
   function show() {
     if (shown) return;
     if (!pinned && !on.allowed(true)) return;
+    pages.arrive();
     pages.paint(true);
     place();
     shown = true;

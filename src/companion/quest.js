@@ -54,6 +54,8 @@ export async function start(boot) {
   const spare = (load(NOTE).trying || {}).hash === boot.code.hash;
   const tookOver = globalThis.__tookOver === true; // (from another copy, in the middle of things)
   globalThis.__tookOver = false;
+  // which app this is: stamped in when it's built (quest/stage.js). Apps from before the stamp have none, and say that
+  const built = Promise.resolve().then(() => fetch('/built.json')).then((r) => r.json()).catch(() => null);
   let stage = null;
   let arOk = false;
   let mine = ''; // our question to the computer, this time
@@ -148,6 +150,7 @@ export async function start(boot) {
     if (Array.isArray(m.at) && m.at.length) saved.at = m.at.filter((p) => p && typeof p.host === 'string' && Number(p.port) > 0).slice(0, 6);
     save();
     headAudio.relink();
+    built.then((b) => b && !over && link.proven && send({ type: 'about', app: b.app || null, shell: b.shell || 1 }));
     if (stage) stage.link(true);
     if (saved.told) {
       send(saved.told);

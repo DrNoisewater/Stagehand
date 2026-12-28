@@ -120,6 +120,7 @@ function choices(ev, open, o) {
       const fr = pos.filter((p) => p.f > 0).map((p) => p.f);
       let cost = t.dropped.length * 4;
       for (const p of pos) {
+        if (ev.where && ev.where[p.midi]) cost += (ev.where[p.midi][p.s] ?? 3) * (globalThis.WW ?? 0.5);
         if (p.f > 12) cost += (p.f - 12) * 0.35;
         cost += p.f === 0 ? 0.05 : p.f * 0.04;
         if (p.f === 0) cost += bent ? 5 : openCue;
@@ -276,6 +277,35 @@ export function tuningName(tun, kind = 'guitar') {
   return 'Custom tuning';
 }
 
+/**
+ * How a note is played, as the chart says it, from what the edit screen keeps on a pick (ev.tech):
+ * { bend: semitones, slide: frets, vibrato, mute, palm, harmonic, accent, tremolo, tap }. A slide is counted
+ * in frets, so it goes with the note to another string. (Hammer-ons and pull-offs are ev.attack.)
+ */
+function played(ev, f, sus) {
+  const k = ev.tech;
+  if (!k) return null;
+  const out = {};
+  if (k.bend > 0 && f > 0) {
+    out.bend = k.bend;
+    const up = Math.max(0.05, Math.min(0.18, (sus || 0.3) * 0.4));
+    // the bend you played, if it was heard; else up and held
+    const heard = Array.isArray(ev.bend) && ev.bend.length > 3 ? ev.bend.filter((_, i, a) => i % Math.ceil(a.length / 10) === 0 || i === a.length - 1) : null;
+    out.bends = (heard && Math.abs(Math.max(...heard.map((m) => m[1])) - k.bend) < 0.6 ? heard.map(([dt, d]) => ({ t: r3(ev.t + dt), step: Math.max(0, Math.round(d * 10) / 10) })) : [{ t: r3(ev.t), step: 0 }, { t: r3(ev.t + up), step: k.bend }]);
+  }
+  if (k.slide && f > 0 && f + k.slide > 0) out.slideTo = Math.min(24, f + k.slide);
+  if (k.vibrato && f > 0) out.vibrato = 80;
+  if (k.palm) out.palmMute = true;
+  if (k.mute) out.mute = true;
+  if (k.harmonic) out.harmonic = true;
+  if (k.accent) out.accent = true;
+  if (k.tremolo) out.tremolo = true;
+  if (k.tap) out.tap = true;
+  return out;
+}
+/** A held technique needs a note long enough to see it. */
+const susOf = (ev) => (ev.dur >= 0.25 || (ev.tech && ev.dur >= 0.08 && (ev.tech.bend || ev.tech.slide || ev.tech.vibrato || ev.tech.tremolo)) ? r3(ev.dur) : 0);
+
 export function buildTab(part) {
   const kind = part.kind === 'bass' ? 'bass' : 'guitar';
   const evs = part.events.filter((e) => e.keep !== false && (e.midi != null || e.chord)).sort((a, b) => a.t - b.t);
@@ -289,10 +319,10 @@ export function buildTab(part) {
   evs.forEach((ev, i) => {
     const fit = ev.pos ? { pos: ev.pos, dropped: [] } : fits[i]; // strings you chose by hand win
     if (!fit) return;
-    const sus = ev.dur >= 0.25 ? r3(ev.dur) : 0;
+    const sus = susOf(ev);
     if (fit.pos.length === 1) {
       const p = fit.pos[0];
-      const n = { t: r3(ev.t), s: p.s, f: p.f, sus };
+      const n = { t: r3(ev.t), s: p.s, f: p.f, sus, ...played(ev, p.f, sus) };
       if (ev.attack === 'legato' && prevSingle && prevSingle.s === n.s) {
         if (n.f > prevSingle.f) n.hammerOn = true;
         else n.pullOff = true;
@@ -313,11 +343,21 @@ export function buildTab(part) {
       chords.push({ name: chordName(fit.pos.map((p) => p.midi)), frets, fingers: frets.map(() => -1), arpeggio: false });
     }
     const id = shapeId.get(key);
-    const ce = { t: r3(ev.t), chord: id, sus, strings: fit.pos.map((p) => ({ s: p.s, f: p.f })).sort((a, b) => a.s - b.s) };
+    const ce = { t: r3(ev.t), chord: id, sus, strings: fit.pos.map((p) => ({ s: p.s, f: p.f, ...played(ev, p.f, sus) })).sort((a, b) => a.s - b.s) };
     if (ev.unsure || fit.dropped.length || (ev.maybe && ev.maybe.length)) ce.unsure = true;
     chordEvents.push(ce);
     handShapes.push({ chord: id, start: r3(ev.t), end: r3(ev.t + Math.max(ev.dur, 0.1)) });
   });
+  // a string stops ringing when it's played again
+  const next = new Array(6).fill(Infinity);
+  for (const x of [...notes, ...chordEvents].sort((a, b) => b.t - a.t)) {
+    const on = x.strings || [x];
+    if (x.sus) {
+      const room = Math.min(...on.map((p) => next[p.s])) - x.t;
+      if (x.sus > room) x.sus = room > 0.12 ? r3(room - 0.02) : 0;
+    }
+    for (const p of on) next[p.s] = x.t;
+  }
   const lastT = Math.max(notes.length ? notes[notes.length - 1].t : 0, chordEvents.length ? chordEvents[chordEvents.length - 1].t : 0);
   const length = r3(Math.max(part.length || 0, notes.length || chordEvents.length ? lastT + 2 : 0));
   const all = [...notes.map((n) => ({ t: n.t, f: n.f })), ...chordEvents.map((c) => ({ t: c.t, f: Math.min(...c.strings.map((x) => x.f).filter((f) => f > 0), 99) }))]

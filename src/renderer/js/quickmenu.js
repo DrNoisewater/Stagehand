@@ -1,6 +1,7 @@
 /**
- * The quick menu's four pages (it lives in ghostmenu.js, which brings it up and puts it away): everything you'd
+ * The quick menu's pages (it lives in ghostmenu.js, which brings it up and puts it away): everything you'd
  * change while playing. Sound, Practice, You, Look, and at the bottom Timing check, Go to and All settings.
+ * With the piano on there's a fifth, Piano: what you're playing hands over its choices (on.own()).
  * YOU looks like nothing else here: a bright plate with the word on it, on the fader and on its page.
  *
  * It keeps nothing itself: every control sets the same value as the rest of the app, through what highway.js hands it.
@@ -11,6 +12,7 @@ import { knobDrag } from './knobdrag.js';
 const PAGES = [['sound', 'Sound', 'volume'], ['practice', 'Practice', 'target'], ['you', 'You', 'you'], ['look', 'Look', 'palette']];
 const PART_ICON = { guitar: 'guitar', bass: 'bass', drums: 'drums', vocals: 'mic', piano: 'piano', other: 'music' };
 const KEEP = 'stagehand.quickPage';
+const SEEN = 'stagehand.quickOwn'; // the pages of their own that have been opened once
 const clamp = (v) => Math.max(0, Math.min(1, v));
 
 /**
@@ -91,10 +93,27 @@ export function makeFader(o, busy = () => {}) {
 
 /** on: see highway.js, where it's all handed over. busy(±1): a fader is held. away(): put the menu away first. */
 export function createQuickPages(on, { busy = () => {}, away = () => {} } = {}) {
-  let page = 'sound';
+  let wanted = 'sound'; // the page you were last on; the piano's is only there while the piano is on
   try {
-    page = PAGES.some((p) => p[0] === localStorage.getItem(KEEP)) ? localStorage.getItem(KEEP) : page;
+    wanted = localStorage.getItem(KEEP) || wanted;
   } catch (_) {}
+  const own = () => (on.own ? on.own() : null);
+  const here = () => {
+    const o = own();
+    return (o && o.id === wanted) || PAGES.some((p) => p[0] === wanted) ? wanted : 'sound';
+  };
+  let seen = '';
+  try {
+    seen = localStorage.getItem(SEEN) || '';
+  } catch (_) {}
+  function saw(id) {
+    if (seen.split(' ').includes(id)) return;
+    seen = `${seen} ${id}`.trim();
+    try {
+      localStorage.setItem(SEEN, seen);
+    } catch (_) {}
+  }
+  let open = ''; // the group of sounds being looked through
   let held = 0;
   const hold = (d) => {
     held = Math.max(0, held + d);
@@ -111,10 +130,17 @@ export function createQuickPages(on, { busy = () => {}, away = () => {} } = {}) 
     plain('Go to', 'key', go(on.goTo), 'Any page, any setting (Ctrl+K)'),
     plain('All settings', 'gear', go(on.allSettings), 'The settings you change once', 'gold'));
   const el = h('div.qm', null, tabs, body, foot);
-  for (const [id, name, ic] of PAGES) {
+  function tab(id, name, ic) {
     const b = h(`button.qm-tab.${id}`, { type: 'button', role: 'tab', tabindex: '-1', html: `${icon(ic)}<span>${name}</span>` });
     b.onclick = () => show(id);
-    tabs.append(b);
+    return b;
+  }
+  for (const p of PAGES) tabs.append(tab(...p));
+  let extra = null; // the fifth tab, while there is one
+  function paintTabs() {
+    const o = own();
+    if (extra && (!o || !extra.classList.contains(o.id))) (extra.remove(), (extra = null));
+    if (o && !extra) tabs.append((extra = tab(o.id, o.name, o.icon)));
   }
   let faders = [];
   let key = '';
@@ -140,6 +166,34 @@ export function createQuickPages(on, { busy = () => {}, away = () => {} } = {}) 
     faders.push(Object.assign(f, { level: o.level }));
     return f;
   };
+
+  /** One choice on a page of its own (keys.js hands them over). */
+  function choice(c) {
+    const press = c.away ? go(c.press) : () => (c.press(), paint(true));
+    const b = c.on === undefined ? plain(c.label, null, press, c.title) : flip(c.label || '', null, c.on, c.press, c.title);
+    if (c.away) b.onclick = press;
+    if (c.swatch || c.rainbow) {
+      b.classList.add('swatch');
+      b.setAttribute('aria-label', c.title);
+      b.replaceChildren(...(c.rainbow ? [h('i.rainbow')] : c.swatch.map((color) => h('i', { style: { background: color } }))));
+    }
+    return b;
+  }
+  const grid = (items, cols) => h('div.qm-grid', { style: { '--cols': cols || items.length } }, ...items.map(choice));
+  /** One block of such a page: a heading, its choices, and for sounds a group to pick from first. */
+  function block(k) {
+    const out = [k.head ? head(k.head) : null, k.note ? h('p.qm-note', { text: k.note }) : null, k.items.length ? grid(k.items, k.cols) : null];
+    if (k.groups) {
+      const g = k.groups.find((x) => x.id === open) || k.groups.find((x) => x.current) || k.groups[0];
+      out.push(h('div.qm-grid.groups', { style: { '--cols': 3 } }, ...k.groups.map((x) => {
+        const b = plain(x.label, null, () => ((open = x.id), paint(true)));
+        b.classList.toggle('open', x === g);
+        b.classList.toggle('current', x.current);
+        return b;
+      })), grid(g.items, 2));
+    }
+    return out.filter(Boolean);
+  }
 
   const make = {
     sound() {
@@ -194,7 +248,11 @@ export function createQuickPages(on, { busy = () => {}, away = () => {} } = {}) 
   /** Draws the page again when what it shows changed (never under a fader you're holding). */
   function paint(force = false) {
     if (held) return;
-    const k = `${page}|${on.key(page)}`;
+    paintTabs();
+    const page = here();
+    const o = own();
+    const mine = o && o.id === page ? o : null;
+    const k = `${page}|${mine ? mine.key() : on.key(page)}|${o ? o.id : ''}`;
     if (!force && k === key) return;
     const same = key.split('|')[0] === page;
     key = k;
@@ -202,23 +260,30 @@ export function createQuickPages(on, { busy = () => {}, away = () => {} } = {}) 
     faders = [];
     for (const b of tabs.children) b.setAttribute('aria-selected', String(b.classList.contains(page)));
     body.dataset.page = page;
-    body.replaceChildren(...make[page]().filter(Boolean));
+    body.replaceChildren(...(mine ? mine.blocks().flatMap(block) : make[page]().filter(Boolean)));
     for (const f of faders) f.paint();
     body.scrollTop = at;
   }
   function show(id) {
-    page = id;
+    wanted = id;
+    if (own()) saw(own().id); // you chose a page yourself: no jumping to the new one after
     try {
       localStorage.setItem(KEEP, id);
     } catch (_) {}
     paint(true);
     on.shows(id);
   }
+  /** The menu is coming up: the first time the piano is on, it opens on the Piano page. */
+  function arrive() {
+    const o = own();
+    if (o && !seen.split(' ').includes(o.id)) show(o.id);
+  }
   return {
     el,
     paint,
     show,
-    get page() { return page; },
+    arrive,
+    get page() { return here(); },
     /** Every picture while it's up. */
     frame(now = performance.now()) {
       if (now - looked > 200) {

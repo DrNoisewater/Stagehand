@@ -8,6 +8,13 @@ const fsp = require('fs').promises;
 const path = require('path');
 const crypto = require('crypto');
 
+// The app's shell is everything that doesn't come over Wi-Fi: quest/www, host.json, build.sh, the fonts, sounds and
+// pictures packed in. SHELL: the shell this Stagehand's app is built with (stamped into it by quest/stage.js); raise it
+// when one of those changes. NEEDS_SHELL: the oldest shell that still does everything: only below it does Settings ask
+// for the cable again. Apps from before the stamp count as 1.
+const SHELL = 1;
+const NEEDS_SHELL = 1;
+
 const short = (b) => crypto.createHash('sha256').update(b).digest('hex').slice(0, 16);
 const NOT = new Set(['app.js', 'headaudio-worklet.js']); // (only the page in the browser uses these)
 
@@ -37,4 +44,4 @@ async function vrCode(dirs) {
   return { hash: short(JSON.stringify(files)), files, text: (at) => text.get(at) };
 }
 
-module.exports = { codeFiles, vrCode };
+module.exports = { codeFiles, vrCode, SHELL, NEEDS_SHELL };

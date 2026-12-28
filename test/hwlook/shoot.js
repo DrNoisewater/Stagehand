@@ -788,7 +788,7 @@ async function flickerRun(page, out, scene, t, hits) {
     }
     if (process.env.MODES) {
       // one song, four ways to play it, from the top bar: the Sing, Karaoke and Piano chips never move or
-      // vanish, side menus open under the mouse and stay put, ticks change in place, the tuning card waits
+      // vanish, the piano's choices are a page of the quick menu, the tuning card waits
       // for the guitar, and the bar doesn't fade right after a menu
       const fail = (m) => { throw new Error('modes: ' + m); };
       await page.evaluate(() => {
@@ -820,29 +820,22 @@ async function flickerRun(page, out, scene, t, hits) {
       const r88 = await range();
       if (!(r88[0] <= 21 && r88[1] >= 108)) fail('88 keys: ' + r88);
       await page.screenshot({ path: path.join(out, 'modes-1-piano.png') });
-      // its menu: side menus open under the mouse, the first menu stays the same one
-      await page.click('.hw-keys-chip');
-      await page.waitForSelector('.menu');
-      await page.evaluate(() => { window.__m0 = document.querySelector('.menu'); window.__m0.dataset.mark = '1'; });
-      const row = (text, nth = 0) => page.locator('.menu').nth(nth).locator('button', { hasText: text }).first();
-      await row('Look').hover();
-      await page.waitForFunction(() => document.querySelectorAll('.menu').length === 2, null, { timeout: 3000 }).catch(() => fail('the Look side menu did not open under the mouse'));
-      await page.locator('.menu').nth(1).locator('button', { hasText: 'Rainbow' }).click();
-      const m1 = await page.evaluate(() => ({ kept: document.querySelector('.menu') === window.__m0 && document.querySelectorAll('.menu').length === 2, colours: JSON.parse(localStorage.getItem('stagehand.keys')).colours, anim: getComputedStyle(document.querySelector('.menu')).animationName }));
-      if (!m1.kept || m1.colours !== 'rainbow' || m1.anim !== 'none') fail('picking a colour: ' + JSON.stringify(m1));
+      // its choices: the quick menu's Piano page, which the menu opens on the first time
+      await page.evaluate(() => localStorage.removeItem('stagehand.quickOwn'));
+      await page.click('.hw-set-btn');
+      await page.waitForSelector('.qm-body[data-page="piano"]', { timeout: 4000 }).catch(() => fail('the quick menu did not open on the Piano page'));
+      await page.locator('.qm-body button[title="Rainbow across the keys"]').click();
+      const colours = await page.evaluate(() => JSON.parse(localStorage.getItem('stagehand.keys')).colours);
+      if (colours !== 'rainbow') fail('picking a colour: ' + colours);
       await page.waitForTimeout(500);
       await page.screenshot({ path: path.join(out, 'modes-2-menu.png') });
-      await row('Piano size').hover();
-      await page.waitForFunction(() => { const m = document.querySelectorAll('.menu'); return m.length === 2 && /61 keys/.test(m[1].textContent); }, null, { timeout: 3000 }).catch(() => fail('the Piano size side menu did not take over'));
-      await page.locator('.menu').nth(1).locator('button', { hasText: '61 keys' }).click();
+      const size = (t) => page.locator(`.qm-body button[title^="${t} keys"]`).click();
+      await size('61');
       const r61 = await range();
       if (r61[0] !== 36 || r61[1] !== 96) fail('61 keys: ' + r61);
-      await page.locator('.menu').nth(1).locator('button', { hasText: '88 keys' }).click();
-      await page.keyboard.press('Escape');
-      await page.keyboard.press('Escape');
+      await size('88');
+      await page.locator('.qm-x').click();
       await page.waitForTimeout(400);
-      const m2 = await page.evaluate(() => ({ menus: document.querySelectorAll('.menu').length, quiet: document.querySelector('.highway').classList.contains('hw-quiet') }));
-      if (m2.menus || m2.quiet) fail('after closing the menu: ' + JSON.stringify(m2));
       // the song wants Drop D: nothing about tuning while the guitar is aside
       await page.evaluate(() => { const H = document.querySelector('.highway').__hw; H.tab.tuning = [-2, 0, 0, 0, 0, 0]; });
       await page.evaluate((p) => document.querySelector('.highway').__hw.choose(p), { i: 'voice', v: true });
@@ -871,7 +864,7 @@ async function flickerRun(page, out, scene, t, hits) {
       for (const w of ['Songs', 'Karaoke', 'Tones', 'Settings']) if (!go.some((x) => x.startsWith(w))) fail('the go menu has no ' + w + ': ' + go.join(' | '));
       await page.screenshot({ path: path.join(out, 'modes-5-go.png') });
       await page.keyboard.press('Escape');
-      console.log('PASS modes: Sing, Karaoke and Piano stay put in every mode, side menus open under the mouse and ticks change in place, 61 and 88 keys, the tuning card waits for the guitar, any part and any page from the top bar');
+      console.log('PASS modes: Sing, Karaoke and Piano stay put in every mode, the piano has its page in the quick menu, 61 and 88 keys, the tuning card waits for the guitar, any part and any page from the top bar');
       continue;
     }
     if (process.env.TOPBAR) {

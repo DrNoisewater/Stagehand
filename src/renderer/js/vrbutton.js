@@ -1,9 +1,8 @@
 /**
  * 4.48: Enter VR on the highway, next to Sing & play, Karaoke, Piano and Watch.
- * Connected headset: it shows a big Enter VR on the song (the headset needs that one tap: a page
- * can't start VR by itself). No headset yet: the Quest companion switches on and a window shows
- * the address and code in big letters; the moment the headset connects, the window closes and
- * the headset gets its Enter VR.
+ * Connected headset: the Stagehand app is in VR already (the headset's browser gets a big Enter VR
+ * on the song: a page can't start VR by itself). No headset yet: the Quest companion switches on and
+ * a window says to open the app (4.64); the moment the headset connects, the window closes.
  */
 import { api } from './api.js';
 import { h, icon, modal, showMenu, toast } from './ui.js';
@@ -15,42 +14,50 @@ const GOGGLES =
 const online = (st) => !!(st && st.on && (st.devices || []).some((d) => d.online));
 const openSettings = () => import('./dialogs.js').then((m) => m.settings('quest')).catch(() => {});
 
+// the app names itself when it joins; the headset's browser goes by its make
+const APP = 'Meta Quest app';
+const isApp = (d) => d && d.name === APP;
+
 async function ask() {
+  const st = await api.companion.status().catch(() => null);
   const n = await api.companion.askVr().catch(() => 0);
-  toast({ title: 'Put on your headset', message: n ? 'Tap the big Enter VR there and the song is all around you.' : 'The headset isn’t answering. Open the Stagehand page in its browser again.' });
+  // the app is already in VR: only the headset's browser needs its Enter VR tapped
+  const app = !!(st && (st.devices || []).some((d) => d.online && isApp(d)));
+  toast({ title: 'Put on your headset', message: !n ? 'The headset isn’t answering. Open Stagehand on it again.' : app ? 'The song is all around you.' : 'Tap the big Enter VR there and the song is all around you.' });
 }
 
-/** The window for a headset that isn't connected: the address and code, big, and it waits for the headset. */
+/** The window for a headset that isn't connected: open the app, and it waits for the headset. */
 function connect(st) {
-  const url = st.url || (st.port ? `https://<this PC>:${st.port}` : '');
-  const addr = h('div.vrc-addr', { text: url || 'Starting…' });
-  const code = h('div.vrc-code', { text: st.code || '····' });
-  const wait = h('div.vrc-wait', null, h('span.vrc-dot'), h('span', { text: 'Waiting for your headset…' }));
+  // the app has connected here before, so it's on the headset. Else: it may not be there yet
+  const had = (st.devices || []).some(isApp);
+  const code = h('b.vrc-code', { text: st.code || '····' });
+  const step = (n, title, sub) => h('div.vrc-step', null, h('span.vrc-n', { text: String(n) }), h('div', null, h('div.vrc-k', { text: title }), sub ? h('div.vrc-sub', { text: sub }) : null));
   const body = h(
     'div.vrc',
     null,
-    h('div.vrc-step', null, h('span.vrc-n', { text: '1' }), h('div', null, h('div.vrc-k', { text: 'In the Quest, open the Browser and go to' }), addr)),
-    h('div.vrc-step', null, h('span.vrc-n', { text: '2' }), h('div', null, h('div.vrc-k', { text: 'First time only: “not private”? Tap Advanced, then Proceed' }))),
-    h('div.vrc-step', null, h('span.vrc-n', { text: '3' }), h('div', null, h('div.vrc-k', { text: 'Type this code in the headset' }), code)),
-    wait
+    h('div.vrc-pic', { html: GOGGLES }),
+    step(1, 'Put on your headset'),
+    step(2, 'Open Stagehand from your apps', had ? 'It finds this PC by itself.' : 'Under Unknown sources. It finds this PC by itself.'),
+    h('div.vrc-ask', null, h('span', { text: 'If it asks for a code' }), code),
+    h('div.vrc-wait', null, h('span.vrc-dot'), h('span', { text: 'Waiting for your headset…' }))
   );
   const help = h('button.btn.ghost', { type: 'button', text: 'It won’t connect' });
-  const m = modal({ title: 'Connect your Quest', body, footer: [help], onClose: () => off && off() });
+  const put = api.questapp ? h(had ? 'button.btn.ghost' : 'button.btn.primary', { type: 'button', text: had ? 'Put it on again' : 'Put it on my Quest' }) : null;
+  const m = modal({ title: 'Connect your Quest', body, footer: [help, put].filter(Boolean), onClose: () => off && off() });
   help.onclick = () => (m.close(), openSettings());
-  // the address and code come once the companion has started; the headset joining closes the window
+  if (put) put.onclick = help.onclick; // (the card that puts it on is at the top there)
+  // the code comes once the companion has started; the headset joining closes the window
   const off = api.on('companion:status', (s) => {
     if (!s) return;
-    if (s.url) addr.textContent = s.url;
     if (s.code) code.textContent = s.code;
     if (online(s)) {
       m.close();
       ask();
     }
   });
-  // (the status event may carry fewer details than status(): look once more for the address)
+  // (the status event may carry fewer details than status(): look once more for the code)
   setTimeout(async () => {
     const s = await api.companion.status().catch(() => null);
-    if (s && s.url) addr.textContent = s.url;
     if (s && s.code) code.textContent = s.code;
   }, 900);
 }
@@ -85,7 +92,7 @@ export function vrChip() {
     showMenu(r.left, r.bottom + 6, [
       { heading: true, label: 'Play the music through' },
       pick('pc', 'This computer', 'Your speakers or headphones here', 'volume'),
-      pick('headset', 'The headset', headSound.want && !headSound.on ? 'As soon as you’ve tapped Enter VR there' : 'Its own speakers; your guitar stays here', 'eye'),
+      pick('headset', 'The headset', headSound.want && !headSound.on ? 'As soon as your headset is in VR' : 'Its own speakers; your guitar stays here', 'eye'),
     ]);
   };
   const mark = (st) => btn.classList.toggle('live', online(st));

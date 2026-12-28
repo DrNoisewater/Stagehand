@@ -664,9 +664,9 @@ const PAGES = [
         null,
         p('Have a Meta Quest? Play with the highway in front of you and the venue all around you. Your guitar and the sound stay on the PC.'),
         steps(
-          ['Switch it on', 'Settings › Quest headset. It shows an address and a 4-digit code.'],
-          ['In the headset', 'Open the Browser, type the address, then the code. Nothing to install.'],
-          ['Play', 'Enter VR, or Passthrough to see your room. In there: Search, then ▶ beside a song. Took the headset off? Keep playing takes you back to the same spot.']
+          ['Once', 'Settings › Quest headset › Put it on my Quest. One USB cable, that one time.'],
+          ['In the headset', 'Open Stagehand from your apps. It finds this PC by itself.'],
+          ['Play', 'Search, then ▶ beside a song. Scene changes the background, or shows your room.']
         ),
         h('div.gs-actions', null, btn('Open Settings › Quest headset', { iconName: 'globe', onClick: () => (close(), openSettings('quest')) })),
         h('p.fine', { text: 'The headset must be on the same home network as the PC.' })

@@ -283,7 +283,6 @@ export function createHighway(stage) {
       renderStatus();
     },
   });
-  instBox.append(keys.chip);
   H.keys = keys; // tests
   // 4.65: drums, on a road of their own in the same room (drumplay.js; made once the graphics are, further down)
   var drums = null; // var: asked about before it's made
@@ -1488,6 +1487,8 @@ export function createHighway(stage) {
   H.click = click; // tests
   const plainSong = () => !!(H.song && (H.song.piece || H.song.riff)); // (sheet music and riffs: nothing to split)
   const ghost = createGhostMenu(root, {
+    // a page of its own for what's on: the piano's (the drums could hand over theirs the same way)
+    own: () => (keys.active ? keys.menuPage : null),
     songLevel: () => stage.songLevel(),
     setSong: (v) => stage.setSongLevel(v),
     // (on the piano, "yours" is the piano's own volume)

@@ -165,6 +165,7 @@ function snapshot() {
     notice: notice(),
     partId: song ? partNow() : null,
     sound: headSound.want ? 'headset' : 'pc',
+    venue: (HW() && HW().venue && HW().venue()) || undefined,
     pscore: pianoScore(),
     mix: mixNow(),
     dscore: drumScore(),
@@ -349,7 +350,7 @@ function tick() {
   const p = sent;
   // while paused, only when something changed (a seek, a new song) or once a second
   const moved = p && p.playing && s.playing ? Math.abs(s.pos - (p.pos + ((s.at - p.at) / 1000) * p.speed)) > 0.002 : true;
-  const changed = !p || s.playing || p.playing !== s.playing || (p.song && p.song.id) !== (s.song && s.song.id) || Math.abs(p.pos - s.pos) > 0.01 || p.phase !== s.phase || p.part !== s.part || p.partId !== s.partId || !!s.parts || p.notice !== s.notice || p.speed !== s.speed || p.sound !== s.sound || JSON.stringify(p.mix) !== JSON.stringify(s.mix) || (p.pscore || {}).streak !== (s.pscore || {}).streak || (p.pscore || {}).waiting !== (s.pscore || {}).waiting || JSON.stringify(p.dscore) !== JSON.stringify(s.dscore) || p.kit !== s.kit || p.dprompt !== s.dprompt || s.at - p.at > 1000 || singMoved(p, s);
+  const changed = !p || s.playing || p.playing !== s.playing || (p.song && p.song.id) !== (s.song && s.song.id) || Math.abs(p.pos - s.pos) > 0.01 || p.phase !== s.phase || p.part !== s.part || p.partId !== s.partId || !!s.parts || p.notice !== s.notice || p.speed !== s.speed || p.sound !== s.sound || p.venue !== s.venue || JSON.stringify(p.mix) !== JSON.stringify(s.mix) || (p.pscore || {}).streak !== (s.pscore || {}).streak || (p.pscore || {}).waiting !== (s.pscore || {}).waiting || JSON.stringify(p.dscore) !== JSON.stringify(s.dscore) || p.kit !== s.kit || p.dprompt !== s.dprompt || s.at - p.at > 1000 || singMoved(p, s);
   if (changed || moved || heard.length || (jn && ((jn.ev && jn.ev.length) || jn.reset || jn.off || !p || !p.judge || p.judge.streak !== jn.streak))) {
     sent = s;
     try {
@@ -479,6 +480,8 @@ async function command(c) {
   if (c.type === 'seek') return stage.seekTo(c.t);
   if (c.type === 'speed' && engine && engine.setSpeed) return engine.setSpeed(clampSpeed(Number(c.to) || 1));
   if (c.type === 'part') return switchPart(c.id);
+  // a background picked in the headset: the very same pick as Settings or the highway's own picker (saved, rotation and all)
+  if (c.type === 'venue') return void window.dispatchEvent(new CustomEvent('stagehand:highway-pref', { detail: { key: 'venue', value: c.id } }));
   if (c.type === 'sound') return headSound.set(c.to);
   if (c.type === 'sound-late') return headSound.late();
   if (c.type === 'balance') return songSync.balance(c.dir);

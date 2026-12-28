@@ -96,7 +96,9 @@ function renderRiff(btn) {
   const on = riffs.recording();
   btn.setAttribute('aria-pressed', String(on));
   if (!on) {
-    btn.innerHTML = `<span class="np-recdot jam-riff-idle"></span><span>Record riff</span>`;
+    btn.innerHTML = btn.classList.contains('page-riff')
+      ? `<span class="riff-lamp"></span><span class="riff-say"><b>Record a riff</b><small>You play it, we write it down</small></span><kbd>R</kbd>`
+      : `<span class="np-recdot jam-riff-idle"></span><span>Record riff</span>`;
     return;
   }
   if (!btn.querySelector('.np-recmeter')) btn.innerHTML = `<span class="np-recdot"></span><span class="np-rectime"></span><span class="np-recmeter"><b></b></span><span>Stop</span>`;

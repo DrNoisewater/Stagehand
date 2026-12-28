@@ -5,7 +5,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { codeFiles, vrCode } = require('../src/main/services/vrcode');
+const { codeFiles, vrCode, SHELL } = require('../src/main/services/vrcode');
 
 const root = path.join(__dirname, '..');
 const dirs = { staticDir: path.join(root, 'src', 'companion'), rendererDir: path.join(root, 'src', 'renderer') };
@@ -20,7 +20,7 @@ async function stage(to = path.join(__dirname, 'build')) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, code.text(at));
   }
-  fs.writeFileSync(path.join(www, 'built.json'), JSON.stringify({ hash: code.hash, files: code.files }));
+  fs.writeFileSync(path.join(www, 'built.json'), JSON.stringify({ hash: code.hash, files: code.files, app: require('../package.json').version, shell: SHELL }));
   fs.cpSync(path.join(__dirname, 'fonts'), path.join(www, 'fonts'), { recursive: true });
   fs.cpSync(path.join(dirs.rendererDir, 'sounds', 'grand'), path.join(www, 'sounds', 'grand'), { recursive: true });
   fs.cpSync(path.join(dirs.rendererDir, 'sounds', 'funny'), path.join(www, 'sounds', 'funny'), { recursive: true });

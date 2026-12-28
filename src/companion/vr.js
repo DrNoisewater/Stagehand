@@ -21,7 +21,7 @@ import { sizeOf } from './pianomark.js';
 import { createDrumsVr } from './drumsvr.js';
 import { gripping } from './kitfind.js';
 import { roomWindow } from './roomwindow.js';
-import { menuModel, layout as menuLayout, panelHeight, goTo, goBack, goHome, goFind, typeKey, FINDING, PANEL_W, PANEL_H, panelAt, REACH, hit as menuHit, sortSongs, jumpTo, clampTop, ROWS, FOUND, W as MW, H as MH } from './menu.js';
+import { menuModel, layout as menuLayout, panelHeight, goTo, goBack, goHome, goFind, typeKey, FINDING, PANEL_W, PANEL_H, panelAt, REACH, hit as menuHit, sortSongs, jumpTo, clampTop, ROWS, FOUND, W as MW, H as MH, SCENERY, photoOf } from './menu.js';
 import { SongFinder } from './findsong.js';
 import { load as loadLeft, save as saveLeft, MENU as LEFT_MENU } from './leftoff.js';
 import { JOINTS as JOINT_NAMES, INDEX_TIP, THUMB_TIP, MIDDLE_TIP, palmToward, pinching, dist as apart } from './handpose.js';
@@ -170,7 +170,40 @@ function paintPic(g, b, F, step) {
   }
 }
 /** Paints the menu's buttons on its picture (only when something on it changed). */
-function paintMenu({ g, c, t }, buttons, hoverId, tall = c.height, step = 0) {
+/** A background on the Scene page: its picture, its name, an amber edge on the one you're in. */
+function paintTile(g, b, F, hov, thumb) {
+  g.fillStyle = b.on ? '#ffb547' : hov ? '#3a4249' : '#24292d';
+  g.beginPath();
+  g.roundRect(b.x, b.y, b.w, b.h, 16);
+  g.fill();
+  const [x, y, w, h] = [b.x + 4, b.y + 4, b.w - 8, 150];
+  g.fillStyle = '#0b0d14';
+  g.fillRect(x, y, w, h);
+  if (thumb) g.drawImage(thumb, x, y, w, h);
+  else if (b.art === 'night') {
+    g.fillStyle = '#bfd4ff';
+    for (let i = 0; i < 40; i++) g.fillRect(x + ((i * 89) % (w - 6)), y + ((i * 47) % (h - 6)), i % 5 ? 3 : 5, i % 5 ? 3 : 5);
+  } else if (b.art === 'room') {
+    // a window, a sofa and the floor: your own place
+    g.strokeStyle = '#ffb547';
+    g.lineWidth = 6;
+    g.strokeRect(x + 34, y + 30, 74, 66);
+    g.beginPath();
+    g.moveTo(x + 71, y + 30);
+    g.lineTo(x + 71, y + 96);
+    g.roundRect(x + 134, y + 62, 62, 34, 10);
+    g.roundRect(x + 122, y + 86, 86, 26, 8);
+    g.moveTo(x + 14, y + 122);
+    g.lineTo(x + w - 14, y + 122);
+    g.stroke();
+  }
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = b.on ? '#21170a' : '#eceef6';
+  g.font = `800 30px ${F}`;
+  g.fillText(b.label, b.x + b.w / 2, b.y + 182, b.w - 16);
+}
+function paintMenu({ g, c, t }, buttons, hoverId, tall = c.height, step = 0, thumbs = null) {
   const F = 'Archivo, system-ui, sans-serif';
   g.clearRect(0, 0, c.width, c.height);
   g.fillStyle = 'rgba(17,19,22,.95)';
@@ -191,6 +224,7 @@ function paintMenu({ g, c, t }, buttons, hoverId, tall = c.height, step = 0) {
     g.globalAlpha = b.off ? 0.32 : 1;
     g.textBaseline = 'middle';
     if (b.kind === 'pic') paintPic(g, b, F, step);
+    else if (b.kind === 'tile') paintTile(g, b, F, hov, thumbs && thumbs.get(b.art));
     else if (b.field) {
       // the search box: a glass, what you've typed (or what to type), and how many were found
       box(b, hov ? '#262c31' : '#0f1113', 16);
@@ -397,16 +431,15 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   function setVenue(name) {
     if (name === venueName) return;
     venueName = name;
-    const photo = { 'studio-room': 'studio' }[name] || name;
-    const photos = ['soundcheck', 'warehouse', 'jazz', 'cellar', 'opera', 'studio', 'rooftop', 'festival', 'canyon', 'astral'];
-    screenMat.opacity = 0;
-    stars.visible = !photos.includes(photo);
-    if (!photos.includes(photo)) return;
+    const photo = photoOf(name); // (none: the night sky)
+    stars.visible = !photo;
+    if (!photo) return void (screenMat.opacity = 0);
     // the picture's horizon (where its floor meets the far wall) a little below your eyes
     const HORIZON = { soundcheck: 0.45, warehouse: 0.49, jazz: 0.45, cellar: 0.45, opera: 0.53, studio: 0.32, rooftop: 0.37, festival: 0.45, canyon: 0.5, astral: 0.32 };
-    screen.position.y = -10.15 + (HORIZON[photo] || 0.45) * 20;
+    // (the picture you had stays until the new one is here: no black between them)
     loader.load(`/venues/${photo}.jpg`, (tex) => {
       if (venueName !== name) return;
+      screen.position.y = -10.15 + (HORIZON[photo] || 0.45) * 20;
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.repeat.x = -1; // seen from inside the curve: turned the right way round
       tex.offset.x = 1;
@@ -416,6 +449,41 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       screenMat.opacity = 1;
       screenMat.needsUpdate = true;
     });
+  }
+
+  // a background picked here shows at once, and stays until the computer says the same (or clearly didn't take it)
+  let chosen = null;
+  const venueNow = () => {
+    const st = getState();
+    const ch = getChart();
+    if (chosen && ((st && st.venue === chosen.id) || performance.now() - chosen.at > 3000)) chosen = null;
+    return (chosen && chosen.id) || (st && st.venue) || (ch && ch.venue) || 'warehouse';
+  };
+  // the little pictures on the Scene page: made one at a time from the big ones, the first time it's opened
+  const thumbs = new Map();
+  let thumbsAsked = false;
+  function loadThumbs() {
+    if (thumbsAsked) return;
+    thumbsAsked = true;
+    const todo = SCENERY.map(([id]) => photoOf(id)).filter(Boolean);
+    const next = () => {
+      const name = todo.shift();
+      if (!name) return;
+      const img = new Image();
+      img.onload = () => {
+        const small = document.createElement('canvas');
+        small.width = 231;
+        small.height = 150;
+        const k = Math.max(small.width / img.width, small.height / img.height);
+        small.getContext('2d').drawImage(img, (small.width - img.width * k) / 2, (small.height - img.height * k) / 2, img.width * k, img.height * k);
+        thumbs.set(name, small);
+        menuSig = '';
+        setTimeout(next, 40);
+      };
+      img.onerror = () => setTimeout(next, 40);
+      img.src = `/venues/${name}.jpg`;
+    };
+    next();
   }
 
   // ---------------------------------------------------------- the highway --
@@ -1098,6 +1166,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       parts: parts && parts.song === songId ? parts.list : [],
       partId: st && st.partId,
       speed: st && st.speed,
+      venue: venueNow(),
       phase: st && st.phase,
       aside: !!(ch && ch.aside),
       sing: ch && ch.canSing && ch.song === songId ? { on: !!ch.singOn, level: ch.sing && ch.sing.level, levels: ch.sing && ch.sing.levels, karaoke: !!(ch.sing && ch.sing.karaoke) } : null,
@@ -1127,7 +1196,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const c = menuCtx();
     const left = matchUntil ? Math.ceil((matchUntil - performance.now()) / 1000) : 0;
     const step = waits && waits.kind !== 'code' ? Math.floor(performance.now() / 220) : 0; // (the light on its way to the computer)
-    const sig = `${step}|${waits ? JSON.stringify(waits) : ''}|${mm.search}|${mm.q}|${mm.ftop}|${mm.digits}|${finder.version}|${finder.busy}|${!!quick}|${c.held && c.held.id}|${mm.tab}|${mm.sort}|${mm.top}|${mm.letters}|${mm.sheets}|${c.sheets}|${mm.placeWhat}|${hoverId}|${c.songId}|${c.title}|${c.playing}|${Math.floor(c.pos)}|${c.len}|${c.partId}|${c.parts.map((p) => p.id).join(',')}|${c.speed}|${c.phase}|${c.aside}|${JSON.stringify([c.drums, c.sing])}|${JSON.stringify(prefs)}|${c.canPassthrough}|${passthrough}|${c.handsSeen}|${c.list.length}|${left}|${c.piano}|${c.leaving}|${c.sound}|${mm.card}|${mm.after}|${mm.been.length}|${JSON.stringify([c.opts, c.trim, c.room && { ...c.room, share: 0 }, c.locked, c.counting, c.missed, c.waiting, c.linkLost, mm.tab === 'place' && c.locked ? [Math.round(c.report.drift ?? -1), Math.round(c.report.fixed), c.delay && Math.round(c.delay.all)] : 0])}`;
+    const sig = `${step}|${waits ? JSON.stringify(waits) : ''}|${mm.search}|${mm.q}|${mm.ftop}|${mm.digits}|${finder.version}|${finder.busy}|${!!quick}|${c.held && c.held.id}|${mm.tab}|${mm.sort}|${mm.top}|${mm.letters}|${mm.sheets}|${c.sheets}|${mm.placeWhat}|${hoverId}|${c.songId}|${c.title}|${c.playing}|${Math.floor(c.pos)}|${c.len}|${c.partId}|${c.parts.map((p) => p.id).join(',')}|${c.speed}|${c.venue}|${c.phase}|${c.aside}|${JSON.stringify([c.drums, c.sing])}|${JSON.stringify(prefs)}|${c.canPassthrough}|${passthrough}|${c.handsSeen}|${c.list.length}|${left}|${c.piano}|${c.leaving}|${c.sound}|${mm.card}|${mm.after}|${mm.been.length}|${JSON.stringify([c.opts, c.trim, c.room && { ...c.room, share: 0 }, c.locked, c.counting, c.missed, c.waiting, c.linkLost, mm.tab === 'place' && c.locked ? [Math.round(c.report.drift ?? -1), Math.round(c.report.fixed), c.delay && Math.round(c.delay.all)] : 0])}`;
     if (sig === menuSig) return;
     menuSig = sig;
     buttons = menuLayout(mm, c);
@@ -1135,7 +1204,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       const b = buttons.find((x) => x.id === 'match');
       if (b) Object.assign(b, { label: `Hold still… ${left}`, sub: 'fretting hand on the 5th fret', off: false });
     }
-    paintMenu(menuTex, buttons, hoverId, panelHeight(mm), step);
+    if (mm.tab === 'scene') loadThumbs();
+    paintMenu(menuTex, buttons, hoverId, panelHeight(mm), step, thumbs);
   }
   function openMenu(tab) {
     mm.card = null;
@@ -1318,7 +1388,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const len = st && st.song ? st.song.length : 0;
     // (anything but looking round or setting it up means: not that song after all)
     if (quick && (k === 'play' || id === 'nav:resume')) return; // (it starts by itself, once it's open)
-    if (quick && !/^(part|speed.?|dlv|dlm|drd|air|padsHome|kit\w+|ksize.|sooner|later|bar|back10|fwd10|up|down|scroll|key|lvl|hnd|arr|wait|names|dial|board|fall|sound)$/.test(k)) quick = null;
+    if (quick && !/^(venue|part|speed.?|dlv|dlm|drd|air|padsHome|kit\w+|ksize.|sooner|later|bar|back10|fwd10|up|down|scroll|key|lvl|hnd|arr|wait|names|dial|board|fall|sound)$/.test(k)) quick = null;
     const speedTo = (s) => send({ type: 'speed', to: Math.round(Math.max(0.25, Math.min(1.5, s)) * 100) / 100 });
     if (k === 'pc') onWaiting(v);
     else if (k === 'tab') goTo(mm, { tab: v, letters: false, search: false, ...(v === 'place' && pianoOn() ? { placeWhat: 'piano' } : {}) });
@@ -1464,6 +1534,13 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     }
     else if (k === 'match') matchUntil = performance.now() + 3000;
     else if (k === 'pass') setPassthrough(v === 'on');
+    else if (k === 'venue') {
+      // a background: here at once, and the computer picks it too, just as if it was picked there
+      setPassthrough(v === 'room');
+      if (v === 'room') return;
+      chosen = { id: v, at: performance.now() };
+      send({ type: 'venue', id: v });
+    }
     else if (k === 'guitar') prefs.guitar.on = v === 'on';
     else if (k === 'hands') prefs.hands = v;
     else if (k === 'exit') {
@@ -2313,7 +2390,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     lyricMesh.visible = sung && lyricPane.update(ch.lyrics, now - wordsLate(st));
     useDock(onPiano ? belt : pill);
     if (!onPiano) (beltPut = false), (moving = 0);
-    setVenue((ch && ch.venue) || 'warehouse');
+    setVenue(venueNow());
     venue.visible = !passthrough;
     if (waits) hw.visible = hudMesh.visible = lyricMesh.visible = piano.root.visible = false; // (only the card, in your room)
     // follow the hand along the neck, smoothly

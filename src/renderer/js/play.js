@@ -144,7 +144,7 @@ function renderHead() {
   // 3.7: Jam, full screen: just the Fluid picture reacting to your playing (J)
   const jam = h('button.btn.soft.jam-open', { type: 'button', title: 'Open the music visualizer (J)', html: `${icon('sparkle')}<span>Jam</span>` });
   jam.onclick = () => openJam();
-  jam.querySelector('span').textContent='Open visualizer';jam.classList.remove('soft');jam.classList.add('glow-primary');
+  jam.querySelector('span').textContent='Open visualizer';
   // 4.1.7: make a new tone step by step, hearing each choice as you play
   const create = h('button.btn.soft', { type: 'button', html: `${icon('plus')}<span>Create tone</span>`, title: 'Make a new tone step by step, hearing each choice as you play' });
   create.onclick = () => import('./tonewizard.js').then((w) => w.openToneWizard());

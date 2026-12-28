@@ -177,8 +177,18 @@ body:has(.ced) .modal-backdrop { z-index: 310; }
 .highway.hw-preview { inset: auto; top: var(--hwp-top); left: var(--hwp-left); width: var(--hwp-w); height: var(--hwp-h); z-index: 260; border-radius: 12px; pointer-events: none; }
 .highway.hw-preview > :not(canvas) { display: none !important; }
 /* Record riff on the Jam page (jam.js riffButton) */
-.btn.page-riff { display: inline-flex; align-items: center; gap: 7px; }
-.btn.page-riff[aria-pressed='true'] { background: #5a1f22; border-color: #ff6b6b; color: #fff; box-shadow: 0 0 16px rgba(255, 75, 85, .45); }
+/* the Jam page's one big button: a lit record lamp on brass-edged red */
+.btn.page-riff { display: inline-flex; align-items: center; gap: 11px; height: auto; min-height: 50px; padding: 7px 14px 7px 12px; border-radius: 12px; border: 1px solid #d9a441; color: #fff4dc; text-align: left;
+  background: linear-gradient(180deg, #a32329, #6d1318 60%, #560e13); box-shadow: inset 0 1px 0 rgba(255, 226, 170, .35), 0 0 0 1px rgba(0, 0, 0, .5), 0 6px 22px -4px rgba(255, 70, 70, .5); transition: box-shadow .18s, filter .18s, transform .18s; }
+.btn.page-riff:hover { filter: brightness(1.12); transform: translateY(-1px); box-shadow: inset 0 1px 0 rgba(255, 226, 170, .45), 0 0 0 1px rgba(0, 0, 0, .5), 0 8px 30px -2px rgba(255, 80, 80, .7); }
+.btn.page-riff .riff-lamp { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #ffe2aa; background: radial-gradient(circle at 38% 32%, #ffb3a8, #ff3b3b 45%, #b30f17); box-shadow: 0 0 12px rgba(255, 70, 60, .9); }
+.btn.page-riff .riff-say { display: grid; line-height: 1.15; }
+.btn.page-riff .riff-say b { font-size: 15px; font-weight: 800; letter-spacing: .01em; }
+.btn.page-riff .riff-say small { font-size: 11.5px; font-weight: 500; color: #ffd9c4; }
+.btn.page-riff kbd { margin-left: 2px; padding: 1px 6px; border-radius: 5px; border: 1px solid rgba(255, 226, 170, .4); background: rgba(0, 0, 0, .3); font: 700 11px/1.5 inherit; color: #ffe2aa; }
+.btn.page-riff[aria-pressed='true'] { background: #5a1f22; border-color: #ff6b6b; color: #fff; box-shadow: 0 0 22px rgba(255, 75, 85, .6); }
+@media (prefers-reduced-motion: no-preference) { .btn.page-riff:not([aria-pressed='true']) .riff-lamp { animation: riff-lamp 2.6s ease-in-out infinite; } }
+@keyframes riff-lamp { 50% { box-shadow: 0 0 20px 2px rgba(255, 90, 70, 1); } }
 /* The recording bar (js/recbar.js, 4.42): floats at the top while you record; colours copied from your appearance */
 .rcb { position: fixed; left: 50%; top: 112px; transform: translateX(-50%); z-index: 280; display: flex; align-items: center; gap: 12px; padding: 7px 8px 7px 14px; background: var(--deck, #1a1d20); color: var(--ink, #eceef6); border: 1px solid var(--danger, #ff6b6b); box-shadow: 0 10px 30px rgba(0, 0, 0, .5), 0 0 0 3px color-mix(in srgb, var(--danger, #ff6b6b) 18%, transparent); font-family: var(--font); animation: rcb-in .2s var(--ease, ease-out); }
 @keyframes rcb-in { from { opacity: 0; transform: translate(-50%, -10px); } }

@@ -4,7 +4,7 @@
  */
 import { gearArt } from './gearart.js';
 import { gearPhotoInfo } from './gear-photos.js';
-import { h, esc, icon, toast, modal } from './ui.js';
+import { h, esc, icon, toast, modal, showMenu } from './ui.js';
 import { rig } from './rig.js';
 import { engine } from './stage.js';
 import { TYPE_GELS, TYPE_NAMES, orderedGear, knobsOf, momentsOf, shortGearName } from './tonelib.js';
@@ -12,7 +12,7 @@ import { holdable, labLit, labLever, labLeverAt, footMode, setFootMode } from '.
 import { LOOP_KEY } from './loopswitch.js';
 import { labLights } from './labshow.js';
 import { talkbox } from './talkbox.js';
-import { renderTone, demoRiff } from './render.js';
+import { renderTone, demoClip, RIFFS, riffFor, riffChoice, setRiffChoice } from './render.js';
 import { resolveCapture } from './captures.js';
 import { knobDrag, showKnobGuide } from './knobdrag.js';
 
@@ -1004,8 +1004,9 @@ export function demoPlaying() {
   return D.playing;
 }
 
-/** Plays a short riff through a tone (on the same output as the song). id marks which button shows as playing. */
-export async function playDemo(tone, id, onEnd) {
+/** Plays a short riff through a tone (on the same output as the song). id marks which button shows as playing.
+ * riff: the one to use (A/B passes the same to both sides); else your pick, or what suits the tone. */
+export async function playDemo(tone, id, onEnd, { riff } = {}) {
   stopDemo();
   if (!tone || !tone.gear || !tone.gear.length) return;
   D.playing = id || 'demo';
@@ -1024,10 +1025,11 @@ export async function playDemo(tone, id, onEnd) {
     }
     const rate = ctx.sampleRate;
     const cap = resolveCapture(tone);
-    const key = `v2|${rate}|${tone.kind}|${JSON.stringify(tone.gear)}|${cap ? `${cap.path}|${cap.gainRef}` : ''}`;
+    const played = RIFFS.find((r) => r.id === riff) || riffFor(tone, id);
+    const key = `v3|${played.id}|${rate}|${tone.kind}|${JSON.stringify(tone.gear)}|${cap ? `${cap.path}|${cap.gainRef}` : ''}`;
     let out = D.cache.get(key);
     if (!out) {
-      const di = demoRiff(rate, tone.kind === 'bass' ? 'bass' : 'guitar', tone);
+      const di = await demoClip(rate, played);
       out = await renderTone(tone, di, rate, { input: 0.5, volume: 0.7 });
       D.cache.set(key, out);
       if (D.cache.size > 12) D.cache.delete(D.cache.keys().next().value);
@@ -1092,4 +1094,48 @@ export function demoButton(tone, id, { label = '', cls = '' } = {}) {
   document.addEventListener('sh-demo', onAny);
   paint();
   return b;
+}
+
+/**
+ * Which riff you hear: its name (press for the next one, played at once) and a list with Auto.
+ * id and subject are the same as the demo button beside it; play replays that button's sound.
+ */
+export function riffPicker(getTone, id, { subject = id, play, cls = '' } = {}) {
+  const next = h('button.riff-next', { type: 'button', title: 'Next riff' });
+  const list = h('button.riff-list', { type: 'button', title: 'All riffs', 'aria-label': 'All riffs', html: icon('chevron') });
+  const box = h(`span.riff-pick${cls ? `.${cls}` : ''}`, { role: 'group', 'aria-label': 'Demo riff' }, next, list);
+  const mine = () => riffFor(getTone(), subject);
+  const paint = () => {
+    const auto = riffChoice() === 'auto';
+    next.innerHTML = `${auto ? '<small>Auto</small>' : ''}<span>${esc(mine().name)}</span>${icon('chevronRight')}`;
+  };
+  const pick = (choice) => {
+    setRiffChoice(choice);
+    stopDemo();
+    if (play) play();
+    else playDemo(getTone(), id, null, { riff: mine().id });
+    document.dispatchEvent(new Event('sh-demo'));
+    document.dispatchEvent(new Event('sh-riff'));
+  };
+  const pool = () => RIFFS.filter((r) => r.kind === (getTone().kind === 'bass' ? 'bass' : 'guitar'));
+  next.onclick = (e) => {
+    e.stopPropagation();
+    const all = pool();
+    pick(all[(all.findIndex((r) => r.id === mine().id) + 1) % all.length].id);
+  };
+  list.onclick = (e) => {
+    e.stopPropagation();
+    const r = list.getBoundingClientRect();
+    const row = (label, choice) => ({ label, icon: riffChoice() === choice ? 'check' : null, onClick: () => pick(choice) });
+    showMenu(r.right, r.bottom + 4, [row('Auto: suits the gear', 'auto'), '-', ...pool().map((x) => row(x.name, x.id))], { align: 'right' });
+  };
+  let shown = false;
+  const onAny = () => {
+    if (box.isConnected) shown = true;
+    else if (shown) return document.removeEventListener('sh-riff', onAny);
+    paint();
+  };
+  document.addEventListener('sh-riff', onAny);
+  paint();
+  return box;
 }

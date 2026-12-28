@@ -2355,12 +2355,18 @@ body.hw-showing.hw-showing :is(.hw-card, .speed-pop, .rep-bar, .modal-backdrop) 
 .quest-dev-copy { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .quest-dev-copy .quest-d { margin-top: 3px; }
 /* the Quest app card: headset, cable, computer light up as it goes */
-.qapp-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-.qapp-row { display: flex; align-items: center; gap: 4px; }
-.qapp-pic { display: grid; place-items: center; width: 46px; height: 34px; border-radius: 10px; color: var(--ink-3); border: 1px solid transparent; transition: color .3s, border-color .3s, background .3s; }
-.qapp-pic .i { width: 26px; height: 26px; }
-.qapp-pic.lit { color: var(--tungsten); }
-.qapp-pic.now { color: var(--tungsten); border-color: var(--tungsten); animation: qapp-beat 1.2s ease-in-out infinite; }
+.qnow-head { display: flex; align-items: center; gap: 16px; }
+.qnow-face { display: grid; place-items: center; width: 72px; height: 72px; flex: none; border-radius: 50%; border: 3px solid var(--rule); color: var(--ink-3); }
+.qnow-face .i { width: 42px; height: 42px; }
+.qnow[data-tone='ok'] .qnow-face { color: var(--ok); border-color: var(--ok); }
+.qnow[data-tone='warn'] .qnow-face { color: var(--tungsten); border-color: var(--tungsten); }
+.qnow-title { color: var(--ink); font-size: 19px; font-weight: 750; }
+.qnow-vers { display: flex; flex-wrap: wrap; gap: 8px; }
+.qnow-ver { display: grid; padding: 6px 12px; border-radius: 10px; border: 1px solid var(--rule); color: var(--ink); font-size: 13px; }
+.qnow-app { flex-basis: 100%; }
+.qnow > .setting { margin: 0; padding-bottom: 0; border-bottom: 0; border-top: 1px solid var(--rule); padding-top: 10px; }
+.qnow-code { grid-template-columns: 1fr auto auto; align-items: center; }
+.qnow-code .quest-code { font-size: 22px; margin: 0; }
 .qapp-stage { display: grid; gap: 10px; justify-items: start; }
 .qapp-go { height: 40px; padding: 0 20px; font-size: 14px; }
 .qapp-bar { width: 100%; height: 8px; border-radius: 99px; background: var(--riser); overflow: hidden; }
@@ -2375,6 +2381,8 @@ body.hw-showing.hw-showing :is(.hw-card, .speed-pop, .rep-bar, .modal-backdrop) 
 .qapp-pulse { display: grid; animation: qapp-beat 1.2s ease-in-out infinite; }
 .qapp-bad { display: flex; align-items: center; gap: 8px; margin: 0; }
 .qapp-bad .i { width: 18px; height: 18px; flex: none; }
+.quest-fold { margin: 10px 0 4px; }
+.quest-fold > summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--ink-3); }
 .qapp-or { margin: 18px 0 6px; font-size: 12.5px; font-weight: 600; color: var(--ink-3); }
 @keyframes qapp-beat { 50% { transform: scale(1.1); } }
 @keyframes qapp-run { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
@@ -2403,7 +2411,7 @@ body.hw-showing.hw-showing .menu .label { color: #a99e8c; text-transform: upperc
 .hw-parts .hw-more, .hw-voices .hw-more { gap: 5px; }
 .hw-go { margin-left: 2px; }
 .highway.hw-training :is(.hw-voices, .hw-go) { display: none !important; }
-@media (max-width: 1440px) { .hw-keys-chip > span, .hw-sing-chip > span { display: none; } }
+@media (max-width: 1440px) { .hw-sing-chip > span { display: none; } }
 
 /* 4.18 piano, the dark look (like the piano videos): the stage steps back, the sheet sits on dark glass */
 .highway.hw-keys-dark .hw-canvas { visibility: hidden; }
@@ -2519,8 +2527,12 @@ button.sg-label:hover { color: var(--ink); }
 .vrc-step { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: start; }
 .vrc-n { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: var(--tungsten, #ffb547); color: #1a1206; }
 .vrc-k { font-weight: 600; margin: 4px 0 6px; }
-.vrc-addr { font: 800 26px/1.2 ui-monospace, Consolas, monospace; color: var(--tungsten-hi, #ffd28a); user-select: all; word-break: break-all; }
 .vrc-code { font: 800 44px/1 ui-monospace, Consolas, monospace; letter-spacing: .25em; color: #fff; }
+.vrc-pic { justify-self: center; color: var(--tungsten, #ffb547); }
+.vrc-pic svg { width: 84px; height: 84px; display: block; }
+.vrc-sub { color: var(--ink-2, #c9ced6); font-size: 13px; }
+.vrc-ask { display: flex; align-items: baseline; justify-content: center; gap: 12px; color: var(--ink-2, #c9ced6); }
+.vrc-ask .vrc-code { font-size: 28px; }
 .vrc-wait { display: flex; align-items: center; gap: 10px; color: var(--ink-2, #c9ced6); }
 .vrc-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--tungsten, #ffb547); animation: vrcPulse 1.2s ease-in-out infinite; }
 @keyframes vrcPulse { 50% { opacity: .25; transform: scale(.7); } }

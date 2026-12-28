@@ -485,7 +485,7 @@ async function aboutPage(el, close) {
   mark(ups[0], 'updates');
   el.append(...ups);
   el.append(row('decoder', 'Audio decoder', vg.path ? esc(vg.path) : 'Not installed yet. It installs the first time you play a song.', h('span', { class: `status-pill ${vg.path ? 'ok' : 'warn'}`, text: vg.path ? 'Installed' : 'Missing' })));
-  el.append(row('credits', 'Credits', 'Audio decoding by vgmstream. Stem separation by Demucs (Meta AI). Sheet music from PDMX (CC BY 4.0), written out by the MuseScore community. Artist and album data from MusicBrainz; album covers from the Cover Art Archive. Interface set in Archivo by Omnibus-Type.'));
+  el.append(row('credits', 'Credits', 'Audio decoding by vgmstream. Stem separation by Demucs (Meta AI). Sheet music from PDMX (CC BY 4.0), written out by the MuseScore community. Guitar in tone demos from Guitar-TECHS by Pedroza, Abreu, Corey, Roman and Taheri (CC BY 4.0, trimmed and levelled); bass from Karoryfer Samples (CC0). Artist and album data from MusicBrainz; album covers from the Cover Art Archive. Interface set in Archivo by Omnibus-Type.'));
   const logBtn = h('button.btn.small', { type: 'button', text: 'Show log' });
   logBtn.onclick = async () => {
     const lines = await api.app.log();
