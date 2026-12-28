@@ -795,13 +795,14 @@ export function hide({ force = false } = {}) {
  * the last release or two, so a fresh install isn't toured through history).
  */
 export const FEATURES = [
-  { id: '4.67-sing', at: '.nav-section[data-page="songs"]', acts: ['present'], open: 'songs', text: '<em>Singing</em> comes to you now: your key, your timing, and the singer softly beside you. Start on <em>Easy</em>. <em>Hard</em> is for people whose neighbours have already moved.' },
   { id: '4.68-riff', at: '.nav-section[data-page="play"]', acts: ['present'], open: 'play', text: '<em>Record a riff</em> grew ears. It hears which <em>string</em> you were on, and your own songs teach it how hands move. Play it at the fifth fret, it stays at the fifth fret.' },
   { id: '4.68-editor', at: '.nav-section[data-page="play"]', acts: ['conduct'], open: 'play', text: 'The riff <em>editor</em> is all new: your take, the notes and the highway on one stage. Drag, undo, <em>Tighten</em>. Nobody has to know about the third take.' },
   { id: '4.68-strings', at: '.nav-section[data-page="songs"]', acts: ['present'], open: 'songs', text: 'New <em>strings</em> on the highway. Each one sleeps until it’s needed, then lights up where your next note lands. Better manners than most singers.' },
   { id: '4.68-pedals', at: '.nav-section[data-page="gear"]', acts: ['present'], open: 'gear', text: 'Press <em>Hear it</em> on a pedal: that’s a <em>real guitar</em> now. Sixteen riffs to pick from, none of them the forbidden one.' },
   { id: '4.68-vr', at: '#btn-settings', acts: ['nod'], text: 'In the <em>headset</em>: touch the buttons for real, pick a <em>scene</em>, and pinch and hold to turn the stage to you. The drums keep up now. Drummers, take note.' },
   { id: '4.68-piano', at: '.nav-section[data-page="songs"]', acts: ['present'], open: 'songs', text: 'The <em>piano’s</em> own menu moved in with the others: right edge, <em>Piano</em>. One menu. The band is speaking again.' },
+  { id: '4.68.1-riffs', at: '.nav-section[data-page="play"]', acts: ['present'], open: 'play', text: 'Your riffs <em>save themselves</em> now. They wait in <em>My riffs</em>, right here in Jam. Lose a pick, lose a drummer, never lose a riff.' },
+  { id: '4.68.1-held', at: '.nav-section[data-page="play"]', acts: ['nod'], open: 'play', text: 'Hold a note as long as you like: it stays <em>one note</em>. Open an old riff’s editor and I’ll offer to <em>listen again</em>. My mane was over my ears.' },
 ];
 const FSEEN = 'stagehand.encoreFeatures';
 function seenSet() {

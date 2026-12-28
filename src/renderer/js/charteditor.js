@@ -21,6 +21,7 @@ import { edit, flatten, handOf, copyOf, placesFor, midisOf } from './editmodel.j
 import { SNAPS, perBeat, snapTime, stepAt, tighten, steadyBeats, findBeat } from './editgrid.js';
 import { STRING, GUT, RULER, CHORDS, WAVE, TOP, wavePeaks, drawTimeline, drawOverview, drawNeck, neckFrom, neckSpot } from './editview.js';
 import { editSound } from './editsound.js';
+import { TRANSCRIBE_VERSION } from './transcribe.js';
 import * as stage from './stage.js';
 import { loadLooks, themeById } from './hwlooks.js';
 
@@ -41,6 +42,9 @@ const recall = () => {
 
 /** Opens the edit screen for one of your parts or riffs. Resolves when it closes ({ saved }). */
 export async function openEditor({ songId, partId, onSaved } = {}) {
+  // from Jam's full screen: that steps aside first, with its keys
+  const { jamOpen, closeJam } = await import('./jam.js');
+  if (jamOpen()) closeJam();
   const part = await api.parts.get(songId, partId);
   await loadWays(() => api.ways.get());
   if (!part || !part.events) return toast({ title: 'Nothing to edit yet', message: 'This part hasn’t been charted.', kind: 'info' });
@@ -793,7 +797,7 @@ export async function openEditor({ songId, partId, onSaved } = {}) {
   /** Nothing picked: what you can do here. */
   function idlePanel() {
     const out = [];
-    const old = part.analysis && (part.analysis.version || 1) < 3;
+    const old = part.analysis && (part.analysis.version || 1) < TRANSCRIBE_VERSION;
     if (old || (!flat.length && !listening))
       out.push(h('div.ced-news', null, h('b', { text: old ? 'My ears got better' : 'Nothing charted yet' }), h('p', { text: old ? 'I hear a lot more of what you play than when this was recorded. Shall I listen again?' : 'Shall I have another listen?' }), btn('.ced-yes.ced-wide', 'ear', 'Listen again', 'You can undo it', listenAgain)));
     out.push(h('div.ced-tip', null, h('b', { text: 'Pick a note' }), h('p', { html: 'Click one to change it. Drag it to move it, up or down for another string. Double-click an empty spot to add one. Drag a box round several.' }), btn('.ced-wide', 'keyboard', 'Keys and mouse', 'Everything you can do', keysCard, '?')));

@@ -54,6 +54,9 @@ function nameFor(ctx, n) {
   return `My ${ctx.kind === 'bass' ? 'bass' : 'guitar'} part${n > 1 ? ` ${n}` : ''}`;
 }
 
+/** Ids being saved or listened to right now, so nothing is charted twice. */
+export const busy = new Set();
+
 /**
  * Stop pressed: save the recording now, then chart it.
  * di: Float32Array of the dry input; marks from the DiRecorder.
@@ -67,7 +70,8 @@ export async function keepTake({ di, rate, marks, ctx, takeId = null }) {
     kind: ctx.kind,
     hand: ctx.kind === 'bass' ? neckHabit('bass') : null, // on a guitar the strings say where you were (stiffness.js); on a bass, where you usually play
     type: ctx.kind === 'bass' ? 'bass' : 'lead',
-    created: Date.now(),
+    ...(ctx.id ? { id: ctx.id } : {}),
+    created: ctx.created || Date.now(),
     status: 'recorded',
     takeId,
     take: { sr: rate, seconds: di.length / rate, marks: thinMarks(marks, rate), delay: ctx.delay, drop: ctx.drop, physical: ctx.physical, cents: ctx.cents, backing: { songId: ctx.songId, title: ctx.title, length: ctx.songLength } },
@@ -78,6 +82,8 @@ export async function keepTake({ di, rate, marks, ctx, takeId = null }) {
   };
   const { id } = await api.parts.save(part, new Uint8Array(di.buffer, di.byteOffset, di.byteLength));
   part.id = id;
+  if (ctx.onSaved) await ctx.onSaved(part); // it's on disk: say so before anything slower
+  emit('parts');
   if (ctx.afterSave) await ctx.afterSave(part); // a riff's playable audio
   emit('parts');
   return part;
@@ -153,7 +159,7 @@ export async function hearPart(part, pcm, rate, onProgress) {
     }
     seen.set(k, true);
   }
-  part.analysis = { version: TRANSCRIBE_VERSION, gateDb: res.gateDb, noiseDb: res.noiseDb, chords: res.chords, strings: !!res.mine, ear: !!res.ear, at: Date.now() };
+  part.analysis = { version: TRANSCRIBE_VERSION, gateDb: res.gateDb, noiseDb: res.noiseDb, chords: res.chords, strings: !!res.mine, ear: !!res.ear, joined: res.joined || 0, holes: res.holes || 0, at: Date.now() };
   part.heard = events; // straight from the audio, never edited
   // looping a section: each time round is a pass of its own, kept; one becomes the chart
   part.passes = loopPasses(part.take.marks, rate, pcm.length / rate);
@@ -168,6 +174,10 @@ export async function chartPart(songId, id, { pcm = null, rate = null, onStep = 
   part.status = 'analysing';
   if (onStep) onStep(1);
   await hearPart(part, pcm, rate, onProgress);
+  // renamed or deleted while we listened
+  const now = await api.parts.get(songId, id).catch(() => null);
+  if (!now) return part;
+  part.name = now.name;
   if (onStep) onStep(2);
   if (!part.edited) part.events = passEvents(part);
   // your corrections win over a fresh analysis
@@ -185,21 +195,43 @@ export async function chartPart(songId, id, { pcm = null, rate = null, onStep = 
  */
 export function finishTake(args, { onPlay } = {}) {
   const card = takeCard({ kind: args.ctx.kind, title: args.ctx.cardTitle || `Your ${args.ctx.kind === 'bass' ? 'bass' : 'guitar'} take`, song: args.ctx.title, L: args.di, rate: args.rate, seconds: args.di.length / args.rate, riff: !!args.ctx.riff, stem: String(args.ctx.source || '').startsWith('stem') });
+  const { ctx } = args;
+  if (ctx.id) busy.add(ctx.id);
+  const release = () => {
+    if (ctx.id) busy.delete(ctx.id);
+    emit('riffs');
+  };
+  const saved = ctx.onSaved;
+  ctx.onSaved = async (part) => {
+    if (saved) await saved(part);
+    if (ctx.riff) card.saved(part);
+  };
   (async () => {
     let part;
     try {
       part = await keepTake(args);
     } catch (err) {
+      release();
       card.failed(`${err.message}.`, null);
       toast({ title: 'Couldn’t keep the recording for a part', message: err.message, kind: 'err' });
       return;
     }
     if (!part) return card.close();
     const run = async () => {
+      if (ctx.id) busy.add(ctx.id);
+      emit('riffs');
       try {
-        card.done(await chartPart(part.songId, part.id, { pcm: args.di, rate: args.rate, onStep: (n) => card.step(n), onProgress: (d) => card.listening(d) }), { onPlay });
+        const done = await chartPart(part.songId, part.id, { pcm: args.di, rate: args.rate, onStep: (n) => card.step(n), onProgress: (d) => card.listening(d) });
+        card.done(done, { onPlay });
+        // closed early: say when it's ready
+        if (ctx.riff && !card.open) toast({ title: `${done.name} is ready`, kind: 'ok', timeout: 9000, actions: [
+          { label: 'Play', onClick: () => onPlay && onPlay(done) },
+          { label: 'Edit', onClick: async () => (await import('./charteditor.js')).openEditor({ songId: done.songId, partId: done.id }) },
+        ] });
       } catch (err) {
         card.failed(err.message, run);
+      } finally {
+        release();
       }
     };
     await run();

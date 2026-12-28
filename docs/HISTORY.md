@@ -4,6 +4,20 @@ Everything that used to be in HANDOFF.md below its two newest releases, newest f
 **Search this file for what you need (e.g. "4.19" or a file name); never read it whole: it is very long.**
 The older reference parts near the bottom (Layout, Testing, Packaging from 1.x–3.x) are out of date; CLAUDE.md and the code win.
 
+# 4.67.1 — Clean-up, a quicker start, small updates (2026-12-27; not tried on Windows)
+
+**Asked:** comb through everything, clear out what isn't used, a smaller download, as fast as possible, nothing broken.
+**Changed:**
+- **Start** (`serve` in `main.js`): the app's own code and styles are read straight off the disk, not through the file loader: about 250 files, 850 → 560 ms to a ready window (Electron 44 on Linux, middle of 5). An update is always picked up (tested with a changed file of the same length).
+- **Setup** (`make-payload.py`): `.gz`, `.npz` and `.bin` files are kept apart like the pictures, fetched once and kept: the packed part goes from 16.2 to about 4 MB. A first install fetches about as much as before.
+- **Listening engines** (`ortwasm.js` new): squeezed on disk (33 → 8 MB), opened in the worker (about 0.1 s, once).
+- **Gone:** about 40 unused functions and variables, 64 style rules and 12 style values nothing used, `gear-live.json`, 5 old screen checks that waited for a button gone since 4.57.2 (and their pretend splitter).
+- `detect`, `chords` and `jam311` tests are now in `npm test` (they use no chance: three runs of `detect` came out letter for letter the same).
+- **Old faults found on the way:** pages without a sticker asked for a file called “null” (`morph` in `ui.js`); without 3D, leaving the Ocarina page threw before the microphone was let go.
+**Checked:** every page, the 8 Settings pages, Jam, a song on the highway, the flat highway, the gear room and 20 later-loaded parts in Chromium: no errors. The real app started in Electron on Linux, old and new side by side: no new errors. All 8,139 style rules compared before and after: only dead ones went. Both listening engines opened in Electron; `chord-transcribe`, `detect`, `chords`, `jam311`, `companion-frames`, `companion-drums`, `companion-room`, `lyrics`, `tab` and others pass. Not checked: the real Setup on Windows (GitHub does that on the pull request), the singer's engine on a real graphics card.
+**Not done:** splitting up `highway.js` and `vr.js` (each mostly one huge function): bit by bit, when next working on them. It makes nothing faster.
+**Ask the user:** does Stagehand open quicker; does the update download look small (the first one also fetches the squeezed engines, 8 MB).
+
 # 4.67.0 — Singing for everybody (2026-12-27; not tried with a real voice or a real headset)
 
 **Asked:** a much more accurate singer's chart, “something they can actually pull off”; show what it's doing from the first moment, for singing and the piano; “it's so far off, it just makes me not want to play it at all”. Then: “force the player to be accurate, but more forgiving on different levels”; clear out the old singing versions and Pop2Piano; the piano's real progress; menus with text on top of text; all of it in the headset too.

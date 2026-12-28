@@ -335,20 +335,16 @@ vec4 hdTube(HDTube t) {
   vec3 env = mix(vec3(0.03, 0.06, 0.1), vec3(0.55, 0.68, 0.85), smoothstep(-0.25, 0.45, r.y));
   float fr = hdFresnel(n, v, 3.0);
   if (t.kind < 0.5) {
-    // a string: steel in its colour, frost on its top side, a sharp cold shine
-    float wind = 1.0;
-    if (t.wound > 0.5) {
-      float w = t.along * 200.0;
-      float aw = fwidth(w);
-      wind = 0.75 + 0.25 * mix(0.5 + 0.5 * sin(w * 6.2832), 0.5, clamp(aw * 1.5 - 0.3, 0.0, 1.0));
-    }
+    // a string: metal in ice light while it sleeps, then steel in its colour, frost on top, a sharp cold shine
+    float wind = hdTurns(t);
     float fz = smoothstep(0.1, 0.8, n.y) * smoothstep(0.35, 0.75, hdNoise(vec2(t.along * 3.0, t.str * 7.0)));
     vec3 core = t.col * (0.55 + 0.55 * dif) * wind + t.col * pow(facing, 1.5) * (0.65 + 1.2 * t.glow);
     vec3 c = core + env * fr * 0.5;
     c = mix(c, vec3(0.85, 0.93, 1.0), fz * 0.28);
     c += vec3(0.9, 0.96, 1.0) * (spec * 1.3 + spec2 * 0.12) * wind;
     c += mix(t.col, vec3(1.0), 0.5) * t.glow * 0.6;
-    return vec4(c, 1.0);
+    vec3 metal = mix(hdSteel(t, vec3(0.6, 0.8, 1.0)), vec3(0.85, 0.93, 1.0), fz * 0.22);
+    return vec4(mix(metal, c, t.up), 1.0);
   }
   if (t.kind < 1.5) {
     // a fret wire: polished cold silver

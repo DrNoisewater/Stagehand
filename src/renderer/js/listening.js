@@ -4,6 +4,8 @@
  * it has got is said as it goes. If the guitar ear can't run, the two older listeners
  * still do the job.
  */
+import { mendGaps } from './sustain.js';
+
 const SIDE = 1; // seconds of company each stretch gets either side
 const LEAST = 6; // seconds: no stretch shorter than this
 let crew = [];
@@ -56,6 +58,9 @@ export async function listen(pcm, sr, opts, onProgress = () => {}) {
   onProgress = onProgress || (() => {});
   clearTimeout(idle);
   const take = ++takes;
+  // short holes the guitar cable left are taken out first; the times are put back at the end
+  const { x, seams, back } = mendGaps(pcm, sr);
+  pcm = x;
   // one core for the page, one for the sound; the rest can listen
   const hands = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 2));
   const parts = stretches(pcm.length / sr, hands);
@@ -78,9 +83,11 @@ export async function listen(pcm, sr, opts, onProgress = () => {}) {
       (err) => (console.warn('the guitar ear couldn’t run, the older listeners did', err), null)
     );
     await basis;
-    const res = await first.ask({ job: 'finish', take, ear, opts });
+    const res = await first.ask({ job: 'finish', take, ear, opts, seams });
     onProgress(1);
-    return res;
+    const r4 = (v) => Math.round(v * 10000) / 10000;
+    if (seams.length) res.events = res.events.map((e) => ({ ...e, t: r4(back(e.t)), dur: r4(back(e.t + e.dur) - back(e.t)) }));
+    return { ...res, holes: seams.length };
   } finally {
     idle = setTimeout(() => {
       for (const w of crew) if (w) w.end();

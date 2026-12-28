@@ -182,6 +182,11 @@ contextBridge.exposeInMainWorld('stagehand', {
     remove: (songId, id) => call('parts:remove', songId, id),
     saveAudio: (songId, id, variant, bytes) => call('parts:saveAudio', songId, id, variant, bytes),
     rename: (songId, id, name) => call('parts:rename', songId, id, name),
+    draftAppend: (id, bytes, meta) => call('parts:draftAppend', id, bytes, meta),
+    drafts: () => call('parts:drafts'),
+    draftRead: (id) => call('parts:draftRead', id),
+    draftDrop: (id) => call('parts:draftDrop', id),
+    show: (songId, id) => call('parts:show', songId, id),
   },
   pieces: {
     list: () => call('pieces:list'),

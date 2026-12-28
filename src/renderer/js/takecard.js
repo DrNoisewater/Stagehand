@@ -63,6 +63,8 @@ export function takeCard({ kind = 'guitar', title = 'Your take', song = '', L, R
   const waveBox = h('div.tkc-wavebox', null, scroller, tape || '');
   const status = h('div.tkc-status', { role: 'status' }, h('span.tkc-dot'), h('span', { text: 'Listening for notes…' }));
   const chips = h('div.tkc-chips');
+  const savedAs = h('button.rf-saved', { type: 'button', hidden: true, title: 'Show it in the list' });
+  let open = true;
   // three steps that light up as Stagehand works: kept, notes and chords, strings and frets
   const STEPS = [stem ? 'Stem ready' : 'Recording kept', 'Notes and chords', 'Strings and frets'];
   const stepEls = STEPS.map((t) => h('div.tkc-step', null, h('span.tkc-stepdot'), h('span', { text: t })));
@@ -82,6 +84,7 @@ export function takeCard({ kind = 'guitar', title = 'Your take', song = '', L, R
       h('b.tkc-title', { text: title }),
       h('span.tkc-sub', { text: [song, fmt(dur)].filter(Boolean).join(' · ') })
     ),
+    savedAs,
     steps,
     waveBox,
     stats,
@@ -96,7 +99,7 @@ export function takeCard({ kind = 'guitar', title = 'Your take', song = '', L, R
   const closeBtn = h('button.btn.ghost', { type: 'button', text: 'Close' });
   const editBtn = h('button.btn.soft', { type: 'button', html: `${icon('edit')}<span>Edit chart</span>`, title: 'Check and fix the notes', hidden: true });
   const play = h('button.btn.primary', { type: 'button', html: `${icon('play')}<span>${riff ? 'Play my riff' : 'Play my part'}</span>`, disabled: true });
-  const m = modal({ title: riff ? 'Riff saved' : stem ? 'Part charted' : 'Take saved', body, footer: [listen, editBtn, closeBtn, play], wide: true, onClose: () => stopListen() });
+  const m = modal({ title: riff ? 'Riff saved' : stem ? 'Part charted' : 'Take saved', body, footer: [listen, editBtn, closeBtn, play], wide: true, onClose: () => ((open = false), stopListen()) });
   closeBtn.onclick = () => m.close();
 
   // ---- drawing: as wide as the card, or wider (it scrolls) for a long take
@@ -221,6 +224,20 @@ export function takeCard({ kind = 'guitar', title = 'Your take', song = '', L, R
   }
 
   return {
+    /** Still on screen? */
+    get open() {
+      return open;
+    },
+    /** The riff is on disk: its name and where to find it. */
+    saved(part) {
+      savedAs.innerHTML = `${icon('check')}<span></span>`;
+      savedAs.lastChild.textContent = `Saved as ${part.name} in My riffs`;
+      savedAs.hidden = false;
+      savedAs.onclick = async () => {
+        m.close();
+        (await import('./riffs.js')).showRiff(part.id);
+      };
+    },
     /** Which step Stagehand is on (0 keeping the recording, 1 notes and chords, 2 strings and frets). */
     step(n) {
       setStep(n);

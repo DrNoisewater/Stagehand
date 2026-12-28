@@ -31,6 +31,27 @@ const { Parts } = require('../src/main/services/parts');
   await assert.rejects(parts.get('song/1', '../../etc'), /Unknown part/);
   await parts.remove('song/1', id);
   assert.deepEqual(await parts.list('song/1'), []);
+  // a riff being recorded: added to as it goes, never listed, recovered whole
+  const rid = '0123abcd-riff';
+  const bytes = new Uint8Array(pcm.buffer);
+  await parts.draftAppend(rid, bytes, { rate: 48000, marks: [] });
+  await parts.draftAppend(rid, bytes, { rate: 48000, marks: [[96000, 4, 1, true]] });
+  assert.deepEqual(await parts.list('__riffs__'), [], 'a draft is not a riff');
+  assert.deepEqual(await parts.drafts(), [{ id: rid }]);
+  const d = await parts.draftRead(rid);
+  assert.equal(d.meta.marks.length, 1);
+  assert.equal(d.pcm.byteLength, bytes.byteLength * 2);
+  assert.equal(new Float32Array(d.pcm.buffer)[48000 + 1234], pcm[1234]);
+  await parts.save({ id: rid, songId: '__riffs__', kind: 'guitar', name: 'Riff 1', created: 1, status: 'recorded', take: { sr: 48000 } }, d.pcm);
+  assert.equal((await parts.list('__riffs__'))[0].playable, false);
+  assert.deepEqual(await parts.drafts(), [], 'already saved: the draft goes');
+  await parts.draftAppend('short-one', bytes.subarray(0, 4000), { rate: 48000 });
+  assert.deepEqual(await parts.drafts(), [], 'under a second is dropped');
+  await assert.rejects(parts.draftRead('short-one'));
+  await assert.rejects(parts.draftAppend('../../etc', bytes, { rate: 48000 }), /Unknown part/);
+  const { nextRiffName } = await import('../src/renderer/js/riffname.js');
+  assert.equal(nextRiffName([]), 'Riff 1');
+  assert.equal(nextRiffName(['Riff 1', 'Riff 7', 'Chorus idea']), 'Riff 8');
   fs.rmSync(dir, { recursive: true, force: true });
   console.log('parts: all passed');
 })().catch((e) => {

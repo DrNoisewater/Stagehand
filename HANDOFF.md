@@ -54,6 +54,19 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 
 ## Latest releases
 
+### 4.68.1 — Riffs that keep themselves, held notes in one piece, metal strings (2026-12-28; not tried on Windows)
+
+**Asked:** a riff opened on drums, “it's known that I'm doing guitar”; save riffs by themselves and show where they're kept (“I already lost 2 riff recordings”); the editor never came up, “just the window with the highway in the top right corner”; the Sweet Child solo came out right but every held note as several; the new strings “still just looked thicker and one solid color”.
+**Changed:**
+- **Riffs save themselves** (`riffs.js`, `services/parts.js`, `riffname.js`): written to disk every 3 s while recording, named (Riff 7), finished at the next start if Stagehand closed first. The card says “Saved as Riff 7 in My riffs”; My riffs is on the Jam page too, with Show the file.
+- **Always on your instrument** (`isRiff` in `pick.js`, `highway.js`): a riff never opens on drums or piano; the overall pick isn't touched.
+- **The editor over Jam** (`editor.css`): `#app` is hidden while Jam or the highway is up and the editor lives in it, so only its highway box showed. The checks had only opened it from Songs.
+- **Held notes** (`sustain.js`, `rang` in `guitarear.js`, `frameAt`/`timeAt` in `basicpitch.js`): times drifted, so about 20 s into a take every length collapsed to 0.05 s; bends and vibrato counted as new notes; tiny silences (the engine writes zeros when the cable runs dry, `drs_pull`) cut notes up. Silences are now taken out before listening, and a note that goes on without a new attack is one note. The takes record `holes` and `joined` in their analysis. `TRANSCRIBE_VERSION` 4: old takes are offered another listen in the editor.
+- **Strings** (`STEEL_GLSL` in `strings3d.js`, shared by all styles through `hdSteel`): highlight, dark underside, winding you can see; its turns get coarser in a small or low-quality picture. Before, they faded to one flat colour there.
+**Checked:** real electric guitar (Guitar-TECHS, 12 pieces, 1948 marked notes): right 1349 → 1345, extra ones fewer; 14 held notes with bends and vibrato → 14 (was 15–16); with 26 made-up silences 13 → 13 (was 20). `sustain` (new), `guitarear`, `transcribe`, `parts`, `strings`; pictures of the strings in all 7 styles, and at low, medium and high; `riff-audit.js`, now with drums picked first and the editor opened over Jam.
+**Not done / open:** whether the user's cable really drops out is a guess (look at `holes` in a take). A crash can lose the last 3 s. A riff finished at the next start uses the tone that's on then for Learn it.
+**Ask the user:** did the two lost riffs turn up in My riffs; does the solo hold together after Listen again; do the strings look like metal in their style.
+
 ### 4.68.0 — Riffs heard and placed right, a new editor, a faster headset (2026-12-27; not tried on Windows or a real headset)
 
 **Asked:** real guitar in the gear page's examples, and more of them; Encore quiet about split songs; Record a riff much closer to what was played, its editor modern, its button easier to find; “I played five sevens down the neck … had me going back towards the twos, ones and zeros”; “Stagehand has already seen so many songs, so it should know how a song is played”. The Quest: no more website, an easy way to change the background, the app's version seen from the PC, drums fast, the PC's lyric look, pinch and hold to face forward, a full pass. The piano's menu in the main quick menu.
@@ -68,17 +81,3 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 **Checked:** `strings` (new), `fretboard` (new), `guitarear`, `editmodel`, `companion-feel` (new) and the other `companion-*`, `lyrics`, `css-names`; the riff screens and the editor in Chromium with real recorded guitar; the headset's code in a pretend Quest 3. Not checked: counting a real library (only a test song here), a real headset, Windows.
 **Not done:** the headset draws its own strings, still the old ones (offered). The drums' own chip in the quick menu could go the same way as the piano's (offered). Headset notes are drawn for “now”, 15–30 ms before they're seen: left, the user may have set Note timing around it.
 **Ask the user:** the 5–7 run again; do the gear riffs sound right; drums with words on in the headset; does the pinch ever go off by itself; do the strings wake at the right moment, or too early.
-
-### 4.67.1 — Clean-up, a quicker start, small updates (2026-12-27; not tried on Windows)
-
-**Asked:** comb through everything, clear out what isn't used, a smaller download, as fast as possible, nothing broken.
-**Changed:**
-- **Start** (`serve` in `main.js`): the app's own code and styles are read straight off the disk, not through the file loader: about 250 files, 850 → 560 ms to a ready window (Electron 44 on Linux, middle of 5). An update is always picked up (tested with a changed file of the same length).
-- **Setup** (`make-payload.py`): `.gz`, `.npz` and `.bin` files are kept apart like the pictures, fetched once and kept: the packed part goes from 16.2 to about 4 MB. A first install fetches about as much as before.
-- **Listening engines** (`ortwasm.js` new): squeezed on disk (33 → 8 MB), opened in the worker (about 0.1 s, once).
-- **Gone:** about 40 unused functions and variables, 64 style rules and 12 style values nothing used, `gear-live.json`, 5 old screen checks that waited for a button gone since 4.57.2 (and their pretend splitter).
-- `detect`, `chords` and `jam311` tests are now in `npm test` (they use no chance: three runs of `detect` came out letter for letter the same).
-- **Old faults found on the way:** pages without a sticker asked for a file called “null” (`morph` in `ui.js`); without 3D, leaving the Ocarina page threw before the microphone was let go.
-**Checked:** every page, the 8 Settings pages, Jam, a song on the highway, the flat highway, the gear room and 20 later-loaded parts in Chromium: no errors. The real app started in Electron on Linux, old and new side by side: no new errors. All 8,139 style rules compared before and after: only dead ones went. Both listening engines opened in Electron; `chord-transcribe`, `detect`, `chords`, `jam311`, `companion-frames`, `companion-drums`, `companion-room`, `lyrics`, `tab` and others pass. Not checked: the real Setup on Windows (GitHub does that on the pull request), the singer's engine on a real graphics card.
-**Not done:** splitting up `highway.js` and `vr.js` (each mostly one huge function): bit by bit, when next working on them. It makes nothing faster.
-**Ask the user:** does Stagehand open quicker; does the update download look small (the first one also fetches the squeezed engines, 8 MB).

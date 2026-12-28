@@ -66,12 +66,15 @@ export function setPick(p) {
   window.dispatchEvent(new Event('play-pick'));
 }
 
+/** Your own riff from Jam: it's played on what you recorded it with, whatever you play songs on. */
+export const isRiff = (s) => !!s && (!!s.riff || /^riff:/.test(s.id || ''));
+
 /** Can this song be played on it? */
 export function canPlay(s, i) {
   const m = songModes(s);
   if (m.noAudio) return false;
   if (i === 'piano') return m.lead || m.rhythm || m.bass || m.words; // a piano part is written from the song
-  if (i === 'drums') return !s.piece; // any song with audio (sheet music has none)
+  if (i === 'drums') return !s.piece && !isRiff(s); // any song with audio (sheet music has none; a riff is yours)
   if (i === 'voice') return m.words;
   return !!m[i];
 }
@@ -101,6 +104,7 @@ export function modeOf(s, p = pick) {
 export const pickOf = (m) => ({ i: m.mode === 'piano' || m.mode === 'drums' ? m.mode : m.mode === 'karaoke' ? 'voice' : m.part || 'lead', v: m.vocals ?? (m.mode === 'sing' || pick.v) });
 /** Is this song opened (or showing) with the guitar aside? */
 export function guitarAsideFor(id) {
+  if (isRiff({ id })) return false;
   if (state.karaokeNext === id) return true;
   const i = state.modeNext && state.modeNext.id === id ? pickOf(state.modeNext).i : want().i;
   return i === 'piano' || i === 'drums' || i === 'voice';

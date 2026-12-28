@@ -8,6 +8,9 @@
  *
  * Parts/<song>/<id>.json   the part
  * Parts/<song>/<id>.wav    the dry recording (32-bit float, mono)
+ *
+ * While a riff records it's also kept as a draft, so a closed app loses nothing:
+ * <id>.draft (what's needed to make the part) and <id>.draft.pcm (raw floats so far).
  */
 const fs = require('fs');
 const fsp = fs.promises;
@@ -67,7 +70,7 @@ class Parts {
 
   _file(songId, id, ext) {
     if (!/^[a-z0-9-]{6,40}$/.test(String(id))) throw new Error('Unknown part');
-    if (!/^(json|wav|play\.wav|learn\.wav)$/.test(ext)) throw new Error('Unknown file');
+    if (!/^(json|wav|play\.wav|learn\.wav|draft|draft\.pcm)$/.test(ext)) throw new Error('Unknown file');
     return path.join(this._songDir(songId), `${id}.${ext}`);
   }
 
@@ -95,6 +98,60 @@ class Parts {
     return { id: p.id, saved: p.saved };
   }
 
+  /** Adds the newest stretch of a riff being recorded. meta: rate, marks and the rest. */
+  async draftAppend(id, bytes, meta) {
+    const pcm = this._file(RIFFS, id, 'draft.pcm');
+    const file = this._file(RIFFS, id, 'draft');
+    if (!meta || !(meta.rate > 0)) throw new Error('Unknown recording');
+    await fsp.mkdir(this._songDir(RIFFS), { recursive: true });
+    await fsp.appendFile(pcm, Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+    await fsp.writeFile(file + '.tmp', JSON.stringify(meta));
+    await fsp.rename(file + '.tmp', file);
+  }
+
+  /** Drafts left behind: [{ id }]. Ones under a second, or already saved as riffs, are dropped. */
+  async drafts() {
+    let names = [];
+    try {
+      names = await fsp.readdir(this._songDir(RIFFS));
+    } catch (_) {
+      return [];
+    }
+    const out = [];
+    for (const n of names.filter((x) => x.endsWith('.draft'))) {
+      const id = n.slice(0, -'.draft'.length);
+      try {
+        if (names.includes(`${id}.json`)) {
+          await this.draftDrop(id);
+          continue;
+        }
+        const meta = JSON.parse(await fsp.readFile(this._file(RIFFS, id, 'draft'), 'utf8'));
+        const { size } = await fsp.stat(this._file(RIFFS, id, 'draft.pcm'));
+        if (size / 4 < meta.rate) await this.draftDrop(id);
+        else out.push({ id });
+      } catch (e) {
+        this.log(`Parts: ${n} unreadable: ${e.message}`);
+      }
+    }
+    return out;
+  }
+
+  /** A draft's { meta, pcm (bytes of 32-bit floats) }. */
+  async draftRead(id) {
+    const meta = JSON.parse(await fsp.readFile(this._file(RIFFS, id, 'draft'), 'utf8'));
+    const raw = await fsp.readFile(this._file(RIFFS, id, 'draft.pcm'));
+    return { meta, pcm: new Uint8Array(raw.subarray(0, raw.length - (raw.length % 4))) };
+  }
+
+  async draftDrop(id) {
+    for (const ext of ['draft', 'draft.pcm']) await fsp.rm(this._file(RIFFS, id, ext), { force: true });
+  }
+
+  /** Where the dry recording is, to show it in its folder. */
+  recordingPath(songId, id) {
+    return this._file(songId, id, 'wav');
+  }
+
   async get(songId, id) {
     return JSON.parse(await fsp.readFile(this._file(songId, id, 'json'), 'utf8'));
   }
@@ -116,7 +173,7 @@ class Parts {
     for (const n of names.filter((x) => x.endsWith('.json'))) {
       try {
         const p = JSON.parse(await fsp.readFile(path.join(this._songDir(songId), n), 'utf8'));
-        out.push({ id: p.id, name: p.name, type: p.type, kind: p.kind, created: p.created, saved: p.saved, status: p.status, notes: p.tab ? p.tab.notes.length : 0, chords: p.tab ? p.tab.chordEvents.length : 0, unsure: p.tab ? p.tab.notes.filter((x) => x.unsure).length + p.tab.chordEvents.filter((x) => x.unsure).length : 0, takeId: p.takeId || null, seconds: p.take ? p.take.seconds : 0, backing: p.riff || null, length: p.tab ? p.tab.length : 0, chordNames: p.tab ? [...new Set(p.tab.chordEvents.map((c) => (p.tab.chords[c.chord] || {}).name).filter(Boolean))].slice(0, 6) : [] });
+        out.push({ ...(songId === RIFFS ? { playable: names.includes(`${p.id}.play.wav`) } : {}), id: p.id, name: p.name, type: p.type, kind: p.kind, created: p.created, saved: p.saved, status: p.status, notes: p.tab ? p.tab.notes.length : 0, chords: p.tab ? p.tab.chordEvents.length : 0, unsure: p.tab ? p.tab.notes.filter((x) => x.unsure).length + p.tab.chordEvents.filter((x) => x.unsure).length : 0, takeId: p.takeId || null, seconds: p.take ? p.take.seconds : 0, backing: p.riff || null, length: p.tab ? p.tab.length : 0, chordNames: p.tab ? [...new Set(p.tab.chordEvents.map((c) => (p.tab.chords[c.chord] || {}).name).filter(Boolean))].slice(0, 6) : [] });
       } catch (e) {
         this.log(`Parts: ${n} unreadable: ${e.message}`);
       }

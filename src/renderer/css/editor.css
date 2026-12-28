@@ -1,6 +1,6 @@
 /* The edit screen (js/charteditor.js): lives inside #app, so every appearance colours it (--house, --deck, --rule,
    --ink…). Above Jam and the highway (200), under menus and toasts (300). --ced-acc is the main button's colour. */
-.ced { position: fixed; inset: 0; z-index: 250; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--house); color: var(--ink); outline: none; --ced-acc: var(--tungsten); --ced-line: color-mix(in srgb, var(--ink) 11%, transparent); --ced-lift: color-mix(in srgb, var(--ink) 7%, transparent); }
+.ced { position: fixed; inset: 0; z-index: 250; visibility: visible; /* the highway and Jam hide the app under them; never this */ display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--house); color: var(--ink); outline: none; --ced-acc: var(--tungsten); --ced-line: color-mix(in srgb, var(--ink) 11%, transparent); --ced-lift: color-mix(in srgb, var(--ink) 7%, transparent); }
 body:has(.ced) .modal-backdrop { z-index: 310; }
 .ced .i { width: 17px; height: 17px; flex: none; }
 .ced-sep { width: 1px; height: 22px; margin: 0 4px; background: var(--ced-line); flex: none; }

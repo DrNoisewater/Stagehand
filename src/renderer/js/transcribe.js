@@ -8,7 +8,7 @@
  */
 import { detectPitch } from './pitch.js';
 
-export const TRANSCRIBE_VERSION = 3; // 2: chords (Basic Pitch with the detector's timing); 3: the guitar ear (guitarear.js)
+export const TRANSCRIBE_VERSION = 4; // 2: chords (Basic Pitch with the detector's timing); 3: the guitar ear (guitarear.js); 4: held notes stay whole (sustain.js)
 
 const dbOf = (v) => 20 * Math.log10(Math.max(v, 1e-9));
 

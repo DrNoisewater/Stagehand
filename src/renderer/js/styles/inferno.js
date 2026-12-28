@@ -243,18 +243,13 @@ vec4 hdTube(HDTube t) {
   vec3 r = reflect(-v, n);
   vec3 env = mix(vec3(1.0, 0.33, 0.05), vec3(0.05, 0.025, 0.02), smoothstep(-0.3, 0.3, r.y));
   if (t.kind < 0.5) {
-    // a string: hot wire in its colour, brightest down its core; wound strings show their winding
-    float wind = 1.0;
-    if (t.wound > 0.5) {
-      float w = t.along * 200.0;
-      float aw = fwidth(w);
-      wind = 0.72 + 0.28 * mix(0.5 + 0.5 * sin(w * 6.2832), 0.5, clamp(aw * 1.5 - 0.3, 0.0, 1.0));
-    }
+    // a string: metal in firelight while it sleeps, then hot wire in its colour, brightest down its core
+    float wind = hdTurns(t);
     float flow = 1.0 + 0.12 * sin(t.along * 1.7 - uTime * 2.5) * uMotion;
     vec3 hot = mix(t.col, vec3(1.0, 0.95, 0.82), 0.12 + 0.35 * t.glow);
     vec3 c = t.col * (0.35 + 0.5 * dif) * wind + hot * pow(facing, 1.2) * (1.1 + 1.1 * t.glow + 0.35 * uHeat) * flow * wind;
     c += vec3(1.0, 0.88, 0.75) * spec * 0.7 * wind;
-    return vec4(c, 1.0);
+    return vec4(mix(hdSteel(t, vec3(1.0, 0.55, 0.22)), c, t.up), 1.0);
   }
   if (t.kind < 1.5) {
     // a fret wire: dark steel catching the lava's light; warms on a streak

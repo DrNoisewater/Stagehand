@@ -306,13 +306,13 @@ vec4 hdTube(HDTube t) {
   float spec = pow(max(dot(n, normalize(L + v)), 0.0), 60.0);
   float fr = hdFresnel(n, v, 3.0);
   if (t.kind < 0.5) {
-    // a string: a neon tube, a hot core inside a glass sleeve in its colour
+    // a string: metal in neon light while it sleeps, then a neon tube, a hot core in a glass sleeve
     float flow = 1.0 + 0.07 * sin(t.along * 0.9 - uTime * 2.0) * uMotion;
     float g = 1.0 + 0.9 * t.glow + 0.25 * uHeat;
     vec3 c = t.col * (0.28 + 1.05 * pow(facing, 1.4)) * g * flow;
     c += mix(t.col, vec3(1.0), 0.62) * pow(facing, 5.0) * (0.65 + 1.2 * t.glow);
     c += vec3(0.6, 0.85, 1.0) * fr * 0.14 + vec3(1.0) * spec * 0.45;
-    return vec4(c, 1.0);
+    return vec4(mix(hdSteel(t, vec3(0.45, 0.82, 1.0)), c * hdTurns(t), t.up), 1.0);
   }
   if (t.kind < 1.5) {
     // a fret: a clear glass bar, its edges lit cyan

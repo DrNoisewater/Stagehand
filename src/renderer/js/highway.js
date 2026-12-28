@@ -65,7 +65,7 @@ import { createSing, singerTrack, readerPace } from './singlane.js';
 import { createKeys } from './keys.js';
 import { createDrums, drumSound } from './drumplay.js';
 import { ZF as DRUM_ZF } from './drumroad.js';
-import { want, setPick, playingAs, pickOf, instrumentOf, canPlay, INSTRUMENTS } from './pick.js';
+import { want, setPick, playingAs, pickOf, instrumentOf, canPlay, isRiff, INSTRUMENTS } from './pick.js';
 import { marksBody } from './showing.js';
 import { loadPianoParts } from './piano-solo.js';
 
@@ -1694,7 +1694,7 @@ export function createHighway(stage) {
     api.app.fullscreen(true).catch(() => {});
     H.cam.ready = false;
     // what it opens as is known before its notes are read, so nothing starts and stops again
-    playingAs(state.karaokeNext === song.id ? { i: 'voice' } : state.modeNext && state.modeNext.id === song.id ? pickOf(state.modeNext) : null);
+    playingAs(isRiff(song) ? { i: typeOf(H.song && H.song.id === song.id && H.tab) } : state.karaokeNext === song.id ? { i: 'voice' } : state.modeNext && state.modeNext.id === song.id ? pickOf(state.modeNext) : null);
     if (!H.song || H.song.id !== song.id || !H.tab) await loadSong(song);
     else applyPlayAlong();
     resize();
@@ -1775,6 +1775,8 @@ export function createHighway(stage) {
     });
     // 4.5: a venue that's locked now (a progression reset) falls back to the warehouse
     if (venueLock(H.decorVenue)) H.decorVenue = 'warehouse';
+    if (isRiff(song)) playingAs({ i: 'lead' }); // never on the drums or the piano, whatever you last picked
+    else if (isRiff(H.song) && H.open) playingAs(null);
     H.song = song;
     root.classList.toggle('hw-piece', !!song.piece); // 4.61: sheet music: only the piano shows (no guitar parts, no singing)
     H.tab = null;
@@ -1791,6 +1793,7 @@ export function createHighway(stage) {
       const tab = await api.tab.load(song.id, want);
       if (token !== H.loadToken) return;
       H.tab = tab;
+      if (isRiff(song)) playingAs({ i: typeOf(tab) });
       if (!song.piece) {
         prefs.part = H.tab.type === 'combo' ? 'lead' : H.tab.type;
         save();
@@ -3036,7 +3039,7 @@ export function createHighway(stage) {
         }
         HX.tube(0, xb, y, 0, xe, y, 0, th, STRING[s], sg[s], s, wound, xb - xn);
       }
-      // its shadow on the floor and a faint light around it, fading out with it
+      // its shadow on the floor and a faint light behind it (never over the metal), fading out with it
       const { x: p0, y: p1, z: far } = life.play;
       const z0 = 0.05 + s * 0.012;
       for (let k = 0; k < 7; k++) {
@@ -3045,7 +3048,7 @@ export function createHighway(stage) {
         const ka = show(xa);
         const kb = show(xb);
         R3.L.floor.q(xa, 0.004, z0 - th * 1.1, xb, 0.004, z0 - th * 1.1, xb, 0.004, z0 + th * 1.1, xa, 0.004, z0 + th * 1.1, col('#000000', 0.22 * ka), col('#000000', 0.22 * kb), col('#000000', 0.22 * kb), col('#000000', 0.22 * ka));
-        stringLight(xa, xb, y, th * 3.4, STRING[s], 0.07 * ka, 0.07 * kb);
+        stringLight(xa, xb, y, th * 3.4, STRING[s], 0.045 * ka, 0.045 * kb);
       }
       // awake: light along it, brightest where the note lands
       const w = life.wake[s];

@@ -9,6 +9,7 @@ import { transcribe } from '../js/transcribe.js';
 import { runModel, decode, resample } from '../js/basicpitch.js';
 import { mergeChords } from '../js/chordmerge.js';
 import { earNotes, mergeEar } from '../js/guitarear.js';
+import { joinHeld } from '../js/sustain.js';
 import { feelStrings } from '../js/stiffness.js';
 import { useLibrary } from '../js/ways.js';
 import { placed } from '../js/tabfit.js';
@@ -61,13 +62,15 @@ const jobs = {
   async ear({ x, sr, bass }, say) {
     return earNotes(await model('guitar-ear/guitar-ear.bin'), await ortEngine(), x, sr, { bass, onPart: say });
   },
-  async finish({ take, ear, opts }) {
+  async finish({ take, ear, opts, seams }) {
     const { x, sr, mono, out, chords } = kept.get(take);
     kept.delete(take);
     const range = { lowest: opts.lowest, highest: opts.highest };
     const res = ear && mergeEar(mono, out && out.note, ear, range);
+    const whole = (r) => ({ ...r, ...joinHeld(x, sr, r.events, seams) }); // a held note is one note (sustain.js)
     // no ear, or it made nothing of a sound that plainly has notes (nothing like a guitar): the older way
-    if (!res || (!res.events.some((e) => e.keep) && mono.events.some((e) => e.keep && e.midi !== null))) return { ...(out ? mergeChords(x, sr, mono, decode(out), range) : mono), chords };
+    if (!res || (!res.events.some((e) => e.keep) && mono.events.some((e) => e.keep && e.midi !== null))) return { ...whole(out ? mergeChords(x, sr, mono, decode(out), range) : mono), chords };
+    Object.assign(res, whole(res));
     if (opts.lib) useLibrary(opts.lib);
     // how stiff your own strings are, and which one each note was on (a bass isn't measured yet)
     const mine = opts.open && opts.instrument !== 'bass' ? feelStrings(x, sr, res.events, opts.open, (list) => placed(list, { kind: 'guitar', tuning: opts.tuning, hand: opts.hand ?? null }), { known: opts.known }) : null;
