@@ -48,6 +48,10 @@ The app is put on once; after that the computer hands it the newer VR code (`_se
 - **Try it again** sends the same files under a new name, as `boot.js` never takes a name that failed.
 - Check it with an old app: `test/e2e/quest-update.js`.
 
+**When you change what's packed in the app** (`quest/www`, `quest/host.json`, `quest/build.sh`, or the fonts, sounds and
+pictures it carries), raise `SHELL` in `services/vrcode.js`; raise `NEEDS_SHELL` too if the old app can't do without it.
+Only then does Settings ask for the app to be installed again.
+
 ## Building and putting it on
 
 - GitHub builds it: `quest.yml` on a pull request that touches `quest/`, by hand, and for every release. It can't be built in a cloud session without letting `dl.google.com` in.

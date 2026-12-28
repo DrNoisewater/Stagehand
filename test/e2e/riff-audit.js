@@ -103,17 +103,15 @@ module.exports = async ({ page, outDir, check }) => {
   check(before.length > 0, `the edit screen shows the riff's notes (${before.length})`);
   await page.screenshot({ path: path.join(outDir, 'riff-editor.png') });
   const n0 = before.find((n) => n.f < 20) || before[0];
-  const box = await page.locator('.ced-canvas').boundingBox();
   await page.locator('.ced-scroll').evaluate((el, x) => (el.scrollLeft = Math.max(0, x - 200)), n0.x);
-  const sl = await page.locator('.ced-scroll').evaluate((el) => el.scrollLeft);
-  const box2 = await page.locator('.ced-canvas').boundingBox();
-  await page.mouse.click(box2.x + n0.x, box2.y + n0.y);
+  await sleep(200);
+  const at = await page.evaluate((ev) => document.querySelector('.ced').__test.notes().find((n) => !n.maybe && n.ev === ev), n0.ev);
+  const box = await page.locator('.ced-canvas').boundingBox();
+  await page.mouse.click(box.x + at.x, box.y + at.y);
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('c');
   await page.keyboard.press('Control+s');
   await sleep(800);
-  void box;
-  void sl;
   const saved = await page.evaluate(async () => {
     const api = (await import('./js/api.js')).api;
     const [r] = await api.parts.list('__riffs__');

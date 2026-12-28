@@ -21,6 +21,7 @@ const { StemService, MODELS } = require('./services/stems');
 const { DrumParts } = require('./services/drumparts');
 const { DrumCharts } = require('./services/drumcharts');
 const { SavedParts } = require('./services/savedparts');
+const { WaysBook } = require('./services/waysbook');
 const { vocalDifficulty } = require('./core/vocaldiff');
 const { ArtService } = require('./services/art');
 const { Companion } = require('./services/companion'); // 4.16: the Quest companion (off until switched on)
@@ -86,6 +87,7 @@ let finder;
 let stems;
 let drumParts;
 let drumCharts;
+let waysBook; // how your songs are played, for putting a riff on the neck
 let savedParts; // finished piano parts, kept so each is written once
 let art;
 let companion = null; // 4.16: the Quest companion
@@ -1143,6 +1145,8 @@ function registerIpc() {
   handle('engine:cancel', () => tools.cancelSetup());
   handle('engine:remove', () => tools.removeEngine());
 
+  // how the songs in your library are played on the neck (waysbook.js)
+  handle('ways:get', () => waysBook.get());
   // finished piano parts, kept (savedparts.js)
   handle('pianoparts:list', () => savedParts.list());
   handle('pianoparts:get', (songId, kind) => savedParts.get(String(songId), String(kind)));
@@ -1501,6 +1505,15 @@ app.whenReady().then(async () => {
   await stems.startup();
   art = new ArtService({ cacheDir: D.art });
   tabs = new TabService({ log });
+  waysBook = new WaysBook({
+    file: path.join(D.local, 'Cache', 'how-songs-are-played.json'),
+    songs: () => Object.values(library.data.songs || {}),
+    parts: (song) => tabs.list(song),
+    read: (song, id) => withFileRead(song.path, () => tabs.notes(song, id)),
+    quiet: () => !stems.playing, // never while a song plays
+    slow: () => rigAudio && rigAudio.state !== 'idle', // your guitar's on: further apart
+    log,
+  });
   rigAudio = new RigAudio({ log, appRoot: path.join(__dirname, '..', '..') });
   toneStore = new ToneStore(path.join(D.roaming, 'tones.json'));
   await toneStore.load();
@@ -1635,6 +1648,7 @@ app.whenReady().then(async () => {
   });
   library.on('scan', (p) => {
     send('scan:progress', p);
+    if (p.state === 'done') setTimeout(() => waysBook.start(), 20000);
     // 4.0.3: songs without their own audio (paid DLC): get the audio search ready in the background
     if (p.state === 'done' && Object.values(library.data.songs).some((s) => !s.audioEntry && !s.audioFrom)) {
       setTimeout(() => finder.index().catch((err) => log(`Audio search: ${err.message}`)), 3000);
@@ -1706,7 +1720,7 @@ app.on('before-quit', async (e) => {
     drumParts.stopAll();
     killTracked();
     // every save gets to finish even if one fails (one failing used to let the app close on the others)
-    const ends = await Promise.allSettled([helperGone, questGone, room ? room.close() : null, library.save(), settings.save(), discover.save(), importer.save(), toneStore.flush(), multiFxStore ? multiFxStore.flush() : null, stats.flush(), pieces ? pieces.saving : null, toneIndex ? toneIndex.flush() : null]);
+    const ends = await Promise.allSettled([helperGone, questGone, room ? room.close() : null, library.save(), settings.save(), waysBook ? waysBook.stop() : null, discover.save(), importer.save(), toneStore.flush(), multiFxStore ? multiFxStore.flush() : null, stats.flush(), pieces ? pieces.saving : null, toneIndex ? toneIndex.flush() : null]);
     for (const e of ends) if (e.status === 'rejected') log(`Saving on quit: ${e.reason && e.reason.message}`);
   } catch (_) {}
   clearTimeout(hard);

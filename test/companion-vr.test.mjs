@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { inSight, reel, loadPlace, DEFAULTS, OLD, LIMITS, nudge, nudgeGuitar, resetHighway, resetGuitar, highwayPoint, lookDown, fretDist, neckLayout, stringAcross } from '../src/companion/place.js';
-import { PANEL_W, PANEL_H, REACH, panelAt, menuModel, layout, hit, sortSongs, letterOf, jumpTo, clampTop, orderParts, partLabel, goTo, goBack, goHome, panelHeight, CARDS, W, H, ROWS, TABS } from '../src/companion/menu.js';
+import { PANEL_W, PANEL_H, REACH, panelAt, menuModel, layout, hit, sortSongs, letterOf, jumpTo, clampTop, orderParts, partLabel, goTo, goBack, goHome, panelHeight, CARDS, W, H, ROWS, TABS, SCENERY, photoOf } from '../src/companion/menu.js';
 import { pretendHand, palmNormal, palmToward, pinching, joint, dist, JOINTS, BONES, INDEX_TIP, THUMB_TIP } from '../src/companion/handpose.js';
 
 test('the highway sits low: a glance down, not eye level', () => {
@@ -290,4 +290,17 @@ test('Back is the screen before, the list where it was; Home is the songs', () =
   assert.equal(goBack(m), false, 'nothing before it: then Back is the song');
   assert.equal(panelHeight(m), H);
   assert.equal(panelHeight({ ...m, card: 'back' }), CARDS.back);
+});
+
+test('the Scene page: every photo venue the PC has, the night sky and your room', async () => {
+  const { VENUES } = await import('../src/renderer/js/venues.js');
+  for (const v of VENUES.filter((x) => x.photo)) assert.equal(photoOf(v.id), v.photo, v.id);
+  assert.equal(SCENERY.length, VENUES.filter((x) => x.photo).length + 1);
+  assert.equal(photoOf('studio'), null, 'the PC’s plain one isn’t the Studio photo');
+  const page = (more) => layout({ ...menuModel(), tab: 'scene' }, ctx(more)).filter((b) => b.kind === 'tile');
+  const lit = (more) => page(more).filter((b) => b.on).map((b) => b.id);
+  assert.deepEqual(lit({ venue: 'jazz' }), ['venue:jazz']);
+  assert.deepEqual(lit({ venue: 'fluid' }), ['venue:studio']);
+  assert.deepEqual(lit({ venue: 'jazz', passthrough: true }), ['venue:room']);
+  assert.ok(page({ canPassthrough: false }).find((b) => b.id === 'venue:room').off);
 });

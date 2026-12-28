@@ -21,7 +21,7 @@ import { sizeOf } from './pianomark.js';
 import { createDrumsVr } from './drumsvr.js';
 import { gripping } from './kitfind.js';
 import { roomWindow } from './roomwindow.js';
-import { menuModel, layout as menuLayout, panelHeight, goTo, goBack, goHome, goFind, typeKey, FINDING, PANEL_W, PANEL_H, panelAt, REACH, hit as menuHit, sortSongs, jumpTo, clampTop, ROWS, FOUND, W as MW, H as MH } from './menu.js';
+import { menuModel, layout as menuLayout, panelHeight, goTo, goBack, goHome, goFind, typeKey, FINDING, PANEL_W, PANEL_H, panelAt, REACH, hit as menuHit, sortSongs, jumpTo, clampTop, ROWS, FOUND, W as MW, H as MH, SCENERY, photoOf } from './menu.js';
 import { SongFinder } from './findsong.js';
 import { load as loadLeft, save as saveLeft, MENU as LEFT_MENU } from './leftoff.js';
 import { JOINTS as JOINT_NAMES, INDEX_TIP, THUMB_TIP, MIDDLE_TIP, palmToward, pinching, dist as apart } from './handpose.js';
@@ -30,6 +30,13 @@ import { createGuitarOutline } from './guitar.js';
 import { createLyricPane } from './lyricpane.js';
 import { createSingLane } from './singvr.js';
 import { outline } from './outline.js';
+import { SongFlow } from './songflow.js';
+import { FaceHold } from './facehold.js';
+import { Pace } from './pace.js';
+import { Touch, piercing } from './touch.js';
+import { createButtonLight, createHoldRing } from './glow.js';
+import { createSaber, SABER } from './saber.js';
+import { Glyphs, glyphSheet, LINE } from './glyphs.js';
 
 const STRING = ['#ff4b55', '#ffcf3a', '#3da5ff', '#ff9a3c', '#45d07c', '#b67dff']; // the PC's string colours
 const FRET_W = 0.085; // metres per fret across
@@ -41,6 +48,7 @@ const MAX = 640; // notes drawn at once (plenty: a busy part shows ~150)
 const DEG = Math.PI / 180;
 const RECENT = 'stagehand.vr.recent';
 const QUICK = 45000; // ms a song picked with ▶ gets to open on the PC
+const PACE_AT = 'stagehand.vr.pace'; // how far this headset had to slow down last time
 const PIANO_AT = 'stagehand.vrpiano'; // 4.58: where your piano is, from the spot the headset holds on to
 const MENU_W = PANEL_W; // the menu panel, metres
 const MENU_H = PANEL_H;
@@ -170,7 +178,40 @@ function paintPic(g, b, F, step) {
   }
 }
 /** Paints the menu's buttons on its picture (only when something on it changed). */
-function paintMenu({ g, c, t }, buttons, hoverId, tall = c.height, step = 0) {
+/** A background on the Scene page: its picture, its name, an amber edge on the one you're in. */
+function paintTile(g, b, F, hov, thumb) {
+  g.fillStyle = b.on ? '#ffb547' : hov ? '#3a4249' : '#24292d';
+  g.beginPath();
+  g.roundRect(b.x, b.y, b.w, b.h, 16);
+  g.fill();
+  const [x, y, w, h] = [b.x + 4, b.y + 4, b.w - 8, 150];
+  g.fillStyle = '#0b0d14';
+  g.fillRect(x, y, w, h);
+  if (thumb) g.drawImage(thumb, x, y, w, h);
+  else if (b.art === 'night') {
+    g.fillStyle = '#bfd4ff';
+    for (let i = 0; i < 40; i++) g.fillRect(x + ((i * 89) % (w - 6)), y + ((i * 47) % (h - 6)), i % 5 ? 3 : 5, i % 5 ? 3 : 5);
+  } else if (b.art === 'room') {
+    // a window, a sofa and the floor: your own place
+    g.strokeStyle = '#ffb547';
+    g.lineWidth = 6;
+    g.strokeRect(x + 34, y + 30, 74, 66);
+    g.beginPath();
+    g.moveTo(x + 71, y + 30);
+    g.lineTo(x + 71, y + 96);
+    g.roundRect(x + 134, y + 62, 62, 34, 10);
+    g.roundRect(x + 122, y + 86, 86, 26, 8);
+    g.moveTo(x + 14, y + 122);
+    g.lineTo(x + w - 14, y + 122);
+    g.stroke();
+  }
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = b.on ? '#21170a' : '#eceef6';
+  g.font = `800 30px ${F}`;
+  g.fillText(b.label, b.x + b.w / 2, b.y + 182, b.w - 16);
+}
+function paintMenu({ g, c, t }, buttons, hoverId, tall = c.height, step = 0, thumbs = null) {
   const F = 'Archivo, system-ui, sans-serif';
   g.clearRect(0, 0, c.width, c.height);
   g.fillStyle = 'rgba(17,19,22,.95)';
@@ -191,6 +232,7 @@ function paintMenu({ g, c, t }, buttons, hoverId, tall = c.height, step = 0) {
     g.globalAlpha = b.off ? 0.32 : 1;
     g.textBaseline = 'middle';
     if (b.kind === 'pic') paintPic(g, b, F, step);
+    else if (b.kind === 'tile') paintTile(g, b, F, hov, thumbs && thumbs.get(b.art));
     else if (b.field) {
       // the search box: a glass, what you've typed (or what to type), and how many were found
       box(b, hov ? '#262c31' : '#0f1113', 16);
@@ -350,9 +392,9 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
-      uniforms: { pulse: { value: 0 } },
+      uniforms: { pulse: { value: 0 }, lights: { value: 1 } },
       vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: 'uniform float pulse; varying vec3 vP; void main(){ float h = normalize(vP).y; vec3 top = vec3(0.02,0.025,0.05); vec3 mid = vec3(0.09,0.06,0.12) * (1.0 + pulse*0.6); gl_FragColor = vec4(mix(mid, top, smoothstep(-0.1, 0.6, h)), 1.0); }',
+      fragmentShader: 'uniform float pulse; uniform float lights; varying vec3 vP; void main(){ float h = normalize(vP).y; vec3 top = vec3(0.02,0.025,0.05); vec3 mid = vec3(0.09,0.06,0.12) * (1.0 + pulse*0.6); gl_FragColor = vec4(mix(mid, top, smoothstep(-0.1, 0.6, h)) * lights, 1.0); }',
     })
   );
   venue.add(sky);
@@ -394,28 +436,80 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   venue.add(floor);
   let venueName = null;
   const loader = new THREE.TextureLoader();
+  // the house lights: whatever happens to the scenery (another one, or it turns to where you're facing) happens in the
+  // moment they're down, like any scene change
+  let lights = 1;
+  const inDark = [];
+  function sceneChange(what, at = venue.visible && renderer.xr.isPresenting) {
+    if (at) inDark.push(what);
+    else what();
+  }
+  function houseLights(dt) {
+    if (inDark.length && lights > 0 && venue.visible) lights = Math.max(0, lights - dt / 0.12);
+    else if (inDark.length) inDark.splice(0).forEach((f) => f());
+    else if (lights < 1) lights = Math.min(1, lights + dt / 0.3);
+    sky.material.uniforms.lights.value = lights;
+    stars.material.opacity = 0.8 * lights;
+  }
   function setVenue(name) {
     if (name === venueName) return;
     venueName = name;
-    const photo = { 'studio-room': 'studio' }[name] || name;
-    const photos = ['soundcheck', 'warehouse', 'jazz', 'cellar', 'opera', 'studio', 'rooftop', 'festival', 'canyon', 'astral'];
-    screenMat.opacity = 0;
-    stars.visible = !photos.includes(photo);
-    if (!photos.includes(photo)) return;
+    const photo = photoOf(name); // (none: the night sky)
+    if (!photo) return sceneChange(() => ((screenMat.opacity = 0), (stars.visible = true)));
     // the picture's horizon (where its floor meets the far wall) a little below your eyes
     const HORIZON = { soundcheck: 0.45, warehouse: 0.49, jazz: 0.45, cellar: 0.45, opera: 0.53, studio: 0.32, rooftop: 0.37, festival: 0.45, canyon: 0.5, astral: 0.32 };
-    screen.position.y = -10.15 + (HORIZON[photo] || 0.45) * 20;
+    // (the picture you had stays until the new one is here: no black between them)
     loader.load(`/venues/${photo}.jpg`, (tex) => {
-      if (venueName !== name) return;
+      if (venueName !== name) return tex.dispose();
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.repeat.x = -1; // seen from inside the curve: turned the right way round
       tex.offset.x = 1;
       tex.anisotropy = 8;
-      if (screenMat.map) screenMat.map.dispose();
-      screenMat.map = tex;
-      screenMat.opacity = 1;
-      screenMat.needsUpdate = true;
+      sceneChange(() => {
+        if (venueName !== name) return tex.dispose();
+        screen.position.y = -10.15 + (HORIZON[photo] || 0.45) * 20;
+        stars.visible = false;
+        if (screenMat.map) screenMat.map.dispose();
+        else screenMat.needsUpdate = true;
+        screenMat.map = tex;
+        screenMat.opacity = 1;
+      });
     });
+  }
+
+  // a background picked here shows at once, and stays until the computer says the same (or clearly didn't take it)
+  let chosen = null;
+  const venueNow = () => {
+    const st = getState();
+    const ch = getChart();
+    if (chosen && ((st && st.venue === chosen.id) || performance.now() - chosen.at > 3000)) chosen = null;
+    return (chosen && chosen.id) || (st && st.venue) || (ch && ch.venue) || 'warehouse';
+  };
+  // the little pictures on the Scene page: made one at a time from the big ones, the first time it's opened
+  const thumbs = new Map();
+  let thumbsAsked = false;
+  function loadThumbs() {
+    if (thumbsAsked) return;
+    thumbsAsked = true;
+    const todo = SCENERY.map(([id]) => photoOf(id)).filter(Boolean);
+    const next = () => {
+      const name = todo.shift();
+      if (!name) return;
+      const img = new Image();
+      img.onload = () => {
+        const small = document.createElement('canvas');
+        small.width = 231;
+        small.height = 150;
+        const k = Math.max(small.width / img.width, small.height / img.height);
+        small.getContext('2d').drawImage(img, (small.width - img.width * k) / 2, (small.height - img.height * k) / 2, img.width * k, img.height * k);
+        thumbs.set(name, small);
+        menuSig = '';
+        setTimeout(next, 40);
+      };
+      img.onerror = () => setTimeout(next, 40);
+      img.src = `/venues/${name}.jpg`;
+    };
+    next();
   }
 
   // ---------------------------------------------------------- the highway --
@@ -508,17 +602,18 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     t.needsUpdate = true;
     return t;
   })();
-  const strings = [];
   const strW = (FRETS + 1) * FRET_W;
-  for (let s = 0; s < 6; s++) {
-    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.0034, 0.0034, strW, 8).rotateZ(Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(STRING[s]).lerp(new THREE.Color(1, 1, 1), 0.15) }));
-    const glow = new THREE.Mesh(new THREE.PlaneGeometry(strW, 0.026), new THREE.MeshBasicMaterial({ color: STRING[s], map: glowTex, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
-    glow.position.z = -0.003;
-    core.add(glow);
-    core.position.set(fretX(FRETS / 2) - FRET_W / 2, 0, 0);
-    neck.add(core);
-    strings.push(core);
-  }
+  const stringMid = fretX(FRETS / 2) - FRET_W / 2;
+  const inString = STRING.map((c) => new THREE.Color(c));
+  const strings = [
+    new THREE.InstancedMesh(new THREE.CylinderGeometry(0.0034, 0.0034, strW, 8).rotateZ(Math.PI / 2), new THREE.MeshBasicMaterial(), 6),
+    new THREE.InstancedMesh(new THREE.PlaneGeometry(strW, 0.026), new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }), 6),
+  ];
+  strings.forEach((m, glow) => {
+    m.frustumCulled = false;
+    inString.forEach((c, i) => m.setColorAt(i, glow ? c : c.clone().lerp(new THREE.Color(1, 1, 1), 0.15)));
+    neck.add(m);
+  });
   // fret numbers under the neck: gold under your hand, dim elsewhere
   const digits = digitAtlas();
   if (document.fonts) document.fonts.load('800 44px Archivo').then(() => drawDigits(digits.image)).then(() => (digits.needsUpdate = true)).catch(() => {});
@@ -607,7 +702,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   // rises, a little late the bottom half falls. A miss is a grey ring that sinks. A streak lights up under the strings.
   const RINGS = 40;
   const ringMesh = (len) => {
-    const m = new THREE.InstancedMesh(new THREE.RingGeometry(0.03, 0.036, 40, 1, 0, len), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), RINGS);
+    const m = new THREE.InstancedMesh(new THREE.RingGeometry(0.03, 0.036, 40, 1, 0, len), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }), RINGS);
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(RINGS * 3), 3);
     m.frustumCulled = false;
     m.count = 0;
@@ -624,6 +719,20 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   // chord names, a few made as needed
   const chordLabels = [];
   const chordTex = new Map();
+  let chordsOf = null; // the song whose names are being made
+  let chordsLeft = [];
+  /** The names in a new song are drawn while there's time, one a picture, not when their chord comes up the road. */
+  function chordsAhead(ch) {
+    if (chordsOf !== ch) {
+      chordsOf = ch;
+      chordsLeft = ch ? [...new Set(ch.targets.map((x) => x.k === 'c' && x.c).filter(Boolean))] : [];
+      if (chordTex.size > 150) (chordTex.forEach((t) => t.dispose()), chordTex.clear());
+    }
+    while (chordsLeft.length) {
+      const name = chordsLeft.pop();
+      if (!chordTex.has(name)) return void chordTexture(name);
+    }
+  }
   function chordTexture(name) {
     let t = chordTex.get(name);
     if (t) return t;
@@ -641,7 +750,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     return tex;
   }
   for (let i = 0; i < 6; i++) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.05), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.05), new THREE.MeshBasicMaterial({ map: haloTex, transparent: true, depthWrite: false }));
     m.visible = false;
     neck.add(m);
     chordLabels.push(m);
@@ -651,15 +760,21 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   const hud = textCanvas(1024, 192);
   const hudMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.225), new THREE.MeshBasicMaterial({ map: hud.t, transparent: true, depthWrite: false, fog: false }));
   base.add(hudMesh);
+  const letters = glyphSheet(); // (the drums' card and the piano's sign use the same)
+  const hudNums = new Glyphs(letters, 40);
+  hudMesh.add(hudNums.mesh);
+  const HUD_PX = 1.2 / 1024; // metres a pixel of it
+  const [AMBER, ICE, ASH] = ['#ffb547', '#aae6ff', '#97a3aa'].map((c) => new THREE.Color(c));
   let hudSig = '';
+  let clockX = -1; // where the time stands on it, pixels (-1: something else is said there)
+  const hudIs = { acc: null, run: null, of: null, secs: null, x: null };
   // 4.61: the words, between the far end of the highway and the score
-  const lyric = textCanvas(1400, 330);
-  const lyricMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 0.636), new THREE.MeshBasicMaterial({ map: lyric.t, transparent: true, depthWrite: false, fog: false }));
-  lyricMesh.visible = false;
+  const lyricPane = createLyricPane({ wide: 2.7 });
+  const lyricMesh = lyricPane.mesh;
   base.add(lyricMesh);
-  const lyricPane = createLyricPane(lyric);
   const wordsLate = (st) => (((st && st.lyricMs) || 0) / 1000) * ((st && st.speed) || 1); // the PC's Words timing slider
   let hasWords = false; // this song has words: the score sits higher
+  let wordsUp = 0; // and higher again when they're picked bigger on the computer, metres
   // singing: its lane stands where the words are, above them (singvr.js)
   const singLane = createSingLane(THREE);
   base.add(singLane.root);
@@ -701,7 +816,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       lyricMesh.rotation.set(0, 0, 0);
       lyricMesh.scale.setScalar(0.65);
       if (singLane.root.parent !== base) base.add(singLane.root);
-      singLane.root.position.set(cardP.x, cardP.y + (words ? 0.66 : 0.36), cardP.z);
+      singLane.root.position.set(cardP.x, cardP.y + (words ? 0.66 + wordsUp * 0.65 : 0.36), cardP.z);
       singLane.root.rotation.set(0, 0, 0);
       singLane.root.scale.setScalar(1.5);
     } else if (onPiano) piano.over(singLane.root);
@@ -716,37 +831,49 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const st = getState();
     const ch = getChart();
     const sc = marks.score;
-    const acc = sc && sc.judged ? `${Math.round((sc.hits / sc.judged) * 100)}%` : '–';
+    const song = st && st.song;
     const sec = sectionAt(ch, now);
-    const tm = `${Math.floor(now / 60)}:${String(Math.floor(now % 60)).padStart(2, '0')}`;
     const note = noteNow();
     const sung = karaoke && st ? st.sing : null; // (only singing: the score is your voice's)
-    const sig = `${st && st.song && st.song.id}|${acc}|${sc && sc.streak}|${sec}|${tm}|${!!ch}|${note}|${karaoke}|${sung && `${sung.acc}|${sung.lines}|${sung.of}`}`;
-    if (sig === hudSig) return;
-    hudSig = sig;
-    const { g, c, t } = hud;
-    g.clearRect(0, 0, c.width, c.height);
-    g.fillStyle = 'rgba(10,12,16,.6)';
-    g.beginPath();
-    g.roundRect(0, 0, c.width, c.height, 30);
-    g.fill();
-    g.textBaseline = 'middle';
-    g.textAlign = 'left';
-    g.fillStyle = '#eceef6';
-    g.font = '800 46px Archivo, system-ui, sans-serif';
-    g.fillText(st && st.song ? st.song.title : 'Pick a song', 34, 62, 620);
-    g.fillStyle = '#97a3aa';
-    g.font = '500 30px Archivo, system-ui, sans-serif';
-    if (note) g.fillStyle = '#ffb547';
-    g.fillText(note || [st && st.song && st.song.artist, sec, tm].filter(Boolean).join('  ·  '), 34, 132, 620);
-    g.textAlign = 'right';
-    g.fillStyle = '#ffb547';
-    g.font = '800 64px Archivo, system-ui, sans-serif';
-    g.fillText(karaoke ? (sung && sung.acc != null ? `${Math.round(sung.acc * 100)}%` : '') : acc, 990, 70);
-    g.fillStyle = '#aae6ff';
-    g.font = '700 30px Archivo, system-ui, sans-serif';
-    g.fillText(karaoke ? (sung && sung.of ? `${sung.lines}/${sung.of} good lines` : '') : sc ? `${sc.streak} in a row` : ch ? 'no guitar heard' : 'notes coming from the PC…', 990, 140);
-    t.needsUpdate = true;
+    const says = karaoke || sc ? '' : ch ? 'no guitar heard' : 'notes coming from the PC…';
+    const sig = `${song && song.id}|${song && song.title}|${sec}|${note}|${says}|${letters.version}`;
+    if (sig !== hudSig) {
+      hudSig = sig;
+      const { g, c, t } = hud;
+      g.clearRect(0, 0, c.width, c.height);
+      g.fillStyle = 'rgba(10,12,16,.6)';
+      g.beginPath();
+      g.roundRect(0, 0, c.width, c.height, 30);
+      g.fill();
+      g.textBaseline = 'middle';
+      g.textAlign = 'left';
+      g.fillStyle = '#eceef6';
+      g.font = '800 46px Archivo, system-ui, sans-serif';
+      g.fillText(song ? song.title : 'Pick a song', 34, 62, 620);
+      g.fillStyle = note ? '#ffb547' : '#97a3aa';
+      g.font = '500 30px Archivo, system-ui, sans-serif';
+      const line = note || [song && song.artist, sec, ''].filter((x, i) => x || i === 2).join('  ·  ');
+      g.fillText(line, 34, 132, note ? 620 : 520);
+      clockX = note ? -1 : 34 + Math.min(520, g.measureText(line).width) + (line ? 2 : 0);
+      g.textAlign = 'right';
+      g.fillStyle = '#aae6ff';
+      g.font = '700 30px Archivo, system-ui, sans-serif';
+      if (says) g.fillText(says, 990, 140);
+      t.needsUpdate = true;
+    }
+    const acc = karaoke ? (sung && sung.acc != null ? Math.round(sung.acc * 100) : -2) : sc && sc.judged ? Math.round((sc.hits / sc.judged) * 100) : -1;
+    const run = karaoke ? (sung && sung.of ? sung.lines : -1) : sc ? sc.streak : -1;
+    const of = (karaoke && sung && sung.of) || 0;
+    const secs = Math.floor(now);
+    const is = hudIs;
+    if (is.acc === acc && is.run === run && is.of === of && is.secs === secs && is.x === clockX && !hudNums.stale) return;
+    Object.assign(is, { acc, run, of, secs, x: clockX });
+    const at = (x) => (x - 512) * HUD_PX;
+    hudNums.begin();
+    if (acc > -2) hudNums.write(acc < 0 ? '–' : `${acc}%`, at(990), 26 * HUD_PX, 64 * LINE * HUD_PX, AMBER, 1);
+    if (run >= 0) hudNums.write(karaoke ? `${run}/${of}` : String(run), at(990), -44 * HUD_PX, 30 * LINE * HUD_PX, ICE, 1, karaoke ? 'good lines' : 'in a row');
+    if (clockX >= 0) hudNums.write(`${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`, at(clockX), -36 * HUD_PX, 28 * LINE * HUD_PX, ASH);
+    hudNums.end();
   }
 
   // ------------------------------------------------- the guitar outline --
@@ -766,11 +893,11 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     realGuitar.scale.set(0.62, 0.3, 0.3);
   }
   // 4.43: the piano, when the PC plays piano (falling notes onto a keyboard, on your own piano if lined up)
-  const piano = createPianoView(THREE);
+  const piano = createPianoView(THREE, letters);
   piano.root.visible = false;
   scene.add(piano.root); // (in the room itself: it stays on your piano when the highway is put somewhere else)
   // 4.65: the drums, when the PC plays drums: their road, and pads round you to hit (drumsvr.js)
-  const drums = createDrumsVr({ scene, base, hw, send, pcNow, pcOffset, offset: () => prefs.offset || 0, speakers });
+  const drums = createDrumsVr({ scene, base, hw, send, pcNow, pcOffset, offset: () => prefs.offset || 0, speakers, glyphs: letters, flare: (i, v) => pointers[i].saber.hit(v) });
   /** The drum part the PC plays for the song that's on, or null. */
   const drumPart = () => {
     const ch = getChart();
@@ -806,6 +933,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       drums.moved(null);
       viewHome();
     },
+    // (you were looking just where its middle was already: nothing in the room moves, but what's ours still comes back)
+    onSame: () => viewHome(),
   });
   const hits = new PianoHits(); // what your keys did, decided here the moment they arrive
   const delay = new Delay(); // from your key to its light, measured
@@ -832,6 +961,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   let menuOpen = false;
   let hoverId = null;
   let menuSig = '';
+  let menuDrawn = 0; // when it was last looked over
+  let menuIn = 1; // it comes in: 0 to 1
   let buttons = [];
   let recent = {};
   try {
@@ -921,30 +1052,30 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   let dockSig = '';
   let dockIs = 'none'; // 'none' (no song yet: only Menu), 'stopped', or 'going' (playing, counting in, or waiting for you)
   function drawDock(first) {
-    const sig = `${dockIs}|${first}|${hoverId}`;
+    const sig = `${dockIs}|${first}`;
     if (sig === dockSig) return;
     dockSig = sig;
     const { g, c, t } = dockTex;
     g.clearRect(0, 0, c.width, c.height);
-    const one = (x, id, label, icon, lit) => {
-      g.fillStyle = hoverId === id ? '#3a4249' : lit ? '#ffb547' : 'rgba(19,21,23,.92)';
+    const one = (x, label, icon, lit) => {
+      g.fillStyle = lit ? '#ffb547' : 'rgba(19,21,23,.92)';
       g.strokeStyle = 'rgba(255,181,71,.8)';
       g.lineWidth = 5;
       g.beginPath();
       g.roundRect(x + 4, 4, 240, 88, 44);
       g.fill();
       g.stroke();
-      g.fillStyle = lit && hoverId !== id ? '#21170a' : '#ffb547';
+      g.fillStyle = lit ? '#21170a' : '#ffb547';
       icon(x + 34);
       g.font = '800 38px Archivo, system-ui, sans-serif';
       g.textBaseline = 'middle';
-      g.fillStyle = lit && hoverId !== id ? '#21170a' : '#eceef6';
+      g.fillStyle = lit ? '#21170a' : '#eceef6';
       g.fillText(label, x + 78, 50, 156);
     };
-    if (dockIs === 'going') one(0, '#go', 'Pause', (x) => (g.fillRect(x + 2, 32, 10, 34), g.fillRect(x + 20, 32, 10, 34)));
+    if (dockIs === 'going') one(0, 'Pause', (x) => (g.fillRect(x + 2, 32, 10, 34), g.fillRect(x + 20, 32, 10, 34)));
     else {
-      if (dockIs === 'stopped') one(0, '#go', first ? 'Play' : 'Go on', (x) => (g.beginPath(), g.moveTo(x, 30), g.lineTo(x + 30, 48), g.lineTo(x, 66), g.fill()), true);
-      one(256, '#menu', 'Menu', (x) => [0, 1, 2].forEach((i) => g.fillRect(x, 32 + i * 14, 34, 6)));
+      if (dockIs === 'stopped') one(0, first ? 'Play' : 'Go on', (x) => (g.beginPath(), g.moveTo(x, 30), g.lineTo(x + 30, 48), g.lineTo(x, 66), g.fill()), true);
+      one(256, 'Menu', (x) => [0, 1, 2].forEach((i) => g.fillRect(x, 32 + i * 14, 34, 6)));
     }
     t.needsUpdate = true;
   }
@@ -972,7 +1103,6 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   base.add(belt);
   let beltButtons = [];
   let beltSig = '';
-  let beltHit = null; // { id, at }: the button just pressed, lit for a moment
   let beltAt = 0;
   let moving = 0; // Sound's or Move's row is there, and when it was last used
   let row2 = 'move'; // which of the two
@@ -982,14 +1112,13 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     if (po) po.volume = mix.piano; // (the Piano page's own dial follows)
     if (mix && mix.match && moving && row2 === 'sound') moving = wall; // (it stays while you press along)
     if (moving && wall - moving > BAR_IDLE) moving = 0;
-    if (beltHit && wall - beltHit.at > 160) beltHit = null;
     const o = { going: dockIs === 'going', first, open: moving ? row2 : '', mix: mix || undefined };
-    const sig = `${o.going}|${first}|${o.open}|${hoverId}|${beltHit && beltHit.id}|${o.open === 'sound' ? JSON.stringify(mix) : ''}`;
+    const sig = `${o.going}|${first}|${o.open}|${o.open === 'sound' ? JSON.stringify(mix) : ''}`;
     if (sig === beltSig) return;
     beltSig = sig;
     beltButtons = barLayout(o);
     belt.geometry = barShapes[o.open ? 1 : 0];
-    drawBarOn(barTex.g, beltButtons, { hover: hoverId, hit: beltHit && beltHit.id });
+    drawBarOn(barTex.g, beltButtons);
     barTex.t.needsUpdate = true;
   }
   function pressBelt(id) {
@@ -997,7 +1126,6 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     if (id === '#s:info') return;
     if (!/^#(n|s):/.test(id) && t - beltAt < 350) return; // (one tap, one press: Pause must never be Pause and Go on)
     beltAt = t;
-    beltHit = { id, at: t };
     const go = isPlaying() || isWaiting() || !!goAt; // (then the song goes on once the piano is set)
     if (id === '#go' || id === '#menu') pressDock(id);
     else if (id === '#sound') (moving = moving && row2 === 'sound' ? 0 : t), (row2 = 'sound');
@@ -1025,6 +1153,76 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     return b && b.id;
   }
   const pressFloat = (id) => (dock === belt ? pressBelt(id) : pressDock(id));
+  // a button lights up while you're at it, flashes when it's pressed, clicks, and knocks in the hand that did it
+  const buttonLight = createButtonLight(21);
+  const spotAt = { x: 0, y: 0, w: 0, h: 0, r: 0 };
+  /** Where a button is on its panel (metres, from the panel's middle), or null. */
+  function buttonAt(id) {
+    if (!id || id.startsWith('#move:')) return null;
+    let b;
+    let k;
+    if (id[0] !== '#') {
+      b = menuMesh.visible && buttons.find((x) => x.id === id);
+      if (!b) return null;
+      k = MENU_W / MW;
+      (spotAt.x = (b.x + b.w / 2 - MW / 2) * k), (spotAt.y = (MH / 2 - b.y - b.h / 2) * k);
+    } else if (dock === belt) {
+      b = beltButtons.find((x) => x.id === id);
+      if (!b) return null;
+      k = BAR_WIDE / BAR_W;
+      (spotAt.x = (b.x + b.w / 2 - BAR_W / 2) * k), (spotAt.y = BAR_TALL / 2 - (b.y + b.h / 2) * k);
+    } else {
+      b = PILLS[id];
+      if (!b) return null;
+      k = DOCK_W / 512;
+      (spotAt.x = (b.x + b.w / 2 - 256) * k), (spotAt.y = 0);
+    }
+    (spotAt.w = b.w * k), (spotAt.h = b.h * k), (spotAt.r = (b.r || 18) * k);
+    return spotAt;
+  }
+  const PILLS = { '#go': { x: 4, w: 240, h: 88, r: 44 }, '#menu': { x: 260, w: 240, h: 88, r: 44 } };
+  const panelOf = (id) => (id[0] === '#' ? dock : menuMesh);
+  function buzz(p, v, ms) {
+    const gp = p && !p.isHand && p.source && p.source.gamepad;
+    const a = gp && gp.hapticActuators && gp.hapticActuators[0];
+    try {
+      const r = a && a.pulse && a.pulse(v, ms);
+      if (r && r.catch) r.catch(() => {});
+    } catch (_) {}
+  }
+  // a stick on a rim, very short: made once, in the headset's own speakers
+  let click = null;
+  function tick(rate = 1, loud = 0.16) {
+    try {
+      const out = speakers();
+      if (!out) return;
+      const { ctx, node } = out;
+      if (!click || click.sampleRate !== ctx.sampleRate) {
+        const n = Math.round(ctx.sampleRate * 0.04);
+        click = ctx.createBuffer(1, n, ctx.sampleRate);
+        const d = click.getChannelData(0);
+        for (let i = 0; i < n; i++) {
+          const t = i / ctx.sampleRate;
+          d[i] = 0.6 * Math.sin(2 * Math.PI * 1720 * t) * Math.exp(-t / 0.005) + 0.3 * Math.sin(2 * Math.PI * 2950 * t) * Math.exp(-t / 0.0022) + 0.25 * (Math.random() * 2 - 1) * Math.exp(-t / 0.0009);
+        }
+      }
+      const s = ctx.createBufferSource();
+      const g = ctx.createGain();
+      s.buffer = click;
+      s.playbackRate.value = rate;
+      g.gain.value = loud;
+      s.connect(g);
+      g.connect(node);
+      s.start();
+    } catch (_) {}
+  }
+  /** A button is pressed by pointer p: said before it's done, while the button is still there. */
+  function felt(id, p) {
+    const b = buttonAt(id);
+    if (b) buttonLight.hit(panelOf(id), b);
+    buzz(p, 0.45, 14);
+    tick();
+  }
   // the same, small, over your wrist when you turn your palm to look at it
   const wristBtn = new THREE.Mesh(new THREE.CircleGeometry(0.024, 32), new THREE.MeshBasicMaterial({ map: (() => {
     const { g, t } = textCanvas(128, 128);
@@ -1098,6 +1296,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       parts: parts && parts.song === songId ? parts.list : [],
       partId: st && st.partId,
       speed: st && st.speed,
+      venue: venueNow(),
       phase: st && st.phase,
       aside: !!(ch && ch.aside),
       sing: ch && ch.canSing && ch.song === songId ? { on: !!ch.singOn, level: ch.sing && ch.sing.level, levels: ch.sing && ch.sing.levels, karaoke: !!(ch.sing && ch.sing.karaoke) } : null,
@@ -1123,11 +1322,14 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       handsSeen: handsSeen(),
     };
   }
-  function drawMenu() {
+  function drawMenu(now = true) {
+    // (whether anything on it has changed is asked 25 times a second; a press asks at once)
+    if (menuSig && !now && performance.now() - menuDrawn < 40) return;
+    menuDrawn = performance.now();
     const c = menuCtx();
     const left = matchUntil ? Math.ceil((matchUntil - performance.now()) / 1000) : 0;
     const step = waits && waits.kind !== 'code' ? Math.floor(performance.now() / 220) : 0; // (the light on its way to the computer)
-    const sig = `${step}|${waits ? JSON.stringify(waits) : ''}|${mm.search}|${mm.q}|${mm.ftop}|${mm.digits}|${finder.version}|${finder.busy}|${!!quick}|${c.held && c.held.id}|${mm.tab}|${mm.sort}|${mm.top}|${mm.letters}|${mm.sheets}|${c.sheets}|${mm.placeWhat}|${hoverId}|${c.songId}|${c.title}|${c.playing}|${Math.floor(c.pos)}|${c.len}|${c.partId}|${c.parts.map((p) => p.id).join(',')}|${c.speed}|${c.phase}|${c.aside}|${JSON.stringify([c.drums, c.sing])}|${JSON.stringify(prefs)}|${c.canPassthrough}|${passthrough}|${c.handsSeen}|${c.list.length}|${left}|${c.piano}|${c.leaving}|${c.sound}|${mm.card}|${mm.after}|${mm.been.length}|${JSON.stringify([c.opts, c.trim, c.room && { ...c.room, share: 0 }, c.locked, c.counting, c.missed, c.waiting, c.linkLost, mm.tab === 'place' && c.locked ? [Math.round(c.report.drift ?? -1), Math.round(c.report.fixed), c.delay && Math.round(c.delay.all)] : 0])}`;
+    const sig = `${step}|${waits ? JSON.stringify(waits) : ''}|${mm.search}|${mm.q}|${mm.ftop}|${mm.digits}|${finder.version}|${finder.busy}|${!!quick}|${c.held && c.held.id}|${mm.tab}|${mm.sort}|${mm.top}|${mm.letters}|${mm.sheets}|${c.sheets}|${mm.placeWhat}|${c.songId}|${c.title}|${c.playing}|${Math.floor(c.pos)}|${c.len}|${c.partId}|${c.parts.map((p) => p.id).join(',')}|${c.speed}|${c.venue}|${c.phase}|${c.aside}|${JSON.stringify([c.drums, c.sing])}|${JSON.stringify(prefs)}|${c.canPassthrough}|${passthrough}|${c.handsSeen}|${c.list.length}|${left}|${c.piano}|${c.leaving}|${c.sound}|${mm.card}|${mm.after}|${mm.been.length}|${JSON.stringify([c.opts, c.trim, c.room && { ...c.room, share: 0 }, c.locked, c.counting, c.missed, c.waiting, c.linkLost, mm.tab === 'place' && c.locked ? [Math.round(c.report.drift ?? -1), Math.round(c.report.fixed), c.delay && Math.round(c.delay.all)] : 0])}`;
     if (sig === menuSig) return;
     menuSig = sig;
     buttons = menuLayout(mm, c);
@@ -1135,7 +1337,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       const b = buttons.find((x) => x.id === 'match');
       if (b) Object.assign(b, { label: `Hold still… ${left}`, sub: 'fretting hand on the 5th fret', off: false });
     }
-    paintMenu(menuTex, buttons, hoverId, panelHeight(mm), step);
+    if (mm.tab === 'scene') loadThumbs();
+    paintMenu(menuTex, buttons, null, panelHeight(mm), step, thumbs);
   }
   function openMenu(tab) {
     mm.card = null;
@@ -1181,16 +1384,17 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   }
   /** What a place of yours is kept from: [its name, where that is]. */
   const placeFrom = () =>
-    pianoOn() && pianoRoom.pose ? ['piano', { ...pianoRoom.pose, scale: 1 }] : ['room', { x: base.position.x, y: base.position.y, z: base.position.z, yaw: base.rotation.y, scale: 1 }];
+    pianoOn() && pianoRoom.pose ? ['piano', { ...pianoRoom.pose, scale: 1 }] : ['room', { ...baseAt(), scale: 1 }];
 
   function openPanel() {
     const stay = menuOpen && moved;
     goAt = 0;
+    if (!menuOpen) menuIn = 0;
     menuOpen = true;
+    if (glide) glide.foot = null; // (it opens where it's all going, not where it was)
+    if (!stay) for (const p of pointers) p.touch.spent();
     // in front of you, where you look (but never above your eyes, nor down in your lap), turned to face you
-    const cam = viewCam();
-    cam.getWorldPosition(headP);
-    cam.getWorldDirection(fwd);
+    headNow();
     const down = mm.card ? (/^kit/.test(mm.card) ? 2 : 14) * DEG : // (the kit's cards sit up out of the way of the drums)
       Math.min(pianoOn() || drumPart() ? 18 : 32, Math.max(10, (-Math.asin(Math.max(-1, Math.min(1, fwd.y))) * 180) / Math.PI)) * DEG;
     fwd.y = 0;
@@ -1258,9 +1462,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     } else if (mm.card !== card || !menuOpen) showCard(card);
     openSoon = null;
     // (you turned right round while it waited, or the headset was still finding its feet: the card comes along)
-    const cam = viewCam();
-    cam.getWorldPosition(headP);
-    cam.getWorldDirection(fwd);
+    headNow();
     if (renderer.xr.isPresenting && up.copy(menuFoot).sub(headP).normalize().dot(fwd) < 0.35) {
       faceAt = faceAt || wall;
       if (wall - faceAt > 1200) (moved = false), openPanel(), (faceAt = 0);
@@ -1314,11 +1516,11 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const i = id.indexOf(':');
     const k = i < 0 ? id : id.slice(0, i);
     const v = i < 0 ? '' : id.slice(i + 1);
-    const pos = st ? songNow() : 0;
+    const pos = st ? rawNow() : 0;
     const len = st && st.song ? st.song.length : 0;
     // (anything but looking round or setting it up means: not that song after all)
     if (quick && (k === 'play' || id === 'nav:resume')) return; // (it starts by itself, once it's open)
-    if (quick && !/^(part|speed.?|dlv|dlm|drd|air|padsHome|kit\w+|ksize.|sooner|later|bar|back10|fwd10|up|down|scroll|key|lvl|hnd|arr|wait|names|dial|board|fall|sound)$/.test(k)) quick = null;
+    if (quick && !/^(venue|part|speed.?|dlv|dlm|drd|air|padsHome|kit\w+|ksize.|sooner|later|bar|back10|fwd10|up|down|scroll|key|lvl|hnd|arr|wait|names|dial|board|fall|sound)$/.test(k)) quick = null;
     const speedTo = (s) => send({ type: 'speed', to: Math.round(Math.max(0.25, Math.min(1.5, s)) * 100) / 100 });
     if (k === 'pc') onWaiting(v);
     else if (k === 'tab') goTo(mm, { tab: v, letters: false, search: false, ...(v === 'place' && pianoOn() ? { placeWhat: 'piano' } : {}) });
@@ -1435,8 +1637,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     } else if (k === 'front') recenter();
     else if (k === 'resetHighway') {
       resetHighway(prefs);
-      base.position.set(0, 0, 0);
-      base.rotation.set(0, 0, 0);
+      standAt(MIDDLE);
     } else if (/^p:\w+[-+]$/.test(id)) {
       const key = id.slice(2, -1);
       const dir = id.endsWith('+') ? 1 : -1;
@@ -1464,6 +1665,13 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     }
     else if (k === 'match') matchUntil = performance.now() + 3000;
     else if (k === 'pass') setPassthrough(v === 'on');
+    else if (k === 'venue') {
+      // a background: here at once, and the computer picks it too, just as if it was picked there
+      setPassthrough(v === 'room');
+      if (v === 'room') return;
+      chosen = { id: v, at: performance.now() };
+      send({ type: 'venue', id: v });
+    }
     else if (k === 'guitar') prefs.guitar.on = v === 'on';
     else if (k === 'hands') prefs.hands = v;
     else if (k === 'exit') {
@@ -1486,30 +1694,67 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     setUp();
     mm.after = after;
   }
+  // where the highway, the panels and the scenery stand: your eyes when VR started, or where you last had it all come round
+  const MIDDLE = Object.freeze({ x: 0, y: 0, z: 0, yaw: 0 });
+  const GLIDE = 0.32; // seconds it takes to come round
+  let glide = null; // it's on its way: { k, from, to, foot: [the panel's, from and to] or null }
+  /** Where it all stands, or is going. */
+  const baseAt = () => (glide ? glide.to : { x: base.position.x, y: base.position.y, z: base.position.z, yaw: base.rotation.y });
+  const venueAt = (p) => (venue.position.set(p.x, p.y, p.z), venue.rotation.set(0, p.yaw, 0));
+  function baseTo(p) {
+    base.position.set(p.x, p.y, p.z);
+    base.rotation.set(0, p.yaw, 0);
+  }
+  /** At once: the headset has moved its own middle, and all you see has jumped anyway. */
+  function standAt(p) {
+    glide = null;
+    baseTo(p);
+    venueAt(p);
+  }
   /** The headset recentred: the highway and the panel are where you are now. Your piano isn't touched by this. */
   function viewHome() {
-    base.position.set(0, 0, 0);
-    base.rotation.set(0, 0, 0);
+    standAt(MIDDLE);
+    hold.stop();
     moved = false;
     reopen = menuOpen;
   }
   let reopen = false;
-  /** The highway in front of where you're facing now. */
-  function faceMe() {
-    const cam = viewCam();
-    cam.getWorldPosition(headP);
-    cam.getWorldDirection(fwd);
-    base.position.copy(headP);
-    base.rotation.set(0, Math.atan2(-fwd.x, -fwd.z), 0);
-  }
-  /** Recenter view: the highway in front of where you're facing. Your piano isn't touched by this. */
-  function recenter() {
-    faceMe();
-    // the menus you've put somewhere come back too: the way to find one again
-    prefs.put = { menu: {}, dock: {} };
+  /**
+   * The highway, the panels and the scenery come round to where you're looking, level with the floor. What's near you
+   * glides there; the scenery turns while its lights are down, so the world never swings round your head. A piano or a kit
+   * that's lined up in your room stays on the real one.
+   */
+  function comeRound() {
+    headNow();
+    const from = baseAt();
+    if (glide) Object.assign(from, { x: base.position.x, y: base.position.y, z: base.position.z, yaw: base.rotation.y });
+    const to = { x: headP.x, y: headP.y, z: headP.z, yaw: from.yaw + Math.atan2(Math.sin(headYaw - from.yaw), Math.cos(headYaw - from.yaw)) };
+    glide = { k: 0, from, to, foot: null };
     dockSpot = null;
-    moved = false;
-    reopen = menuOpen;
+    if (menuOpen) {
+      const was = menuFoot.clone();
+      moved = false;
+      openPanel();
+      glide.foot = [was, menuFoot.clone()];
+      menuFoot.copy(was);
+      stand();
+    }
+    sceneChange(() => venueAt(to));
+  }
+  function gliding(dt) {
+    if (!glide) return;
+    const g = glide;
+    g.k = Math.min(1, g.k + dt / GLIDE);
+    const k = 1 - (1 - g.k) ** 3;
+    for (const a of ['x', 'y', 'z']) base.position[a] = g.from[a] + (g.to[a] - g.from[a]) * k;
+    base.rotation.set(0, g.from.yaw + (g.to.yaw - g.from.yaw) * k, 0);
+    if (g.foot && menuOpen) menuFoot.lerpVectors(g.foot[0], g.foot[1], k), stand();
+    if (g.k === 1) glide = null;
+  }
+  /** Recenter view, pressed: the menus you've put somewhere come back too (the way to find one again). */
+  function recenter() {
+    prefs.put = { menu: {}, dock: {} };
+    comeRound();
   }
 
   function place() {
@@ -1519,14 +1764,14 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     // the score: above the highway's far part, a little below straight ahead
     const far = highwayPoint(prefs, 3.6);
     // (singing: the lane over the words, and the score over that; only singing: all of it straight ahead)
-    const low = hasWords ? 0.9 : 0.34; // the lane's foot, over the far end
-    const up = laneUp ? low + 0.84 : hasWords ? 1.16 : 0.6;
+    const low = hasWords ? 0.9 + wordsUp : 0.34; // the lane's foot, over the far end
+    const up = laneUp ? low + 0.84 : hasWords ? 1.16 + wordsUp : 0.6;
     const stand = (mesh, y, z) => {
       mesh.position.set(0, y, z);
       mesh.rotation.set(-Math.atan2(-y, -z), 0, 0);
     };
     stand(hudMesh, karaoke ? 0.56 : far.y + up, karaoke ? -2.2 : far.z);
-    stand(lyricMesh, karaoke ? -0.5 : far.y + 0.66, karaoke ? -2.2 : far.z);
+    stand(lyricMesh, karaoke ? -0.5 - wordsUp : far.y + 0.66, karaoke ? -2.2 : far.z);
     hudMesh.scale.setScalar(karaoke ? 1.3 : 1.6);
     if (singLane.root.parent === base) {
       stand(singLane.root, karaoke ? 0.02 : far.y + low + 0.31, karaoke ? -2.2 : far.z);
@@ -1538,7 +1783,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     pill.position.multiplyScalar(near);
     pill.scale.setScalar(near);
     if (prefs.put.dock.room) pill.position.copy(prefs.put.dock.room);
-    pill.lookAt(base.localToWorld(headP.set(0, 0, 0)));
+    pill.lookAt(base.localToWorld(tv2.set(0, 0, 0)));
     guitar.place(prefs.guitar);
     placeRealGuitar();
   }
@@ -1550,6 +1795,22 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   const ray = new THREE.Raycaster();
   const headP = new THREE.Vector3();
   const fwd = new THREE.Vector3();
+  const headAt = new THREE.Vector3();
+  const headQ = new THREE.Quaternion();
+  let headKnown = false;
+  let headYaw = 0; // which way you face, whether you look up, down or straight
+  /** Your head now: headP, where it looks (fwd) and headYaw. Between your eyes, and this very picture's. */
+  function headNow() {
+    if (!headKnown || !renderer.xr.isPresenting) {
+      const cam = viewCam();
+      cam.updateWorldMatrix(true, false);
+      cam.matrixWorld.decompose(headAt, headQ, tv);
+    }
+    headP.copy(headAt);
+    fwd.set(0, 0, -1).applyQuaternion(headQ);
+    tv.set(1, 0, 0).applyQuaternion(headQ);
+    headYaw = Math.atan2(-tv.z, tv.x);
+  }
   const tmpM = new THREE.Matrix4();
   const tv = new THREE.Vector3();
   const tv2 = new THREE.Vector3();
@@ -1570,17 +1831,22 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     scene.add(dot);
     const shape = controllerShape();
     grip.add(shape);
+    // the blade in your hand, while there's something to touch or to hit with it
+    const saber = createSaber();
+    ctrl.add(saber.root);
     // the small ball that goes on your end keys (setting the piano up with a controller)
     const ball = new THREE.Mesh(new THREE.SphereGeometry(0.004, 16, 12), new THREE.MeshBasicMaterial({ color: 0x5fe3ff, depthTest: false, transparent: true }));
     ball.renderOrder = 22;
     ball.position.set(0, 0, -0.03);
     ball.visible = false;
     ctrl.add(ball);
-    const p = { i, ctrl, grip, hand, line, dot, ball, shape, source: null, isHand: false, side: 'none', aim: null, buttons: [false, false], stickAt: 0, poked: false, pinch: false, closed: false, gap: 1, opening: false, held: null, rest: 0, rested: false, tap: new Tap() };
+    const p = { i, ctrl, grip, hand, line, dot, ball, shape, source: null, isHand: false, side: 'none', aim: null, buttons: [false, false], stickAt: 0, touch: new Touch(), saber, reach: 1, cutAt: 0, atPanel: false, pin: false, pinOn: false, palm: false, pinch: false, pinchAt: 0, closed: false, gap: 1, opening: false, held: null, rest: 0, rested: false, tap: new Tap() };
     ctrl.addEventListener('connected', (e) => {
       p.source = e.data;
       p.isHand = !!(e.data && e.data.hand);
       p.side = (e.data && e.data.handedness) || 'none';
+      saber.side(p.side === 'left' ? 0 : 1);
+      p.touch.spent();
     });
     ctrl.addEventListener('disconnected', () => {
       p.source = null;
@@ -1592,8 +1858,9 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       if (back.quiet || stickHand(p.i)) return;
       if (p.held || handleBy(p)) return void (p.isHand || take(p)); // (taking hold of a handle; a hand's own pinch is read in pointing())
       if ((carry && carry.p === p) || (p.isHand && nearPanel(p))) return; // (a pinch at a panel holds it: read in pulling())
+      if (!p.isHand && performance.now() - p.cutAt < 300) return; // (the blade has just pressed something: that was it)
       const a = aim(p);
-      if (a && !a.blank) return a.move ? lift(p, a) : a.press();
+      if (a && !a.blank) return a.move ? lift(p, a) : (a.id && felt(a.id, p), a.press());
       if (!a && drums.trigger(p)) return; // (away from every button: the kick)
       if (mm.card === 'mark' && !p.isHand && pianoRoom.marker) pianoRoom.marker.point(ball.getWorldPosition(new THREE.Vector3()).toArray());
       else if (a) lift(p, a); // (no button there: the panel itself)
@@ -1693,10 +1960,11 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const { p, what, tap, at } = carry;
     carry = null;
     // (the finger that let go is still at the panel: it presses nothing until it has been away)
-    p.poked = p.rested = true;
+    p.touch.spent();
+    p.rested = true;
     p.rest = performance.now();
     p.tap.spent();
-    if (tap && tap.id && p.rest - tap.t < 450 && Math.hypot(at[0] - tap.from[0], at[1] - tap.from[1], at[2] - tap.from[2]) < 0.025) return pressBelt(tap.id);
+    if (tap && tap.id && p.rest - tap.t < 450 && Math.hypot(at[0] - tap.from[0], at[1] - tap.from[1], at[2] - tap.from[2]) < 0.025) return felt(tap.id, p), pressBelt(tap.id);
     if (what === 'menu') {
       const [from, there] = placeFrom();
       const { x, y, z } = relative(there, { x: menuFoot.x, y: menuFoot.y, z: menuFoot.z, yaw: 0 });
@@ -1821,25 +2089,50 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     }
     return hitRes;
   }
-  /** A fingertip touching the panel presses what's under it (once, until the finger comes away). */
+  /** The menu button at a place on its panel (metres from its middle), or null. */
+  const menuButton = (x, y) => (Math.abs(x) > MENU_W / 2 || Math.abs(y) > MENU_H / 2 ? null : menuHit(buttons, (x / MENU_W + 0.5) * MW, (0.5 - y / MENU_H) * MH));
+  function pressMenu(b, x, p) {
+    felt(b.id, p);
+    act(b.id, ((x / MENU_W + 0.5) * MW - b.x) / b.w);
+  }
+  /** A fingertip going into the panel presses what's under it (touch.js). → the button it's at. */
   function poke(p, tip) {
-    if (!menuMesh.visible) return null;
-    tv.set(tip[0], tip[1], tip[2]);
-    menuMesh.worldToLocal(tv);
-    if (Math.abs(tv.x) > MENU_W / 2 || Math.abs(tv.y) > MENU_H / 2) {
-      p.poked = false;
-      return null;
-    }
-    const x = (tv.x / MENU_W + 0.5) * MW;
-    const y = (0.5 - tv.y / MENU_H) * MH;
-    const b = menuHit(buttons, x, y);
+    if (!menuMesh.visible) return p.touch.spent(), null;
+    menuMesh.worldToLocal(tv.set(tip[0], tip[1], tip[2]));
+    const { x, y, z } = tv;
+    const b = menuButton(x, y);
     // (typing takes a smaller lift between presses)
-    if (tv.z > (mm.search && !mm.card && mm.tab === 'songs' ? 0.02 : 0.035) || tv.z < -0.06) p.poked = false;
-    else if (tv.z < 0.012 && !p.poked) {
-      p.poked = true;
-      if (b) act(b.id, (x - b.x) / b.w);
+    if (p.touch.step(!!b, z, undefined, mm.search && !mm.card && mm.tab === 'songs' ? 0.02 : undefined)) pressMenu(b, x, p);
+    return z < 0.08 && z > -0.1 && b ? b.id : null;
+  }
+  /**
+   * The blade in your hand, at the menu or the floating buttons: its tip going in presses. It ends where it goes in, so
+   * you see it touch. → the button it's at.
+   */
+  const cutAt = [0, 0];
+  function bladeTouch(p) {
+    p.reach = 1;
+    p.atPanel = false;
+    const on = menuMesh.visible ? menuMesh : dock.visible ? dock : null;
+    if (!on || p.held || (carry && carry.p === p)) return p.touch.spent(), null;
+    on.worldToLocal(tv.setFromMatrixPosition(p.ctrl.matrixWorld));
+    on.worldToLocal(tv2.set(0, 0, -SABER).applyMatrix4(p.ctrl.matrixWorld));
+    const z = tv2.z;
+    const k = piercing(tv.x, tv.y, tv.z, tv2.x, tv2.y, z, cutAt);
+    const [x, y] = cutAt;
+    const [w, top, foot] = on === menuMesh ? [MENU_W, MENU_H / 2, MENU_H / 2 - usedH()] : dockSize();
+    const over = Math.abs(x) < w / 2 && y < top && y > foot;
+    p.atPanel = over && z < 0.12;
+    if (over && k < 1) p.reach = k;
+    const b = !over ? null : on === menuMesh ? menuButton(x, y) : on === belt ? barButton(beltButtons, x, y) : dockAt(x / DOCK_W + 0.5);
+    const id = b && (b.id || b);
+    if (p.touch.step(!!b, z, 0, 0.02)) {
+      p.cutAt = performance.now();
+      p.saber.hit(1);
+      if (on === menuMesh) pressMenu(b, x, p);
+      else felt(id, p), pressFloat(id);
     }
-    return tv.z < 0.08 && b ? b.id : null;
+    return id && z < 0.06 ? id : null;
   }
   /** A fingertip on the floating buttons: it has to rest there, longer while a song plays (a low note is close by). */
   function pokeDock(p, tip, wall, playing) {
@@ -1848,7 +2141,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       // a tap is enough here: nothing you play comes near it
       belt.worldToLocal(tv.set(tip[0], tip[1], tip[2]));
       const b = barButton(beltButtons, tv.x, tv.y);
-      if (p.tap.step(b, tv.x, tv.y, tv.z, wall)) pressBelt(b.id);
+      if (p.tap.step(b, tv.x, tv.y, tv.z, wall)) felt(b.id, p), pressBelt(b.id);
       return b && tv.z < 0.07 && tv.z > -0.05 ? b.id : null;
     }
     tv.set(tip[0], tip[1], tip[2]);
@@ -1856,7 +2149,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const id = Math.abs(tv.x) < DOCK_W / 2 && Math.abs(tv.y) < DOCK_H / 2 && Math.abs(tv.z) < 0.025 ? dockAt(tv.x / DOCK_W + 0.5) : null;
     if (!id) return (p.rest = 0), (p.rested = false), null;
     if (!p.rest) p.rest = wall;
-    if (!p.rested && wall - p.rest > (playing ? 350 : 120)) (p.rested = true), pressDock(id);
+    if (!p.rested && wall - p.rest > (playing ? 350 : 120)) (p.rested = true), felt(id, p), pressDock(id);
     return id;
   }
   // the flat preview: the mouse presses the same buttons
@@ -1866,7 +2159,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(mouse, camera);
     const a = aimRay();
-    if (a) a.press();
+    if (a) a.id && felt(a.id, null), a.press();
   });
   canvas.addEventListener('wheel', (e) => {
     if (menuOpen && !mm.card && mm.tab === 'songs' && !mm.letters) act(`scroll:${e.deltaY > 0 ? 1 : -1}`);
@@ -1918,10 +2211,9 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   let wristTouch = false;
   let wristSince = 0; // (when the fingertip first touched the wrist button)
   /** Pointers, fingertips, the wrist button and controller buttons, once a frame. */
-  function pointing(wall, playing) {
+  function pointing(wall, playing, dt) {
     readHands();
-    const cam = viewCam();
-    cam.getWorldPosition(headP);
+    headNow();
     eye[0] = headP.x;
     eye[1] = headP.y;
     eye[2] = headP.z;
@@ -1935,6 +2227,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       if (d.on && !stickHand(i) && d.pts[1] - headP.y > high && palmToward(d.pts, d.side, eye) > facing) wrist = i;
     }
     wristBtn.visible = wrist >= 0;
+    pointers.forEach((p, i) => i !== wrist && (p.pinch = false));
     if (wrist >= 0) {
       const d = handData[wrist].pts;
       // just above the wrist, towards your eyes
@@ -1960,8 +2253,11 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       }
       const busy = carry || nearPanel(pointers[wrist]); // (that pinch holds a panel)
       const pin = !playing && !busy && !stickHand(wrist) && pinching(handData[wrist].pts, pointers[wrist].pinch);
-      if (pin && !pointers[wrist].pinch) toggleMenu();
-      pointers[wrist].pinch = pin;
+      // (a short pinch; one held on brings everything round instead: see holding)
+      const P = pointers[wrist];
+      if (pin && !P.pinch) P.pinchAt = wall;
+      else if (!pin && P.pinch && !busy && wall - P.pinchAt < 450) toggleMenu();
+      P.pinch = pin;
     }
     // both index fingers on the two end keys, after the count
     if (bothAt && wall >= bothAt) {
@@ -1992,7 +2288,10 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     for (const p of pointers) {
       const live = renderer.xr.isPresenting && p.source;
       // the controller drawn when there's no hand
-      p.shape.visible = !!(live && !p.isHand);
+      const inHand = !!(live && !p.isHand && p.ctrl.visible);
+      const wants = inHand && !back.quiet && mm.card !== 'mark' && !lining() && (menuMesh.visible || dock.visible || (drums.air && drums.root.visible));
+      const blade = p.saber.update(wants, dt, p.reach);
+      p.shape.visible = inHand && !p.saber.root.visible;
       let a = null;
       const stuck = stickHand(p.i); // (it holds a drum stick: before anything that asks)
       if (live && !stuck && !back.quiet && (menuOpen || !playing || !p.isHand || dock === belt)) a = aim(p);
@@ -2000,8 +2299,9 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       let poked = null;
       // (thumb and finger together take hold of a panel; a finger alone presses)
       const holding = p.held || (carry && carry.p === p) || (d.on && (p.closed || pinching(d.pts) || barFrom(holdAt(p)) < 0.04));
-      if (holding) p.rest = 0;
+      if (holding) (p.rest = 0), p.touch.spent();
       if (stuck) p.rest = 0;
+      else if (inHand) poked = blade ? bladeTouch(p) : (p.touch.spent(), (p.atPanel = false), null);
       else if (d.on && menuOpen) {
         tip[0] = d.pts[INDEX_TIP * 3];
         tip[1] = d.pts[INDEX_TIP * 3 + 1];
@@ -2019,8 +2319,11 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       else if (a && a.id && !hov) hov = a.id;
       // the ray shows only while there's something to point at
       const showRay = !!(live && a) || !!(live && menuOpen && !p.isHand);
-      p.line.visible = showRay;
-      p.line.scale.z = a ? a.dist : 1.2;
+      // (from the blade's tip on, when it's out)
+      const from = p.saber.root.visible ? SABER : 0;
+      p.line.visible = showRay && (!a || a.dist > from + 0.01);
+      p.line.position.z = -from;
+      p.line.scale.z = Math.max(0.001, (a ? a.dist : 1.2) - from);
       p.dot.visible = !!(live && a);
       if (a) p.dot.position.copy(a.point);
       // controller buttons: A/B or X/Y open and close the menu; the stick scrolls the songs
@@ -2038,7 +2341,55 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
         }
       }
     }
-    if (hov !== hoverId) hoverId = hov;
+    hoverId = hov;
+    const at = buttonAt(hoverId);
+    buttonLight.at(hoverId, at && panelOf(hoverId), at, dt);
+    holding(wall, playing, dt);
+  }
+  // pinch and hold (or the thumbstick pressed in and held): everything comes round to where you're looking (facehold.js)
+  const hold = new FaceHold();
+  const ring = createHoldRing();
+  scene.add(ring.mesh);
+  /** Is it asking for that: 0 it isn't holding, 1 yes, 2 it's holding something else. 0 and 1 your hands, 2 and 3 controllers. */
+  function asking(i) {
+    const p = pointers[i & 1];
+    if (i > 1) {
+      const gp = p.source && !p.isHand && p.source.gamepad;
+      return gp && gp.buttons[3] && gp.buttons[3].pressed ? 1 : 0;
+    }
+    if (!p.pin) return 0;
+    if (p.held || p.pinOn || (carry && carry.p === p) || stickHand(i)) return 2;
+    // while a song plays a pinch is a pick, or a note on the neck: then only with your palm up and turned to your face
+    return !going || p.palm ? 1 : 2;
+  }
+  let going = false;
+  const holdOf = (i, out) => {
+    const p = pointers[i & 1];
+    const at = i > 1 ? tv.set(0, 0, -0.02).applyMatrix4(p.ctrl.matrixWorld).toArray() : holdAt(p);
+    if (at) for (let k = 0; k < 3; k++) out[k] = at[k];
+  };
+  function holding(wall, playing, dt) {
+    going = playing || isWaiting();
+    for (let i = 0; i < 2; i++) {
+      const p = pointers[i];
+      const d = handData[i];
+      const was = p.pin;
+      p.pin = d.on && pinching(d.pts, was);
+      if (!p.pin) p.palm = d.on && going && d.pts[1] - headP.y > -0.24 && palmToward(d.pts, d.side, eye) > 0.84;
+      else if (p.palm) p.palm = palmToward(d.pts, d.side, eye) > 0.6;
+      // (what it pinched at the start is what it means: a button, a panel, a handle)
+      if (p.pin && !was) p.pinOn = !!(nearPanel(p) || handleBy(p) || ((menuOpen || !going) && p.source && aim(p)));
+    }
+    const full = !back.quiet && hold.step(wall, asking, holdOf);
+    if (back.quiet) hold.stop();
+    if (full) {
+      const p = pointers[hold.last & 1];
+      ring.full(hold.at);
+      buzz(p, 0.7, 40);
+      tick(0.7, 0.2);
+      comeRound();
+    }
+    ring.frame(hold.k, hold.at, headP, dt);
   }
   place();
 
@@ -2053,31 +2404,17 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   const v = new THREE.Vector3();
   const sc = new THREE.Vector3();
   let neckX = null;
-  let lastT = performance.now();
+  let lastT = 0;
   const rawNow = () => {
     const st = getState();
     if (!st) return 0;
     if (!st.playing) return st.pos;
     return st.pos + ((pcNow() - st.at) / 1000) * (st.speed || 1);
   };
-  // what's drawn runs on the headset's own frames and is nudged gently towards the PC's clock, so a
-  // report that arrives a little early or late never makes the notes stutter; a real jump (a seek) snaps
-  let shown = null;
-  let shownAt = 0;
+  // what's drawn runs on the headset's own pictures and leans gently towards the PC's clock (songflow.js)
+  const flow = new SongFlow();
   let onKit = false;
   let pillAside = false; // the floating buttons are out of the drums' way
-  const songNow = () => {
-    const st = getState();
-    const want = rawNow();
-    const t = performance.now();
-    if (shown == null || !st || !st.playing || Math.abs(want - shown) > 0.08) shown = want;
-    else {
-      shown += ((t - shownAt) / 1000) * (st.speed || 1);
-      shown += (want - shown) * 0.12;
-    }
-    shownAt = t;
-    return shown;
-  };
   /** Song time at a moment of the PC's clock (ms), and the time the PC's own judge counts in (its picture's, a little apart). */
   const clockAt = (at = pcNow()) => {
     const st = getState();
@@ -2130,13 +2467,12 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   let sure = false; // the headset has known where it is, this session
   let blindAt = 0; // since when it doesn't
   let doubted = false; // it has been said, since you came in (or came back)
-  function roomNow(p, dt, wall, xr) {
+  function roomNow(p, dt, wall, xr, v) {
     const inVr = renderer.xr.isPresenting;
     const ref = inVr ? renderer.xr.getReferenceSpace() : null;
     // the hands are given as they'll be when this picture is seen
     const t = ((xr && xr.predictedDisplayTime) || wall + (inVr ? 15 : 0)) / 1000;
     if (inVr) {
-      const v = xr && xr.getViewerPose ? xr.getViewerPose(ref) : null;
       const good = !!v && !v.emulatedPosition;
       if (good) sure = true;
       const { position: o, orientation: q } = v ? v.transform : {};
@@ -2193,16 +2529,9 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   }
   /** You've come back somewhere else in the room, or turned round: the highway and the menus come to you. */
   function comeHere() {
-    const cam = viewCam();
-    cam.getWorldPosition(headP);
-    cam.getWorldDirection(fwd);
-    const ahead = -fwd.x * Math.sin(base.rotation.y) - fwd.z * Math.cos(base.rotation.y);
-    const flat = Math.hypot(fwd.x, fwd.z) || 1;
-    if (Math.hypot(headP.x - base.position.x, headP.z - base.position.z) > 0.6 || Math.abs(headP.y - base.position.y) > 0.35 || ahead / flat < 0.7) {
-      faceMe();
-      moved = false;
-      reopen = menuOpen;
-    }
+    headNow();
+    const at = baseAt();
+    if (Math.hypot(headP.x - at.x, headP.z - at.z) > 0.6 || Math.abs(headP.y - at.y) > 0.35 || Math.cos(headYaw - at.yaw) < 0.7) comeRound();
   }
 
   function drawPiano(p, st, now, dt, wall, xr, lines) {
@@ -2268,7 +2597,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       else if (inVr && ['found', 'back', 'settle', 'look', 'plug'].includes(is.state)) say.note = is.state === 'found' || is.state === 'back' ? `✓ ${find[0]}` : `${find[0]}: ${find[1]}`;
     }
     piano.say(say);
-    piano.words(say.look !== undefined ? null : lines, now - wordsLate(st));
+    piano.words(say.look !== undefined ? null : lines, now - wordsLate(st), st && st.ly);
     // the floating buttons
     if (!menuOpen) {
       // 4.63.1: the tool bar, at your waist: along the front of the keys and under it, turned up to your eyes. It only
@@ -2292,114 +2621,116 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   let beltPut = false; // it stands somewhere already: from there it glides
   let dockSpot = null; // where it stands, from the piano
 
-  function frame(_, xr) {
-    const wall = performance.now();
-    const dt = Math.min(0.1, (wall - lastT) / 1000);
-    lastT = wall;
-    const ch = getChart();
-    const st = getState();
-    const now = songNow() - (prefs.offset || 0) / 1000;
-    const show = !!(ch && !ch.aside && st && st.song && st.song.id === ch.song);
-    const onPiano = pianoOn();
-    const drumming = drumPart();
-    hw.visible = !onPiano && !drumming;
-    piano.root.visible = onPiano;
-    hudMesh.visible = !onPiano && !drumming; // (the piano and the drums have their own sign)
-    const only = karaokeNow(ch, st);
-    if (only) hw.visible = false;
-    const here = !!(ch && st && st.song && st.song.id === ch.song);
-    const sung = (show || only || (!!drumming && here)) && !!(ch.lyrics && ch.lyrics.length);
-    if (sung !== hasWords || only !== karaoke) (hasWords = sung), (karaoke = only), place();
-    lyricMesh.visible = sung && lyricPane.update(ch.lyrics, now - wordsLate(st));
-    useDock(onPiano ? belt : pill);
-    if (!onPiano) (beltPut = false), (moving = 0);
-    setVenue((ch && ch.venue) || 'warehouse');
-    venue.visible = !passthrough;
-    if (waits) hw.visible = hudMesh.visible = lyricMesh.visible = piano.root.visible = false; // (only the card, in your room)
+  // ----------------------------------------------------- the highway, each picture --
+  const near = []; // the notes in sight, and the beats: the same two lists every time
+  const beats = [];
+  const REST = Object.freeze({ fret: 1, width: 4 });
+  const HAND_NUM = [1.25, 0.95, 0.42];
+  const FAR_NUM = [0.28, 0.6, 0.68];
+  const ONES = [1, 1, 1];
+  const DULL = [0.5, 0.5, 0.55];
+  const flat0 = new THREE.Quaternion();
+  const upside = new THREE.Quaternion().setFromAxisAngle(FWD, Math.PI);
+  let handIs = ''; // the hand's frets and the strings, as they're drawn
+  /** Only the part that's in use goes to the graphics card. */
+  const sent = (a, n) => {
+    a.clearUpdateRanges();
+    a.addUpdateRange(0, n * a.itemSize);
+    a.needsUpdate = true;
+  };
+  const many = (m, n, coloured = true) => {
+    m.count = n;
+    m.visible = n > 0;
+    if (!n) return;
+    sent(m.instanceMatrix, n);
+    if (coloured && m.instanceColor) sent(m.instanceColor, n);
+  };
+  /** → how strong the beat is, 0 to 1. */
+  function drawHighway(ch, now, dt, wall, show) {
+    chordsAhead(show ? ch : null);
     // follow the hand along the neck, smoothly
-    const a = show ? anchorAt(ch, now + 0.4) : { fret: 1, width: 4 };
+    const a = show ? anchorAt(ch, now + 0.4) : REST;
+    const wide = a.width * FRET_W;
     const want = -(fretX(a.fret) + ((a.width - 1) * FRET_W) / 2);
-    neckX = neckX == null ? want : neckX + (want - neckX) * Math.min(1, dt * 3);
+    neckX = neckX == null ? want : neckX + (want - neckX) * (1 - Math.exp(-dt / 0.3));
     neck.position.x = neckX;
-    hand.scale.x = a.width * FRET_W;
-    hand.position.x = (a.fret - 1) * FRET_W + (a.width * FRET_W) / 2;
-    laneMat.uniforms.width.value = a.width * FRET_W;
+    const handX = (a.fret - 1) * FRET_W + wide / 2;
     const n = nStr();
-    for (let s = 0; s < 6; s++) {
-      strings[s].visible = s < n;
-      strings[s].position.y = yOf(s);
+    const is = `${a.fret}|${a.width}|${n}|${ch && ch.lowTop}`;
+    if (is !== handIs) {
+      handIs = is;
+      hand.scale.x = laneMat.uniforms.width.value = wide;
+      hand.position.x = handX;
+      for (const m of strings) {
+        for (let i = 0; i < n; i++) m.setMatrixAt(i, m4.makeTranslation(stringMid, yOf(i), m === strings[1] ? -0.003 : 0));
+        m.count = n;
+        m.instanceMatrix.needsUpdate = true;
+      }
+      for (let f = 0; f <= FRETS; f++) {
+        const inHand = f >= a.fret && f < a.fret + a.width;
+        // gold and bigger under your hand; dim teal elsewhere
+        edge.setMatrixAt(f, m4.compose(v.set(fretX(f), 0.004, 0.115), numTilt, sc.setScalar(inHand ? 1.45 : 0.8)));
+        edge.geometry.attributes.tint.array.set(inHand ? HAND_NUM : FAR_NUM, f * 3);
+        // the posts at the hand's two ends shine white
+        const end = f === a.fret - 1 || f === a.fret + a.width - 1;
+        posts.setColorAt(f, end ? col.setRGB(1, 1, 1) : inHand ? col.setRGB(0.62, 0.66, 0.72) : col.setRGB(0.4, 0.43, 0.48));
+      }
+      edge.instanceMatrix.needsUpdate = true;
+      edge.geometry.attributes.tint.needsUpdate = true;
+      posts.instanceColor.needsUpdate = true;
     }
-    for (let f = 0; f <= FRETS; f++) {
-      const inHand = f >= a.fret && f < a.fret + a.width;
-      // gold and bigger under your hand; dim teal elsewhere
-      edge.setMatrixAt(f, m4.compose(v.set(fretX(f), 0.004, 0.115), numTilt, sc.setScalar(inHand ? 1.45 : 0.8)));
-      edge.geometry.attributes.tint.array.set(inHand ? [1.25, 0.95, 0.42] : [0.28, 0.6, 0.68], f * 3);
-      // the posts at the hand's two ends shine white
-      const end = f === a.fret - 1 || f === a.fret + a.width - 1;
-      posts.setColorAt(f, end ? col.setRGB(1, 1, 1) : inHand ? col.setRGB(0.62, 0.66, 0.72) : col.setRGB(0.4, 0.43, 0.48));
-    }
-    edge.instanceMatrix.needsUpdate = true;
-    edge.geometry.attributes.tint.needsUpdate = true;
-    posts.instanceColor.needsUpdate = true;
     // the beat: lines on the floor, and the sky breathes with it
     let pulse = 0;
     let bi = 0;
     if (show) {
-      for (const b of beatsBetween(ch, now - 0.25, now + AHEAD)) {
-        if (b.t < now) {
+      for (const b of beatsBetween(ch, now - 0.5, now + AHEAD, beats)) {
+        if (b.t <= now) {
           pulse = Math.max(pulse, Math.exp(-(now - b.t) * 6) * (b.m >= 0 ? 1 : 0.6));
           continue; // a beat gone by: no line behind the strings
         }
         if (bi >= 96) break;
-        const z = -(b.t - now) * SPEED;
-        beatsMesh.setMatrixAt(bi++, m4.compose(v.set((a.fret - 1 + a.width / 2) * FRET_W, 0.003, z), q.identity(), sc.set(a.width * FRET_W, 1, b.m >= 0 ? 0.01 : 0.004)));
-        if (b.t <= now) pulse = Math.max(pulse, Math.exp(-(now - b.t) * 6) * (b.m >= 0 ? 1 : 0.6));
+        beatsMesh.setMatrixAt(bi++, m4.compose(v.set(handX, 0.003, -(b.t - now) * SPEED), flat0, sc.set(wide, 1, b.m >= 0 ? 0.01 : 0.004)));
       }
     }
-    beatsMesh.count = bi;
-    beatsMesh.instanceMatrix.needsUpdate = true;
-    sky.material.uniforms.pulse.value = st && st.playing ? pulse : 0;
-    laneMat.uniforms.pulse.value = st && st.playing ? pulse : 0;
-    screenMat.color.setScalar(0.62 + (st && st.playing ? pulse * 0.14 : 0));
+    many(beatsMesh, bi, false);
     // the notes
     let gi = 0;
     let ti = 0;
     let li = 0;
-    const near = show ? nearTargets(ch, now, AHEAD, 0.4) : [];
+    near.length = 0;
+    if (show) nearTargets(ch, now, AHEAD, 0.4, near);
     for (const x of near) {
       const r = marks.get(x.l && x.p != null ? x.p : x.i);
       const z = -(x.t - now) * SPEED;
       const past = x.t < now;
       for (const nn of x.n) {
         if (gi >= MAX) break;
-        const [s, f, sus, fl] = nn;
-        const hold = Math.max(sus || 0, x.d || 0);
+        const s = nn[0];
+        const f = nn[1];
+        const fl = nn[3];
+        const open = f === 0;
+        const hold = Math.max(nn[2] || 0, x.d || 0);
         const y = yOf(s);
-        col.set(STRING[s] || '#fff');
-        if (r === 0) col.copy(grey);
+        col.copy(r === 0 ? grey : inString[s] || white);
         // a note already played: it sits on the strings while held, then goes
         if (!(past && !hold) && !x.l) {
-          const open = f === 0;
           const zz = Math.min(0, z);
           const pop = r === 1 && past ? 1.25 : 1;
-          const wide = open ? a.width * FRET_W : FRET_W * 0.74;
-          const xx = open ? (a.fret - 1) * FRET_W + wide / 2 : fretX(f);
-          const flat = fl & FLAG.mute ? 0.45 : 1;
-          gems.setMatrixAt(gi, m4.compose(v.set(xx, y, zz), q.identity(), sc.set(open ? wide / (FRET_W * 0.74) : pop, (open ? 0.45 : pop) * flat, pop)));
-          const c2 = r === 1 && past ? col2.copy(col).lerp(white, 0.35).multiplyScalar(1.15) : col;
-          gems.setColorAt(gi, c2);
+          const w = open ? wide : FRET_W * 0.74;
+          const xx = open ? handX : fretX(f);
+          gems.setMatrixAt(gi, m4.compose(v.set(xx, y, zz), flat0, sc.set(open ? w / (FRET_W * 0.74) : pop, (open ? 0.45 : pop) * (fl & FLAG.mute ? 0.45 : 1), pop)));
+          gems.setColorAt(gi, r === 1 && past ? col2.copy(col).lerp(white, 0.35).multiplyScalar(1.15) : col);
           // the glow grows as the note comes close; a line drops to the floor below it
           const close = Math.max(0, 1 - Math.abs(zz) / (SPEED * 1.2));
-          halos.setMatrixAt(gi, m4.compose(v.set(xx, y, zz - 0.012), q.identity(), sc.set(open ? wide / (FRET_W * 1.2) : 1 + close * 0.5, 1 + close * 0.6, 1)));
+          halos.setMatrixAt(gi, m4.compose(v.set(xx, y, zz - 0.012), flat0, sc.set(open ? w / (FRET_W * 1.2) : 1 + close * 0.5, 1 + close * 0.6, 1)));
           halos.setColorAt(gi, col2.copy(col).multiplyScalar(r === 0 ? 0.2 : 0.45 + close * 0.6));
-          drops.setMatrixAt(gi, open || zz > -0.02 ? m4.makeScale(0, 0, 0) : m4.compose(v.set(xx, y / 2, zz), q.identity(), sc.set(1, y, 1)));
+          drops.setMatrixAt(gi, open || zz > -0.02 ? m4.makeScale(0, 0, 0) : m4.compose(v.set(xx, y / 2, zz), flat0, sc.set(1, y, 1)));
           drops.setColorAt(gi, col);
-          if (!open && gi < MAX) {
-            gemNums.setMatrixAt(gi, m4.compose(v.set(xx, y + 0.001, zz + 0.0125), q.identity(), sc.setScalar(0.62 * pop)));
+          if (open) gemNums.setMatrixAt(gi, m4.makeScale(0, 0, 0));
+          else {
+            gemNums.setMatrixAt(gi, m4.compose(v.set(xx, y + 0.001, zz + 0.0125), flat0, sc.setScalar(0.62 * pop)));
             gemNums.geometry.attributes.cell.array[gi] = fl & FLAG.mute ? 25 : f;
-            gemNums.geometry.attributes.tint.array.set(r === 0 ? [0.5, 0.5, 0.55] : [1, 1, 1], gi * 3);
-          } else {
-            gemNums.setMatrixAt(gi, m4.makeScale(0, 0, 0));
+            gemNums.geometry.attributes.tint.array.set(r === 0 ? DULL : ONES, gi * 3);
           }
           gi++;
         }
@@ -2408,8 +2739,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
           const start = Math.min(0, z);
           const len = start - end;
           if (len > 0.005) {
-            const xx = f === 0 ? (a.fret - 1) * FRET_W + (a.width * FRET_W) / 2 : fretX(f);
-            tails.setMatrixAt(ti, m4.compose(v.set(xx, y, (start + end) / 2), q.identity(), sc.set(f === 0 ? a.width * FRET_W * 0.9 : 0.014, 0.012, len)));
+            tails.setMatrixAt(ti, m4.compose(v.set(open ? handX : fretX(f), y, (start + end) / 2), flat0, sc.set(open ? wide * 0.9 : 0.014, 0.012, len)));
             tails.setColorAt(ti, col);
             ti++;
           }
@@ -2417,32 +2747,27 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       }
       if (x.k === 'c' && x.c && !x.r && !past && li < chordLabels.length) {
         const m = chordLabels[li++];
-        m.material.map = chordTexture(x.c);
-        m.material.needsUpdate = true;
-        const top = Math.max(...x.n.map(([s]) => yOf(s)));
-        const fs = x.n.map((nn) => nn[1]).filter((f) => f > 0);
-        const mid = fs.length ? (Math.min(...fs) + Math.max(...fs)) / 2 : a.fret + a.width / 2;
-        m.position.set(fretX(mid), top + 0.075, z);
+        const t = chordTexture(x.c);
+        if (m.material.map !== t) m.material.map = t;
+        let top = 0;
+        let lo = 99;
+        let hi = 0;
+        for (const nn of x.n) {
+          top = Math.max(top, yOf(nn[0]));
+          if (nn[1] > 0) (lo = Math.min(lo, nn[1])), (hi = Math.max(hi, nn[1]));
+        }
+        m.position.set(fretX(hi ? (lo + hi) / 2 : a.fret + a.width / 2), top + 0.075, z);
         m.visible = true;
       }
     }
     for (; li < chordLabels.length; li++) chordLabels[li].visible = false;
-    gems.count = gi;
-    gemNums.count = gi;
-    halos.count = gi;
-    drops.count = gi;
-    halos.instanceMatrix.needsUpdate = true;
-    halos.instanceColor.needsUpdate = true;
-    drops.instanceMatrix.needsUpdate = true;
-    drops.instanceColor.needsUpdate = true;
-    tails.count = ti;
-    gems.instanceMatrix.needsUpdate = true;
-    if (gems.instanceColor) gems.instanceColor.needsUpdate = true;
-    gemNums.instanceMatrix.needsUpdate = true;
-    gemNums.geometry.attributes.cell.needsUpdate = true;
-    gemNums.geometry.attributes.tint.needsUpdate = true;
-    tails.instanceMatrix.needsUpdate = true;
-    if (tails.instanceColor) tails.instanceColor.needsUpdate = true;
+    many(gems, gi);
+    many(halos, gi);
+    many(drops, gi);
+    many(gemNums, gi, false);
+    if (gi) sent(gemNums.geometry.attributes.cell, gi), sent(gemNums.geometry.attributes.tint, gi);
+    many(tails, ti);
+    stats.drawn = gi;
     // sparks for new hits (a song on piano or drums has no such notes)
     const byId = ch && ch.byId;
     while (marks.flashes.length) {
@@ -2450,7 +2775,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       const x = byId && byId.get(fl.id);
       if (!x) continue;
       for (const [s, f] of x.n) {
-        const at = { x: f === 0 ? (a.fret - 1 + a.width / 2) * FRET_W : fretX(f), y: yOf(s), s, born: wall };
+        const at = { x: f === 0 ? handX : fretX(f), y: yOf(s), s, born: wall };
         rings.push({ ...at, way: fl.way || 0, wide: f === 0 ? 2 : 1 });
         flashes.push({ ...at, dx: 0, dy: 0, sx: 1.7, sy: 1.7 }); // the note itself
         if (!fl.way) flashes.push({ ...at, dx: 0, dy: 0, sx: 7, sy: 0.3 }); // a light along its string
@@ -2460,7 +2785,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     while (marks.misses.length) {
       const id = marks.misses.shift();
       const x = byId && byId.get(id);
-      if (x && !x.l) for (const [s, f] of x.n) rings.push({ x: f === 0 ? (a.fret - 1 + a.width / 2) * FRET_W : fretX(f), y: yOf(s), s, born: wall, way: null, wide: 1 });
+      if (x && !x.l) for (const [s, f] of x.n) rings.push({ x: f === 0 ? handX : fretX(f), y: yOf(s), s, born: wall, way: null, wide: 1 });
     }
     if (rings.length > 80) rings.splice(0, rings.length - 80);
     let whole = 0;
@@ -2475,28 +2800,24 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       }
       const side = !miss && p.way ? p.way : 0;
       const m = side ? ringHalf : ringWhole;
-      const n2 = side ? half++ : whole++;
-      if (n2 >= RINGS) continue;
+      const at = side ? half : whole;
+      if (at >= RINGS) continue;
+      side ? half++ : whole++;
       const open = miss ? 0.85 : 0.9 + 1.3 * (1 - (1 - age) ** 3);
       const k = (1 - age) ** 1.4;
-      q.identity();
-      if (side > 0) q.setFromAxisAngle(FWD, Math.PI); // late: the bottom half
-      m.setMatrixAt(n2, m4.compose(v.set(p.x, p.y - (miss ? 0.05 * age : 0.03 * side * age), 0.014), q, sc.set(open * p.wide, open, 1)));
-      m.setColorAt(n2, miss ? col.setRGB(0.2, 0.22, 0.27).multiplyScalar(k) : col.set(STRING[p.s] || '#fff').lerp(white, 0.14).multiplyScalar(1.1 * k));
+      // (late: the bottom half)
+      m.setMatrixAt(at, m4.compose(v.set(p.x, p.y - (miss ? 0.05 * age : 0.03 * side * age), 0.014), side > 0 ? upside : flat0, sc.set(open * p.wide, open, 1)));
+      m.setColorAt(at, miss ? col.setRGB(0.2, 0.22, 0.27).multiplyScalar(k) : col.copy(inString[p.s] || white).lerp(white, 0.14).multiplyScalar(1.1 * k));
     }
-    q.identity();
-    for (const [m, n2] of [[ringWhole, whole], [ringHalf, half]]) {
-      m.count = Math.min(RINGS, n2);
-      m.instanceMatrix.needsUpdate = true;
-      m.instanceColor.needsUpdate = true;
-    }
+    many(ringWhole, whole);
+    many(ringHalf, half);
     // a streak: a line of light under the strings, wider at 10, 25, 50 and 100 in a row
     const run = (show && marks.score && marks.score.streak) || 0;
     const wantLight = run >= 100 ? 1 : run >= 50 ? 0.75 : run >= 25 ? 0.5 : run >= 10 ? 0.25 : 0;
     streakNow += (wantLight - streakNow) * Math.min(1, dt * 2.5);
     streakLight.visible = streakNow > 0.01;
-    streakLight.position.x = hand.position.x;
-    streakLight.scale.set(a.width * FRET_W * (0.8 + streakNow * 3), 0.6 + streakNow * 0.6, 1);
+    streakLight.position.x = handX;
+    streakLight.scale.set(wide * (0.8 + streakNow * 3), 0.6 + streakNow * 0.6, 1);
     streakLight.material.opacity = 0.25 + streakNow * 0.6;
     let si = 0;
     for (let i = flashes.length - 1; i >= 0; i--) {
@@ -2507,16 +2828,11 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
         continue;
       }
       const k = 1 - age / 0.5;
-      sparks.setMatrixAt(si, m4.compose(v.set(p.x + p.dx * age, p.y + p.dy * age, 0.01), q.identity(), sc.set(k * p.sx, k * p.sy, 1)));
-      sparks.setColorAt(si, col.set(STRING[p.s] || '#fff').lerp(white, 0.5).multiplyScalar(k));
+      sparks.setMatrixAt(si, m4.compose(v.set(p.x + p.dx * age, p.y + p.dy * age, 0.01), flat0, sc.set(k * p.sx, k * p.sy, 1)));
+      sparks.setColorAt(si, col.copy(inString[p.s] || white).lerp(white, 0.5).multiplyScalar(k));
       si++;
     }
-    sparks.count = si;
-    sparks.instanceMatrix.needsUpdate = true;
-    if (sparks.instanceColor) sparks.instanceColor.needsUpdate = true;
-    // the guitar outline (full VR only: in passthrough you see your own guitar)
-    guitar.root.visible = !waits && !passthrough && prefs.guitar.on && !onPiano && !drumming && !karaoke;
-    realGuitar.visible = !passthrough && sessionMode === 'immersive-ar' && !onPiano && !drumming && !karaoke;
+    many(sparks, si);
     if (guitar.root.visible) {
       let k = 0;
       for (const x of near) {
@@ -2533,6 +2849,54 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       }
       guitar.update(n, a, nowNotes, k);
     }
+    return pulse;
+  }
+
+  function frame(time, xr) {
+    const wall = performance.now();
+    // (time goes by the pictures themselves, not by when this happens to be run: that wavers, they don't)
+    const pic = (xr && xr.predictedDisplayTime) || (xr && time) || wall;
+    const dt = Math.max(0, Math.min(0.1, (pic - lastT) / 1000));
+    lastT = pic;
+    const ch = getChart();
+    const st = getState();
+    if (!st) flow.cut();
+    const now = (st ? flow.step(rawNow(), pic, st.speed || 1, !!st.playing) : 0) - (prefs.offset || 0) / 1000;
+    // where your head and your controllers are in this picture, not in the last one
+    const view = xr && renderer.xr.isPresenting && xr.getViewerPose ? xr.getViewerPose(renderer.xr.getReferenceSpace()) : null;
+    headKnown = !!view;
+    if (view) headAt.copy(view.transform.position), headQ.copy(view.transform.orientation);
+    for (const p of pointers) p.ctrl.updateWorldMatrix(false, false), p.grip.updateWorldMatrix(false, false);
+    if (session && pace && pace.frame(pic, !!(st && st.playing), session.frameRate || undefined)) keepPace();
+    gliding(dt);
+    const show = !!(ch && !ch.aside && st && st.song && st.song.id === ch.song);
+    const onPiano = pianoOn();
+    const drumming = drumPart();
+    hw.visible = !onPiano && !drumming;
+    piano.root.visible = onPiano;
+    hudMesh.visible = !onPiano && !drumming; // (the piano and the drums have their own sign)
+    const only = karaokeNow(ch, st);
+    if (only) hw.visible = false;
+    const here = !!(ch && st && st.song && st.song.id === ch.song);
+    const sung = (show || only || (!!drumming && here)) && !!(ch.lyrics && ch.lyrics.length);
+    if (sung !== hasWords || only !== karaoke) (hasWords = sung), (karaoke = only), place();
+    if (!sung || !lyricPane.update(ch.lyrics, now - wordsLate(st), st.ly)) lyricMesh.visible = false;
+    if (sung && lyricPane.lift !== wordsUp) (wordsUp = lyricPane.lift), place();
+    useDock(onPiano ? belt : pill);
+    if (!onPiano) (beltPut = false), (moving = 0);
+    setVenue(venueNow());
+    venue.visible = !passthrough;
+    houseLights(dt);
+    if (waits) hw.visible = hudMesh.visible = lyricMesh.visible = piano.root.visible = false; // (only the card, in your room)
+    // the guitar outline (full VR only: in passthrough you see your own guitar)
+    guitar.root.visible = !waits && !passthrough && prefs.guitar.on && !onPiano && !drumming && !karaoke;
+    realGuitar.visible = !passthrough && sessionMode === 'immersive-ar' && !onPiano && !drumming && !karaoke;
+    let pulse = 0;
+    if (hw.visible) pulse = drawHighway(ch, now, dt, wall, show);
+    else (neckX = null), (marks.flashes.length = marks.misses.length = 0), (stats.drawn = 0); // (nobody sees it: nothing is worked out)
+    if (!st || !st.playing) pulse = 0;
+    sky.material.uniforms.pulse.value = laneMat.uniforms.pulse.value = pulse;
+    screenMat.color.setScalar((0.62 + pulse * 0.14) * lights);
     // the score, the menu, your hands (redrawn only when they change)
     if (!onPiano && !drumming) drawHud(Math.max(0, now));
     const playing = !!(st && st.playing);
@@ -2564,7 +2928,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       else openMenu(openSoon.tab);
       openSoon = null;
     }
-    pointing(wall, playing);
+    pointing(wall, playing, dt);
     pulling(dt, playing);
     drums.frame({ part: waits ? null : drumming, st, now, wall, dt, pointers, hands: handData, playing, menuOpen, quiet: back.quiet, head: headP, note: noteNow() });
     if (session && xr) drums.anchor(xr, renderer.xr.getReferenceSpace(), !blindAt);
@@ -2580,18 +2944,21 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     const aside = !!drumming && (drums.air || drums.mine);
     if (aside !== pillAside) {
       pillAside = aside;
-      if (aside) pill.position.set(-0.66, -0.04, -0.7), pill.lookAt(base.localToWorld(headP.set(0, 0, 0)));
+      if (aside) pill.position.set(-0.66, -0.04, -0.7), pill.lookAt(base.localToWorld(tv2.set(0, 0, 0)));
       else place();
     }
-    roomNow(onPiano ? ch.piano : null, dt, wall, xr);
+    roomNow(onPiano ? ch.piano : null, dt, wall, xr, view);
     drawPiano(onPiano ? ch.piano : null, st, now, dt, wall, xr, ch && ch.lyrics);
     drawSing(ch, st, now, wall, dt, onPiano, !!drumming);
     if (menuOpen && mm.search && !mm.card) finder.ask(mm.q, getSongs(), getSheets(), recent), finder.step(3);
     if (quick) quickNow(wall);
     if (session && wall - leftAt > 3000) noteLeft();
-    if (menuOpen) drawMenu();
+    if (menuOpen) drawMenu(false);
     // nothing of ours over the headset's own menu, nor in the first moment back
     menuMesh.visible = menuOpen && !back.quiet;
+    if (menuIn < 1) menuIn = Math.min(1, menuIn + dt / 0.13);
+    menuMesh.material.opacity = 1 - (1 - menuIn) ** 2;
+    menuMesh.scale.setScalar(0.95 + 0.05 * menuMesh.material.opacity);
     dockIs = !(st && st.song) ? 'none' : playing || goAt || isWaiting() ? 'going' : 'stopped';
     pill.visible = !menuOpen && !back.quiet && !onPiano && (dockIs !== 'going' || !!goAt);
     belt.visible = !menuOpen && !back.quiet && onPiano;
@@ -2603,7 +2970,6 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     renderer.render(scene, camera);
     stats.frames++;
     stats.total++;
-    stats.drawn = gi;
     if (wall - stats.last > 1000) {
       stats.fps = Math.round((stats.frames * 1000) / (wall - stats.last || 1));
       stats.frames = 0;
@@ -2624,6 +2990,20 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
 
   let passthrough = false;
   let session = null;
+  let pace = null; // how fast the pictures come, and what's given up for it (pace.js)
+  function keepPace() {
+    const [rate, edges] = pace.now;
+    renderer.xr.setFoveation(edges);
+    if (!session || !session.updateTargetFrameRate || !rate || session.frameRate === rate) return;
+    session.updateTargetFrameRate(rate).catch(() => {});
+  }
+  const paceKept = () => {
+    try {
+      return Math.max(0, Number(localStorage.getItem(PACE_AT)) || 0);
+    } catch (_) {
+      return 0;
+    }
+  };
   let sessionMode = null;
   let wasPlaying = false;
   let leaving = false; // Leave VR was pressed
@@ -2638,6 +3018,22 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   function look() {
     renderer.setClearColor(0x000000, passthrough ? 0 : 1);
     scene.fog = passthrough ? null : fog;
+    if (started) getReady();
+  }
+  let started = false;
+  const readied = [false, false]; // with the dark of the hall, and without it (your room)
+  /**
+   * Everything there is gets its drawing instructions beforehand, hidden or not: made at the first hit or the first
+   * word, each would hold up a picture in the middle of a song.
+   */
+  function getReady() {
+    if (readied[+passthrough]) return;
+    readied[+passthrough] = true;
+    try {
+      renderer.compile(scene, camera);
+    } catch (e) {
+      console.warn(`Getting ready: ${e && e.message}`);
+    }
   }
   function setPassthrough(on) {
     if (on && !canPass()) return;
@@ -2749,12 +3145,12 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
         linkAt = performance.now() + 700; // (once it has said what the song is doing)
       }
     },
-    /** In the headset now (not the flat preview); at the piano, where every key counts. */
+    /** In the headset now (not the flat preview); at the piano or the drums, where every hit counts. */
     get inVr() {
       return !!session;
     },
     get atPiano() {
-      return !!session && pianoOn();
+      return !!session && (pianoOn() || !!drumPart());
     },
     /** Something is going on that mustn't be cut short: a song (or one about to start), or the piano or kit being set up. */
     get busy() {
@@ -2842,14 +3238,25 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
         spot.clear();
         pianoRoom.begin();
         closeMenu();
-        base.position.set(0, 0, 0);
-        base.rotation.set(0, 0, 0);
+        standAt(MIDDLE);
+        inDark.splice(0).forEach((f) => f());
+        headKnown = false;
+        hold.stop();
+        flow.cut();
+        try {
+          // (what it came down to is where it starts next time, one step up; once it has been all the way down, it stays careful)
+          if (pace) localStorage.setItem(PACE_AT, String(paceKept() >= 9 || pace.lowest >= pace.steps.length - 1 ? 9 : Math.max(0, pace.lowest - 1)));
+        } catch (_) {}
+        pace = null;
         look();
         resize();
         if (onExit && !replaced) onExit({ cut });
       };
       endNow = over;
       session.addEventListener('end', over);
+      // (a headset that couldn't keep up last time draws a little coarser from the start: that can't be changed on the way)
+      const kept = paceKept();
+      renderer.xr.setFramebufferScaleFactor(kept >= 9 ? 0.85 : 1);
       await renderer.xr.setSession(session);
       drums.session(session);
       // 4.58: last time's spot in the room, if the headset still knows it; and a recentre moves everything drawn
@@ -2877,12 +3284,9 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       const midway = heldSong() || (st && st.song && st.pos > 0.5);
       if (!(st && st.playing)) openSoon = { tab: st && st.song ? 'play' : 'songs', card: !!midway, frames: 3 };
       noteLeft();
-      // the smoothest the headset can do (Quest 3: 90 or 120 frames a second)
-      try {
-        const rates = session.supportedFrameRates ? [...session.supportedFrameRates] : [];
-        const best = rates.filter((r) => r <= 120).sort((a, b) => b - a)[0];
-        if (best && session.updateTargetFrameRate) await session.updateTargetFrameRate(best);
-      } catch (_) {}
+      // as many pictures a second as it does evenly, and fewer before it stumbles
+      pace = new Pace(session.supportedFrameRates ? [...session.supportedFrameRates] : [], kept >= 9 ? 1 : kept);
+      keepPace();
     },
     exit() {
       leaving = true;
@@ -2890,6 +3294,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       else if (onExit) onExit({ cut: false });
     },
     start() {
+      started = true;
+      getReady();
       renderer.setAnimationLoop(frame);
     },
     stop() {

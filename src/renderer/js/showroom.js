@@ -19,7 +19,8 @@ import { rig } from './rig.js';
 import { loadGear } from './gearspec.js';
 import { byId } from './tonelib.js';
 import { buildTone, freshChoices } from './tonerecipes.js';
-import { playDemo, stopDemo, demoPlaying } from './rigui.js';
+import { playDemo, stopDemo, demoPlaying, riffPicker } from './rigui.js';
+import { riffFor } from './render.js';
 import { gearItems, GEAR_CATS, gearPanel, micPanel, gearThumb, labSections } from './gearbench.js';
 import { loadAbout, aboutCard, sheetFold, fullSizeButton } from './gearabout.js';
 
@@ -211,12 +212,17 @@ function drawShow() {
     showEl.append(panel);
   }
   // hear it, compare it, play through it
-  const hearB = h('button.btn.primary.sr-hear', { type: 'button' });
+  const hearB = h('button.btn.primary.sr-hear', { type: 'button', title: 'A real guitar or bass, through this gear' });
   const paintHear = () => {
     const on = demoPlaying() === `gear:${it.key}:a`;
     hearB.innerHTML = on ? '<span class="eq"><i></i><i></i><i></i></span><span>Playing…</span>' : `${icon('play')}<span>Hear it</span>`;
   };
-  hearB.onclick = () => (demoPlaying() === `gear:${it.key}:a` ? (stopDemo(), paintHear()) : (playDemo(testRig(it, knobs), `gear:${it.key}:a`, paintHear), paintHear()));
+  // the same riff whichever side of A/B is playing: the one that suits this piece
+  const riff = () => riffFor(testRig(it, knobs), it.key).id;
+  const hear = () => (playDemo(testRig(it, knobs), `gear:${it.key}:a`, paintHear, { riff: riff() }), paintHear());
+  hearB.onclick = () => (demoPlaying() === `gear:${it.key}:a` ? (stopDemo(), paintHear()) : hear());
+  let side = null; // set by the A/B switch below
+  const riffB = riffPicker(() => testRig(it, knobs), `gear:${it.key}:a`, { subject: it.key, play: () => (side && S.ab === 'b' ? side('b') : hear()) });
   const otherKey = S.prevOnShelf.get(it.cat);
   const other = otherKey && S.items.find((x) => x.key === otherKey);
   const bLabel = it.t === 'amp' || it.t === 'cab' ? (other ? other.name : null) : 'Without it';
@@ -235,9 +241,10 @@ function drawShow() {
         t = testRig(it, knobs);
         t.gear = t.gear.map((g) => (g.key === it.key ? { ...g, bypass: true } : g));
       }
-      playDemo(t, `gear:${it.key}:${which}`, paintHear);
+      playDemo(t, `gear:${it.key}:${which}`, paintHear, { riff: riff() });
       if (S.live) rig.setLiveTone({ ...t, fromLabel: 'Trying gear in the showroom' });
     };
+    side = go;
     a.onclick = () => go('a');
     b.onclick = () => go('b');
     ab.append(h('span.sr-ab-l', { text: 'Compare' }), a, b);
@@ -264,7 +271,7 @@ function drawShow() {
   const addCur = cur ? h('button.btn.soft.sr-add', { type: 'button', html: `${icon('plus')}<span>Add to ${cur.name}</span>`, title: `Opens ${cur.name} with this added` }) : '';
   if (addCur) addCur.onclick = () => toRig(it, cur);
   // what you do with it sits up top, next to its name, so it's never scrolled away
-  titleRow.append(h('div.sr-actions', null, hearB, ab, liveB));
+  titleRow.append(h('div.sr-actions', null, hearB, riffB, ab, liveB));
   showEl.append(h('div.sr-actions.to', null, newT, addCur, h('span.grow'), reset));
   paintHear();
   const onDemo = () => (hearB.isConnected ? paintHear() : document.removeEventListener('sh-demo', onDemo));

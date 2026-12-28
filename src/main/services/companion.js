@@ -28,7 +28,7 @@ const { EventEmitter } = require('events');
 const { performance } = require('perf_hooks');
 const ws = require('../core/ws');
 const { makeCert, certNames } = require('../core/selfcert');
-const { vrCode } = require('./vrcode');
+const { vrCode, NEEDS_SHELL } = require('./vrcode');
 
 const DEFAULT_PORT = 7787;
 const MAX_CONNS = 8;
@@ -115,6 +115,14 @@ function partList(p) {
   return { song: String(p.song), list };
 }
 
+/** How the words look on the PC, made safe to pass on (companion/wordlook.js reads it). */
+function wordLook(l) {
+  const colour = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
+  const num = (v) => (Number.isFinite(v) ? Math.max(0.5, Math.min(2, v)) : 1);
+  const sets = Array.isArray(l.sets) ? l.sets.filter((s) => Array.isArray(s) && s.length === 12 && s.every(colour)).slice(0, 8) : [];
+  return { look: l.look === 'line' ? 'line' : 'glow', font: /^[a-z]{1,16}$/.test(l.font) ? l.font : 'stage', scale: num(l.scale), size: num(l.size), next: l.next !== false, plain: colour(l.plain) ? l.plain : undefined, sets: sets.length ? sets : undefined };
+}
+
 class Companion extends EventEmitter {
   /**
    * dir: where the certificate is kept. settings: the Settings store (`companion` section).
@@ -139,6 +147,7 @@ class Companion extends EventEmitter {
     this.wrong = 0;
     this.conns = new Set();
     this.last = null; // the last state from the page
+    this.words = null; // how the words look on it
     this.chart = null; // the notes the PC's highway shows
     this.sung = new Map(); // the words sung, marked (for a headset joining late)
     this.marks = new Map(); // target id -> 1 hit / 0 miss, this time through
@@ -192,7 +201,9 @@ class Companion extends EventEmitter {
       sound: [...this.conns].filter((x) => x.device && x.sound).length, // 4.58: headsets that can be heard
       early: Math.max(0, ...[...this.conns].filter((x) => x.device && x.sound).map((x) => x.early || 0)),
       version: this.version,
-      devices: c.devices.map((d) => ({ id: d.id, name: d.name, added: d.added, seen: d.seen, online: online.has(d.id), copy: this._copyOf(d.id) })),
+      // isApp: the Quest app, not the headset's browser. app: the version it was put on with (null: from before it could
+      // say). vr: the Stagehand whose VR code it last ran. cable: only a new app, by cable, will do
+      devices: c.devices.map((d) => ({ id: d.id, name: d.name, added: d.added, seen: d.seen, online: online.has(d.id), copy: this._copyOf(d.id), isApp: d.name === 'Meta Quest app', app: (d.app && d.app.v) || null, vr: d.vr || null, cable: d.name === 'Meta Quest app' && ((d.app && d.app.shell) || 1) < NEEDS_SHELL })),
     };
   }
 
@@ -382,6 +393,10 @@ class Companion extends EventEmitter {
       partId: st.partId ? String(st.partId).slice(0, 80) : null,
       sound: st.sound === 'headset' ? 'headset' : 'pc', // 4.58: where the song plays
     };
+    if (/^[a-z][a-z0-9-]{0,31}$/.test(st.venue)) s.venue = st.venue; // the background the PC's highway has
+    if (Number.isFinite(st.lyricMs) && st.lyricMs) s.lyricMs = Math.max(-5000, Math.min(5000, st.lyricMs)); // the Words timing slider
+    // how the words look (said when it changes; kept for a headset joining late)
+    if (st.ly && typeof st.ly === 'object') s.ly = this.words = wordLook(st.ly);
     if (Number.isFinite(st.lag) && st.lag) s.lag = Math.max(-0.5, Math.min(0.5, st.lag)); // 4.62: how far the time the PC scores the piano in is from the song's (s)
     const ps = st.pscore; // 4.58: how the piano is going
     if (ps && typeof ps === 'object') s.pscore = { acc: Number(ps.acc) || 0, streak: Number(ps.streak) || 0, judged: Number(ps.judged) || 0, waiting: !!ps.waiting };
@@ -426,7 +441,7 @@ class Companion extends EventEmitter {
       const say = (v) => (typeof v === 'string' ? v.slice(0, 120) : '');
       s.prep = { what: pr.what, title: say(pr.title), says: say(pr.says), left: say(pr.left), share: Number.isFinite(pr.share) ? Math.max(0, Math.min(1, pr.share)) : null, holds: !!pr.holds };
     }
-    this.last = { ...s, judge: undefined, parts: undefined, heard: undefined };
+    this.last = { ...s, judge: undefined, parts: undefined, heard: undefined, ly: undefined };
     const text = JSON.stringify(s);
     for (const c of this.conns) if (c.device) c.send(text);
   }
@@ -482,7 +497,7 @@ class Companion extends EventEmitter {
     if (this.last) {
       const judge = this.score ? { ...this.score, ev: [...this.marks], reset: true } : undefined;
       const sing = this.last.sing && { ...this.last.sing, ev: [...this.sung], reset: true };
-      c.send(JSON.stringify({ ...this.last, judge, sing, parts: this.parts || undefined }));
+      c.send(JSON.stringify({ ...this.last, judge, sing, parts: this.parts || undefined, ly: this.words || undefined }));
     }
   }
 
@@ -686,6 +701,7 @@ exit 0`;
       if (had && c.copy.want) this._left.set(c.device.id, Object.assign(c.copy, { until: Date.now() }));
       this.conns.delete(c);
       this._gone(c);
+      if (had) this._keepDevice(c.device.id, { seen: Date.now() });
       if (had) this._changed();
     });
   }
@@ -711,6 +727,12 @@ exit 0`;
     this._watching = null;
   }
 
+  /** Keeps something heard from a known headset (not for one that was forgotten). */
+  _keepDevice(id, more) {
+    const devices = this.cfg().devices;
+    if (devices.some((d) => d.id === id)) this.settings.set({ companion: { devices: devices.map((d) => (d.id === id ? { ...d, ...more } : d)) } });
+  }
+
   _welcome(c, dev, extra = {}) {
     clearTimeout(c.waitTimer);
     c.device = { id: dev.id, name: dev.name };
@@ -732,6 +754,7 @@ exit 0`;
         const again = dev.again && dev.again.of === code.hash && it.runs !== code.hash ? dev.again.n : 0;
         it.want = again ? hash(`${code.hash}|${again}`).slice(0, 16) : code.hash;
         it.since = Date.now();
+        if (it.runs === it.want) this._keepDevice(dev.id, { vr: this.version }); // (it runs this Stagehand's)
         this.log(`Quest app: ${dev.id} runs ${it.runs ? `VR code ${it.runs}` : 'an older copy (4.66.1 or before)'}, this computer has ${it.want}${it.bad ? `; ${it.bad} didn't work there` : ''}`);
         rest({ at, code: it.want });
         if (it.runs !== it.want) this._soon(ASKS + 100, () => !it.runs && !it.sent && this.conns.has(c) && this.log(`Quest app: ${dev.id} doesn't ask for VR code ${it.want}: it didn't work there before`));
@@ -865,6 +888,12 @@ exit 0`;
     }
     if (!c.device) return;
     if (m.type === 'copy' && c.app) return this._copySays(c, m);
+    if (m.type === 'about' && c.app) {
+      const v = /^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(m.app) ? m.app : null;
+      const shell = Number.isInteger(m.shell) && m.shell > 0 && m.shell < 1000 ? m.shell : 1;
+      this._keepDevice(c.device.id, { app: { v, shell } });
+      return this._changed();
+    }
     if (m.type === 'code' && c.app) return void this._sendCode(c, m.have).catch((e) => this.log(`Quest app: its code couldn't be sent: ${e.message}`));
     // from a paired headset: the page on the PC does it, exactly as if you'd clicked there
     if (m.type === 'pick' && typeof m.id === 'string' && (this.library.get(m.id) || (this.sheets && this.sheets.list.some((x) => x.id === m.id)))) return this.emit('cmd', { type: 'pick', id: m.id, from: c.device.name });
@@ -880,6 +909,8 @@ exit 0`;
     if (m.type === 'sing-set' && ((m.k === 'on' && typeof m.v === 'boolean') || (m.k === 'level' && /^(easy|medium|hard)$/.test(m.v)))) return this.emit('cmd', { type: 'sing-set', k: m.k, v: m.v });
     if (m.type === 'part' && typeof m.id === 'string' && this.parts && this.parts.list.some((p) => p.id === m.id)) return this.emit('cmd', { type: 'part', id: m.id });
     if (m.type === 'speed' && Number.isFinite(Number(m.to))) return this.emit('cmd', { type: 'speed', to: Math.max(0.25, Math.min(1.5, Number(m.to))) });
+    // a background picked in the headset: the PC's highway takes it, as if picked there
+    if (m.type === 'venue' && /^[a-z][a-z0-9-]{0,31}$/.test(m.id)) return this.emit('cmd', { type: 'venue', id: m.id });
     // 4.62: it's in the song now, or has left it
     if (m.type === 'vr') {
       c.vr = !!m.on;

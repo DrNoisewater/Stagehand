@@ -7,7 +7,7 @@
  *   Sound          who makes the sound, which sound, how loud, how hard you have to play
  *   Record         what you play, played back, or saved as a MIDI file
  *   On the highway level, hands and how the falling notes look
- * The same choices stay where they were (Settings, the Piano chip's menu).
+ * The same choices stay where they were (Settings, the quick menu's Piano page).
  */
 import { state, on } from './store.js';
 import { h, icon, toast } from './ui.js';
@@ -588,7 +588,7 @@ function saveMidi(take) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
-// ---- how the piano looks on the highway (the same as the Piano chip's menu there)
+// ---- how the piano looks on the highway (the same as the quick menu's Piano page there)
 function paintHw() {
   const p = keysPrefs();
   const sel = (label, key, items) => {

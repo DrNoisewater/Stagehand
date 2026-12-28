@@ -110,8 +110,8 @@ const ROD_A0 = -Math.PI * 0.55; // from just under the front …
 const ROD_SPAN = Math.PI * 1.25; // … over the top to just behind
 const RODS = new Map();
 /** The corner colours for a rod of colour `hex`: 'string' (lying across, lit from above) or 'post' (standing up). */
-export function rodShades(hex, kind = 'string', facets = 6) {
-  const key = `${hex}|${kind}|${facets}`;
+export function rodShades(hex, kind = 'string', facets = 6, a = 1) {
+  const key = `${hex}|${kind}|${facets}|${a}`;
   let out = RODS.get(key);
   if (out) return out;
   out = [];
@@ -137,7 +137,7 @@ export function rodShades(hex, kind = 'string', facets = 6) {
       lit = 0.42 + 0.66 * d;
       spec = Math.pow(d, 30) * 0.55;
     }
-    out.push(mix(hex, '#ffffff', spec, 1, lit));
+    out.push(mix(hex, '#ffffff', spec, a, lit));
   }
   RODS.set(key, out);
   return out;
@@ -1295,7 +1295,7 @@ export function createRenderer3D(canvas) {
       u.dpr.value = renderer.getPixelRatio();
       u.pulse.value = pulse;
       u.heat.value = heat;
-      const vp = Math.max(H * 0.22, Math.min(H * 0.6, vpY));
+      const vp = Math.max(H * (this.venueTop || 0.22), Math.min(H * 0.6, vpY));
       u.vp.value = vp;
       // the Fluid venue lives behind this canvas: draw no backdrop, clear to transparent
       u.time.value = (performance.now() / 1000) % 1000;

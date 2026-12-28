@@ -28,6 +28,7 @@ import './captures.js';
 import './realamps.js';
 import { Analyzer, OnsetTracker, Judge, targetsFromTab, tuneShift, instrumentShift } from './detect.js';
 import { createRenderer3D, col, mix, mixHex, rodShades } from './highway3d.js';
+import { createStringLife, createSteel, gauge, isWound, neckShown } from './strings3d.js';
 import { loadLooks, onLooks, resolveLook, budgetDrop } from './hwlooks.js';
 import { createStyle } from './hwstyle.js';
 import { createHD } from './hdstyle.js';
@@ -283,7 +284,6 @@ export function createHighway(stage) {
       renderStatus();
     },
   });
-  instBox.append(keys.chip);
   H.keys = keys; // tests
   // 4.65: drums, on a road of their own in the same room (drumplay.js; made once the graphics are, further down)
   var drums = null; // var: asked about before it's made
@@ -515,7 +515,9 @@ export function createHighway(stage) {
     if (stage.engine.playing) stage.toggle();
     const songId = /^riff:/.test(H.song.id) ? '__riffs__' : H.song.id;
     const { openEditor } = await import('./charteditor.js');
-    await openEditor({ songId, partId: H.tab.partId, onSaved: () => loadSong(H.song, H.tab.id).then(() => (H.cam.ready = false)) });
+    const { song, tab } = H; // the edit screen borrows this highway for its preview: back to these after
+    const done = await openEditor({ songId, partId: tab.partId });
+    if (done && done.saved && H.open) await loadSong(song, tab.id).then(() => (H.cam.ready = false));
   };
   watchBtn.onclick = () => {
     prefs.watch = !prefs.watch;
@@ -1488,6 +1490,8 @@ export function createHighway(stage) {
   H.click = click; // tests
   const plainSong = () => !!(H.song && (H.song.piece || H.song.riff)); // (sheet music and riffs: nothing to split)
   const ghost = createGhostMenu(root, {
+    // a page of its own for what's on: the piano's (the drums could hand over theirs the same way)
+    own: () => (keys.active ? keys.menuPage : null),
     songLevel: () => stage.songLevel(),
     setSong: (v) => stage.setSongLevel(v),
     // (on the piano, "yours" is the piano's own volume)
@@ -2341,7 +2345,9 @@ export function createHighway(stage) {
   const styleFx = createStyle({ R3, G, XF, zOf, noteX, strH, anchorAt, STRING, anX0, anX1, lower, beats: () => H.tab.beats || [], calm: () => calmMotion() });
   // 4.34: a style with its own graphics (hdstyle.js, styles/<id>.js) draws the floor, notes, strings and
   // effects itself; the usual pieces are still laid out in the same places but not shown (R3.mute)
-  const HX = createHD(R3, { ratio: RATIO });
+  const life = createStringLife(R3.THREE); // which strings are awake, and how much of the neck shows
+  const steel = createSteel(R3, life); // Classic's own strings
+  const HX = createHD(R3, { ratio: RATIO, strings: life.U });
   H.hx = HX; // tests
   drums = H.drums = createDrums({
     root,
@@ -2432,7 +2438,7 @@ export function createHighway(stage) {
   function viewFor(r) {
     let lo = r.lo - 1.6;
     let hi = r.hi + 1.4;
-    const MIN = 11;
+    const MIN = H.preview ? 9 : 11;
     if (hi - lo < MIN) {
       const c = (lo + hi) / 2;
       lo = c - MIN / 2;
@@ -2449,6 +2455,7 @@ export function createHighway(stage) {
     return { lo, hi };
   }
 
+  const PREVIEW_UP = 0.34;
   const CAM = { fov: 60, yaw: 0.075, neckY: 0.83, fill: 0.88 };
   function camera(t, dt) {
     const c = H.cam;
@@ -2472,8 +2479,10 @@ export function createHighway(stage) {
     const zoomK0 = Math.max(0, Math.min(1, (span - 9.5) / 9));
     c.zk = c.ready && c.zk !== undefined ? c.zk + (zoomK0 - c.zk) * Math.min(1, dt * 2.5) : zoomK0;
     const zoomK = c.zk;
-    const elev = 0.56 - 0.1 * zoomK; // angle from the camera down to the neck
-    const pitch = 0.36 - 0.05 * zoomK; // how far the camera looks down
+    // the edit screen looks from higher up: you're reading the notes there, not playing them
+    const up = H.preview ? PREVIEW_UP : 0;
+    const elev = 0.56 - 0.1 * zoomK + up; // angle from the camera down to the neck
+    const pitch = 0.36 - 0.05 * zoomK + up * 0.75; // how far the camera looks down
     const F = HH / 2 / Math.tan(((CAM.fov / 2) * Math.PI) / 180); // focal length in pixels
     const dView = (F * span) / (CAM.fill * W); // depth that fits the span across the screen at the neck
     const td = dView / Math.cos(elev - pitch);
@@ -2490,7 +2499,7 @@ export function createHighway(stage) {
       }
     }
     const d = c.d;
-    const yaw = CAM.yaw; // looking a touch left: the strings fall gently to the right, the highway leans in
+    const yaw = H.preview ? 0 : CAM.yaw; // the edit screen's strings lie level; when you play:  looking a touch left: the strings fall gently to the right, the highway leans in
     const target = [c.x, G.yMid, 0];
     const ce = Math.cos(elev);
     const pos = [target[0] + d * ce * Math.sin(yaw), target[1] + d * Math.sin(elev), -d * ce * Math.cos(yaw)];
@@ -2525,6 +2534,7 @@ export function createHighway(stage) {
   const scaleAt = (x, y, z) => R3.project(x, y, z)[2];
   /** Drums: their own camera and road, in the same room with the same look. */
   function drawDrums(t, dt) {
+    life.rest();
     drums.road.size(W, HH);
     drums.road.feel = hitFeel(prefs);
     drums.road.look(LK);
@@ -2546,6 +2556,7 @@ export function createHighway(stage) {
       drawBackdrop(t);
       HX.hide();
       R3.begin();
+      steel.hide();
       R3.render(40, 1);
       return;
     }
@@ -2558,6 +2569,7 @@ export function createHighway(stage) {
       // karaoke or piano: the stage only, no neck and no guitar notes
       HX.hide();
       R3.begin();
+      steel.hide();
       R3.render(G.zF, G.zs * PAST);
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -2574,6 +2586,7 @@ export function createHighway(stage) {
     G.f0 = f0;
     G.f1 = f1;
     R3.begin();
+    steel.hide();
     hxBegin(t);
     buildFloor(t, a, f0, f1);
     if (LK.sig.rails !== 'tube') styleFx.ambient(LK, P, a);
@@ -2759,6 +2772,7 @@ export function createHighway(stage) {
     G.vpY = vpY;
     G.vpX = H.tab && G.zF ? R3.project(G.camX || 0, 0, G.zF * 4)[0] : W / 2;
     R3.setHorizon(vpY, G.vpX);
+    R3.venueTop = H.preview ? 0.1 : 0.22; // looking down, the crowd sits near the top edge
     // 4.35.1: a new background shows once it's ready (photo loaded, moving picture built); until then the
     // old one stays. Before, a pick showed a stand-in photo or nothing for a moment, and building the new
     // one stopped the highway (the user's "flickering and lag when selecting").
@@ -2920,6 +2934,19 @@ export function createHighway(stage) {
       layer.q(cx, cy, z, cx + a0 * r, cy + b0 * r, z, cx + a1 * r, cy + b1 * r, z, cx + a2 * r, cy + b2 * r, z, cIn, cOut, cOut, cOut);
     }
   }
+  /**
+   * A soft band of light along a string, h above and below it: ka at its left end, kb at its right. At depth z,
+   * clear of the string itself (behind it, or just in front): a band that cuts through it shows as dashes.
+   */
+  function stringLight(xa, xb, y, h, hex, ka, kb, z = 0.062) {
+    if (ka < 0.004 && kb < 0.004) return;
+    const g = R3.L.soft;
+    const o = col(hex, 0);
+    const ca = col(hex, ka);
+    const cb = col(hex, kb);
+    g.q(xa, y - h, z, xb, y - h, z, xb, y, z, xa, y, z, o, o, cb, ca);
+    g.q(xa, y, z, xb, y, z, xb, y + h, z, xa, y + h, z, ca, cb, o, o);
+  }
   function buildNeck(t, a, f0, f1) {
     const { solid, alpha, glow } = R3.L;
     const n = G.n;
@@ -2927,6 +2954,16 @@ export function createHighway(stage) {
     const xe = XF(24) + 0.8;
     const yb = -0.25;
     const yt = G.yTop + 0.32;
+    // how much of the neck shows: where you play now and in a moment, fading out past it
+    let lo = anX0(a);
+    let hi = anX1(a);
+    const A = H.tab.anchors || [];
+    for (let i = lower(A, t); i < A.length && A[i].t < t + 0.9; i++) {
+      lo = Math.min(lo, anX0(A[i]));
+      hi = Math.max(hi, anX1(A[i]));
+    }
+    life.step(t, lo, hi, H.targets, lower(H.targets, t - 8), (nt) => noteX(nt, a), (anX1(a) - anX0(a)) * 0.6);
+    const show = (x) => neckShown(life.play, x);
     // your hand position, faintly lit on the neck
     alpha.up(anX0(a), anX1(a), yb, yt, 0.06, col(P.wash, 0.05), col(P.wash, 0.1));
     // inlay dots between the strings, as on a real fretboard (4.16.2: round dots with a soft glow, were
@@ -2934,15 +2971,17 @@ export function createHighway(stage) {
     const midY = (G.hl + G.yTop) / 2;
     for (const f of INLAYS) {
       if (f < f0 - 1 || f > f1 + 1) continue;
+      const sk = show(laneC(f));
+      if (sk < 0.03) continue;
       const inA = f >= a.fret && f < a.fret + (a.width || 4);
       const w = laneW(f);
       const c = laneC(f);
       const r = Math.min(w * 0.12, 0.075);
       const ys = f % 12 === 0 ? [G.hl + (G.yTop - G.hl) * 0.28, G.hl + (G.yTop - G.hl) * 0.72] : [midY];
       for (const y of ys) {
-        disc(alpha, c, y, 0.055, r, inA ? col('#ffe39a', 0.9) : col(P.inlay, P.inlayA), inA ? col('#ffc040', 0.82) : col(P.inlayEdge, P.inlayA * 0.857));
+        disc(alpha, c, y, 0.055, r, inA ? col('#ffe39a', 0.9) : col(P.inlay, P.inlayA * sk), inA ? col('#ffc040', 0.82) : col(P.inlayEdge, P.inlayA * 0.857 * sk));
         // 4.17: a soft round glow (was a hard-edged disc)
-        glow.halo(c, y, 0.06, r * 3, r * 3, inA ? '#ffc446' : P.inlayEdge, inA ? 0.2 : 0.06);
+        glow.halo(c, y, 0.06, r * 3, r * 3, inA ? '#ffc446' : P.inlayEdge, inA ? 0.2 : 0.06 * sk);
       }
     }
     // fret wires: round metal posts standing across the strings (lit from above, a bright edge
@@ -2956,49 +2995,69 @@ export function createHighway(stage) {
     if (hdT) solid.muted = true;
     for (let f = Math.max(0, f0 - 1); f <= Math.min(24, f1 + 1); f++) {
       const x = XF(f);
+      const sk = Math.round(show(x) * 16) / 16; // in steps: the colours are kept
+      if (sk < 0.05) continue;
+      const rod = hdT || sk === 1 ? solid : alpha;
       if (f === 0) {
-        solid.rodY(x, 0, yb, yt, 0.04, rodShades('#e4dcc6', 'post', 6));
+        rod.rodY(x, 0, yb, yt, 0.04, rodShades('#e4dcc6', 'post', 6, sk));
         if (hdT) HX.tube(2, x, yb, 0, x, yt, 0, 0.04, '#e4dcc6', 0);
       } else {
         const w = warm * (inHand(f) ? 0.6 : 0.3);
-        solid.rodY(x, 0, yb, yt, 0.021, rodShades(w > 0.01 ? mixHex('#a9adb8', '#ffbe82', w, 12) : '#a9adb8', 'wire', 6));
+        rod.rodY(x, 0, yb, yt, 0.021, rodShades(w > 0.01 ? mixHex('#a9adb8', '#ffbe82', w, 12) : '#a9adb8', 'wire', 6, sk));
         if (hdT) HX.tube(1, x, yb, 0, x, yt, 0, 0.021, '#a9adb8', w);
         if (w > 0.05) glow.upSoft(x - 0.09, x + 0.09, yb, yt, -0.01, col('#ff9a50', 0.14 * w), col('#ffb070', 0.05 * w));
       }
     }
-    // strings: round and coloured, a touch thicker toward the low E, with a bright line along the top
-    // where the light catches them and a soft glow behind (4.16.2: were flat boxes)
+    // the strings (strings3d.js): each its own thickness, asleep until its next note is near
     const sway = stringSway(a);
+    const fxK = 0.4 + 0.6 * Math.min(1, LK.fxK ?? 1);
+    if (!hdT) steel.begin(xn, xe);
     for (let s = 0; s < n; s++) {
       const y = strH(s);
-      const th = (n === 4 ? 0.034 : 0.028) - s * (n === 4 ? 0.0035 : 0.0024);
-      const sh = rodShades(STRING[s], 'string', 6);
+      const th = gauge(n, s);
       const sw = sway.get(s);
-      const wound = n === 4 || s < 3 ? 1 : 0;
-      if (hdT && !sw) HX.tube(0, xn, y, 0, xe, y, 0, th, STRING[s], sg[s], s, wound);
-      if (!sw) solid.rodX(xn, xe, y, 0, th, sh);
+      const wound = isWound(n, s);
+      if (!hdT) steel.put(s, y, th, wound, STRING[s], sw);
+      else if (!sw) HX.tube(0, xn, y, 0, xe, y, 0, th, STRING[s], sg[s], s, wound);
       else {
         // 4.17: the string you hit sways a little around its fret, slowly, and settles at once
         const xa = Math.max(xn, sw.x - SWAY_W * 2.2);
         const xb = Math.min(xe, sw.x + SWAY_W * 2.2);
-        solid.rodX(xn, xa, y, 0, th, sh);
-        if (hdT) HX.tube(0, xn, y, 0, xa, y, 0, th, STRING[s], sg[s], s, wound);
+        HX.tube(0, xn, y, 0, xa, y, 0, th, STRING[s], sg[s], s, wound);
         let px = xa;
         let py = y;
         for (let k = 1; k <= 16; k++) {
           const x = xa + ((xb - xa) * k) / 16;
           const u = (x - sw.x) / SWAY_W;
           const yy = y + sw.d * Math.exp(-u * u);
-          solid.rodX(px, x, py, 0, th, sh, yy);
-          if (hdT) HX.tube(0, px, py, 0, x, yy, 0, th, STRING[s], sg[s], s, wound, px - xn);
+          HX.tube(0, px, py, 0, x, yy, 0, th, STRING[s], sg[s], s, wound, px - xn);
           px = x;
           py = yy;
         }
-        solid.rodX(xb, xe, y, 0, th, sh);
-        if (hdT) HX.tube(0, xb, y, 0, xe, y, 0, th, STRING[s], sg[s], s, wound, xb - xn);
+        HX.tube(0, xb, y, 0, xe, y, 0, th, STRING[s], sg[s], s, wound, xb - xn);
       }
-      R3.L.floor.bar([xn, 0.004, 0.05 + s * 0.012], [xe, 0.004, 0.05 + s * 0.012], th * 2.2, col('#000000', 0.22)); // its shadow on the floor
-      glow.acrossSoft(xn, xe, y - th * 4, y + th * 4, 0.03, col(STRING[s], 0.12));
+      // its shadow on the floor and a faint light around it, fading out with it
+      const { x: p0, y: p1, z: far } = life.play;
+      const z0 = 0.05 + s * 0.012;
+      for (let k = 0; k < 7; k++) {
+        const xa = k < 3 ? p0 - far * (1 - k / 3) : k === 3 ? p0 : p1 + (far * (k - 4)) / 3;
+        const xb = k < 3 ? p0 - far * (1 - (k + 1) / 3) : k === 3 ? p1 : p1 + (far * (k - 3)) / 3;
+        const ka = show(xa);
+        const kb = show(xb);
+        R3.L.floor.q(xa, 0.004, z0 - th * 1.1, xb, 0.004, z0 - th * 1.1, xb, 0.004, z0 + th * 1.1, xa, 0.004, z0 + th * 1.1, col('#000000', 0.22 * ka), col('#000000', 0.22 * kb), col('#000000', 0.22 * kb), col('#000000', 0.22 * ka));
+        stringLight(xa, xb, y, th * 3.4, STRING[s], 0.07 * ka, 0.07 * kb);
+      }
+      // awake: light along it, brightest where the note lands
+      const w = life.wake[s];
+      if (w.y > 0.03) {
+        const amp = (u) => w.y * Math.exp(-u * u) * fxK;
+        for (let k = -7; k < 7; k++) {
+          const ua = k / 3.4;
+          const ub = (k + 1) / 3.4;
+          stringLight(w.x + ua * w.z, w.x + ub * w.z, y, 0.13, STRING[s], 0.6 * amp(ua), 0.6 * amp(ub));
+          stringLight(w.x + ua * w.z, w.x + ub * w.z, y, th * 1.2, '#ffffff', 0.2 * amp(ua), 0.2 * amp(ub), -th * 1.15);
+        }
+      }
     }
     // the hand position's edges at the neck: two bright posts, the same height as the frets
     // (3.12: they used to stand taller, which looked off to the user)
@@ -4299,7 +4358,7 @@ export function createHighway(stage) {
   document.addEventListener(
     'keydown',
     (e) => {
-      if (!H.open || neckOpen()) return; // the 3D neck view takes the keys while it's up
+      if (!H.open || H.preview || neckOpen()) return; // the 3D neck view takes the keys while it's up, the edit screen its own
       // a menu that's open handles its own keys (arrows, Enter, Escape)
       if (document.querySelector('.menu[role="menu"]')) return;
       if (!syncBox.hidden || trainSnap) {

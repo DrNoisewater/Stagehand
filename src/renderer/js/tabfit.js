@@ -7,10 +7,11 @@
  */
 
 import { chordName } from './polyphony.js';
+import { waysFor, unlikely, oddShape } from './ways.js';
 
 const OPEN = { bass: [28, 33, 38, 43], guitar: [40, 45, 50, 55, 59, 64] };
 
-/** Where you usually play (the last Neck you chose in the edit screen, per instrument): new takes start there. */
+/** Where you usually play (the last Neck you chose in the edit screen, per instrument): new bass takes start there. */
 export function neckHabit(kind) {
   try {
     const v = JSON.parse(localStorage.getItem(`stagehand.neck.${kind}`) ?? 'null');
@@ -93,6 +94,22 @@ export function knownShape(pos) {
   return BARRE_SHAPES.some((sh) => on(sh, b)) || SHORT_SHAPES.some((sh) => on(sh, b, lo));
 }
 
+// What counts for how much when a note is given its place. Measured on real playing, on players left out of
+// what was learned (ways.js); the same pitch is right there in several places, so every clue has a say.
+const T = {
+  stiff: 1.2, // which string's stiffness it had (stiffness.js)
+  open: 0.04,
+  high: 0.15, // per fret past the 12th
+  wide: 0.12, // per fret of stretch
+  shift: 0.8, // moving the hand at all
+  far: 0.55, // and per fret it moves
+  rest: 0.85, // of that, with time to spare
+  string: 0.17, // per string crossed
+  next: 0.35, // how players usually go on from the note before
+  told: 2.5, // per fret from where you said your hand was (Neck in the edit screen)
+  shape: 0.22, // how players usually hold these notes
+};
+export const tuneFit = (o) => Object.assign(T, o); // for the measuring scripts only
 const SPAN = 4; // a hand covers four frets (index on the first), a fifth up the neck
 
 /**
@@ -114,26 +131,29 @@ function choices(ev, open, o) {
     const drop = byWeak.slice(0, k);
     tries.push({ keep: midis.filter((m) => !drop.includes(m)), dropped: drop });
   }
+  const told = o.hand == null ? 0 : Math.max(1, o.hand);
   const out = [];
   for (const t of tries) {
     for (const pos of shapesFor(t.keep, open, { ...o, span: SPAN })) {
       const fr = pos.filter((p) => p.f > 0).map((p) => p.f);
       let cost = t.dropped.length * 4;
       for (const p of pos) {
-        if (p.f > 12) cost += (p.f - 12) * 0.35;
-        cost += p.f === 0 ? 0.05 : p.f * 0.04;
+        if (ev.stiff && ev.stiff.midi === p.midi) cost += (ev.stiff.on[p.s] ?? 0) * T.stiff * (o.hand == null ? 1 : 0.4); // what you say counts for more
+        if (p.f > 12) cost += (p.f - 12) * T.high;
+        if (p.f === 0) cost += T.open;
         if (p.f === 0) cost += bent ? 5 : openCue;
       }
-      if (fr.length) cost += (Math.max(...fr) - Math.min(...fr)) * 0.15; // a wide stretch is less likely
+      if (fr.length) cost += (Math.max(...fr) - Math.min(...fr)) * T.wide; // a wide stretch is less likely
       // strings in a chord sit together: gaps between used strings are unusual
       if (pos.length > 1) {
         const ss = pos.map((p) => p.s).sort((x, y) => x - y);
         cost += (ss[ss.length - 1] - ss[0] + 1 - ss.length) * 0.4;
         if (knownShape(pos)) cost -= 0.6;
+        cost += oddShape(o.ways, pos) * T.shape;
       }
       const s = pos.reduce((n, p) => n + p.s, 0) / pos.length;
       if (!fr.length) {
-        if (o.hand != null && o.hand >= 3) cost += o.hand * 0.8; // you said your hand was up the neck
+        if (o.hand != null && o.hand >= 3) cost += o.hand * T.told; // you said your hand was up the neck
         out.push({ pos, hand: null, dropped: t.dropped, cost, s });
         continue;
       }
@@ -142,7 +162,7 @@ function choices(ev, open, o) {
       const hi = Math.max(...fr);
       for (let h = Math.max(1, Math.min(lo, hi - SPAN + 1 - (hi >= 7 ? 1 : 0))); h <= lo; h++) {
         let c = cost + (lo - h) * 0.05; // the index finger usually takes the lowest fret
-        if (o.hand != null) c += Math.abs(h - Math.max(1, o.hand)) * 0.8; // you told us where your hand was
+        if (o.hand != null) c += (Math.abs(h - told) + Math.max(0, hi - told - SPAN + 1)) * T.told; // you told us where your hand was
         out.push({ pos, hand: h, dropped: t.dropped, cost: c, s });
       }
     }
@@ -152,7 +172,7 @@ function choices(ev, open, o) {
 }
 
 /** What it costs the hand to go from one way of playing to the next. */
-function move(a, b, ha, gap, legato) {
+function move(a, b, ha, gap, legato, o) {
   let cost = 0;
   if (b.hand === null) {
     // open strings only: the hand stays where it was; a long way up the neck it's a small reach back
@@ -160,9 +180,12 @@ function move(a, b, ha, gap, legato) {
   } else if (ha !== null && b.hand !== ha) {
     const d = Math.abs(b.hand - ha);
     // a shift is a real move: worth it only when the notes ask for it; easier with time to spare
-    cost += (1.2 + d * 0.3) * (gap > 0.3 ? 0.5 : 1);
+    cost += (T.shift + d * T.far) * (gap > 0.3 ? T.rest : 1);
   }
-  cost += Math.abs(a.s - b.s) * 0.15;
+  cost += Math.abs(a.s - b.s) * T.string;
+  let odd = 0;
+  for (const p of a.pos) for (const q of b.pos) odd += unlikely(o.ways, p, q, o.open);
+  cost += (T.next * odd * (gap > 1.5 ? 0.3 : 1)) / (a.pos.length * b.pos.length); // after a long rest it hardly matters where you were
   const one = a.pos.length === 1 && b.pos.length === 1;
   if (one && a.pos[0].s === b.pos[0].s && a.pos[0].f === b.pos[0].f) cost -= 0.3;
   // a hammer-on or pull-off stays on the string it started on
@@ -179,8 +202,9 @@ function move(a, b, ha, gap, legato) {
  */
 export function fitShapes(events, { kind = 'guitar', tuning = [], capo = 0, maxFret = 24, hand = null } = {}) {
   const open = openStrings(kind, tuning, 0);
+  const o = { capo, maxFret, hand, ways: waysFor(kind), open };
   const cands = events.map((ev) => {
-    if (!ev.pos) return choices(ev, open, { capo, maxFret, hand });
+    if (!ev.pos) return choices(ev, open, o);
     const fr = ev.pos.filter((p) => p.f > 0).map((p) => p.f);
     return [{ pos: ev.pos, hand: fr.length ? Math.max(1, Math.max(...fr) - SPAN + 1) : null, dropped: [], cost: 0, s: ev.pos.reduce((n, p) => n + p.s, 0) / ev.pos.length, pinned: true }];
   });
@@ -210,7 +234,7 @@ export function fitShapes(events, { kind = 'guitar', tuning = [], capo = 0, maxF
         continue;
       }
       for (const ps of prev) {
-        const v = ps.total + c.cost + move(ps.c, c, ps.handAfter, gap, legato);
+        const v = ps.total + c.cost + move(ps.c, c, ps.handAfter, gap, legato, o);
         add(c.hand === null ? ps.handAfter : c.hand, v, ps);
       }
     }
@@ -223,6 +247,7 @@ export function fitShapes(events, { kind = 'guitar', tuning = [], capo = 0, maxF
   while (i >= 0 && !cands[i].length) i--;
   if (i < 0) return out;
   let st = states[i][0];
+  out.cost = st.total;
   while (st) {
     out[i] = { pos: st.c.pos, dropped: st.c.dropped };
     st = st.back;
@@ -230,6 +255,14 @@ export function fitShapes(events, { kind = 'guitar', tuning = [], capo = 0, maxF
     while (i >= 0 && !cands[i].length) i--;
   }
   return out;
+}
+
+/** Where the single notes go and what the whole of it costs the hand, for working out the strings (stiffness.js). */
+export function placed(events, o) {
+  const on = events.filter((e) => e.keep !== false && (e.chord || (e.midi !== null && e.midi !== undefined)));
+  const fits = fitShapes(on, o);
+  const by = new Map(on.map((e, i) => [e, fits[i]]));
+  return { at: events.map((e) => { const f = by.get(e); return f && f.pos.length === 1 ? f.pos[0] : null; }), cost: fits.cost || 0 };
 }
 
 /** Single notes only (kept for callers that want just { s, f }). */
@@ -276,6 +309,35 @@ export function tuningName(tun, kind = 'guitar') {
   return 'Custom tuning';
 }
 
+/**
+ * How a note is played, as the chart says it, from what the edit screen keeps on a pick (ev.tech):
+ * { bend: semitones, slide: frets, vibrato, mute, palm, harmonic, accent, tremolo, tap }. A slide is counted
+ * in frets, so it goes with the note to another string. (Hammer-ons and pull-offs are ev.attack.)
+ */
+function played(ev, f, sus) {
+  const k = ev.tech;
+  if (!k) return null;
+  const out = {};
+  if (k.bend > 0 && f > 0) {
+    out.bend = k.bend;
+    const up = Math.max(0.05, Math.min(0.18, (sus || 0.3) * 0.4));
+    // the bend you played, if it was heard; else up and held
+    const heard = Array.isArray(ev.bend) && ev.bend.length > 3 ? ev.bend.filter((_, i, a) => i % Math.ceil(a.length / 10) === 0 || i === a.length - 1) : null;
+    out.bends = (heard && Math.abs(Math.max(...heard.map((m) => m[1])) - k.bend) < 0.6 ? heard.map(([dt, d]) => ({ t: r3(ev.t + dt), step: Math.max(0, Math.round(d * 10) / 10) })) : [{ t: r3(ev.t), step: 0 }, { t: r3(ev.t + up), step: k.bend }]);
+  }
+  if (k.slide && f > 0 && f + k.slide > 0) out.slideTo = Math.min(24, f + k.slide);
+  if (k.vibrato && f > 0) out.vibrato = 80;
+  if (k.palm) out.palmMute = true;
+  if (k.mute) out.mute = true;
+  if (k.harmonic) out.harmonic = true;
+  if (k.accent) out.accent = true;
+  if (k.tremolo) out.tremolo = true;
+  if (k.tap) out.tap = true;
+  return out;
+}
+/** A held technique needs a note long enough to see it. */
+const susOf = (ev) => (ev.dur >= 0.25 || (ev.tech && ev.dur >= 0.08 && (ev.tech.bend || ev.tech.slide || ev.tech.vibrato || ev.tech.tremolo)) ? r3(ev.dur) : 0);
+
 export function buildTab(part) {
   const kind = part.kind === 'bass' ? 'bass' : 'guitar';
   const evs = part.events.filter((e) => e.keep !== false && (e.midi != null || e.chord)).sort((a, b) => a.t - b.t);
@@ -289,10 +351,10 @@ export function buildTab(part) {
   evs.forEach((ev, i) => {
     const fit = ev.pos ? { pos: ev.pos, dropped: [] } : fits[i]; // strings you chose by hand win
     if (!fit) return;
-    const sus = ev.dur >= 0.25 ? r3(ev.dur) : 0;
+    const sus = susOf(ev);
     if (fit.pos.length === 1) {
       const p = fit.pos[0];
-      const n = { t: r3(ev.t), s: p.s, f: p.f, sus };
+      const n = { t: r3(ev.t), s: p.s, f: p.f, sus, ...played(ev, p.f, sus) };
       if (ev.attack === 'legato' && prevSingle && prevSingle.s === n.s) {
         if (n.f > prevSingle.f) n.hammerOn = true;
         else n.pullOff = true;
@@ -313,11 +375,21 @@ export function buildTab(part) {
       chords.push({ name: chordName(fit.pos.map((p) => p.midi)), frets, fingers: frets.map(() => -1), arpeggio: false });
     }
     const id = shapeId.get(key);
-    const ce = { t: r3(ev.t), chord: id, sus, strings: fit.pos.map((p) => ({ s: p.s, f: p.f })).sort((a, b) => a.s - b.s) };
+    const ce = { t: r3(ev.t), chord: id, sus, strings: fit.pos.map((p) => ({ s: p.s, f: p.f, ...played(ev, p.f, sus) })).sort((a, b) => a.s - b.s) };
     if (ev.unsure || fit.dropped.length || (ev.maybe && ev.maybe.length)) ce.unsure = true;
     chordEvents.push(ce);
     handShapes.push({ chord: id, start: r3(ev.t), end: r3(ev.t + Math.max(ev.dur, 0.1)) });
   });
+  // a string stops ringing when it's played again
+  const next = new Array(6).fill(Infinity);
+  for (const x of [...notes, ...chordEvents].sort((a, b) => b.t - a.t)) {
+    const on = x.strings || [x];
+    if (x.sus) {
+      const room = Math.min(...on.map((p) => next[p.s])) - x.t;
+      if (x.sus > room) x.sus = room > 0.12 ? r3(room - 0.02) : 0;
+    }
+    for (const p of on) next[p.s] = x.t;
+  }
   const lastT = Math.max(notes.length ? notes[notes.length - 1].t : 0, chordEvents.length ? chordEvents[chordEvents.length - 1].t : 0);
   const length = r3(Math.max(part.length || 0, notes.length || chordEvents.length ? lastT + 2 : 0));
   const all = [...notes.map((n) => ({ t: n.t, f: n.f })), ...chordEvents.map((c) => ({ t: c.t, f: Math.min(...c.strings.map((x) => x.f).filter((f) => f > 0), 99) }))]

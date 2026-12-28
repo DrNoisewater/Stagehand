@@ -283,6 +283,18 @@ html[data-decoration='reduced'] .rb-piece.sel .rb-foot::before { display:none; }
 .sr-actions .grow { flex:1; }
 .sr-actions.to { padding-top:8px; border-top:1px solid #2f2922; flex:none; }
 .sr-hear { gap:7px; }
+/* which riff you hear: its name (press for the next) and the list */
+.riff-pick { display:inline-flex; flex:none; border:1px solid #5a4a33; border-radius:2px; background:#1d1915; }
+.riff-pick button { display:inline-flex; align-items:center; gap:6px; height:32px; border:0; background:transparent; color:#e6dfcf; cursor:pointer; }
+.riff-pick button:hover { background:#2f2820; color:#ffe38d; }
+.riff-pick svg { width:13px; height:13px; flex:none; }
+.riff-next { padding:0 8px 0 10px; font-size:12.5px; font-weight:700; }
+.riff-next span { max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.riff-next small { font-family:var(--rr-mono,monospace); font-size:9.5px; letter-spacing:.12em; text-transform:uppercase; color:#a88d57; }
+.riff-list { padding:0 6px; border-left:1px solid #3d342a !important; }
+.riff-pick.compact small { display:none; }
+.riff-pick.compact .riff-next span { max-width:92px; }
+.rr-demo { display:inline-flex; align-items:center; gap:6px; }
 .sr-ab { align-items:center; }
 .sr-ab-l { font-size:11px; color:#8f8676; padding:0 6px; }
 .sr-live { gap:7px; }

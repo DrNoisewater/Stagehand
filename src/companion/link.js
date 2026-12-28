@@ -15,7 +15,7 @@ export class PcLink {
   /**
    * open(): a connection to use, or null when the computer can't be found just now (or a promise of either).
    * hello(link): says who we are. on(what, message): something was heard, or 'lost' / 'open'.
-   * atPiano(): every key counts. slowest: the longest wait between two tries, ms.
+   * atPiano(): at the piano or the drums, where every hit counts. slowest: the longest wait between two tries, ms.
    */
   constructor({ open, hello, on = () => {}, atPiano = () => false, slowest = 5000 }) {
     Object.assign(this, { open, hello, on, atPiano, slowest });
@@ -29,6 +29,7 @@ export class PcLink {
     this.state = null;
     this.chart = null; // the notes the computer's highway shows
     this.parts = null; // the song's parts { song, list }
+    this.words = null; // how the words are to look, if the computer has said so
     this.retry = 600;
     this.heardAt = 0;
     this.over = false;
@@ -74,6 +75,7 @@ export class PcLink {
     this.sock = s;
     const opened = () => {
       this.retry = 600;
+      this._pings.clear(); // (those will never be answered)
       this.hello(this);
       this._ping(true);
     };
@@ -145,6 +147,8 @@ export class PcLink {
       if (m.judge) this.marks.apply(m.judge, performance.now());
       if (m.sing) this.marks.sing(m.sing);
       if (m.parts) this.parts = m.parts;
+      if (m.ly) this.words = m.ly; // (how the words look, said when it changes: every state has it here)
+      m.ly = this.words;
       this.was = this.state && this.state.song && this.state.song.id; // (the song before this)
       this.state = m;
     }

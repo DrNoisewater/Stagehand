@@ -247,6 +247,9 @@ contextBridge.exposeInMainWorld('stagehand', {
     cancel: () => call('engine:cancel'),
     remove: () => call('engine:remove'),
   },
+  ways: {
+    get: () => call('ways:get'),
+  },
   pianoparts: {
     list: () => call('pianoparts:list'),
     get: (songId, kind) => call('pianoparts:get', songId, kind),

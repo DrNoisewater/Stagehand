@@ -52,6 +52,17 @@ class TabService {
     }
   }
 
+  /** Just a part's notes, for counting: nothing kept, no tones or lyrics read. */
+  async notes(song, arrId) {
+    const arr = (song.arrangements || []).find((a) => a.id === arrId);
+    const psarc = await Psarc.open((song.dlcImport && arr.sourcePath) || song.path);
+    try {
+      return await this._read(psarc, song, arr);
+    } finally {
+      await psarc.close().catch(() => {});
+    }
+  }
+
   async _read(psarc, song, arr) {
     const base = this._base(arr.manifest);
     const names = psarc.names;

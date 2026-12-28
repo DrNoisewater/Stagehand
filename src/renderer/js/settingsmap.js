@@ -117,7 +117,7 @@ const ROWS = {
   ],
   quest: [
     ['quest-app', 'The Stagehand app for your Quest', 'Put it on your headset.', 'vr meta quest install usb', true],
-    ['quest-companion', 'Quest companion', 'Play from a Meta Quest headset.', 'vr meta quest headset code browser'],
+    ['quest-companion', 'Quest companion', 'Play from a Meta Quest headset.', 'vr meta quest headset app code background browser'],
   ],
   about: [
     ['version', 'Version', 'Which Stagehand this is.', 'about noisewater', true],

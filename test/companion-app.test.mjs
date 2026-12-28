@@ -415,3 +415,37 @@ test('older copies don’t say what they are: Settings goes by what they ask for
   conn.copy.until = conn.copy.since + 60000;
   assert.equal(c.status().devices[0].copy, 'bad'); // it never asked: these are the ones that failed there
 });
+
+test('the app says which one it is, and the computer keeps it for when the headset is off', async (t) => {
+  const c = await paired(t);
+  c.version = '4.70.0';
+  const real = globalThis.fetch;
+  t.after(() => (globalThis.fetch = real));
+  let stamp = { app: '4.64.2', shell: 1 };
+  globalThis.fetch = async (url) => (url === '/built.json' ? { json: async () => stamp } : real(url));
+  const { hash } = await c._vrCode();
+  globalThis.__quest = null;
+  await run(c, { hash }); // (it runs what this computer has)
+  assert.ok(await till(() => globalThis.__quest)); // (up: so it's stopped at the end)
+  const dev = () => c.status().devices[0];
+  assert.ok(await till(() => dev().app === '4.64.2'));
+  assert.equal(dev().vr, '4.70.0');
+  assert.equal(dev().cable, false); // (a new Stagehand alone never asks for the cable)
+  globalThis.__quest.link.stop();
+  c.conns.forEach((x) => x.close()); // (the headset goes to sleep)
+  assert.ok(await till(() => !dev().online));
+  assert.deepEqual([dev().app, dev().vr], ['4.64.2', '4.70.0']);
+  assert.ok(dev().seen > 1);
+});
+test('an app from before the stamp: its version isn’t known, and that’s all', async (t) => {
+  const c = await paired(t);
+  const real = globalThis.fetch;
+  t.after(() => (globalThis.fetch = real));
+  globalThis.fetch = async (url) => (url === '/built.json' ? { json: async () => ({ hash: 'x', files: {} }) } : real(url));
+  const { hash } = await c._vrCode();
+  globalThis.__quest = null;
+  await run(c, { hash });
+  assert.ok(await till(() => globalThis.__quest));
+  assert.ok(await till(() => c.settings.get().companion.devices[0].app));
+  assert.deepEqual([c.status().devices[0].app, c.status().devices[0].cable], [null, false]);
+});

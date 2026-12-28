@@ -168,6 +168,13 @@ export function createSingLane(THREE) {
     root.add(m);
     return m;
   };
+  /** The first so many numbers go over to the graphics card, not the lot. */
+  const over = (numbers, n) => {
+    if (!n) return;
+    numbers.clearUpdateRanges();
+    numbers.addUpdateRange(0, n);
+    numbers.needsUpdate = true;
+  };
   const rects = many(new THREE.PlaneGeometry(1, 1), RECTS);
   const rounds = many(new THREE.CircleGeometry(0.5, 20), ROUNDS);
   // the tune being made: how far, as a bar of its own (no share yet: it breathes)
@@ -347,8 +354,10 @@ export function createSingLane(THREE) {
     }
     rects.count = nr;
     rounds.count = nc;
-    rects.instanceMatrix.needsUpdate = rects.instanceColor.needsUpdate = true;
-    rounds.instanceMatrix.needsUpdate = rounds.instanceColor.needsUpdate = true;
+    over(rects.instanceMatrix, nr * 16);
+    over(rects.instanceColor, nr * 3);
+    over(rounds.instanceMatrix, nc * 16);
+    over(rounds.instanceColor, nc * 3);
     drawPanel(part.key || '', o.voice);
   }
 

@@ -26,7 +26,7 @@ import { readingBar, tonelib, byId, useTone, saveTone, saveNewTone, removeTone, 
 import { shiftToggle } from './slotgrid.js';
 import { multifxPanel } from './multifx.js';
 import { aboutCard, linkSheet, sheetFold } from './gearabout.js';
-import { chainEl, gearLineup, gearFaceplate, gearSummary, demoButton, stopDemo, gearKnob, labStrip } from './rigui.js';
+import { chainEl, gearLineup, gearFaceplate, gearSummary, demoButton, riffPicker, stopDemo, gearKnob, labStrip } from './rigui.js';
 import { realAmpStrip, realBadge, getAllRealAmps, batch } from './realamps.js';
 import { caps, ampOf, packForCurated, resolveCapture } from './captures.js';
 import { slotChange, slotChangeText, isChanged } from './toneslots.js';
@@ -735,7 +735,7 @@ function renderEditor() {
   const where = d.mine ? (d.slot ? `Key ${slotKeyWords(d.slot)}` : 'Your tone') : d.from && d.from.song ? 'From a song' : d.from && d.from.preset ? 'Preset' : '';
   const kicker = h('small.te-kicker', null, d.kind === 'bass' ? 'Bass' : 'Guitar', real ? [' · ', h('span.te-real', { text: 'Real', title: real.title })] : '', where ? ` · ${where}` : '');
   editCol.append(
-    h('div.te-head', null, h('div.te-title', null, kicker, h('label.te-namebox', null, name, h('span.te-pen', { html: icon('edit'), 'aria-hidden': 'true' }))), demo, use),
+    h('div.te-head', null, h('div.te-title', null, kicker, h('label.te-namebox', null, name, h('span.te-pen', { html: icon('edit'), 'aria-hidden': 'true' }))), demo, riffPicker(() => d, 'tones:editor'), use),
     h('div.te-bar', null, edit, keyBtn, h('span.grow'), revertBtn, saveBtn, more),
     h('div.te-from', null, h('span.te-dirty', { hidden: !on, text: 'Changed, not saved: you hear your changes. Save keeps them; Revert or leaving the page goes back. · ' }), h('span', { text: `${desc.text}. ` }), d.mine ? `Your tone${d.from && d.from.song ? `, first saved from ${d.from.song}` : ''}.` : d.from && d.from.song ? `From ${d.from.song}. Saving makes your own copy, so the song keeps its tone.` : d.from && d.from.preset ? 'A Stagehand preset. Saving makes your own copy.' : '')
   );

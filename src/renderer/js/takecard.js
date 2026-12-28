@@ -225,6 +225,11 @@ export function takeCard({ kind = 'guitar', title = 'Your take', song = '', L, R
     step(n) {
       setStep(n);
     },
+    /** How far the listening has got (0–1): the second step's bar fills. */
+    listening(d) {
+      const el = stepEls[1];
+      if (el) el.style.setProperty('--done', String(Math.round(d * 100) / 100));
+    },
     /** Your take through your tone, for Listen. */
     setAudio(L2, R2) {
       aL = L2;

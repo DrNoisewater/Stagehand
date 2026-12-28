@@ -16,6 +16,7 @@ import { songSync } from './songsync.js';
 import { kitInput } from './kitinput.js';
 import { pieces, playPiece } from './pieces.js';
 import { lyricsLate } from './lyricstage.js';
+import { lyricStyle, lyricsLook, styleVersion, setOf, colourVars, FONTS, SIZES } from './lyric-style.js';
 import { toast } from './ui.js';
 import { singNews } from './companion-singnews.js';
 
@@ -132,6 +133,23 @@ function pianoLag(engine) {
   return Math.round(lagNow * 1000) / 1000;
 }
 
+/** How the words look here, for the headset, its colours all worked out. (The usual gold has its own in there already.) */
+export function wordLook() {
+  const s = lyricStyle();
+  const set = setOf(s);
+  const font = FONTS.find((f) => f.id === s.font);
+  return {
+    look: lyricsLook(),
+    font: s.font,
+    scale: font.scale || 1,
+    size: SIZES.find((x) => x[0] === s.size)[2],
+    next: s.next,
+    plain: set.plain,
+    sets: set.id === 'gold' ? undefined : (set.words || [set.colors]).map((c) => Object.values(colourVars(c)).map((v) => v.slice(0, 7))),
+  };
+}
+let lookSent = 0; // the version of that look the headset has
+
 // singing (the microphone is this computer's): your voice and the words' marks for the headset's lane
 let singSeen = null; // the marks it has; null: send them all again
 function singState() {
@@ -165,6 +183,7 @@ function snapshot() {
     notice: notice(),
     partId: song ? partNow() : null,
     sound: headSound.want ? 'headset' : 'pc',
+    venue: (HW() && HW().venue && HW().venue()) || undefined,
     pscore: pianoScore(),
     mix: mixNow(),
     dscore: drumScore(),
@@ -341,6 +360,7 @@ function tick() {
     s.partsAt = s.at;
     partsSent = partsFor;
   } else if (sent) s.partsAt = sent.partsAt;
+  if (lookSent !== styleVersion()) (s.ly = wordLook()), (lookSent = styleVersion());
   const jn = judgeNews();
   const heard = heardNews();
   if (heard.length) s.heard = heard;
@@ -349,7 +369,7 @@ function tick() {
   const p = sent;
   // while paused, only when something changed (a seek, a new song) or once a second
   const moved = p && p.playing && s.playing ? Math.abs(s.pos - (p.pos + ((s.at - p.at) / 1000) * p.speed)) > 0.002 : true;
-  const changed = !p || s.playing || p.playing !== s.playing || (p.song && p.song.id) !== (s.song && s.song.id) || Math.abs(p.pos - s.pos) > 0.01 || p.phase !== s.phase || p.part !== s.part || p.partId !== s.partId || !!s.parts || p.notice !== s.notice || p.speed !== s.speed || p.sound !== s.sound || JSON.stringify(p.mix) !== JSON.stringify(s.mix) || (p.pscore || {}).streak !== (s.pscore || {}).streak || (p.pscore || {}).waiting !== (s.pscore || {}).waiting || JSON.stringify(p.dscore) !== JSON.stringify(s.dscore) || p.kit !== s.kit || p.dprompt !== s.dprompt || s.at - p.at > 1000 || singMoved(p, s);
+  const changed = !p || s.playing || p.playing !== s.playing || (p.song && p.song.id) !== (s.song && s.song.id) || Math.abs(p.pos - s.pos) > 0.01 || p.phase !== s.phase || p.part !== s.part || p.partId !== s.partId || !!s.parts || !!s.ly || p.lyricMs !== s.lyricMs || p.notice !== s.notice || p.speed !== s.speed || p.sound !== s.sound || p.venue !== s.venue || JSON.stringify(p.mix) !== JSON.stringify(s.mix) || (p.pscore || {}).streak !== (s.pscore || {}).streak || (p.pscore || {}).waiting !== (s.pscore || {}).waiting || JSON.stringify(p.dscore) !== JSON.stringify(s.dscore) || p.kit !== s.kit || p.dprompt !== s.dprompt || s.at - p.at > 1000 || singMoved(p, s);
   if (changed || moved || heard.length || (jn && ((jn.ev && jn.ev.length) || jn.reset || jn.off || !p || !p.judge || p.judge.streak !== jn.streak))) {
     sent = s;
     try {
@@ -381,7 +401,7 @@ function setClients(n, ears = 0, early = 0) {
   headSound.setReady(n > 0 ? ears : 0, early);
   const before = clients;
   clients = Number(n) || 0;
-  if (clients > before) (partsSent = null), (sheetsFor = null); // a headset that just joined gets the parts list (and the sheet music)
+  if (clients > before) (partsSent = null), (sheetsFor = null), (lookSent = 0); // a headset that just joined gets the parts list (and the sheet music)
   if (clients > 0 && !timer) {
     sent = null;
     tick();
@@ -479,6 +499,8 @@ async function command(c) {
   if (c.type === 'seek') return stage.seekTo(c.t);
   if (c.type === 'speed' && engine && engine.setSpeed) return engine.setSpeed(clampSpeed(Number(c.to) || 1));
   if (c.type === 'part') return switchPart(c.id);
+  // a background picked in the headset: the very same pick as Settings or the highway's own picker (saved, rotation and all)
+  if (c.type === 'venue') return void window.dispatchEvent(new CustomEvent('stagehand:highway-pref', { detail: { key: 'venue', value: c.id } }));
   if (c.type === 'sound') return headSound.set(c.to);
   if (c.type === 'sound-late') return headSound.late();
   if (c.type === 'balance') return songSync.balance(c.dir);

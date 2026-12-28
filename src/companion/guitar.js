@@ -6,6 +6,7 @@
  */
 import * as THREE from '/three/three.module.min.js';
 import { neckLayout, stringAcross } from './place.js';
+import { outline } from './outline.js';
 
 const SHOWN = [1, 3, 5, 7, 9, 12, 15, 17, 19, 21];
 
@@ -19,19 +20,12 @@ function label(text, size, color) {
   g.textBaseline = 'middle';
   g.lineWidth = 6;
   g.strokeStyle = 'rgba(0,0,0,.7)';
-  g.strokeText(text, 64, 34);
-  g.fillStyle = color;
+  outline(g, text, 64, 34);
+  g.fillStyle = '#fff';
   g.fillText(text, 64, 34);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(size * 2, size).rotateX(Math.PI), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
-  m.userData.draw = (col) => {
-    g.clearRect(0, 0, 128, 64);
-    g.strokeText(text, 64, 34);
-    g.fillStyle = col;
-    g.fillText(text, 64, 34);
-    t.needsUpdate = true;
-  };
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(size * 2, size).rotateX(Math.PI), new THREE.MeshBasicMaterial({ map: t, color, transparent: true, depthWrite: false }));
   return m;
 }
 
@@ -156,7 +150,7 @@ export function createGuitarOutline({ colors }) {
     const key = `${f0}|${f1}`;
     if (key !== litKey) {
       litKey = key;
-      for (const [n, m] of numbers) m.userData.draw(n >= f0 && n <= f1 ? '#ffc35a' : '#b8cad3');
+      for (const [n, m] of numbers) m.material.color.set(n >= f0 && n <= f1 ? '#ffc35a' : '#b8cad3'); // (its letters stay as they're drawn: your hand moves all the time)
     }
     let k = 0;
     for (let i = 0; i < nNotes && k < 12; i++) {

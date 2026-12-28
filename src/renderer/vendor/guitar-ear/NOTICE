@@ -1,0 +1,8 @@
+guitar-ear.bin: the pick listener from Xavier Riley's guitar transcription model
+(huggingface.co/xavriley/midi-transcription-models, guitar_kroma), MIT licence.
+"High Resolution Guitar Transcription via Domain Adaptation", Riley, Edwards, Dixon, 2024.
+The network's design: "High-resolution Piano Transcription", Kong et al., 2020.
+
+Only its "when does each note start" half is used, stored in 8 bits (6 MB instead of 49),
+as an ONNX file. In: the power of 2048-point spectra at 16 kHz, one every 10 ms
+[1, frames, 1025]. Out: how sure it is that a note starts there [1, frames, 88], from A0 up.

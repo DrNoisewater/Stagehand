@@ -25,7 +25,7 @@ import { loadGear, gearName, gearInfo } from './gearspec.js';
 import { NAME_MAX, nameProblem } from './tonename.js';
 import { tonelib, saveTone, useTone, bySlot, SLOT_COUNT, SLOT_GELS, slotKeyWords, orderedGear, gelOf, TYPE_NAMES } from './tonelib.js';
 import { buildTone, freshChoices } from './tonerecipes.js';
-import { demoButton, stopDemo, demoPlaying } from './rigui.js';
+import { demoButton, stopDemo, demoPlaying, riffPicker } from './rigui.js';
 import { realAmpStrip } from './realamps.js';
 import { loadCaptures } from './captures.js';
 import { aboutCard, linkSheet, sheetFold, fullSizeButton } from './gearabout.js';
@@ -349,7 +349,7 @@ export async function openRig({ tone = null, kind = null, add = null, onSaved = 
   // one button for the whole visit: it plays the rig as it is when pressed (R.t is edited in place)
   const demoB = demoButton(R.t, 'rigroom', { label: 'Demo riff', cls: 'rr-demo-btn' });
   demoB.addEventListener('click', () => ((R.heard = true), drawSteps()));
-  demo.append(demoB);
+  demo.append(demoB, riffPicker(() => R.t, 'rigroom', { cls: 'compact' }));
   R.t.slot = R.t.slot || null;
   fillKeys();
 

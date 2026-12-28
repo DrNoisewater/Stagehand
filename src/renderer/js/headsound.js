@@ -88,7 +88,7 @@ export function soundChoice(h) {
     shown = box.isConnected;
     pc.classList.toggle('primary', !headSound.want);
     hs.classList.toggle('primary', headSound.want);
-    note.textContent = !headSound.want ? 'The song plays here.' : headSound.on ? 'The song is playing in the headset. Your guitar stays here, so it never lags.' : 'Plays in the headset as soon as you’ve tapped Enter VR there. Until then it plays here.';
+    note.textContent = !headSound.want ? 'The song plays here.' : headSound.on ? 'The song is playing in the headset. Your guitar stays here, so it never lags.' : 'Plays in the headset as soon as you’re in there. Until then it plays here.';
   };
   headSound.addEventListener('change', paint);
   paint();

@@ -16,7 +16,7 @@ import { savedPart, keepPart, chartMark, hasPart, setPartState, takeAgain, listP
 import { api } from './api.js';
 import { on } from './store.js';
 import { want } from './pick.js';
-import { h, icon, showMenu, stemsLeft, toast } from './ui.js';
+import { h, stemsLeft, toast } from './ui.js';
 import { keyboard } from './midi.js';
 import { pianoSound, SOUNDS, FUNNY, SOUND_GROUPS } from './pianosound.js';
 import { songSync } from './songsync.js';
@@ -148,7 +148,6 @@ export function createKeys({ root, stage, parts, onShow, singerTrack, readerPace
   }
   const setPref = (k, v) => writePref(k === 'level' && isPiece() ? 'pieceLevel' : k, v);
   const levelName = (id) => (isPiece() && id === 'expert' ? 'As written' : (KEYS_LEVELS[id] || {}).name || '');
-  const chip = h('button.hw-chip.hw-more.hw-keys-chip', { type: 'button', hidden: true, 'aria-haspopup': 'menu', title: 'Your piano: level, hands, look, sound, size, keyboard' });
   const view = h('div.hw-piano', { hidden: true, 'aria-hidden': 'true' });
   const sheetCv = h('canvas.pk-sheet');
   const fallCv = h('canvas.pk-fall');
@@ -240,12 +239,6 @@ export function createKeys({ root, stage, parts, onShow, singerTrack, readerPace
   };
   const live = () => S.on && S.open;
   let sentPart = null; // the part as the headset last got it
-
-  function paintChip() {
-    chip.hidden = !S.song || !S.on;
-    const html = `<span>${levelName(prefs().level)}</span>${icon('chevron')}`; // your level, and all its options
-    if (chip.__html !== html) chip.innerHTML = chip.__html = html;
-  }
 
   /** How the view looks: what shows, the colours, the backdrop. */
   function paintLook() {
@@ -830,7 +823,6 @@ go('open');
     if (isPiece()) on = true; // (sheet music has nothing else to show)
     const was = S.on;
     S.on = !!on;
-    paintChip();
     if (S.on && !was && S.open) begin();
     else if (!S.on && was) {
       // another instrument: a part that isn't finished isn't wanted now (going to Songs lets it finish)
@@ -1119,66 +1111,70 @@ go('open');
   });
   keyboard.addEventListener('change', () => {
     if (!live()) return;
+    readDevices();
     if (keyboard.input && /Plug your piano/.test(badge.textContent)) paintBadge('');
   });
 
-  chip.onclick = () => {
-    const r = chip.getBoundingClientRect();
-    const check = (f) => () => (f() ? '✓' : '');
-    const P = (k, v) => check(() => String(prefs()[k]) === String(v));
-    // the menu opens at once; the keyboards are read when their side menu opens
-    let list = [];
-    keyboard.devices().then((l) => (list = l)).catch(() => {});
-    const vocals = stage.stems && stage.stems().includes('vocals') ? stage.engine.tracks[stage.trackIndex('vocals')] : null;
-    const repick = (k, v) => () => {
-      if (String(prefs()[k]) === String(v)) return;
-      log(false);
-      setPref(k, v);
-      paintChip();
-      pick();
-    };
-    const look = (k, v) => () => (setPref(k, v), paintLook());
-    showMenu(r.left, r.bottom + 6, [
-      { heading: true, label: 'How much to play' },
-      ...Object.entries(KEYS_LEVELS).map(([id, l]) => ({ label: levelName(id), hint: P('level', id), title: isPiece() ? '' : l.hint, keep: true, onClick: repick('level', id) })),
-      '-',
-      { label: 'In Watch, hear the piano part', hint: P('hear', true), keep: true, title: 'With Watch on (top bar), the piano plays its part out loud', onClick: () => (setPref('hear', !prefs().hear), cueStop()) },
-      isPiece() ? { label: 'Metronome', hint: check(() => !!prefs().click), keep: true, title: 'A tick on every beat (you’re always counted in)', onClick: () => setPref('click', !prefs().click) } : null,
-      { label: 'Hands', submenu: HANDS.map(([id, label]) => ({ label, hint: P('hands', id), keep: true, onClick: repick('hands', id) })) },
-      { label: 'Show', submenu: KEYS_LOOKS.map(([id, label]) => ({ label, hint: P('look', id), keep: true, onClick: look('look', id) })) },
-      {
-        label: 'Look',
-        submenu: [
-          { heading: true, label: 'Colours' },
-          ...Object.entries(KEYS_COLOURS).map(([id, c]) => ({ label: c.name, hint: P('colours', id), keep: true, onClick: look('colours', id) })),
-          '-',
-          { heading: true, label: 'Glow' },
-          ...GLOWS.map(([id, label]) => ({ label, hint: P('glow', id), keep: true, onClick: look('glow', id) })),
-          '-',
-          { heading: true, label: 'Behind the notes' },
-          ...BACKDROPS.map(([id, label]) => ({ label, hint: P('backdrop', id), keep: true, onClick: look('backdrop', id) })),
-          '-',
-          { label: 'Note names on the notes', hint: check(() => prefs().names !== false), keep: true, onClick: () => setPref('names', prefs().names === false) },
-        ],
-      },
-      {
-        label: 'Sound',
-        submenu: [
-          { label: 'From the piano', hint: check(() => !pianoSound.on), keep: true, onClick: () => pianoSound.setOn(false) },
-          '-',
-          ...SOUND_GROUPS.map(([g, glabel]) => ({ label: glabel, submenu: SOUNDS.filter((x) => x[2] === g).map(([id, label]) => ({ label: FUNNY.has(id) ? `${label} 🤪` : label, hint: check(() => pianoSound.on && pianoSound.voice === id), keep: true, onClick: () => (pianoSound.setVoice(id), pianoSound.on || pianoSound.setOn(true)) })) })),
-        ],
-      },
-      { label: 'Wait for me', hint: check(() => !!prefs().wait), keep: true, title: 'The song stops at each note until you’ve played it, then goes on. Good for learning; it isn’t scored', onClick: () => control('wait', !prefs().wait) },
-      { label: 'Piano size', submenu: KEYS_SIZES.map(([id, label]) => ({ label, hint: P('size', id), keep: true, onClick: () => (setPref('size', id), S.arr && rerange()) })) },
-      vocals ? { label: 'Take the singer out of the song', hint: check(() => vocals.muted), keep: true, onClick: () => stage.setStem('vocals', { muted: !vocals.muted }) } : null,
-      {
-        label: 'Keyboard',
-        submenu: () => (list.length ? list.map((d) => ({ label: d.label, hint: check(() => keyboard.input && keyboard.input.id === d.id), keep: true, onClick: () => keyboard.setDevice(d.id, d.label) })) : [{ label: 'No keyboard plugged in', disabled: true }]),
-      },
-      '-',
-      isPiece() || !S.arr ? null : { label: 'Write this part again', title: 'Listens to the singer and writes the whole part from the start. The saved one is kept until the new one is ready', onClick: () => (log(false), prepare({ fresh: true })) },
-    ]);
+  // ----------------------------------------- the quick menu's Piano page --
+  // Only the choices: quickmenu.js draws them. Another instrument gets a page by handing over the same shape.
+  /** The keyboards plugged in, for the page (read in the background: Windows can take a moment). */
+  let devices = [];
+  const readDevices = () => keyboard.devices().then((l) => (devices = l)).catch(() => {});
+  const singerTrackIn = () => (stage.stems && stage.stems().includes('vocals') ? stage.engine.tracks[stage.trackIndex('vocals')] : null);
+  const menuPage = {
+    id: 'piano',
+    name: 'Piano',
+    icon: 'piano',
+    /** What the page shows: it's drawn again when this changes. */
+    key() {
+      const vocals = singerTrackIn();
+      return [S.song && S.song.id, JSON.stringify(prefs()), pianoSound.on, pianoSound.voice, vocals ? !!vocals.muted : '', !!S.arr, devices.map((d) => d.id + d.label).join(), keyboard.input && keyboard.input.id].join('|');
+    },
+    /** From the top: what's changed most first. */
+    blocks() {
+      readDevices();
+      const p = prefs();
+      const vocals = singerTrackIn();
+      const pick = (k, list) => list.map(([v, label, title]) => ({ label, title: title || '', on: String(p[k]) === String(v), press: () => control(k, v) }));
+      const flag = (k, label, title, now = !!p[k]) => ({ label, title, on: now, press: () => control(k, !now) });
+      return [
+        { head: 'How much to play', items: pick('level', Object.entries(KEYS_LEVELS).map(([id, l]) => [id, levelName(id), isPiece() ? '' : l.hint])) },
+        { head: 'Hands', items: pick('hands', HANDS.map(([id, label]) => [id, { both: 'Both', R: 'Right', L: 'Left' }[id], label])) },
+        { items: [flag('wait', 'Wait for me', 'The song stops at each note until you’ve played it, then goes on. Good for learning; it isn’t scored')] },
+        { head: 'Show', items: pick('look', KEYS_LOOKS.map(([id, label]) => [id, { both: 'Both', fall: 'Falling notes', sheet: 'Sheet music' }[id], label])) },
+        { head: 'Colours', items: Object.entries(KEYS_COLOURS).map(([id, c]) => ({ title: c.name, swatch: c.rainbow ? null : [c.R, c.L], rainbow: !!c.rainbow, on: p.colours === id, press: () => control('colours', id) })) },
+        { head: 'Glow', items: pick('glow', GLOWS.map(([id, label]) => [id, label])) },
+        { items: [flag('names', 'Note names on the notes', '', p.names !== false)] },
+        {
+          head: 'Sound',
+          items: [{ label: 'From the piano', title: 'Your piano makes its own sound', on: !pianoSound.on, press: () => (pianoSound.setOn(false), paintNow()) }],
+          groups: SOUND_GROUPS.map(([g, label]) => ({
+            id: g,
+            label,
+            current: SOUNDS.some((x) => x[2] === g && x[0] === pianoSound.voice),
+            items: SOUNDS.filter((x) => x[2] === g).map(([id, name]) => ({ label: FUNNY.has(id) ? `${name} 🤪` : name, on: pianoSound.on && pianoSound.voice === id, press: () => (pianoSound.setVoice(id), pianoSound.on || pianoSound.setOn(true), paintNow()) })),
+          })),
+        },
+        { head: 'Keys drawn', items: pick('size', KEYS_SIZES.map(([id, label]) => [id, id === 'fit' ? 'This song' : id, label])) },
+        { head: 'Behind the notes', items: pick('backdrop', BACKDROPS.map(([id, label]) => [id, id === 'dark' ? 'Dark' : 'The stage', label])) },
+        {
+          head: 'Keyboard',
+          cols: 1,
+          note: devices.length ? '' : 'No keyboard plugged in',
+          items: devices.map((d) => ({ label: d.label, on: !!keyboard.input && keyboard.input.id === d.id, press: () => keyboard.setDevice(d.id, d.label) })),
+        },
+        {
+          head: 'More',
+          cols: 1,
+          items: [
+            flag('hear', 'In Watch, hear the piano part', 'With Watch on (top bar), the piano plays its part out loud', !!p.hear),
+            isPiece() ? flag('click', 'Metronome', 'A tick on every beat (you’re always counted in)') : null,
+            vocals ? { label: 'Take the singer out of the song', on: !!vocals.muted, press: () => stage.setStem('vocals', { muted: !vocals.muted }) } : null,
+            isPiece() || !S.arr ? null : { label: 'Write this part again', title: 'Listens to the singer and writes the whole part from the start. The saved one is kept until the new one is ready', away: true, press: () => (log(false), prepare({ fresh: true })) },
+          ].filter(Boolean),
+        },
+      ];
+    },
   };
   /** The piano size changed: the same part, the same score, a different keyboard drawn. */
   function rerange() {
@@ -1191,19 +1187,20 @@ go('open');
     S.sparks = [];
   }
 
-  /** 4.58: one of the piano's choices changed from the headset's menu (or here). */
+  /** 4.58: one of the piano's choices changed: from the quick menu's Piano page or the headset's menu. */
   function control(k, v) {
     const p = prefs();
     if (k === 'level' ? !KEYS_LEVELS[v] : k === 'hands' ? !HANDS.some((x) => x[0] === v) : k === 'size' ? !KEYS_SIZES.some((x) => x[0] === v) : false) return;
-    if (k === 'wait' || k === 'names') v = v === true || v === 'true';
+    if (k === 'wait' || k === 'names' || k === 'hear' || k === 'click') v = v === true || v === 'true';
     if (String(p[k]) === String(v)) return;
     if (k === 'level' || k === 'hands') {
       log(false);
       setPref(k, v);
-      paintChip();
       return pick();
     }
     setPref(k, v);
+    if (k === 'look' || k === 'colours' || k === 'backdrop' || k === 'glow') paintLook();
+    if (k === 'hear') cueStop();
     if (k === 'size' && S.arr) rerange();
     if (k === 'wait') S.stuck = null;
   }
@@ -1608,7 +1605,8 @@ go('open');
   }
 
   return {
-    chip,
+    /** The quick menu's Piano page (what it offers; quickmenu.js draws it). */
+    menuPage,
     /** Piano is on and showing: the neck steps aside and the guitar isn't scored. */
     get active() {
       return live();
@@ -1688,7 +1686,6 @@ go('open');
       S.split = null;
       S.made = null;
       S.on = !!(song && (song.piece || want().i === 'piano'));
-      paintChip();
       paintNow();
       if (live()) begin();
     },

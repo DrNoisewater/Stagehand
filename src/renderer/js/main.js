@@ -66,6 +66,12 @@ function back() {
   lastBack = now;
   if (jumpOpen()) return closeJump();
   if (document.querySelector('.menu[role="menu"]')) return document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  const editor = document.querySelector('.ced');
+  if (editor) {
+    const over = topModal();
+    if (over) return over.dismissable && over.close();
+    return editor.querySelector('button[aria-label="Close"]').click();
+  }
   if (window.__jam && window.__jam.state.open) return window.__jam.close();
   if (window.__shHighway && window.__shHighway.open()) return window.__shHighway.leave();
   const m = topModal();

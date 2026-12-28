@@ -4,6 +4,22 @@ Everything that used to be in HANDOFF.md below its two newest releases, newest f
 **Search this file for what you need (e.g. "4.19" or a file name); never read it whole: it is very long.**
 The older reference parts near the bottom (Layout, Testing, Packaging from 1.x–3.x) are out of date; CLAUDE.md and the code win.
 
+# 4.67.0 — Singing for everybody (2026-12-27; not tried with a real voice or a real headset)
+
+**Asked:** a much more accurate singer's chart, “something they can actually pull off”; show what it's doing from the first moment, for singing and the piano; “it's so far off, it just makes me not want to play it at all”. Then: “force the player to be accurate, but more forgiving on different levels”; clear out the old singing versions and Pop2Piano; the piano's real progress; menus with text on top of text; all of it in the headset too.
+**Why it was so far off:** most charts carry no real notes (3 of the 4 songs sent), the tune was a wavy line, your voice was counted 60 ms late whatever the microphone, and only the singer's key counted.
+**Changed:**
+- **The part** (`singpart.js`): the singer's line becomes steady notes, in tune with the song, starting where the word does. Rapped or shouted lines, and words the reader hears differently each time, are timing only. A backing voice that takes over as a word ends is left out. Saved on disk (`sing`).
+- **Levels** (`SING_LEVELS`): every level wants the real notes; only the room changes. Easy ±150 cents for 45% of a word, one note a word, your own key; Medium ±90 for 55%, every turn, your own key; Hard ±60 for 65%, the singer's key. The band drawn on the lane is that room. A “Just sing” level without a score was made and taken out again (it asked nothing of the singer).
+- **You** (`singhelp.js`): your key (kept per song; it takes 3 different notes to agree), your delay found as you sing (kept per microphone). An old Medium becomes Easy once (`start: 2`).
+- **Karaoke:** the singer stays softly under you, by default on Easy, louder when a line gets away.
+- **Progress** (`steady.js`): one bar for the whole job, for the tune (`singwait.js`) and the piano part (`keys.js`): moves by real reports, by the clock between them, never back, learns how long each step takes on this PC.
+- **Gone:** Pop2Piano (`pianocover.js`, its Python), the older piano arrangers (`pianoparts.js`, `piano-tune.js`), the older singer readers and their menu. `main.js` deletes the leftover `PianoCover` folder (its model, about 300 MB, and the covers it made) 20 s after a start.
+- **Headset:** `singvr.js` (the lane, or how far the tune or piano part is), Sing along and its levels on the panel's Playing page, karaoke straight ahead, words at the drums. The microphone is still the PC's.
+- Menus: lines of explanation no longer sit on the next item (`v3.css`); the Piano page's Level list shows names only, the explanation is under it.
+**Checked:** the sing, keys, piano, savedparts, steady and companion tests. 40 test singers with hand-written notes: right 74 → 85% of the singing (two people agree 90%), wrong 11 → 13%, missing 15 → 2%. Made-up singers on 2 of the user's songs, words hit: Easy 95–98% in tune, 82–89% in their own key, 34–47% on a wrong tune; Hard 92% in tune, 14–23% on a wrong tune. The piano's bar was run in Chromium with a pretend stage: no leap over 5%, and from the second song within a few percent of the real progress. The piano parts came out the same before and after the clear-out.
+**Ask the user:** does each level feel fair in their own voice; is the key it says right; is the singer beside them too loud; at the piano and drums in the headset, is the singing lane too high up.
+
 # 4.66.2 — The Quest app draws again, and says so when an update doesn't work (2026-12-26; tried only in a pretend Quest 3)
 
 **Asked:** “In VR drums did not show up. I thought once it was installed Stagehand could update it remotely”; then “make sure the VR app is as clean as it can be”.

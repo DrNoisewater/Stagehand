@@ -1,0 +1,19 @@
+The dry guitar and bass you hear through the gear.
+CC BY 4.0: https://creativecommons.org/licenses/by/4.0/  CC0: no rights reserved.
+
+clean-*, crunch-*, high-*, lead-*.flac: real electric guitar, direct input, from
+"Guitar-TECHS: An Electric Guitar Dataset Covering Techniques, Musical Excerpts, Chords and Scales
+Using a Diverse Array of Hardware" by Hegel Emmanuel Pedroza Villalobos, Termeh Taheri, Wallace Abreu,
+Ryan Corey and Iran R. Roman, CC BY 4.0, https://zenodo.org/records/14963133
+Changes: excerpts of P3_music (direct input), and in lead-bends four bend takes from P1_techniques set
+one after another; mono, 32 kHz, trimmed, faded, levelled, rumble removed, short loud knocks held down.
+
+bass-*.flac: single notes from "Black And Blue Basses" by Karoryfer Samples (two real electric basses,
+fingers and pick), CC0, https://github.com/sfzinstruments/karoryfer.black-and-blue-basses
+Changes: notes arranged into three short grooves for Stagehand.
+
+notes-guitar.flac: real electric guitar single notes, direct input, from Guitar-TECHS (above, CC BY 4.0),
+P1_singlenotes. Changes: fourteen notes cut out, made 32 kHz, faded, levelled, rumble removed.
+
+notes-bass.flac: single notes from "Black And Blue Basses" by Karoryfer Samples (above, CC0).
+Changes: eleven notes, made 32 kHz, trimmed, faded and levelled.

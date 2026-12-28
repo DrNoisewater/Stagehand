@@ -1,6 +1,6 @@
 /**
  * 4.19: the menu inside the headset: everything you'd otherwise take the headset off for. Four pages
- * (Songs, Playing, Placement, View) on one panel, laid out here as big buttons (at arm's length a
+ * (Songs, Playing, Place, View, Scene) on one panel, laid out here as big buttons (at arm's length a
  * button is 4 cm or more), pressed with a finger, a pinch or a controller. Pure: what's on the panel
  * and where; vr.js paints it and does what's pressed. test/companion-vr.test.mjs checks it.
  */
@@ -14,13 +14,21 @@ export const FOUND = 3; // and over the keys you type on
 export const TABS = [
   { id: 'songs', label: 'Songs' },
   { id: 'play', label: 'Playing' },
-  { id: 'place', label: 'Placement' },
+  { id: 'place', label: 'Place' },
   { id: 'view', label: 'View' },
+  { id: 'scene', label: 'Scene' },
 ];
 /** 4.58: with the piano on, a page of its own. */
-const PIANO_TABS = [TABS[0], TABS[1], { id: 'piano', label: 'Piano' }, { id: 'place', label: 'Place' }, TABS[3]];
+const PIANO_TABS = [TABS[0], TABS[1], { id: 'piano', label: 'Piano' }, { id: 'place', label: 'Place' }, TABS[3], TABS[4]];
 /** 4.65: with the drums on. */
-const DRUM_TABS = [TABS[0], TABS[1], { id: 'drums', label: 'Drums' }, TABS[2], TABS[3]];
+const DRUM_TABS = [TABS[0], TABS[1], { id: 'drums', label: 'Drums' }, { id: 'place', label: 'Place' }, TABS[3], TABS[4]];
+/** The backgrounds the headset can show: the PC's photo venues, and the night sky (what its plain and moving ones are here). */
+export const SCENERY = [['soundcheck', 'Soundcheck'], ['warehouse', 'Warehouse'], ['jazz', 'Jazz club'], ['cellar', 'Cellar'], ['opera', 'Opera house'], ['studio-room', 'Studio'], ['rooftop', 'Rooftop'], ['festival', 'Festival'], ['canyon', 'Canyon'], ['astral', 'Astral'], ['studio', 'Night sky']];
+/** A background's picture (venues/<name>.jpg), or null for the night sky. */
+export function photoOf(id) {
+  if (id === 'studio' || !SCENERY.some(([v]) => v === id)) return null;
+  return id === 'studio-room' ? 'studio' : id;
+}
 export const LEVELS = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['expert', 'Expert']];
 /** How your piano's place is, in words: [title, what to do]. */
 export const FINDING = {
@@ -165,7 +173,7 @@ const pctOf = (s) => `${Math.round((s || 1) * 100)}%`;
 
 /**
  * What's on the panel now. ctx: { list (sorted songs), found (what the search found), finding (it's still looking), songId, title, artist, playing, pos, len,
- * quick (one is opening and starts by itself), held (what you played last time, when the PC has nothing open: { title, pos }), parts, partId, speed, prefs, canPassthrough, handsSeen, aside, phase, sound, piano, opts (the piano's choices), room
+ * quick (one is opening and starts by itself), held (what you played last time, when the PC has nothing open: { title, pos }), parts, partId, speed, venue, prefs, canPassthrough, handsSeen, aside, phase, sound, piano, opts (the piano's choices), room
  * (pianoroom.js status()), trim, locked, report (mm since it was locked), delay (ms from key to light) }. sing (a song with words): { on, level, levels, karaoke }.
  * m.card: 'mark', 'fit', 'steps', 'back' or 'check': that alone is on the panel.
  * → buttons [{ id, x, y, w, h, kind, label, sub, on, off }]; kind: tab, btn, primary, row, label, bar, value.
@@ -348,7 +356,7 @@ export function layout(m, c) {
       const st = c.room ? c.room.state : 'look';
       const say = FINDING[st] || FINDING.look;
       b('found', 16, 192, 992, 84, 'label', c.piano ? say[0] : 'Play a song on piano first', { sub: c.piano ? say[1] : 'its page has Play on piano' });
-      b('front', 668, 620, 340, 128, 'btn', 'Recenter view', { sub: 'menus too; not your piano' });
+      b('front', 668, 620, 340, 128, 'btn', 'Recenter view', { sub: c.handsSeen ? 'or pinch and hold' : 'or hold a thumbstick in' });
       if (c.locked) {
         const r = c.report || {};
         const mm = (v) => (v == null ? 'play a few notes' : `${v < 1 ? 'under 1' : Math.round(v)} mm`);
@@ -396,8 +404,18 @@ export function layout(m, c) {
       b(`${key}+`, 672, y, 336, 92, 'btn', plus);
     });
     if (m.placeWhat === 'guitar') b('match', 16, 616, 640, 132, 'primary', 'Line it up with my hand', { sub: c.handsSeen ? 'fretting hand on the 5th fret' : 'needs your hands in view', off: !c.handsSeen });
-    else b('front', 16, 616, 640, 132, 'primary', 'Recenter view', { sub: 'it and the menus, in front of you now' });
+    else b('front', 16, 616, 640, 132, 'primary', 'Recenter view', { sub: c.handsSeen ? 'or pinch and hold (in a song: palm to your face)' : 'or hold a thumbstick in' });
     b(m.placeWhat === 'guitar' ? 'resetGuitar' : 'resetHighway', 668, 616, 340, 132, 'btn', 'Start over', { sub: 'the first spot' });
+  } else if (m.tab === 'scene') {
+    // every background as a little picture, and your own room: point and press
+    const room = !!c.passthrough;
+    const now = photoOf(c.venue) ? c.venue : 'studio';
+    [...SCENERY, ['room', 'My room']].forEach(([id, name], i) => {
+      const x = 16 + (i % 4) * 251;
+      const y = 112 + Math.floor(i / 4) * 218;
+      const art = id === 'room' ? 'room' : photoOf(id) || 'night';
+      b(`venue:${id}`, x, y, 239, 208, 'tile', name, { art, on: id === 'room' ? room : !room && id === now, off: id === 'room' && !c.canPassthrough });
+    });
   } else if (m.tab === 'view') {
     const opts = (id, y, label, sub, list, off) => {
       b(`${id}Label`, 16, y, 420, 104, 'label', label, { sub });
