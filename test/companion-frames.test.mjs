@@ -104,13 +104,14 @@ class Session extends EventTarget {
 const look = new THREE.PerspectiveCamera(90, 1, 0.05, 100).projectionMatrix.elements;
 let session = null;
 let head = [0, 1.6, 0];
+let turned = [0, 0, 0, 1]; // which way it looks
 let knows = true; // it can see the room
 set('XRFrame', class {});
 set('navigator', { xr: { isSessionSupported: async () => true, requestSession: async () => (session = new Session()) }, userAgent: 'test' });
 const frame = {
   predictedDisplayTime: 0,
   get session() { return session; },
-  getViewerPose: () => ({ transform: placed(head), emulatedPosition: !knows, views: ['left', 'right'].map((eye, i) => ({ eye, projectionMatrix: new Float32Array(look), transform: placed([head[0] + (i ? 0.03 : -0.03), head[1], head[2]]) })) }),
+  getViewerPose: () => ({ transform: placed(head, turned), emulatedPosition: !knows, views: ['left', 'right'].map((eye, i) => ({ eye, projectionMatrix: new Float32Array(look), transform: placed([head[0] + (i ? 0.03 : -0.03), head[1], head[2]]) })) }),
   getPose: (space) => (space.at ? { transform: placed(space.at, space.turn), emulatedPosition: false } : null),
   getJointPose: (joint) => ({ transform: placed(joint.at), radius: 0.008 }),
   createAnchor: async (at) => ({ anchorSpace: { at: [at.position.x, at.position.y, at.position.z] }, delete: nothing, requestPersistentHandle: async () => 'spot' }),
@@ -343,6 +344,97 @@ await test('no drum part: the headset says why, and the song you pressed starts 
   assert.ok(['Starting in 3', 'Starting in 1'].every((t) => said.has(t)), [...said].join(' | '));
   assert.ok(sent.some((m) => m.type === 'play' || m.type === 'toggle'), JSON.stringify(sent));
 });
+/** A controller pointing from one spot in the room at another. */
+const point = (c, from, to) => {
+  c.targetRaySpace.at = c.gripSpace.at = from;
+  c.targetRaySpace.turn = c.gripSpace.turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, -1), new THREE.Vector3(...to).sub(new THREE.Vector3(...from)).normalize()).toArray();
+};
+const facing = (deg) => (turned = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (deg * Math.PI) / 180).toArray());
+const base = () => stage.guitar.root.parent;
+await test('holding a thumbstick in brings it all round to where you look, once, even in a song', () => {
+  for (const playing of [false, true]) {
+    facing(0);
+    session.space.dispatchEvent(new Event('reset')); // (the headset's own way: everything home)
+    open(guitar, { playing });
+    assert.ok(Math.abs(base().rotation.y) < 0.01, 'the headset’s own recentre puts it home');
+    facing(70);
+    const stick = session.inputSources[1].gamepad.buttons[3];
+    stick.pressed = true;
+    pictures(40); // half a second: not yet
+    assert.ok(Math.abs(base().rotation.y) < 0.01);
+    let was = base().rotation.y;
+    let most = 0;
+    pictures(100, () => ((most = Math.max(most, Math.abs(base().rotation.y - was))), (was = base().rotation.y)));
+    assert.ok(Math.abs(base().rotation.y - (70 * Math.PI) / 180) < 0.01, `turned ${base().rotation.y}`);
+    assert.ok(most < 0.35, 'it glides there');
+    facing(20); // (still holding: it doesn't follow you about)
+    pictures(140);
+    assert.ok(Math.abs(base().rotation.y - (70 * Math.PI) / 180) < 0.01);
+    stick.pressed = false;
+    pictures(5);
+  }
+  facing(0);
+  session.space.dispatchEvent(new Event('reset'));
+  pictures(5);
+  assert.ok(Math.abs(base().rotation.y) < 0.01);
+});
+await test('thumb and finger held together: round it comes; in a song only with your palm to your face', () => {
+  const round = () => Math.abs(base().rotation.y - (60 * Math.PI) / 180) < 0.01;
+  const pinch = (h, o, on) => {
+    pose(h, o);
+    if (on) h.hand.get('index-finger-tip').at = [...h.hand.get('thumb-tip').at];
+  };
+  // (a hand out in front, palm down: a pick, or a finger on the neck; and one raised, palm to your eyes)
+  const picking = { wrist: [0.15, 1.2, -0.3], point: [-0.5, 0, -1], palm: [0, -1, 0] };
+  const raised = { wrist: [-0.05, 1.5, -0.35], point: [0, 1, 0], palm: [0, 0, 1] };
+  for (const [playing, how, comes] of [[false, picking, true], [true, picking, false], [true, raised, true]]) {
+    facing(0);
+    session.space.dispatchEvent(new Event('reset'));
+    open(guitar, { playing });
+    const held = [hand('left'), hand('right')];
+    holding(...held);
+    const both = (on) => (pinch(held[0], { ...picking, wrist: [-0.4, 0.8, -0.1] }, false), pinch(held[1], how, on));
+    facing(60);
+    both(false);
+    pictures(20);
+    both(true);
+    pictures(40);
+    assert.ok(Math.abs(base().rotation.y) < 0.01, 'not before its time');
+    pictures(120);
+    assert.equal(round(), comes, `${playing ? 'in a song' : 'no song on'}: ${base().rotation.y}`);
+    both(false);
+    pictures(5);
+  }
+  facing(0);
+  session.space.dispatchEvent(new Event('reset'));
+  pictures(3);
+});
+await test('a blade pushed into a button presses it, once', () => {
+  open(guitar);
+  const right = session.inputSources[1];
+  stage.menu.open('play');
+  pictures(30);
+  const { at, facing: n } = stage.menu.pointOf('sooner');
+  const push = (d) => {
+    const tip = at.map((v, i) => v + n[i] * d);
+    point(right, tip.map((v, i) => v + n[i] * 0.3), tip); // (the blade is as long as this)
+    pictures(3);
+  };
+  const was = stage.prefs.offset;
+  push(0.12);
+  push(0.04);
+  assert.equal(stage.prefs.offset, was, 'only near it');
+  push(-0.02);
+  assert.equal(stage.prefs.offset, was - 10);
+  push(-0.08);
+  pictures(100);
+  assert.equal(stage.prefs.offset, was - 10, 'left in it: still once');
+  push(0.06);
+  push(-0.02);
+  assert.equal(stage.prefs.offset, was - 20);
+  stage.menu.close();
+});
+
 await test('the computer gone and back, and the headset left and entered again', async () => {
   for (const what of [guitar, aside({ piano: pianoPart }), onDrums()]) {
     open(what);

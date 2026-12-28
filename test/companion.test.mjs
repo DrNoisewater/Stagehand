@@ -145,6 +145,15 @@ test('pairing, remembering, the library and the song both ways', async () => {
   assert.equal(s.song.id, 's1');
   assert.equal(s.speed, 0.8);
 
+  // how the words look there, and their timing: passed on, made safe, and kept for one that joins later
+  const pink = Array(12).fill('#ff4f9a');
+  c.pushState({ song: { id: 's1' }, pos: 13, playing: true, at: nowMs(), lyricMs: 120, ly: { look: 'line', font: '../../x', scale: 9, size: 1.25, next: false, plain: 'red', sets: [pink, ['#fff']], more: 1 } });
+  const dressed = await q.next('state');
+  assert.equal(dressed.lyricMs, 120);
+  assert.deepEqual(dressed.ly, { look: 'line', font: 'stage', scale: 2, size: 1.25, next: false, sets: [pink] });
+  c.pushState({ song: { id: 's1', title: 'Sugar', artist: 'System Of A Down', length: 151 }, pos: 13.1, playing: true, at: nowMs() });
+  assert.equal((await q.next('state')).ly, undefined, 'said once, not thirty times a second');
+
   // close the headset; it comes back with its key and needs no code
   q.conn.close();
   await new Promise((r) => setTimeout(r, 150));
@@ -156,6 +165,7 @@ test('pairing, remembering, the library and the song both ways', async () => {
   await q2.next('library');
   const s2 = await q2.next('state');
   assert.equal(s2.song.id, 's1', 'it hears where the song is straight away');
+  assert.equal(s2.ly.look, 'line', 'and how the words look');
   assert.equal((await get(port, `/art/s1?k=${encodeURIComponent(w.token)}`)).status, 404, 'with the key the cover is looked for (none here)');
 
   // the PC restarts: the same certificate, the headset still known

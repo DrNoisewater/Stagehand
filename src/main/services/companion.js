@@ -115,6 +115,14 @@ function partList(p) {
   return { song: String(p.song), list };
 }
 
+/** How the words look on the PC, made safe to pass on (companion/wordlook.js reads it). */
+function wordLook(l) {
+  const colour = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
+  const num = (v) => (Number.isFinite(v) ? Math.max(0.5, Math.min(2, v)) : 1);
+  const sets = Array.isArray(l.sets) ? l.sets.filter((s) => Array.isArray(s) && s.length === 12 && s.every(colour)).slice(0, 8) : [];
+  return { look: l.look === 'line' ? 'line' : 'glow', font: /^[a-z]{1,16}$/.test(l.font) ? l.font : 'stage', scale: num(l.scale), size: num(l.size), next: l.next !== false, plain: colour(l.plain) ? l.plain : undefined, sets: sets.length ? sets : undefined };
+}
+
 class Companion extends EventEmitter {
   /**
    * dir: where the certificate is kept. settings: the Settings store (`companion` section).
@@ -139,6 +147,7 @@ class Companion extends EventEmitter {
     this.wrong = 0;
     this.conns = new Set();
     this.last = null; // the last state from the page
+    this.words = null; // how the words look on it
     this.chart = null; // the notes the PC's highway shows
     this.sung = new Map(); // the words sung, marked (for a headset joining late)
     this.marks = new Map(); // target id -> 1 hit / 0 miss, this time through
@@ -385,6 +394,9 @@ class Companion extends EventEmitter {
       sound: st.sound === 'headset' ? 'headset' : 'pc', // 4.58: where the song plays
     };
     if (/^[a-z][a-z0-9-]{0,31}$/.test(st.venue)) s.venue = st.venue; // the background the PC's highway has
+    if (Number.isFinite(st.lyricMs) && st.lyricMs) s.lyricMs = Math.max(-5000, Math.min(5000, st.lyricMs)); // the Words timing slider
+    // how the words look (said when it changes; kept for a headset joining late)
+    if (st.ly && typeof st.ly === 'object') s.ly = this.words = wordLook(st.ly);
     if (Number.isFinite(st.lag) && st.lag) s.lag = Math.max(-0.5, Math.min(0.5, st.lag)); // 4.62: how far the time the PC scores the piano in is from the song's (s)
     const ps = st.pscore; // 4.58: how the piano is going
     if (ps && typeof ps === 'object') s.pscore = { acc: Number(ps.acc) || 0, streak: Number(ps.streak) || 0, judged: Number(ps.judged) || 0, waiting: !!ps.waiting };
@@ -429,7 +441,7 @@ class Companion extends EventEmitter {
       const say = (v) => (typeof v === 'string' ? v.slice(0, 120) : '');
       s.prep = { what: pr.what, title: say(pr.title), says: say(pr.says), left: say(pr.left), share: Number.isFinite(pr.share) ? Math.max(0, Math.min(1, pr.share)) : null, holds: !!pr.holds };
     }
-    this.last = { ...s, judge: undefined, parts: undefined, heard: undefined };
+    this.last = { ...s, judge: undefined, parts: undefined, heard: undefined, ly: undefined };
     const text = JSON.stringify(s);
     for (const c of this.conns) if (c.device) c.send(text);
   }
@@ -485,7 +497,7 @@ class Companion extends EventEmitter {
     if (this.last) {
       const judge = this.score ? { ...this.score, ev: [...this.marks], reset: true } : undefined;
       const sing = this.last.sing && { ...this.last.sing, ev: [...this.sung], reset: true };
-      c.send(JSON.stringify({ ...this.last, judge, sing, parts: this.parts || undefined }));
+      c.send(JSON.stringify({ ...this.last, judge, sing, parts: this.parts || undefined, ly: this.words || undefined }));
     }
   }
 

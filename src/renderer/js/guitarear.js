@@ -262,5 +262,11 @@ export function mergeEar(mono, heard, ear, { lowest = 28, highest = 100 } = {}) 
     if (g.length > 1) ev.chord = g.map((n) => ({ midi: n.midi, amp: n.c, c: n.c })).sort((a, b) => a.midi - b.midi);
     soft.push(ev);
   }
+  // a pick with a clear pitch the ear didn't take for a note: right one time in three, so it's kept back too
+  for (const e of mono.events) {
+    if (!e.keep || e.midi === null || e.midi < lowest || e.midi > highest) continue;
+    if ([...events, ...soft].some((q) => Math.abs(q.t - e.t) < 0.06)) continue;
+    soft.push({ ...e, keep: false, soft: true, c: !e.unsure && e.dur > 0.12 ? 0.18 : 0.08, unsure: { pitch: 'Heard very faintly' } });
+  }
   return { ...mono, events: [...events, ...soft].sort((a, b) => a.t - b.t || a.midi - b.midi) };
 }

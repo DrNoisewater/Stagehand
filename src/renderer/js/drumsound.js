@@ -123,10 +123,11 @@ function recipes(r) {
     }
   };
   // a crash is a cloud of partials that don't agree, over a hiss that starts bright and darkens
-  const crash = (d) => {
+  const crash = function* (d) {
     for (let k = 0; k < 70; k++) {
       const hz = 320 * 30 ** ((k + Math.random()) / 70);
       ring(d, r, hz, 0.02 + Math.random() * 0.035, 1.3 + hz / 3200 + Math.random(), 0.004 + Math.random() * 0.02);
+      yield;
     }
     const h = hp(3200);
     let y = 0;
@@ -138,9 +139,9 @@ function recipes(r) {
     }
   };
   // a ride: a clear stick "ping" over a low, long shimmer
-  const ride = (d) => {
-    for (const [hz, amp, dec] of [[523, 0.1, 2.2], [1210, 0.13, 2.6], [2047, 0.1, 2.4], [2690, 0.16, 3.4], [3533, 0.22, 4.2], [4790, 0.14, 5]]) ring(d, r, vary(hz, 0.004), amp, dec);
-    for (let k = 0; k < 34; k++) ring(d, r, 600 * 14 ** Math.random(), 0.012 + Math.random() * 0.018, 1.8 + Math.random() * 2, 0.01);
+  const ride = function* (d) {
+    for (const [hz, amp, dec] of [[523, 0.1, 2.2], [1210, 0.13, 2.6], [2047, 0.1, 2.4], [2690, 0.16, 3.4], [3533, 0.22, 4.2], [4790, 0.14, 5]]) ring(d, r, vary(hz, 0.004), amp, dec), yield;
+    for (let k = 0; k < 34; k++) ring(d, r, 600 * 14 ** Math.random(), 0.012 + Math.random() * 0.018, 1.8 + Math.random() * 2, 0.01), yield;
     const h = hp(5500);
     for (let i = 0; i < d.length; i++) {
       const t = i / r;
@@ -172,21 +173,33 @@ function recipes(r) {
   };
 }
 
-async function render(ctx) {
+/**
+ * Every voice of the kit. slice: ms of work at a time, with the screen's turn in between: a headset has to draw a
+ * picture every 11 ms, and the kit in one go took it a second and more.
+ */
+async function render(ctx, slice = 12) {
   const out = {};
+  let from = performance.now();
+  const rest = async () => {
+    if (performance.now() - from < slice) return;
+    await new Promise((done) => setTimeout(done));
+    from = performance.now();
+  };
   for (const [name, v] of Object.entries(recipes(ctx.sampleRate))) {
     const takes = [];
     for (let n = 0; n < v.takes; n++) {
       const b = ctx.createBuffer(1, Math.round(v.secs * ctx.sampleRate), ctx.sampleRate);
       const d = b.getChannelData(0);
-      v.make(d);
+      // (the long ones say where they can be left for a moment)
+      const parts = v.make(d);
+      if (parts) for (const _ of parts) await rest();
       let peak = 0;
       for (const x of d) peak = Math.max(peak, Math.abs(x));
       for (let i = 0; i < d.length; i++) d[i] *= (0.9 / (peak || 1)) * Math.min(1, (d.length - i) / 600);
       takes.push(b);
+      await rest();
     }
     out[name] = { ...v, takes, next: 0 };
-    await new Promise((done) => setTimeout(done)); // let the screen breathe between voices
   }
   return out;
 }
@@ -244,7 +257,7 @@ export const drumSound = new (class extends EventTarget {
     }
     const { ctx, node } = await this._engine.extraOut();
     if (this.ctx === ctx) return;
-    const voices = await render(ctx);
+    const voices = await render(ctx, this._engine.slice);
     const gain = ctx.createGain();
     gain.connect(node);
     const dry = ctx.createGain();

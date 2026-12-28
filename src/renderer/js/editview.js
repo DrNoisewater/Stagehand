@@ -47,6 +47,7 @@ export function marks(n) {
   const k = n.tech || {};
   const out = [];
   if (n.legato) out.push('H/P');
+  if (k.bend) out.push(`↑${{ 1: '½', 2: 'full', 3: '1½', 4: '2' }[Math.round(k.bend)] || k.bend / 2}`);
   if (k.palm) out.push('PM');
   if (k.accent) out.push('>');
   if (k.tremolo) out.push('≋');
@@ -279,23 +280,18 @@ export function drawTimeline(c, w, h, V) {
       c.fillStyle = on ? K.ink : thin(col, 0.95);
       c.fillRect(x1 - 3, ny - hh + 3, 2, hh * 2 - 6);
     }
-    if (k.bend) {
-      const bx = Math.min(x1, nx + r + 26);
+    if (k.bend && Math.min(x1 - nx, room.get(n) ?? 1e9) > r * 2 + 22) {
+      const bx = nx + r + 18;
       c.strokeStyle = K.ink;
       c.lineWidth = 2;
       c.beginPath();
       c.moveTo(nx + r, ny);
-      c.quadraticCurveTo(bx, ny, bx, ny - lane * 0.36);
-      c.moveTo(bx - 4, ny - lane * 0.36 + 5);
-      c.lineTo(bx, ny - lane * 0.36 - 1);
-      c.lineTo(bx + 4, ny - lane * 0.36 + 5);
+      c.quadraticCurveTo(bx, ny, bx, ny - r);
+      c.moveTo(bx - 4, ny - r + 5);
+      c.lineTo(bx, ny - r - 1);
+      c.lineTo(bx + 4, ny - r + 5);
       c.stroke();
       c.lineWidth = 1;
-      c.fillStyle = K.ink;
-      c.font = `800 10px ${K.font}`;
-      c.textAlign = 'left';
-      c.fillText({ 1: '½', 2: 'full', 3: '1½', 4: '2' }[k.bend * 1] || String(k.bend / 2), bx + 6, ny - lane * 0.34);
-      c.textAlign = 'center';
     }
     // the disc with its fret
     const label = l && l.why ? '✕' : k.mute ? '×' : k.harmonic ? `◇${f}` : k.slide ? `${f}${k.slide > 0 ? '↗' : '↘'}${f + k.slide}` : String(f);

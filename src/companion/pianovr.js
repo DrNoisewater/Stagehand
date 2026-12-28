@@ -14,6 +14,7 @@
 import { keyLayout, nearNotes, WHITE_L, BLACK_L } from './pianolay.js';
 import { chordsOf, LASTS } from './pianohits.js';
 import { roomWindow } from './roomwindow.js';
+import { Glyphs, glyphSheet, LINE } from './glyphs.js';
 import { createLyricPane } from './lyricpane.js';
 
 const HAND = ['#a47bff', '#ffc83a']; // left, right (the PC's own two unless it says otherwise)
@@ -58,16 +59,17 @@ function quads(THREE, max, { radius, top = 99, names = null }) {
   const plane = new THREE.PlaneGeometry(1, 1);
   geo.index = plane.index;
   geo.setAttribute('position', plane.attributes.position);
-  const at = {};
-  for (const [k, n] of [['iPos', 3], ['iSize', 2], ['iCol', 3], ['iFx', 4], ['iTurn', 1]]) {
-    at[k] = new THREE.InstancedBufferAttribute(new Float32Array(max * n), n);
-    at[k].setUsage(THREE.DynamicDrawUsage);
-    geo.setAttribute(k, at[k]);
-  }
+  // (all of a piece's numbers side by side: one parcel a picture for the graphics card, no bigger than what's in it)
+  const EACH = 13;
+  const data = new THREE.InstancedInterleavedBuffer(new Float32Array(max * EACH), EACH);
+  data.setUsage(THREE.DynamicDrawUsage);
+  const nums = data.array;
+  for (const [k, n, from] of [['iPos', 3, 0], ['iSize', 2, 3], ['iCol', 3, 5], ['iFx', 4, 8], ['iTurn', 1, 12]]) geo.setAttribute(k, new THREE.InterleavedBufferAttribute(data, n, from));
   const mat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
+    forceSinglePass: true, // (flat: once is enough)
     fog: false,
     uniforms: { rad: { value: radius }, top: { value: top }, names: { value: names }, tall: { value: 1 } },
     vertexShader: `attribute vec3 iPos; attribute vec2 iSize; attribute vec3 iCol; attribute vec4 iFx; attribute float iTurn;
@@ -113,16 +115,28 @@ function quads(THREE, max, { radius, top = 99, names = null }) {
     /** c: [r, g, b]; fill, edge, glow 0–1; name: the note's number (0–11) or -1; turn: radians. */
     add(x, y, z, w, h, c, fill = 1, edge = 0, glow = 0, name = -1, turn = 0) {
       if (n >= max) return;
-      at.iPos.setXYZ(n, x, y, z);
-      at.iSize.setXY(n, w, h);
-      at.iCol.setXYZ(n, c[0], c[1], c[2]);
-      at.iFx.setXYZW(n, fill, edge, glow, name);
-      at.iTurn.setX(n, turn);
-      n++;
+      let i = n++ * EACH;
+      nums[i++] = x;
+      nums[i++] = y;
+      nums[i++] = z;
+      nums[i++] = w;
+      nums[i++] = h;
+      nums[i++] = c[0];
+      nums[i++] = c[1];
+      nums[i++] = c[2];
+      nums[i++] = fill;
+      nums[i++] = edge;
+      nums[i++] = glow;
+      nums[i++] = name;
+      nums[i] = turn;
     },
     end() {
       geo.instanceCount = n;
-      for (const k in at) at[k].needsUpdate = true;
+      mesh.visible = n > 0;
+      if (!n) return;
+      data.clearUpdateRanges();
+      data.addUpdateRange(0, n * EACH);
+      data.needsUpdate = true;
     },
   };
 }
@@ -137,7 +151,7 @@ function canvasTexture(THREE, w, h) {
   return { c, g: c.getContext('2d'), t };
 }
 
-export function createPianoView(THREE) {
+export function createPianoView(THREE, letters = glyphSheet()) {
   const root = new THREE.Group();
   const keysG = new THREE.Group();
   const board = new THREE.Group(); // hinged at the back of the keys
@@ -217,17 +231,19 @@ export function createPianoView(THREE) {
   signMesh.renderOrder = 6;
   root.add(signMesh);
   let signSig = '';
+  // (the score and the streak are letters put side by side: the sign isn't drawn again for every key you hit)
+  const signNums = new Glyphs(letters, 24, 7);
+  signMesh.add(signNums.mesh);
+  const SIGN_PX = 0.64 / 1280;
+  const [AMBER, ICE] = ['#ffb547', '#aae6ff'].map((c) => new THREE.Color(c));
+  let numsAre = '';
   // 4.61: the words over the sign, as big as they should be, filling with light as they're sung
-  const lyric = canvasTexture(THREE, 1400, 330);
-  const lyricMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.165), new THREE.MeshBasicMaterial({ map: lyric.t, transparent: true, depthWrite: false, fog: false, toneMapped: false }));
-  lyricMesh.renderOrder = 6;
-  lyricMesh.visible = false;
+  const lyricPane = createLyricPane({ wide: 0.7, order: 6 });
+  const lyricMesh = lyricPane.mesh;
   root.add(lyricMesh);
-  const lyricPane = createLyricPane(lyric);
-  /** The words at t (lines from the PC), or none. */
-  function words(lines, t) {
-    lyricMesh.visible = !!(lines && lines.length) && lyricPane.update(lines, t);
-    if (!lyricMesh.visible) return;
+  /** The words at t (lines from the PC) in the look picked there, or none. */
+  function words(lines, t, look) {
+    if (!lyricPane.update(lines, t, look)) return;
     lyricMesh.position.copy(signMesh.position);
     lyricMesh.position.y += 0.145 * signMesh.scale.x;
     lyricMesh.scale.copy(signMesh.scale);
@@ -239,7 +255,7 @@ export function createPianoView(THREE) {
     if (group.parent !== root) root.add(group);
     const big = signMesh.scale.x;
     group.position.copy(signMesh.position);
-    group.position.y += (lyricMesh.visible ? 0.3 : 0.165) * big;
+    group.position.y += (lyricMesh.visible ? 0.3 + lyricPane.lift : 0.165) * big;
     group.scale.setScalar(0.64 * big);
     group.rotation.set(signMesh.rotation.x, 0, 0);
   }
@@ -511,7 +527,17 @@ export function createPianoView(THREE) {
    * [said, now, coming], score ('92%'), streak, note (a small line) }.
    */
   function say(o) {
-    const sig = JSON.stringify(o);
+    const score = (!o.look && o.score) || '';
+    const run = score && o.streak > 3 ? o.streak : 0;
+    if (numsAre !== score + run || signNums.stale) {
+      numsAre = score + run;
+      signNums.begin();
+      if (score) signNums.write(score, 600 * SIGN_PX, 32 * SIGN_PX, 76 * LINE * SIGN_PX, AMBER, 1);
+      if (run) signNums.write(String(run), 598 * SIGN_PX, -56 * SIGN_PX, 38 * LINE * SIGN_PX, ICE, 1, 'in a row');
+      signNums.end();
+    }
+    const { look, words: w3 } = o;
+    const sig = look ? `!${look.title}|${look.sub}|${look.share}` : `${o.chord || ''}|${o.next || ''}|${o.note || ''}|${w3 ? w3.join('|') : ''}|${!!score}`;
     if (sig === signSig) return;
     signSig = sig;
     const { g, c, t } = sign;
@@ -556,15 +582,6 @@ export function createPianoView(THREE) {
       g.fillStyle = '#8f9bb0';
       g.font = `700 44px ${F}`;
       g.fillText(`then ${o.next}`, 44, 168, 290);
-    }
-    g.textAlign = 'right';
-    if (o.score) {
-      g.fillStyle = '#ffb547';
-      g.font = `800 76px ${F}`;
-      g.fillText(o.score, c.width - 40, 78, 220);
-      g.fillStyle = '#aae6ff';
-      g.font = `700 38px ${F}`;
-      g.fillText(o.streak > 3 ? `${o.streak} in a row` : '', c.width - 42, 166, 240);
     }
     // the words, the one being sung now in white
     if (o.words) {

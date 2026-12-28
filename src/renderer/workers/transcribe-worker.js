@@ -64,8 +64,9 @@ const jobs = {
     const { x, sr, mono, out, y, chords } = kept.get(take);
     kept.delete(take);
     const range = { lowest: opts.lowest, highest: opts.highest };
-    if (!ear) return { ...(out ? mergeChords(x, sr, mono, decode(out), range) : mono), chords };
-    const res = mergeEar(mono, out && out.note, ear, range);
+    const res = ear && mergeEar(mono, out && out.note, ear, range);
+    // no ear, or it made nothing of a sound that plainly has notes (nothing like a guitar): the older way
+    if (!res || (!res.events.some((e) => e.keep) && mono.events.some((e) => e.keep && e.midi !== null))) return { ...(out ? mergeChords(x, sr, mono, decode(out), range) : mono), chords };
     let strings = 'on';
     if (opts.instrument === 'bass') strings = 'off: a bass';
     else {

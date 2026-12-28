@@ -10,7 +10,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { lyricLines, checkLyrics, lineAt, sungPart, textOf, wide, wordsTime, clampLate } from '../src/renderer/js/lyric-lines.js';
-import { lineAt as paneLineAt } from '../src/companion/lyricpane.js';
+import { lineAt as paneLineAt } from '../src/companion/wordlook.js';
 import { SETS, DEFAULTS, cleanStyle, setOf, colourVars, standsOut, readable, bestLines, songbookLines, SONGBOOK, lyricStyle, lyricsLook } from '../src/renderer/js/lyric-style.js';
 import { songWorld, PICTURE } from './helpers/song-world.mjs';
 

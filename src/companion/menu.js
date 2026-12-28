@@ -356,7 +356,7 @@ export function layout(m, c) {
       const st = c.room ? c.room.state : 'look';
       const say = FINDING[st] || FINDING.look;
       b('found', 16, 192, 992, 84, 'label', c.piano ? say[0] : 'Play a song on piano first', { sub: c.piano ? say[1] : 'its page has Play on piano' });
-      b('front', 668, 620, 340, 128, 'btn', 'Recenter view', { sub: 'menus too; not your piano' });
+      b('front', 668, 620, 340, 128, 'btn', 'Recenter view', { sub: c.handsSeen ? 'or pinch and hold' : 'or hold a thumbstick in' });
       if (c.locked) {
         const r = c.report || {};
         const mm = (v) => (v == null ? 'play a few notes' : `${v < 1 ? 'under 1' : Math.round(v)} mm`);
@@ -404,7 +404,7 @@ export function layout(m, c) {
       b(`${key}+`, 672, y, 336, 92, 'btn', plus);
     });
     if (m.placeWhat === 'guitar') b('match', 16, 616, 640, 132, 'primary', 'Line it up with my hand', { sub: c.handsSeen ? 'fretting hand on the 5th fret' : 'needs your hands in view', off: !c.handsSeen });
-    else b('front', 16, 616, 640, 132, 'primary', 'Recenter view', { sub: 'it and the menus, in front of you now' });
+    else b('front', 16, 616, 640, 132, 'primary', 'Recenter view', { sub: c.handsSeen ? 'or pinch and hold (in a song: palm to your face)' : 'or hold a thumbstick in' });
     b(m.placeWhat === 'guitar' ? 'resetGuitar' : 'resetHighway', 668, 616, 340, 132, 'btn', 'Start over', { sub: 'the first spot' });
   } else if (m.tab === 'scene') {
     // every background as a little picture, and your own room: point and press

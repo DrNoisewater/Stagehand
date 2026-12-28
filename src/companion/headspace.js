@@ -37,10 +37,14 @@ export function mover(a, b, yaw) {
 }
 
 export class HeadSpace {
-  /** onShift(move): what's in the room goes to move(pose); onLost(): it changed, and nobody can say by how much. */
-  constructor({ onShift = () => {}, onLost = () => {} } = {}) {
+  /**
+   * onShift(move): what's in the room goes to move(pose); onLost(): it changed, and nobody can say by how much;
+   * onSame(): it was asked to, but its middle was here already.
+   */
+  constructor({ onShift = () => {}, onLost = () => {}, onSame = () => {} } = {}) {
     this.onShift = onShift;
     this.onLost = onLost;
+    this.onSame = onSame;
     this.away();
   }
   /** The pictures stopped (the headset came off, its own menu is up): the next head has nothing to be compared with. */
@@ -85,7 +89,10 @@ export class HeadSpace {
       if (this.told && (far > SAME[0] || Math.abs(yaw) > SAME[1])) {
         this.onShift(mover(p, h.p, yaw));
         this.before = null;
-      } else this.before = last;
+      } else {
+        if (this.told) this.onSame();
+        this.before = last;
+      }
     } else {
       if (this.told || this.lostSoon) this.onLost();
       this.before = null;

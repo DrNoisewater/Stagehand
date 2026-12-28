@@ -16,28 +16,33 @@ export function lower(arr, t, key = (x) => x.t) {
   return lo;
 }
 
+/** How long the longest of a target's notes is held. */
+function holdOf(x) {
+  let h = x.d || 0;
+  for (const n of x.n) if (n[2] > h) h = n[2];
+  return h;
+}
+
 /** Tidies a chart from the PC: sorted, with the longest held note known (to look back far enough). */
 export function prepChart(ch) {
   if (!ch || !Array.isArray(ch.targets)) return null;
   const targets = ch.targets.slice().sort((a, b) => a.t - b.t);
   let maxHold = 0;
-  for (const x of targets) maxHold = Math.max(maxHold, x.d || 0, ...x.n.map((n) => n[2] || 0));
+  for (const x of targets) maxHold = Math.max(maxHold, holdOf(x));
   const beats = (ch.beats || []).map(([t, m]) => ({ t, m }));
   const anchors = (ch.anchors || []).map(([t, end, fret, width]) => ({ t, end, fret, width })).sort((a, b) => a.t - b.t);
   const sections = (ch.sections || []).map(([name, start, end]) => ({ name, start, end }));
   return { ...ch, targets, beats, anchors, sections, maxHold, byId: new Map(targets.map((x) => [x.i, x])) };
 }
 
-/** Notes worth drawing at `now`: from `behind` seconds ago (or still held) to `ahead` seconds on. */
-export function nearTargets(chart, now, ahead = 4, behind = 0.5) {
-  if (!chart) return [];
-  const out = [];
+/** Notes worth drawing at `now`: from `behind` seconds ago (or still held) to `ahead` seconds on. out: the list to add them to. */
+export function nearTargets(chart, now, ahead = 4, behind = 0.5, out = []) {
+  if (!chart) return out;
   const from = lower(chart.targets, now - behind - chart.maxHold);
   for (let i = from; i < chart.targets.length; i++) {
     const x = chart.targets[i];
     if (x.t > now + ahead) break;
-    const hold = Math.max(x.d || 0, ...x.n.map((n) => n[2] || 0));
-    if (x.t + hold < now - behind) continue;
+    if (x.t + holdOf(x) < now - behind) continue;
     out.push(x);
   }
   return out;
@@ -52,11 +57,11 @@ export function anchorAt(chart, t) {
   return { fret: Math.max(1, a.fret || 1), width: Math.max(4, a.width || 4) };
 }
 
-/** Beat lines between `from` and `to` (m >= 0 starts a bar). */
-export function beatsBetween(chart, from, to) {
-  if (!chart) return [];
+/** Beat lines between `from` and `to` (m >= 0 starts a bar). out: a list to use again. */
+export function beatsBetween(chart, from, to, out = []) {
+  out.length = 0;
+  if (!chart) return out;
   const B = chart.beats;
-  const out = [];
   for (let i = lower(B, from); i < B.length && B[i].t <= to; i++) out.push(B[i]);
   return out;
 }

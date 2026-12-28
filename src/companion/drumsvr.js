@@ -2,7 +2,7 @@
  * 4.65: drums in the headset. The drum road in the room (the PC's, renderer/js/drumroad.js: seven lanes, real drum and
  * cymbal shapes, the kick as a bar right across, the count, SAME / NEW / FILL, runs as one block), and air drums: pads
  * round you, your controllers as sticks. A hit lights up here at once and goes to the PC, which makes the sound and
- * scores it. Everything drawn is instanced and made once: nothing new per frame.
+ * scores it. Everything drawn is made once, and all of a kind is drawn in one go (batch.js): nothing new per frame.
  */
 import * as THREE from '/three/three.module.min.js';
 import { INDEX_TIP } from './handpose.js';
@@ -11,9 +11,12 @@ import { IDS, NAMES, HEX, CYM, KICK, layout, lanePoint, kickPoint, roadPoint, St
 import { KitFind, keptKit, mineLayout } from './kitfind.js';
 import { RoomAnchor } from './roomanchor.js';
 import { outline } from './outline.js';
+import { Batch, lightMaterial, PLAIN, SOFT, RISING, TURN } from './batch.js';
+import { Glyphs, glyphSheet } from './glyphs.js';
+import { SABER } from './saber.js';
 
 const AT = 'stagehand.vrdrums'; // where you've put the pads, and whether they're on
-const STICK = 0.3; // metres from the hand to the stick's tip
+const STICK = SABER; // metres from the hand to the stick's tip: the blade in your hand is the stick
 const WINDOW = 0.12; // s: a hit this near a note is that note
 const ALONE = 8; // s without a hit: the song's drummer has it again (notes light by themselves)
 const NEAR_AS = { 1: [6], 6: [1, 0], 0: [6], 3: [4], 4: [3, 5], 5: [4] }; // the same as the PC's judge
@@ -28,14 +31,16 @@ const NAME = NAMES.map((n) => CELL.get(n));
 const KICK_BY = { mine: CELL.get('Kick: foot'), air: CELL.get('Kick: trigger') }; // what plays it: never a stick
 
 // the PC's drum look (drumroad.js, Classic): zone 0 head, 1 hoop, 2 shell, 3 cymbal
-const VS = `attribute float zone; attribute vec3 iCol; attribute vec4 iFx;
-varying vec3 vN; varying vec3 vW; varying vec3 vL; varying vec3 vCol; varying vec4 vFx; varying float vZone;
-void main(){ vCol = iCol; vFx = iFx; vZone = zone; vL = position;
-  mat4 m = modelMatrix * instanceMatrix; vN = normalize(mat3(m) * normal); vec4 w = m * vec4(position, 1.0); vW = w.xyz;
+// a shape's numbers: iA place, how solid; iB how wide, how high, 1 = one of the pads, 1 = missed; iC its swing, own light; iD colour
+const VS = `attribute float zone; attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; attribute vec4 iD;
+varying vec3 vN; varying vec3 vW; varying vec3 vL; varying vec3 vCol; varying vec4 vFx; varying float vZone; ${TURN}
+void main(){ vCol = iD.rgb; vFx = vec4(iA.w, iC.w, iB.z, iB.w); vZone = zone; vL = position;
+  vec4 q = vec4(iC.xyz, sqrt(max(0.0, 1.0 - dot(iC.xyz, iC.xyz))));
+  vN = normalize(mat3(modelMatrix) * turn(q, normal * iB.xyx)); vec4 w = modelMatrix * vec4(iA.xyz + turn(q, position * iB.xyx), 1.0); vW = w.xyz;
   gl_Position = projectionMatrix * viewMatrix * w;
   // (a pad never covers a note: all pads lie at the very back, still right among themselves)
-  if (iFx.z > 0.5) gl_Position.z = gl_Position.w * (0.999 + 0.0005 * (gl_Position.z / gl_Position.w + 1.0)); }`;
-// iFx: x how solid, y own light, z 1 = one of the pads, w 1 = missed
+  if (vFx.z > 0.5) gl_Position.z = gl_Position.w * (0.999 + 0.0005 * (gl_Position.z / gl_Position.w + 1.0)); }`;
+// vFx: x how solid, y own light, z 1 = one of the pads, w 1 = missed
 const FS = `varying vec3 vN; varying vec3 vW; varying vec3 vL; varying vec3 vCol; varying vec4 vFx; varying float vZone;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 void main(){
@@ -100,7 +105,7 @@ const SPRAY = Array.from({ length: 64 }, (_, i) => {
 const raw = HEX.map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255));
 
 /** Which way up each thing is, and the score card: all the drawing of the drums. */
-export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0, offset = () => 0, speakers = () => null }) {
+export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0, offset = () => 0, speakers = () => null, glyphs = null, flare = () => {} }) {
   let calm = false;
   try {
     calm = !!globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -137,64 +142,25 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
     },
   });
 
-  const mesh = (geo, mat, cap, order = 0) => {
-    const m = new THREE.InstancedMesh(geo, mat, cap);
-    m.frustumCulled = false;
-    m.count = 0;
-    m.renderOrder = order;
-    root.add(m);
-    return m;
+  const batch = (geo, mat, cap, order = 0) => {
+    const b = new Batch(geo, mat, cap, order);
+    root.add(b.mesh);
+    return b;
   };
   // ---- drums and cymbals
   const drumMat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, transparent: true, side: THREE.DoubleSide });
-  const shape = (parts) => {
-    const g = lathe(parts);
-    const col = new THREE.InstancedBufferAttribute(new Float32Array(200 * 3), 3);
-    const fx = new THREE.InstancedBufferAttribute(new Float32Array(200 * 4), 4);
-    g.setAttribute('iCol', col);
-    g.setAttribute('iFx', fx);
-    return { m: mesh(g, drumMat, 200, 2), col, fx, n: 0 };
-  };
-  const drum = shape(DRUM);
-  const cym = shape(CYMBAL);
-  // ---- flat things: bars (kick, beats, groove, runs), rings, soft light
-  const tinted = (geo, mat, cap, order) => {
-    const m = mesh(geo, mat, cap, order);
-    m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
-    return { m, n: 0, cap };
-  };
-  const basic = (o) => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, ...o });
-  const solid = tinted(new THREE.BoxGeometry(1, 1, 1), basic({ opacity: 0.92 }), 96, 1);
-  const sheer = tinted(new THREE.BoxGeometry(1, 1, 1), basic({ opacity: 0.38 }), 160, 1);
-  const lines = tinted(new THREE.BoxGeometry(1, 1, 1), basic({ opacity: 0.3 }), 64, 0);
-  const rings = tinted(new THREE.RingGeometry(0.9, 1, 40).rotateX(-Math.PI / 2), basic({ blending: THREE.AdditiveBlending, side: THREE.DoubleSide }), 48, 3);
-  const glowTex = (() => {
-    const c = document.createElement('canvas');
-    c.width = c.height = 64;
-    const g = c.getContext('2d');
-    const gr = g.createRadialGradient(32, 32, 2, 32, 32, 32);
-    gr.addColorStop(0, 'rgba(255,255,255,1)');
-    gr.addColorStop(0.4, 'rgba(255,255,255,.4)');
-    gr.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = gr;
-    g.fillRect(0, 0, 64, 64);
-    return new THREE.CanvasTexture(c);
-  })();
-  const glows = tinted(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), basic({ map: glowTex, blending: THREE.AdditiveBlending, opacity: 0.8 }), 48, 1);
-  const shade = tinted(new THREE.BoxGeometry(1, 1, 1), basic({ opacity: 0.66 }), 220, 0); // a resting lane
-  // your own kit's pads: a ring and a faint middle, drawn before the notes
-  const edges = tinted(new THREE.RingGeometry(0.93, 1, 48).rotateX(-Math.PI / 2), basic({ blending: THREE.AdditiveBlending, side: THREE.DoubleSide }), 8, 1);
-  const discs = tinted(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), basic({ opacity: 0.16, side: THREE.DoubleSide }), 8, 0);
-  // ---- what a hit does: sparks, a ring running out, a blink, a short column of light, the kick's bar. All add light.
-  const lit3 = (o) => basic({ blending: THREE.AdditiveBlending, side: THREE.DoubleSide, ...o });
-  const shock = tinted(new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2), lit3(), 32, 3);
-  const blink = tinted(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), lit3({ map: glowTex }), 32, 3);
-  const beamGeo = new THREE.CylinderGeometry(0.7, 1, 1, 20, 1, true).translate(0, 0.5, 0);
-  // (bright at the drum, gone at the top)
-  beamGeo.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: beamGeo.attributes.position.count }, (_, i) => Array(3).fill(1 - beamGeo.attributes.position.getY(i))).flat(), 3));
-  const beam = tinted(beamGeo, lit3({ vertexColors: true, opacity: 0.4 }), 16, 3);
-  const spark = tinted(new THREE.OctahedronGeometry(1), lit3(), 320, 3);
-  const stamp = tinted(new THREE.BoxGeometry(1, 1, 1), lit3({ opacity: 0.85 }), 12, 3);
+  const drum = batch(lathe(DRUM), drumMat, 200, 2);
+  const cym = batch(lathe(CYMBAL), drumMat, 200, 2);
+  // ---- everything flat or made of light, in as few goes as the order allows: what lies on the road (dark lanes, beats,
+  // groove, runs, kicks), the light under the drums, the light over them, and what flies off a hit
+  const lightMat = lightMaterial();
+  const flyMat = lightMaterial({ side: THREE.DoubleSide });
+  const tile = new THREE.CircleGeometry(1.0824, 8).rotateX(-Math.PI / 2); // (just room for a circle)
+  const bars = batch(new THREE.BoxGeometry(1, 1, 1), lightMat, 520, 0);
+  const under = batch(tile, lightMat, 72, 1);
+  const over = batch(tile, lightMat, 112, 3);
+  const beam = batch(new THREE.CylinderGeometry(0.7, 1, 1, 20, 1, true).translate(0, 0.5, 0), flyMat, 16, 3);
+  const spark = batch(new THREE.OctahedronGeometry(1), flyMat, 320, 3);
   // ---- words: one picture of them all, a little card each
   const sheet = document.createElement('canvas');
   sheet.width = COLS * 128;
@@ -220,19 +186,17 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
   }
   drawWords();
   if (document.fonts) document.fonts.load('800 42px Archivo').then(drawWords).catch(() => {});
-  const wordGeo = new THREE.PlaneGeometry(2, 1);
-  const cells = new THREE.InstancedBufferAttribute(new Float32Array(128), 1);
-  wordGeo.setAttribute('cell', cells);
   const wordMat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     uniforms: { map: { value: wordsTex } },
-    vertexShader: `attribute float cell; varying vec2 vU; varying vec3 vT; void main(){ vU = vec2((mod(cell, ${COLS}.0) + uv.x) / ${COLS}.0, 1.0 - (floor(cell / ${COLS}.0) + 1.0 - uv.y) / ${ROWS}.0); vT = instanceColor; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
-    fragmentShader: 'uniform sampler2D map; varying vec2 vU; varying vec3 vT; void main(){ vec4 c = texture2D(map, vU); if (c.a < 0.05) discard; gl_FragColor = vec4(c.rgb * vT, c.a); }',
+    vertexShader: `attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; attribute vec4 iD; varying vec2 vU; varying vec3 vT; ${TURN}
+      void main(){ vU = vec2((mod(iD.w, ${COLS}.0) + uv.x) / ${COLS}.0, 1.0 - (floor(iD.w / ${COLS}.0) + 1.0 - uv.y) / ${ROWS}.0); vT = iD.rgb * iA.w; gl_Position = projectionMatrix * modelViewMatrix * vec4(iA.xyz + turn(iC, position * iB.xyz), 1.0); }`,
+    fragmentShader: 'uniform sampler2D map; varying vec2 vU; varying vec3 vT; void main(){ vec4 c = texture2D(map, vU); gl_FragColor = vec4(c.rgb * vT, c.a); }',
   });
-  const words = tinted(wordGeo, wordMat, 128, 4);
+  const words = batch(new THREE.PlaneGeometry(2, 1), wordMat, 128, 4);
   // ---- the road itself (made again only when the layout changes)
-  const roadMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const roadMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false });
   const road = new THREE.Mesh(new THREE.BufferGeometry(), roadMat);
   road.frustumCulled = false;
   road.renderOrder = -1;
@@ -242,9 +206,15 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
   card.width = 512;
   card.height = 128;
   const cardTex = new THREE.CanvasTexture(card);
+  cardTex.generateMipmaps = false;
+  cardTex.minFilter = THREE.LinearFilter;
   const cardMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.2), new THREE.MeshBasicMaterial({ map: cardTex, transparent: true, depthWrite: false, fog: false }));
   root.add(cardMesh);
-  let cardSig = '';
+  // (the score and the streak change with every hit: they're letters put side by side, the card itself stays as it is)
+  const scores = new Glyphs(glyphs || glyphSheet(), 24, 1);
+  cardMesh.add(scores.mesh);
+  const cardIs = { title: null, note: null, plain: null };
+  const scoreIs = { acc: -2, run: -1 };
 
   let L = layout(true);
   let mode = 'air'; // air, flat (a plugged-in kit, not placed), mine (on your kit), find (placing it)
@@ -252,20 +222,18 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
   let built = null;
   const pt = [0, 0, 0, 0];
   const pt2 = [0, 0, 0, 0];
-  const m4 = new THREE.Matrix4();
   const Q = new THREE.Quaternion();
   const E = new THREE.Euler();
-  const P = new THREE.Vector3();
-  const S = new THREE.Vector3();
   const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.75);
   const flat = new THREE.Quaternion();
-  const C = new THREE.Color();
   const WHITE = new THREE.Color('#ffffff');
   const GOLD = new THREE.Color('#ffd640');
   const PALE = new THREE.Color('#cdeefa');
   const TEAL = new THREE.Color('#4fd8c4');
   const ORANGE = new THREE.Color('#ff8a3c');
   const EARLY = new THREE.Color('#8fdcff');
+  const AMBER = new THREE.Color('#ffb547');
+  const SOFT_INK = new THREE.Color('#aab4bb');
   const colour = HEX.map((h) => new THREE.Color(h));
   const dim = new THREE.Color('#555a66');
 
@@ -317,6 +285,7 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
   let prev = 0;
   let songT = 0;
   let speed = 1;
+  let heard = 0; // how much later the song is heard than it's played, on your own kit (s)
   let lastHit = -1e9; // when you last hit something (ms)
   let drummed = 0; // the notes the song's drummer has got to
   function load(p) {
@@ -409,7 +378,7 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
   function wire() {
     if (wired || !speakers()) return;
     wired = true;
-    drumSound.useBus({ extraOut: async () => speakers(), addEventListener() {}, extraLatency: 0 });
+    drumSound.useBus({ extraOut: async () => speakers(), addEventListener() {}, extraLatency: 0, slice: 3 });
     drumSound.ensure().catch(() => (wired = false));
   }
   /** → true when it sounds here (then the PC keeps quiet about it). */
@@ -435,18 +404,6 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
 
   // ----------------------------------------------------------- sticks --
   const sticks = [new Stick(), new Stick(), new Stick(), new Stick()]; // two controllers, two hands
-  const wood = new THREE.MeshStandardMaterial({ color: 0xe0b374, roughness: 0.55, emissive: 0x2a1d0c });
-  const rods = [];
-  function rod(ctrl) {
-    const g = new THREE.Group();
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.008, STICK + 0.04, 10).rotateX(-Math.PI / 2), wood);
-    shaft.position.z = -(STICK - 0.04) / 2;
-    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.01, 12, 8), wood);
-    tip.position.z = -STICK;
-    g.add(shaft, tip);
-    ctrl.add(g);
-    return g;
-  }
   const tipAt = new THREE.Vector3();
   const lastKick = [0, 0];
   // the grips: who has hold, and where they were when they took it
@@ -494,36 +451,40 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
 
   // ------------------------------------------------------------ drawing --
   function put(kind, x, y, z, r, h, i, glow = 0, onKit = 0, dead = 0, solidity = 1, swing = 0) {
-    const s = kind ? cym : drum;
-    if (s.n >= 200) return;
-    s.m.setMatrixAt(s.n, m4.compose(P.set(x, y, z), Q.setFromEuler(E.set(swing, 0, swing * 0.4)), S.set(r, h, r)));
     const c = raw[i];
-    s.col.setXYZ(s.n, c[0], c[1], c[2]);
-    s.fx.setXYZW(s.n, solidity, glow, onKit, dead);
-    s.n++;
+    if (swing) Q.setFromEuler(E.set(swing, 0, swing * 0.4));
+    else Q.identity();
+    if (Q.w < 0) Q.set(-Q.x, -Q.y, -Q.z, -Q.w);
+    (kind ? cym : drum).add(x, y, z, solidity, r, h, onKit, dead, Q.x, Q.y, Q.z, glow, c[0], c[1], c[2], 0);
   }
-  function item(set, x, y, z, sx, sy, sz, c, k = 1, q = flat) {
-    if (set.n >= set.cap || k <= 0.01) return;
-    set.m.setMatrixAt(set.n, m4.compose(P.set(x, y, z), q, S.set(sx, sy, sz)));
-    set.m.setColorAt(set.n, C.copy(c).multiplyScalar(k));
-    set.n++;
+  /** A flat bar. k: how bright, a: how solid (add: 1, it only adds light). */
+  function bar(x, y, z, sx, sy, sz, c, k, a, q = flat, add = 0) {
+    if (k > 0.01) bars.add(x, y, z, a, sx, sy, sz, add, q.x, q.y, q.z, q.w, c.r * k, c.g * k, c.b * k, PLAIN);
+  }
+  /** A round light, w wide and d deep. kind: how far open a ring is (0 to 1), or SOFT. */
+  function shine(set, x, y, z, w, d, c, k, a, kind, add = 1) {
+    if (k > 0.01) set.add(x, y, z, a, w, 1, d, add, 0, 0, 0, 1, c.r * k, c.g * k, c.b * k, kind);
   }
   function say(cell, x, y, z, h, c, k = 1) {
-    if (cell === undefined || words.n >= words.cap || k <= 0.05) return;
-    cells.array[words.n] = cell;
-    item(words, x, y, z, h, h, h, c, k, tilt);
+    if (cell !== undefined && k > 0.05) words.add(x, y, z, k, h, h, h, 0, tilt.x, tilt.y, tilt.z, tilt.w, c.r, c.g, c.b, cell);
   }
-  const sets = [discs, edges, shade, solid, sheer, lines, rings, glows, words, shock, blink, beam, spark, stamp];
+  const all = [drum, cym, bars, under, over, beam, spark, words];
+  const begin = () => {
+    for (const b of all) b.n = 0;
+  };
+  const end = () => {
+    for (const b of all) b.end();
+  };
 
   const ahead = new THREE.Vector3(0, 0, 1);
   const way = new THREE.Vector3();
   const lean = new THREE.Quaternion();
   const BLACK = new THREE.Color(0, 0, 0);
   /** A flat strip from pt to pt2, lying as the road does (it slopes and curves). */
-  function span(set, w, h, up, c, k = 1) {
+  function span(solid, w, h, up, c, k = 1) {
     way.set(pt[0] - pt2[0], pt[1] - pt2[1], pt[2] - pt2[2]);
     const long = way.length();
-    if (long > 1e-4) item(set, (pt[0] + pt2[0]) / 2, (pt[1] + pt2[1]) / 2 + up, (pt[2] + pt2[2]) / 2, w, h, long, c, k, lean.setFromUnitVectors(ahead, way.divideScalar(long)));
+    if (long > 1e-4) bar((pt[0] + pt2[0]) / 2, (pt[1] + pt2[1]) / 2 + up, (pt[2] + pt2[2]) / 2, w, h, long, c, k, solid, lean.setFromUnitVectors(ahead, way.divideScalar(long)));
   }
   /** Darkens a lane from u0 to u1 metres off: in short pieces where it curves. */
   function rest(i, u0, u1) {
@@ -531,7 +492,7 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
       const b = Math.min(u1, a + (a < 1.2 ? 0.13 : 0.4));
       lanePoint(L, i, a, pt);
       lanePoint(L, i, b, pt2);
-      span(shade, L.lane * 0.96 * (b >= L.bend ? 1 : Math.max(0.6, b / L.bend)), 0.001, -0.001, BLACK);
+      span(0.66, L.lane * 0.96 * (b >= L.bend ? 1 : Math.max(0.6, b / L.bend)), 0.001, -0.001, BLACK);
       a = b;
     }
   }
@@ -553,17 +514,20 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
         // a bar, never a ring (that would be in front of the drums round it): it stamps the road beyond the drums, and
         // another bar runs a little way up it
         roadPoint(L, 0.4, pt);
-        item(stamp, 0, pt[1] + 0.008, pt[2], L.width * (0.75 + 0.3 * Math.min(1, age * 14)), 0.005, 0.012 + 0.022 * b.p * left, c, left * left * b.p * 0.8);
+        bar(0, pt[1] + 0.008, pt[2], L.width * (0.75 + 0.3 * Math.min(1, age * 14)), 0.005, 0.012 + 0.022 * b.p * left, c, left * left * b.p * 0.8, 0.85, flat, 1);
         roadPoint(L, 0.4 + age * 1.6, pt);
-        item(stamp, 0, pt[1] + 0.006, pt[2], L.width, 0.003, 0.008, c, left * left * b.p * 0.6);
+        bar(0, pt[1] + 0.006, pt[2], L.width, 0.003, 0.008, c, left * left * b.p * 0.6, 0.85, flat, 1);
       }
       // the blink: white, gone in a tenth of a second
-      if (b.yours && age < 0.1) item(blink, x, y + 0.008, z, q.r * (1 + b.p * 0.5), 1, q.r * (b.pad === KICK ? 0.6 : 1 + b.p * 0.5), WHITE, (1 - age / 0.1) * b.p * (b.pad === KICK ? 0.35 : 0.6));
+      if (b.yours && age < 0.1) shine(over, x, y + 0.008, z, q.r * (1 + b.p * 0.5), q.r * (b.pad === KICK ? 0.6 : 1 + b.p * 0.5), WHITE, (1 - age / 0.1) * b.p * (b.pad === KICK ? 0.35 : 0.6), 1, SOFT);
       // a ring running outward (gone before it's over the next drum)
       const wide = q.r * (1 + (age / 0.45) ** 0.6 * 0.7 * b.p);
-      if (b.pad !== KICK) item(shock, x, y + 0.006, z, wide, 1, wide, c, left * left * b.p * 1.3);
+      if (b.pad !== KICK) shine(over, x, y + 0.006, z, wide, wide, c, left * left * b.p * 1.3, 1, 0.86);
       // a short column of light
-      if (b.yours && age < 0.2 && b.pad !== KICK) item(beam, x, y, z, q.r * 0.6, 0.06 + 0.12 * b.p, q.r * 0.6, c, (1 - age / 0.2) * b.p);
+      if (b.yours && age < 0.2 && b.pad !== KICK) {
+        const k = (1 - age / 0.2) * b.p;
+        beam.add(x, y, z, 0.4, q.r * 0.6, 0.06 + 0.12 * b.p, q.r * 0.6, 1, 0, 0, 0, 1, c.r * k, c.g * k, c.b * k, RISING);
+      }
       // sparks, up and out
       const many = Math.round(b.yours ? 6 + 16 * b.p : 10 * b.p);
       for (let n = 0; n < many; n++) {
@@ -573,7 +537,9 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
         const size = 0.006 * left * (0.5 + b.p) * (0.6 + up);
         // (long the way they fly: streaks, not dots)
         way.set(dx * out, up - 3.6 * age, dz * out).normalize();
-        item(spark, x + dx * far, y + 0.01 + up * fly - 1.8 * age * age, z + dz * far, size * 0.55, size * 0.55, size * 2.4, n % 3 ? c : WHITE, left, lean.setFromUnitVectors(ahead, way));
+        lean.setFromUnitVectors(ahead, way);
+        const w = n % 3 ? c : WHITE;
+        spark.add(x + dx * far, y + 0.01 + up * fly - 1.8 * age * age, z + dz * far, 1, size * 0.55, size * 0.55, size * 2.4, 1, lean.x, lean.y, lean.z, lean.w, w.r * left, w.g * left, w.b * left, PLAIN);
       }
     }
   }
@@ -597,12 +563,20 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
   function drawCard(st, title, said) {
     const sc = st && st.dscore;
     const acc = sc && sc.judged ? Math.round(sc.acc * 100) : -1;
-    const run = sc ? sc.streak : 0;
+    const run = (sc && sc.streak) || 0;
     // (failed: why there's no part, from a PC that says so)
     const note = said || (part && part.failed ? String(part.failed) : st && st.dprompt ? st.dprompt : !part || part.writing ? 'Reading the drums on the computer…' : !N.length ? 'No drum notes here' : '');
-    const sig = `${title}|${acc}|${run}|${note}`;
-    if (sig === cardSig) return;
-    cardSig = sig;
+    const plain = !note && !run; // (nothing hit yet: a word instead of a streak)
+    const wide = !!note && acc < 0; // (nothing scored yet: the words have the whole width)
+    if (scoreIs.acc !== acc || scoreIs.run !== (note ? 0 : run) || scoreIs.wide !== wide || scores.stale) {
+      Object.assign(scoreIs, { acc, run: note ? 0 : run, wide });
+      scores.begin();
+      if (!wide) scores.write(acc < 0 ? '–' : `${acc}%`, 0.366, 0, 0.107, AMBER, 1);
+      if (!note && run) scores.write(String(run), -0.366, -0.041, 0.054, SOFT_INK, 0, 'in a row');
+      scores.end();
+    }
+    if (cardIs.title === title && cardIs.note === note && cardIs.plain === plain) return;
+    Object.assign(cardIs, { title, note, plain });
     const g = card.getContext('2d');
     g.clearRect(0, 0, 512, 128);
     g.fillStyle = 'rgba(10,12,16,.62)';
@@ -616,22 +590,18 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
     g.fillText(title, 22, 40, 320);
     g.fillStyle = note ? '#ffb547' : '#97a3aa';
     g.font = '500 22px Archivo, system-ui, sans-serif';
-    // (nothing scored yet: the words have the whole width)
-    const wide = note && acc < 0 ? 468 : 330;
-    const lines = twoLines(g, note || (run ? `${run} in a row` : 'Play along when you’re ready'), wide);
-    lines.forEach((l, i) => g.fillText(l, 22, lines.length > 1 ? 76 + i * 28 : 90, wide));
-    g.textAlign = 'right';
-    g.fillStyle = '#ffb547';
-    g.font = '800 48px Archivo, system-ui, sans-serif';
-    if (wide < 400) g.fillText(acc < 0 ? '–' : `${acc}%`, 490, 64);
+    const room = wide ? 468 : 330;
+    if (note || plain) {
+      const lines = twoLines(g, note || 'Play along when you’re ready', room);
+      lines.forEach((l, i) => g.fillText(l, 22, lines.length > 1 ? 76 + i * 28 : 90, room));
+    }
     cardTex.needsUpdate = true;
   }
 
   function draw(t, wall, playing) {
     const o = (part && part.opts) || {};
     const read = o.read !== false;
-    drum.n = cym.n = 0;
-    for (const s of sets) s.n = 0;
+    begin();
     // one steady speed, never tied to the beat (a wobble in the tempo pulled the whole road along: see drumroad.js)
     const zs = L.len / 2.4;
     const until = t + L.len / zs;
@@ -656,12 +626,12 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
     // beats across the road, counted down its left side
     for (let k = after(beats, t - 0.05); k < beats.length && beats[k][0] <= until; k++) {
       const u = (beats[k][0] - t) * zs;
-      const bar = beats[k][1] === 0;
+      const first = beats[k][1] === 0;
       kickPoint(L, u, pt);
       const w = pt[3];
       roadPoint(L, u, pt);
-      if (u > 0.15) item(lines, 0, pt[1] - 0.002, pt[2], L.air && !L.mine ? w : wide, 0.002, bar ? 0.014 : 0.005, PALE, bar ? 1.3 : 0.6);
-      if (o.count !== false && u > 0.15) say(BEAT[beats[k][1]], -wide / 2 - 0.12, pt[1] + 0.02, pt[2], bar ? 0.07 : 0.052, bar ? GOLD : PALE, Math.min(1, (L.len - u) * 2));
+      if (u > 0.15) bar(0, pt[1] - 0.002, pt[2], L.air && !L.mine ? w : wide, 0.002, first ? 0.014 : 0.005, PALE, first ? 1.3 : 0.6, 0.3);
+      if (o.count !== false && u > 0.15) say(BEAT[beats[k][1]], -wide / 2 - 0.12, pt[1] + 0.02, pt[2], first ? 0.07 : 0.052, first ? GOLD : PALE, Math.min(1, (L.len - u) * 2));
     }
     if (read) {
       // the same groove, a new one, or a fill: a coloured line down the right
@@ -674,7 +644,7 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
         if (b > a + 0.02) {
           roadPoint(L, a + 0.01, pt), roadPoint(L, b - 0.01, pt2);
           pt[0] = pt2[0] = wide / 2 + 0.05;
-          span(solid, 0.018, 0.004, 0, c, same ? 0.5 : 0.95);
+          span(0.92, 0.018, 0.004, 0, c, same ? 0.5 : 0.95);
         }
         const u = (t0 - t) * zs;
         if (u > L.bend * 0.6 && u < L.len && !fill) roadPoint(L, u, pt), say(same ? SAME[left] : CELL.get('NEW'), wide / 2 + (same ? 0.23 : 0.18), pt[1] + 0.02, pt[2], 0.056, c);
@@ -690,7 +660,7 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
           const half = ((b - a) / pieces) * 0.49;
           if (i === KICK) kickPoint(L, u - half, pt), kickPoint(L, u + half, pt2);
           else lanePoint(L, i, u - half, pt), lanePoint(L, i, u + half, pt2);
-          span(sheer, i === KICK ? pt[3] : laneW * 0.9, 0.004, 0.008, colour[i]);
+          span(0.38, i === KICK ? pt[3] : laneW * 0.9, 0.004, 0.008, colour[i]);
         }
         const u = (a + b) / 2;
         if (i === KICK) kickPoint(L, u, pt);
@@ -727,7 +697,7 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
         kickPoint(L, u, pt);
         const two = side === 'L' || side === 'R';
         const w = two ? pt[3] * 0.48 : pt[3] * 0.98;
-        item(solid, pt[0] + (two ? (side === 'L' ? -1 : 1) * pt[3] * 0.25 : 0), pt[1] + 0.015, pt[2], w, 0.022, 0.034, miss ? dim : colour[i], fade);
+        bar(pt[0] + (two ? (side === 'L' ? -1 : 1) * pt[3] * 0.25 : 0), pt[1] + 0.015, pt[2], w, 0.022, 0.034, miss ? dim : colour[i], fade, 0.92);
         continue;
       }
       lanePoint(L, i, u, pt);
@@ -737,12 +707,12 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
       const r = far + (L.pads[i].r * (soft ? 0.45 : 0.7) - far) * near;
       put(CYM[i], pt[0], pt[1] + (CYM[i] ? 0.012 : 0.001), pt[2], r, r * (CYM[i] ? 1 : soft ? 0.6 : 0.8), i, miss ? 0 : hard ? 0.2 : 0.05 * near, 0, miss ? 1 : 0, fade);
       if (miss) continue;
-      if (hard) item(rings, pt[0], pt[1] + r * 0.45, pt[2], r * 1.14, 1, r * 1.14, WHITE, fade * 0.8);
+      if (hard) shine(over, pt[0], pt[1] + r * 0.45, pt[2], r * 1.14, r * 1.14, WHITE, fade * 0.8, 1, 0.9);
       if (open) {
         const b = Math.min(L.len, (nt + open - t) * zs);
         for (let a = u; a < b - 0.005; a += 0.3) {
           lanePoint(L, i, a, pt), lanePoint(L, i, Math.min(b, a + 0.3), pt2);
-          span(sheer, laneW * 0.42, 0.004, 0.02, colour[i]);
+          span(0.38, laneW * 0.42, 0.004, 0.02, colour[i]);
         }
       }
       if (o.hands && side && u < 1.6) say(CELL.get(side), pt[0], pt[1] + r * 0.6 + 0.02, pt[2], 0.026, WHITE);
@@ -766,19 +736,19 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
         // a bar like the ones that come down the road, not a round pad: a foot (or a trigger) plays it, never a stick
         const w = L.air ? q.r * 2 : wide;
         const deep = L.air ? q.r * 0.55 : 0.028;
-        item(solid, x, y - dip * 0.8, z, w, 0.022, deep, colour[i], 0.45 + 0.55 * k);
-        if (k) item(glows, x, y + 0.012, z, w * 0.7, 1, deep * 1.6, colour[i], k);
+        bar(x, y - dip * 0.8, z, w, 0.022, deep, colour[i], 0.45 + 0.55 * k, 0.92);
+        if (k) shine(under, x, y + 0.012, z, w * 0.7, deep * 1.6, colour[i], k, 0.8, SOFT);
       } else if (L.mine) {
         // your real drum stays in sight: a ring round it with a faint middle, lit when you hit
-        item(discs, x, y, z, q.r, 1, q.r, colour[i], 0.8 + 0.6 * k);
-        item(edges, x, y + 0.006, z, q.r, 1, q.r, colour[i], 0.8 + 0.6 * k);
-        if (k) item(glows, x, y + 0.004, z, q.r * 1.3, 1, q.r * 1.3, colour[i], k);
+        shine(under, x, y, z, q.r, q.r, colour[i], 0.8 + 0.6 * k, 0.16, 0, 0);
+        shine(under, x, y + 0.006, z, q.r, q.r, colour[i], 0.8 + 0.6 * k, 1, 0.93);
+        if (k) shine(under, x, y + 0.004, z, q.r * 1.3, q.r * 1.3, colour[i], k, 0.8, SOFT);
       } else {
         // a cymbal tips away and swings; a drum goes down
         const swing = calm || !CYM[i] || age > 1.6 ? 0 : -Math.cos(age * 17) * Math.exp(-age * 3.2) * Math.min(1, age * 30) * 0.42 * hitAt.p;
         const down = jump - (CYM[i] ? dip * 0.35 : dip);
         put(CYM[i], x, y - (CYM[i] ? 0.014 : q.r * 0.42) + down, z, q.r, q.r * (CYM[i] ? 0.9 : 0.8), i, k * 0.8, 1, 0, 1, swing);
-        item(glows, x, y - 0.03 + down, z, q.r * 1.7, 1, q.r * 1.7, colour[i], 0.22 + 0.75 * k);
+        shine(under, x, y - 0.03 + down, z, q.r * 1.7, q.r * 1.7, colour[i], 0.22 + 0.75 * k, 0.8, SOFT);
       }
       // the next one for this pad: light filling it from the middle, at its rim when it's time. (It used to be a ring closing
       // in from outside, which lay over the drums beside it: whose ring was whose?)
@@ -786,8 +756,8 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
         if (L.to[N[n][1]] !== i || was[n] || !playing) continue;
         const left = Math.max(0, N[n][0] - t) / 0.6;
         const full = 1 - left;
-        if (i === KICK) item(solid, x, y + 0.013, z, (L.air ? q.r * 2 : wide) * full, 0.004, L.air ? q.r * 0.55 : 0.028, WHITE, 0.15 + 0.35 * full);
-        else item(rings, x, y + (CYM[i] && !L.mine ? 0.02 : 0.006), z, q.r * full, 1, q.r * full, WHITE, 0.35 + 0.65 * full);
+        if (i === KICK) bar(x, y + 0.013, z, (L.air ? q.r * 2 : wide) * full, 0.004, L.air ? q.r * 0.55 : 0.028, WHITE, 0.15 + 0.35 * full, 0.92);
+        else shine(over, x, y + (CYM[i] && !L.mine ? 0.02 : 0.006), z, q.r * full, q.r * full, WHITE, 0.35 + 0.65 * full, 1, 0.9);
         break;
       }
       if (o.names !== false) say(i === KICK && L.air ? (L.mine ? KICK_BY.mine : KICK_BY.air) : NAME[i], x, y - (i === KICK ? 0.045 : 0.035), z + (i === KICK && L.air ? q.r * 0.3 : q.r) + (L.air ? 0.012 : 0.05), !L.air ? 0.02 : i === KICK ? 0.042 : 0.024, PALE, 0.95);
@@ -799,40 +769,22 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
       say(CELL.get(word.early ? 'early' : 'late'), x, y + 0.09 + (calm ? 0 : age * 0.08), z, 0.034, word.early ? EARLY : ORANGE, 1 - age / 0.6);
     }
 
-    for (const s of [drum, cym]) {
-      s.m.count = s.n;
-      s.m.instanceMatrix.needsUpdate = true;
-      s.col.needsUpdate = true;
-      s.fx.needsUpdate = true;
-    }
-    for (const s of sets) {
-      s.m.count = s.n;
-      s.m.instanceMatrix.needsUpdate = true;
-      s.m.instanceColor.needsUpdate = true;
-    }
-    cells.needsUpdate = true;
+    end();
   }
 
   /** Placing the kit: a ring where each drum has been found. */
   function drawFound(wall) {
-    drum.n = cym.n = 0;
-    for (const s of sets) s.n = 0;
+    begin();
     for (let i = 0; i < 7; i++) {
       const p = finder.place(i);
       if (!p) continue;
       const k = Math.max(0, 1 - (wall - pads[i].at) / 500);
       const r = (CYM[i] ? 0.17 : 0.14) * size;
-      item(rings, p[0], p[1], p[2], r, 1, r, colour[i], 0.8 + k);
-      item(glows, p[0], p[1] - 0.004, p[2], r, 1, r, colour[i], 0.25 + 0.75 * k);
+      shine(over, p[0], p[1], p[2], r, r, colour[i], 0.8 + k, 1, 0.9);
+      shine(under, p[0], p[1] - 0.004, p[2], r, r, colour[i], 0.25 + 0.75 * k, 0.8, SOFT);
       say(NAME[i], p[0], p[1] + 0.05, p[2], 0.03, PALE, 1);
     }
-    for (const s of [drum, cym]) s.m.count = 0;
-    for (const s of sets) {
-      s.m.count = s.n;
-      s.m.instanceMatrix.needsUpdate = true;
-      s.m.instanceColor.needsUpdate = true;
-    }
-    cells.needsUpdate = true;
+    end();
   }
   const headAt = [0, 0, 0];
 
@@ -947,7 +899,6 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
       const on = !!o.part;
       root.visible = on;
       if (!on) {
-        for (const r of rods) if (r) r.visible = false;
         grab = null;
         return false;
       }
@@ -963,7 +914,10 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
       road.visible = cardMesh.visible = mode !== 'find';
       speed = st.speed || 1;
       // (on your kit the notes run by what you hear, which is what your hits are scored by)
-      songT = o.now + (mode === 'mine' && o.playing ? Number(st.lag) || 0 : 0);
+      // (what the PC says of that wavers a little with every report: followed gently, or the notes would tremble)
+      const late = mode === 'mine' && o.playing ? Number(st.lag) || 0 : 0;
+      heard += Math.abs(late - heard) > 0.08 ? late - heard : (late - heard) * (1 - Math.exp(-o.dt / 0.6));
+      songT = o.now + heard;
       if (songT < prev - 0.05 || songT - prev > 0.5) {
         // a jump: what's ahead is to be played again
         was.fill(0, after(N, songT - 0.02));
@@ -977,15 +931,12 @@ export function createDrumsVr({ scene, base, hw, send, pcNow, pcOffset = () => 0
       root.updateWorldMatrix(true, false);
       for (const p of o.pointers) {
         const live = air && !o.quiet && p.source && !p.isHand;
-        if (live && !rods[p.i]) rods[p.i] = rod(p.ctrl);
-        if (rods[p.i]) rods[p.i].visible = !!live;
-        if (p.shape && live) p.shape.visible = false;
         const c = sticks[p.i];
-        if (live && !grab) {
+        if (live && !grab && !p.atPanel) {
           tipAt.set(0, 0, -STICK).applyMatrix4(p.ctrl.matrixWorld);
           root.worldToLocal(tipAt);
           const h = c.step(L.pads, tipAt.x, tipAt.y, tipAt.z, o.dt, o.wall);
-          if (h) play(h.pad, h.vel, p, (1 - h.frac) * o.dt * 1000);
+          if (h) play(h.pad, h.vel, p, (1 - h.frac) * o.dt * 1000), flare(p.i, h.vel);
         } else c.lost();
         // bare hands: the pointing finger is the stick (not while the menu is there to be pressed)
         const d = o.hands[p.i];
