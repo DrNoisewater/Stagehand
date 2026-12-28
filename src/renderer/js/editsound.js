@@ -39,7 +39,8 @@ export function editSound({ part, songId, partId, riff, from, span, hear, beats,
   let wanted = [];
   const stem = String(part.source || '').startsWith('stem');
   const len = () => Math.ceil(span * rate);
-  const knobs = () => ({ ...rig.knobs, volume: Math.max(0.35, rig.knobs.volume ?? 0.7) });
+  // (the notes are the ones your strings made: the Drop lowers them again, as when you played)
+  const knobs = () => ({ ...rig.knobs, drop: stem ? 0 : (part.take && part.take.drop) || 0, volume: Math.max(0.35, rig.knobs.volume ?? 0.7) });
 
   // ---- two players, one heard at a time, through the song's own output (never Windows' default)
   const decks = [0, 1].map(() => {

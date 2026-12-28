@@ -975,16 +975,30 @@ nam_run *nam_run_new(const nam_model *m, sh_arena *a) {
     R->L = (lrun *)ar_alloc(a, sizeof(lrun) * (size_t)A->nl);
     if (!R->rc || !R->hacc || !R->hout || !R->L) return 0;
     if (!hist_init(&R->hh, a, A->hout, A->hr.dil * (A->hr.k - 1))) return 0;
+    /* 4.69: the layers run one after the other, so they share their room to work in, as big as the biggest needs
+       (each had its own: 2 MB more to go through for every block, and to copy when a knob turns) */
+    int zc = 1, big = 1, C = 1, h1 = 1;
+#define MOST(v, x) if ((x) > (v)) v = (x)
+    for (int li = 0; li < A->nl; li++) {
+      const nlayer *Y = &A->L[li];
+      MOST(zc, Y->zc);
+      MOST(C, Y->C);
+      if (Y->has_h1) MOST(h1, Y->h1.cout);
+      MOST(big, Y->h1.cout);
+    }
+    MOST(big, zc);
+    MOST(big, C);
+    MOST(big, A->cond);
+#undef MOST
+    lrun W;
+    sh_memset(&W, 0, sizeof W);
+    W.z = NEWF(zc), W.m = NEWF(zc), W.ft = NEWF(big), W.ss = NEWF(2 * big), W.l1 = NEWF(C), W.nx = NEWF(C), W.pre = NEWF(1), W.h1 = NEWF(h1);
+    if (!W.z || !W.m || !W.ft || !W.ss || !W.l1 || !W.nx || !W.pre || !W.h1) return 0;
     for (int li = 0; li < A->nl; li++) {
       const nlayer *Y = &A->L[li];
       lrun *Q = &R->L[li];
-      int big = Y->zc > Y->C ? Y->zc : Y->C;
-      if (A->cond > big) big = A->cond;
+      *Q = W;
       if (!hist_init(&Q->ch, a, Y->C, Y->conv.dil * (Y->conv.k - 1))) return 0;
-      Q->z = NEWF(Y->zc), Q->m = NEWF(Y->zc), Q->ft = NEWF(big), Q->ss = NEWF(2 * (big > Y->h1.cout ? big : Y->h1.cout));
-      Q->l1 = NEWF(Y->C), Q->nx = NEWF(Y->C), Q->pre = NEWF(1);
-      Q->h1 = Y->has_h1 ? NEWF(Y->h1.cout) : 0;
-      if (!Q->z || !Q->m || !Q->ft || !Q->ss || !Q->l1 || !Q->nx || !Q->pre || (Y->has_h1 && !Q->h1)) return 0;
     }
   }
   for (int i = 0; i < m->npost; i++) {
@@ -1398,7 +1412,7 @@ int namamp_build(sh_block *b, const sh_gear *g, const sh_spec *spec, const nam_m
   /* settle the network, measure how hard it squashes, settle again */
   float *buf = (float *)ar_alloc(a, sizeof(float) * 256);
   if (!buf) return 0;
-  nam_run_prewarm(s->run);
+  if (!sh_turn_dry) nam_run_prewarm(s->run);
   if (squash_cache && *squash_cache < 0) {
     *squash_cache = namamp_squash_db(s, buf, (int)(sr * 0.12));
     nam_run_prewarm(s->run);

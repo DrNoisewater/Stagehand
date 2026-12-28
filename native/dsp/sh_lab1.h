@@ -70,10 +70,8 @@ static wk_c *annwn_build(const sh_gear *g, sh_arena *a, double sr, int bass, con
   else wk_set(&s->tone, sr, 1200 * s->c.fs, 0.7);
   if (!rec_init(&s->rec, a, (int)(2.6 * sr))) return 0;
   s->gr.buf = s->rec.buf, s->gr.len = s->rec.len;
-  if (s->mode == 0) {
-    if (!fdn_init(&s->fdn, a, sr, 1.2f, 20)) return 0;
-    fdn_set(&s->fdn, 1.1f, 2.2f, 6000, 10, 1);
-  }
+  if (!fdn_init(&s->fdn, a, sr, 1.2f, 20)) return 0; /* (only the first texture uses it) */
+  fdn_set(&s->fdn, 1.1f, 2.2f, 6000, 10, 1);
   s->c.run = annwn_run;
   return &s->c;
 }
@@ -503,7 +501,7 @@ static wk_c *reliq_build(const sh_gear *g, sh_arena *a, double sr, int bass, con
   op_lp_set(&s->dust, sr, 14000 - 11000 * dust);
   wk_set(&s->v1, sr, 750, 6);
   wk_set(&s->v2, sr, 1150, 7);
-  if (s->choir > 0 && (!wk_ps_init(&s->p12, a, sr, 2) || !wk_ps_init(&s->p7, a, sr, 1.5))) return 0;
+  if (!wk_ps_init(&s->p12, a, sr, 2) || !wk_ps_init(&s->p7, a, sr, 1.5)) return 0;
   s->c.run = reliq_run;
   return &s->c;
 }

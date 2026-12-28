@@ -150,6 +150,9 @@ int pitch_build(sh_block *b, const sh_gear *g, sh_arena *a, double sr) {
   op_lp_set(&p->lp, sr, (sh_has(k, "Sub") || sh_has(k, "BassEmulator") ? 400 : 1500) * sh_pow(6, tone));
   if (!p->rect) {
     p->len = (int)(p->dmax + p->cmp * p->r + p->xf_len + 64);
+    /* room for the shift that needs most (an octave up), so a turned knob finds it the same size */
+    int most = (int)((PS_MIN_MS + PS_XF_MS * 5.5 + PS_SEARCH_MS + PS_SPAN_MS) * ms) + 65;
+    if (p->len < most) p->len = most;
     p->buf = (float *)ar_alloc(a, sizeof(float) * p->len);
     if (!p->buf) return 0;
   }

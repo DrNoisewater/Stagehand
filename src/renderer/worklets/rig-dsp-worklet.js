@@ -13,6 +13,7 @@ class StagehandRigDsp extends AudioWorkletProcessor {
     this.mw = 0;
     this.mr = 0;
     this.mstep = 1;
+    this.turning = null; // a turned knob that hasn't taken over yet
     this.port.onmessage = (e) => this.onMessage(e.data);
   }
 
@@ -53,6 +54,10 @@ class StagehandRigDsp extends AudioWorkletProcessor {
         mem[Math.min(bytes.length, 16383)] = 0;
         const ok = x.build(m.slot);
         this.port.postMessage({ type: 'built', slot: m.slot, ok: !!ok, id: m.id });
+      } else if (m.type === 'turn') {
+        // 4.69: a knob turned on the tone that's playing: it takes over by itself, everything still ringing.
+        // Answered once it has (see process), one at a time.
+        this.turn(m);
       } else if (m.type === 'refresh') {
         // 4.21: a stored tone put back to its just-built state (nothing left ringing or held)
         const ok = x.refresh ? x.refresh(m.slot) : 0;
@@ -96,6 +101,24 @@ class StagehandRigDsp extends AudioWorkletProcessor {
     }
   }
 
+  /** Not ok: the page builds the tone and picks it, as before. */
+  turn(m) {
+    const x = this.x;
+    let ok = 0;
+    try {
+      if (x.turn && m.bytes.length < 16384) {
+        const mem = new Uint8Array(x.memory.buffer, x.buf_spec(), 16384);
+        mem.set(m.bytes);
+        mem[m.bytes.length] = 0;
+        ok = x.turn(m.slot);
+      }
+    } catch (err) {
+      this.port.postMessage({ type: 'error', message: String((err && err.message) || err) });
+    }
+    if (ok) this.turning = m;
+    else this.port.postMessage({ type: 'built', slot: m.slot, ok: false, id: m.id });
+  }
+
   /** 4.36: the microphone's sound (its left side) into a short ring. */
   mouthIn(m) {
     const d = m && m.d;
@@ -133,6 +156,10 @@ class StagehandRigDsp extends AudioWorkletProcessor {
     else this.inb.fill(0, 0, n);
     if (this.mp && this.MB) this.mouthOut(n);
     this.x.process(n);
+    if (this.turning && !this.x.turning()) {
+      this.port.postMessage({ type: 'built', slot: this.turning.slot, ok: !!this.x.turned(), id: this.turning.id });
+      this.turning = null;
+    }
     out[0].set(this.L.subarray(0, n));
     if (out[1]) out[1].set(this.R.subarray(0, n));
     if (++this.q >= 18) {

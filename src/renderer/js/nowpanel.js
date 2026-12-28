@@ -164,7 +164,7 @@ recBtn.onclick = async () => {
     },
   });
   try {
-    const { L, R: Rr } = await renderTone(rig.tone, di, rate, { ...rig.knobs, volume: Math.max(0.35, rig.knobs.volume ?? 0.7) });
+    const { L, R: Rr } = await renderTone(rig.tone, di, rate, { ...rig.knobs, drop: rec.ctx.drop || 0, volume: Math.max(0.35, rig.knobs.volume ?? 0.7) });
     if (card) card.setAudio(L, Rr); // Listen on the take card plays it as you heard it
     const s = song();
     const sec = s && (s.sections || []).find((x) => rec.t0 >= x.start && rec.t0 < x.end);

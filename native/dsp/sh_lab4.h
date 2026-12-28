@@ -138,7 +138,7 @@ static float glitch_run(wk_c *c, float x, float in0, float *dry) {
     s->buf[s->bw] = y;
     s->bw = s->bw + 1 == s->blen ? 0 : s->bw + 1;
     if (s->rep > 0) {
-      y = s->buf[(s->rp + s->repn - s->rep) % s->blen];
+      y = s->buf[(s->rp + s->repn - s->rep + s->blen) % s->blen]; /* 4.69: + blen, or it could read before the start (a pop) */
       if (--s->rep == 0) s->cnt2 = (int)(c->sr * (0.15 + 0.4 * (0.5 + 0.5 * lab_rnd(&s->rng))));
     } else if (--s->cnt2 <= 0) {
       s->repn = (int)(c->sr * (0.02 + 0.05 * (0.5 + 0.5 * lab_rnd(&s->rng))));

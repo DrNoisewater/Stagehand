@@ -25,6 +25,11 @@ static inline void plat_mutex_init(plat_mutex *m) { InitializeCriticalSection(m)
 static inline void plat_lock(plat_mutex *m) { EnterCriticalSection(m); }
 static inline void plat_unlock(plat_mutex *m) { LeaveCriticalSection(m); }
 static inline void plat_sleep_ms(int ms) { Sleep(ms); }
+/* a bell: one thread rings it, one waits for it (it stays rung until somebody has waited) */
+typedef HANDLE plat_bell;
+static inline void plat_bell_init(plat_bell *b) { *b = CreateEventW(NULL, FALSE, FALSE, NULL); }
+static inline void plat_bell_ring(plat_bell *b) { SetEvent(*b); }
+static inline void plat_bell_wait(plat_bell *b, int ms) { WaitForSingleObject(*b, (DWORD)ms); }
 static inline double plat_now(void) {
   static LARGE_INTEGER f;
   LARGE_INTEGER c;
@@ -63,6 +68,29 @@ static inline void plat_unlock(plat_mutex *m) { pthread_mutex_unlock(m); }
 static inline void plat_sleep_ms(int ms) {
   struct timespec ts = {ms / 1000, (ms % 1000) * 1000000L};
   nanosleep(&ts, NULL);
+}
+typedef struct {
+  pthread_mutex_t m;
+  pthread_cond_t c;
+  int rung;
+} plat_bell;
+static inline void plat_bell_init(plat_bell *b) { pthread_mutex_init(&b->m, NULL), pthread_cond_init(&b->c, NULL), b->rung = 0; }
+static inline void plat_bell_ring(plat_bell *b) {
+  pthread_mutex_lock(&b->m);
+  b->rung = 1;
+  pthread_cond_signal(&b->c);
+  pthread_mutex_unlock(&b->m);
+}
+static inline void plat_bell_wait(plat_bell *b, int ms) {
+  struct timespec ts;
+  clock_gettime(CLOCK_REALTIME, &ts);
+  ts.tv_sec += ms / 1000, ts.tv_nsec += (ms % 1000) * 1000000L;
+  if (ts.tv_nsec >= 1000000000L) ts.tv_sec++, ts.tv_nsec -= 1000000000L;
+  pthread_mutex_lock(&b->m);
+  while (!b->rung)
+    if (pthread_cond_timedwait(&b->c, &b->m, &ts)) break;
+  b->rung = 0;
+  pthread_mutex_unlock(&b->m);
 }
 static inline double plat_now(void) {
   struct timespec ts;

@@ -20,6 +20,7 @@ typedef struct {
   int limiter;
   float *live; /* Stagehand's own gate: engine-owned floor / offset / off (see sh_dsp.h) */
   float rel_auto, rel_strong;
+  float himake; /* MB Comp: what the highs get back on top of makeup */
 } dyn_t;
 
 static void dyn_proc(sh_block *b, float *L, float *R, int n) {
@@ -39,7 +40,7 @@ static void dyn_proc(sh_block *b, float *L, float *R, int n) {
           float t = over + d->knee;
           red = (1.f - 1.f / d->ratio) * t * t / (4.f * d->knee);
         }
-        y += band[k] * sh_db2lin_fast(-red);
+        y += band[k] * sh_db2lin_fast(-red) * (k ? d->himake : 1.f);
       }
       L[i] = y * d->makeup;
     }
@@ -153,6 +154,9 @@ static int dyn_build(sh_block *b, const sh_gear *g, sh_arena *a, double sr) {
       bq_set(&d->xlo, BQ_LP, sr, xo, 0.707, 0);
       bq_set(&d->xlo2, BQ_LP, sr, xo, 0.707, 0);
       d->makeup = (float)sh_db2lin(-d->thr * (1 - 1 / d->ratio) * 0.45);
+      /* 4.69: they start 8 dB sooner, so they are brought back up by as much more (4.59 forgot: the pedal came
+         out 2 to 7 dB darker above 300 Hz than it had been) */
+      d->himake = (float)sh_db2lin(8 * (1 - 1 / d->ratio) * 0.45);
     }
   }
   b->st = d, b->process = dyn_proc, b->name = "dynamics";

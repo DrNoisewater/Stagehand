@@ -100,18 +100,19 @@ int rev_build(sh_block *b, const sh_gear *g, sh_arena *a, double sr, int stereo)
   }
   damp = (float)(damp * sh_pow(2.2, (tone - 0.5) * 2));
   float depth = kn_pos(g, "depth", 0.5f);
+  float most = size * 1.3f; /* room for the deepest setting, so a turned knob finds it the same size */
   size *= 0.7f + 0.6f * depth;
   r->apg = 0.45f + 0.3f * diff;
   for (int i = 0; i < NL; i++) {
     r->len[i] = (int)(BASE[i] * size * sr / 48000.0);
-    if (!dl_init(&r->line[i], a, r->len[i] + 8)) return 0;
+    if (!dl_init(&r->line[i], a, (int)(BASE[i] * most * sr / 48000.0) + 9)) return 0;
     /* gain for the chosen RT60 */
     r->g[i] = (float)sh_pow(10, -3.0 * r->len[i] / (rt * sr));
     op_lp_set(&r->damp[i], sr, damp);
   }
   for (int i = 0; i < 4; i++) {
     r->aplen[i] = (int)(APB[i] * sr / 48000.0 * (0.6 + 0.4 * size));
-    if (!dl_init(&r->ap[i], a, r->aplen[i] + 2)) return 0;
+    if (!dl_init(&r->ap[i], a, (int)(APB[i] * sr / 48000.0 * (0.6 + 0.4 * most)) + 3)) return 0;
   }
   r->prelen = (int)(pre_ms * 0.001 * sr) + 1;
   if (!dl_init(&r->pre, a, r->prelen + 2)) return 0;

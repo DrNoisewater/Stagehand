@@ -246,6 +246,20 @@ class NativeBackend {
     this._cmd({ cmd: 'select', slot });
   }
 
+  /** 4.69: the tone that's playing with a knob turned, into another slot. It takes over by itself, with everything
+   * still ringing. False: it couldn't (build it and pick it instead). */
+  async turn(slot, spec) {
+    if (this.noTurn) return false; // (an older sound engine doesn't know how)
+    const p = this._wait((e) => e.ev === 'turned' && e.slot === slot, 2000);
+    this._cmd({ cmd: 'turn', slot, spec });
+    try {
+      return !!(await p).ok;
+    } catch (e) {
+      if (e.code === 'timeout') this.noTurn = true;
+      return false;
+    }
+  }
+
   /** 4.21: a stored tone (not the one playing) put back to its just-built state. */
   async refresh(slot) {
     const p = this._wait((e) => e.ev === 'refreshed' && e.slot === slot, 20000);
@@ -258,8 +272,9 @@ class NativeBackend {
     this._cmd({ cmd: 'param', id, v });
   }
 
+  /** Your own cabinet for a slot (before building it, so the tone isn't built twice); '' clears it. */
   ir(slot, path) {
-    this._cmd({ cmd: 'ir', slot, path: path || '' });
+    this._cmd({ cmd: 'ir', slot, path: path || '', build: 0 });
   }
 
   /** A real amp capture for a slot (before building it); cap null clears it. */
@@ -426,6 +441,16 @@ class WebBackend {
     this.node.port.postMessage({ type: 'select', slot });
   }
 
+  /** 4.69: the tone that's playing with a knob turned (see NativeBackend). */
+  turn(slot, spec) {
+    const id = ++this.seq;
+    return new Promise((resolve) => {
+      const t = setTimeout(() => this.pending.delete(id) && resolve(false), 1000);
+      this.pending.set(id, (ok) => (clearTimeout(t), resolve(ok)));
+      this.node.port.postMessage({ type: 'turn', slot, id, bytes: new TextEncoder().encode(spec) });
+    });
+  }
+
   /** 4.21: a stored tone (not the one playing) put back to its just-built state. */
   refresh(slot) {
     const id = ++this.seq;
@@ -560,7 +585,11 @@ export class Rig extends EventTarget {
     this._taps = new Set();
     this._irSlots = new Set();
     this._namSlots = new Set();
+    this._plans = new Array(SLOTS).fill(null); // 4.69: what each slot plays: { spec, shape, rest } (see _turn)
+    this._turns = 0;
+    this._playWho = null; // the tone playing: its id or name
     this._badCaps = new Map(); // capture path → why it couldn't load
+    this._badCabs = new Map(); // cabinet that couldn't be had → when to try again
     this.capture = null; // the real amp playing now (see captures.js), or null
     // a new or changed capture (or Real amps on/off) rebuilds what you're playing
     caps.events.addEventListener('change', () => {
@@ -715,9 +744,19 @@ export class Rig extends EventTarget {
   setLiveTone(tone) {
     this.autoSong=false;
     if (!tone || !tone.gear || !tone.gear.length) return;
+    // 4.69: a knob being turned asks this about 30 times a second. When only settings changed, the sound follows
+    // at once, and the rest of the app (15 screens listen) hears about it once the hand has stopped.
+    const look = JSON.stringify([tone.id, tone.name, tone.fromLabel, tone.gel, tone.kind, tone.ir, tone.capture, tone.cabId, tone.autoCab, tone.gear.map((g) => g && [g.key, g.slot, g.order, !!g.bypass, g.path])]);
+    const turning = this.mode === 'live' && look === this._liveLook && Object.keys(DEFAULT_KNOBS).every((k) => k === 'input' || k === 'volume' || this.knobs[k] === DEFAULT_KNOBS[k]);
+    this._liveLook = look;
     if (this.mode !== 'song' && this.mode !== 'live') this.perTone[this.toneId] = { ...this.knobs };
     this.mode = 'live';
     this.liveTone = { ...tone, gain: ampGain(tone) };
+    clearTimeout(this._changeT);
+    if (turning) {
+      this._changeT = setTimeout(() => this.dispatchEvent(new Event('change')), 250);
+      return this._useTone(this.liveTone);
+    }
     this.knobs = { ...DEFAULT_KNOBS, input: this.knobs.input, volume: this.knobs.volume };
     this._sendAllParams();
     const done = this._useTone(this.liveTone);
@@ -919,7 +958,8 @@ export class Rig extends EventTarget {
       this._played.clear();
       this._irSlots.clear();
       this._namSlots.clear();
-      this.active = -1;
+      this._plans.fill(null);
+      this.active = this._prev = -1;
       this._sendAllParams();
       this.monitorOn(); // 4.1.2: a recording or loop running across a restart keeps its sound
       await this._useTone(this._currentTone());
@@ -950,12 +990,15 @@ export class Rig extends EventTarget {
     // 4.30.1: a song preview counts too: with the guitar on, a preview that never reaches the
     // sound engine was silent until a song had been played once
     const previewing = !!(p && p.previewUntil && performance.now() < p.previewUntil);
-    if (!p || !p.native || !(p.playing || previewing) || this.kind !== 'native') {
+    // (a song playing in the headset doesn't come here: nothing is wrong. 4.69: it used to be taken for a broken
+    // line, and every song after that went the long, less steady way round)
+    if (!p || !p.native || p.headset || !(p.playing || previewing) || this.kind !== 'native') {
       this._dryFor = 0;
       return;
     }
     if ((ev.songFill || 0) > 1) {
       this._dryFor = 0;
+      if (this._relayTry) (this._relayTry = false), p.relayMode && p.keepSongRelay();
       return;
     }
     const now = performance.now();
@@ -964,6 +1007,7 @@ export class Rig extends EventTarget {
     this._dryFor = 0;
     if (!p.relayMode) {
       console.warn('rig: song not reaching the native engine directly; relaying through the page');
+      this._relayTry = true;
       p.useSongRelay();
     } else if (!this._songWarned) {
       this._songWarned = true;
@@ -1077,39 +1121,105 @@ export class Rig extends EventTarget {
     return this.findTone(this.toneId) || TONES[1];
   }
 
-  /** Builds a tone into a free slot (or finds it already built). */
   /** The real amp for a tone, unless it already failed to load. */
   captureFor(tone) {
     const cap = resolveCapture(tone);
     return cap && !this._badCaps.has(cap.path) ? cap : null;
   }
 
-  async _slotFor(tone) {
+  /** What the sound engine needs for a tone: its gear in words, its real amp and its cabinet. */
+  async _planFor(tone) {
     const spec = toSpec(tone);
     const cap = this.backend.nam ? this.captureFor(tone) : null;
-    const autoCab = !tone.ir && cabinetFor(tone,cap);
+    let autoCab = !tone.ir && cabinetFor(tone,cap);
     let irPath = cap?.fullRig ? null : tone.ir;
+    // (one that couldn't be had, like a bass cabinet with no internet, isn't asked for again for a while)
+    if(autoCab && (this._badCabs.get(autoCab)||0)>performance.now())autoCab=null;
     if(autoCab && this.backend.ir) {
-      try{irPath=await prepareCab(autoCab);}catch(e){console.warn('Cabinet fallback:',e.message);}
+      try{irPath=await prepareCab(autoCab);}catch(e){this._cabMissing(autoCab,e);autoCab=null;}
     }
     // your own cab file (IR) and the real amp are part of what makes a slot this tone
-    let key = irPath ? `${spec}\nir\t${irPath}` : spec;
-    if(autoCab)key+=`\ncab:${autoCab}`;
-    if (cap) key += `\nnam\t${cap.path}\t${cap.gainRef.toFixed(3)}\t${cap.fullRig ? 1 : 0}`;
-    let slot = this.slots.indexOf(key);
-    if (slot >= 0) {
-      this.lastUse[slot] = ++this.useSeq;
-      return slot;
-    }
-    // least recently used, never the one playing
+    let rest = irPath ? `\nir\t${irPath}` : '';
+    if(autoCab)rest+=`\ncab:${autoCab}`;
+    if (cap) rest += `\nnam\t${cap.path}\t${cap.gainRef.toFixed(3)}\t${cap.fullRig ? 1 : 0}`;
+    return { spec, rest, key: spec + rest, shape: spec.replace(/^(k\t[^\t]*\t)[^\t]*/gm, '$1'), cap, autoCab, irPath };
+  }
+
+  /** The real cabinet can't be had right now: the amp's own modelled one plays, and the player is told, once. */
+  _cabMissing(id, e) {
+    console.warn('Cabinet fallback:', e && e.message);
+    this._badCabs.set(id, performance.now() + 60000);
+    if (this._cabTold) return;
+    this._cabTold = true;
+    this.notice = /^bass/.test(id)
+      ? 'The recorded bass speaker for this tone isn’t on your PC yet, and it couldn’t be downloaded. A simpler one plays until you’re online.'
+      : 'The recorded speaker for this tone couldn’t be opened. A simpler one plays instead.';
+    this.dispatchEvent(new Event('change'));
+  }
+
+  /** The slot to put a new tone in: an empty one, or the one not played for longest; never one that's playing. */
+  _freeSlot() {
     let best = -1;
     for (let i = 0; i < SLOTS; i++) {
       if (i === this.active || i === this._prev) continue;
       if (best < 0 || !this.slots[i] || (this.slots[best] && this.lastUse[i] < this.lastUse[best])) best = i;
       if (!this.slots[i]) break;
     }
+    return best;
+  }
+
+  /**
+   * 4.69: turns the knobs of the tone that's playing instead of building it again: no gap, the echoes and the reverb
+   * ring on, a tremolo keeps its place, and a level knob makes it louder or quieter, as on the real thing.
+   * The slot playing now, or -1 when more than knobs changed (another pedal, amp, speaker or real amp).
+   */
+  async _turn(tone, backend) {
+    const from = this.active;
+    const now = this._plans[from];
+    if (from < 0 || !now || !backend.turn || this.mode !== 'live' || (tone.id || tone.name || '') !== this._playWho) return -1;
+    const plan = await this._planFor(tone);
+    if (this.backend !== backend || plan.rest !== now.rest || plan.shape !== now.shape) return -1;
+    if (plan.spec === now.spec) return from;
+    const slot = this._freeSlot();
+    if (slot < 0) return -1;
+    this.slots[slot] = null;
+    this._plans[slot] = null;
+    const ok = await backend.turn(slot, plan.spec);
+    if (this.backend !== backend || !ok) return -1;
+    // a turned tone is as loud as its knobs make it, so it's never picked again as that tone (which is levelled
+    // like every other tone): its slot is the first to be used again
+    if (String(this.slots[from]).startsWith('turned:')) this.slots[from] = null;
+    this.slots[slot] = `turned:${++this._turns}`;
+    this._plans[slot] = plan;
+    for (const set of [this._irSlots, this._namSlots]) set.has(from) ? set.add(slot) : set.delete(slot);
+    this._prev = from;
+    this.active = slot;
+    this._played.add(slot);
+    this.lastUse[slot] = ++this.useSeq;
+    this._prevGone();
+    return slot;
+  }
+
+  /** The tone before this one has faded out: its slot is free. */
+  _prevGone() {
+    clearTimeout(this._prevT);
+    this._prevT = setTimeout(() => (this._prev = -1), 120);
+  }
+
+  /** Builds a tone into a free slot (or finds it already built). */
+  async _slotFor(tone) {
+    const plan = await this._planFor(tone);
+    const { spec, cap, autoCab, irPath } = plan;
+    let key = plan.key;
+    let slot = this.slots.indexOf(key);
+    if (slot >= 0) {
+      this.lastUse[slot] = ++this.useSeq;
+      return slot;
+    }
+    const best = this._freeSlot();
     if (best < 0) return -1;
     this.slots[best] = null;
+    this._plans[best] = null;
     if (this.backend.nam && (cap || this._namSlots.has(best))) {
       const r = await this.backend.nam(best, cap);
       if (cap && !r.ok) {
@@ -1121,17 +1231,19 @@ export class Rig extends EventTarget {
       else this._namSlots.delete(best);
     }
     if(this.backend.irData){
-      const data=autoCab ? await cabSamples(autoCab,this.backend.rate).catch(e=>{console.warn('Cabinet fallback:',e.message);return null;}) : null;
+      const data=autoCab ? await cabSamples(autoCab,this.backend.rate).catch(e=>{this._cabMissing(autoCab,e);return null;}) : null;
+      if(autoCab&&!data)plan.rest=plan.rest.replace(`\ncab:${autoCab}`,''),key=spec+plan.rest;
       this.backend.irData(best,data);
     }
-    const ok = await this.backend.build(best, spec);
-    if (!ok) return -1;
     if (this.backend.ir && (irPath || this._irSlots.has(best))) {
       this.backend.ir(best, irPath || '');
       if (irPath) this._irSlots.add(best);
       else this._irSlots.delete(best);
     }
+    const ok = await this.backend.build(best, spec);
+    if (!ok) return -1;
     this.slots[best] = key;
+    this._plans[best] = plan;
     this._played.delete(best); // just built: fresh
     this.lastUse[best] = ++this.useSeq;
     return best;
@@ -1169,7 +1281,8 @@ export class Rig extends EventTarget {
       this._labFollow(play);
       // 4.36: a Mouthpiece in the tone listens to the singer's microphone (talkbox.js, loaded when first needed)
       if (this._talk || (play.gear || []).some((g) => g && g.key === 'Pedal_Mouthpiece')) (this._talk ||= import('./talkbox.js').then((m) => m.talkbox.bind(this))).then((t) => t.follow());
-      const slot = await this._slotFor(play);
+      const turned = await this._turn(play, backend).catch(() => -1);
+      const slot = turned >= 0 ? turned : this.backend === backend ? await this._slotFor(play) : -1;
       if (this.backend !== backend) return { ok: false, tone, error: 'The sound engine restarted. Try again.' };
       if (slot < 0) return { ok: false, tone, error: `${tone.name || 'That tone'} couldn’t be built.` };
       const cap = backend.nam ? this.captureFor(play) : null;
@@ -1190,10 +1303,9 @@ export class Rig extends EventTarget {
         backend.select(slot);
         this.active = slot;
         this._played.add(slot);
-        setTimeout(() => {
-          if (this._prev !== this.active) this._prev = -1;
-        }, 120);
+        this._prevGone();
       }
+      this._playWho = play.id || play.name || '';
       this.sounding = tone;
       return { ok: true, tone, standIn: false, want: want && want.kind === 'bass' ? 'bass' : 'guitar', instrument: this.instrument };
     }).catch((e) => {
@@ -1203,7 +1315,9 @@ export class Rig extends EventTarget {
     this._busy = this._run = run;
     run.then((r) => {
       if (r && !r.ok && this.on) this.dispatchEvent(new CustomEvent('tone-error', { detail: r }));
-      if (r && r.ok && r.tone && hasLoopSwitch(r.tone)) this._prebuildLoop(r.tone);
+      // (once the hand is off the knob: the other loop is a whole tone to build)
+      clearTimeout(this._loopT);
+      if (r && r.ok && r.tone && hasLoopSwitch(r.tone)) this._loopT = setTimeout(() => this._prebuildLoop(r.tone), String(this.slots[this.active]).startsWith('turned:') ? 400 : 0);
     });
     return run;
   }

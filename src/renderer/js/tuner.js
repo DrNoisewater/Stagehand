@@ -48,7 +48,7 @@ export function setTunerLook(look) {
 }
 const ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th'];
 
-/** 4.68.2: write text only when it changes, so the page isn't laid out again for nothing. */
+/** 4.69: write text only when it changes, so the page isn't laid out again for nothing. */
 export function putText(el, text) {
   if (el.textContent !== text) el.textContent = text;
 }

@@ -4,7 +4,7 @@ const MAXN = 4096;
 let modP = null;
 
 self.onmessage = async (e) => {
-  const { id, wasmUrl, spec, di, rate, params, nam } = e.data;
+  const { id, wasmUrl, spec, di, rate, params, nam, ir } = e.data;
   try {
     if (!modP) modP = fetch(wasmUrl).then((r) => r.arrayBuffer()).then((b) => WebAssembly.compile(b));
     const mod = await modP;
@@ -19,13 +19,20 @@ self.onmessage = async (e) => {
       new Uint8Array(x.memory.buffer, x.buf_nam(), nam.bytes.length).set(nam.bytes);
       if (!x.set_nam(0, nam.bytes.length, nam.fullRig ? 1 : 0, nam.gainRef ?? 0.5, 0)) x.set_nam(0, 0, 0, 0.5, 0);
     }
+    if (ir && ir.length) {
+      // the real cabinet the live rig plays it through
+      const n = Math.min(8192, ir.length);
+      new Float32Array(x.memory.buffer, x.buf_ir(), 8192).set(ir.subarray(0, n));
+      x.set_ir(0, n);
+    }
+    // the knobs first, as in the live rig: a tone's loudness is measured with them as they are
+    for (const [pid, v] of params) x.param(pid, v);
     const bytes = new TextEncoder().encode(spec);
     const sp = new Uint8Array(x.memory.buffer, x.buf_spec(), 16384);
     sp.set(bytes.subarray(0, 16383));
     sp[Math.min(bytes.length, 16383)] = 0;
     if (!x.build(0)) throw new Error('That tone couldn’t be built.');
     x.select(0);
-    for (const [pid, v] of params) x.param(pid, v);
     const L = new Float32Array(di.length);
     const R = new Float32Array(di.length);
     for (let w = 0; w < 4; w++) {

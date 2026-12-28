@@ -124,7 +124,7 @@ export class AudioEngine extends EventTarget {
     this.relayPort = null;
     this.relayMode = (() => {
       try {
-        // Before 4.68.2 this was also remembered when the song had only gone to the headset. The way through the
+        // Before 4.69 this was also remembered when the song had only gone to the headset. The way through the
         // page is less steady, so an old '1' that was never seen to help is forgotten.
         if (localStorage.getItem('stagehand.songRelay') === '1' && localStorage.getItem('stagehand.songRelayWorks') !== '1') localStorage.removeItem('stagehand.songRelay');
         return localStorage.getItem('stagehand.songRelay') === '1';

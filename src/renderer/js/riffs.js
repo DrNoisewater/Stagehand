@@ -131,8 +131,8 @@ function riffContext(info, marks, frames) {
   };
 }
 
-/** Your recording through your tone. */
-const toneOf = (di, rate) => renderTone(rig.tone, di, rate, { ...rig.knobs, volume: Math.max(0.35, rig.knobs.volume ?? 0.7) });
+/** Your recording through your tone, as low as the Drop had it when you played (drop: semitones). */
+const toneOf = (di, rate, drop = 0) => renderTone(rig.tone, di, rate, { ...rig.knobs, drop: drop || 0, volume: Math.max(0.35, rig.knobs.volume ?? 0.7) });
 
 /**
  * A riff's sound, from the saved part and its recording: what you jammed over, and the same with
@@ -149,7 +149,7 @@ async function mixBacking(part, pcm, rate, toned = null) {
   const back = await renderGroove({ pattern: g ? g.pattern : null, bpm: g ? g.bpm : 120, volume: g ? g.volume : 0, firstBeat: firstBeat || 0, from: pre, seconds, rate });
   await api.parts.saveAudio(RIFFS, part.id, 'play', wav16(back.L, back.R, rate));
   try {
-    const t = await (toned || toneOf(pcm, rate));
+    const t = await (toned || toneOf(pcm, rate, part.take.drop));
     const L = Float32Array.from(back.L);
     const Rr = Float32Array.from(back.R);
     const off = Math.round(songTimeMap(part.take.marks, part.take.sr, part.take.delay)(0) * rate);
@@ -187,7 +187,7 @@ export async function stopRiff() {
   ctx.id = id;
   ctx.onSaved = () => dropDraft(id, writing);
   // your recording through your tone: Listen on the card, and the Learn version
-  const toneP = toneOf(di, rate);
+  const toneP = toneOf(di, rate, info.drop);
   toneP.catch(() => {});
   ctx.afterSave = (part) => makeBacking(part, di, rate, toneP).catch((err) => console.warn('riff sound', err));
   const card = finishTake({ di: di.slice(), rate, marks: r.marks, ctx }, { onPlay: (part) => playRiff({ id: part.id, name: part.name, length: seconds }) });

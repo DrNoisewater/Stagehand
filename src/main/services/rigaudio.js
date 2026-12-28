@@ -31,6 +31,12 @@ class RigAudio extends EventEmitter {
     this.songBytes = 0;
     // Whether the page (looper, Record clip) asked for the engine's own sound back.
     this.pageMonitor = false;
+    this.heardAt = 0; // when anything last sounded
+  }
+
+  /** Something is sounding (the guitar, a song, a loop): work that can wait should, it shares this thread with the song's sound. */
+  inUse(ms = 20000) {
+    return this.state === 'running' && Date.now() - this.heardAt < ms;
   }
 
   /** Path of the helper, or null where it can't run. */
@@ -109,6 +115,7 @@ class RigAudio extends EventEmitter {
   }
 
   _event(ev) {
+    if (ev.ev === 'meters' && ((ev.in || 0) > 0.003 || (ev.out || 0) > 0.003)) this.heardAt = Date.now();
     if (ev.ev === 'hello') this.hello = ev;
     if (ev.ev === 'started') {
       this.state = 'running';

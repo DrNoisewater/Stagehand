@@ -9,6 +9,10 @@
 #define SLOT_BYTES (7u << 20)
 #define NAM_BYTES (2u << 20) /* a parsed capture per slot */
 #define XFADE_MS 30
+#define TURN_MS 20                 /* from the old setting to the new one when a knob turns */
+#define TURN_MOST (4u << 20)       /* a tone bigger than this is built instead of turned (the copy is made while playing) */
+#define TURN_RUNS 32768
+#define TURN_PTRS 4096
 #define DR_LEN 8192
 #define RM_LEN 8192
 #define RM_AP 1024
@@ -23,11 +27,12 @@ typedef struct {
   float out_gain;
   int valid;
   char amp_name[48];
-  char spec_text[4096];
+  char spec_text[16384];
   int bass;
   /* a real amp capture in place of the modelled amp */
   nam_model *nam;
-  uint8_t *nam_mem;
+  int nam_home;    /* which of the engine's rooms for captures it is in (a turned tone shares it) */
+  unsigned nam_id, ir_id; /* which capture and which cabinet: changes whenever another is put in */
   int nam_full; /* the capture includes the cabinet */
   float nam_ref, nam_trim, nam_squash; /* squash: measured once per capture (dB), <0 = not yet */
   /* low-end correction measured at build (keeps every tone from booming) */
@@ -36,12 +41,33 @@ typedef struct {
   float user[4]; /* 4.21: the amp knobs it was built with, so a refresh builds the same tone */
 } slot_t;
 
+/* 4.69: a knob being turned. Two copies of the tone are built fresh (was: as it plays, now: with the
+   knob's new place) and compared: what differs is what the knob does. The sound that is playing is
+   then copied, those places are changed in the copy, and it takes over in a short crossfade, so
+   echoes go on ringing and a tremolo keeps its beat, as on the real thing. */
+typedef struct {
+  uint32_t at, n; /* 4-byte words */
+} turn_run;
+typedef struct {
+  slot_t pre[2]; /* was: pre[flip], now: the other */
+  int flip, was_ok, now_ok;
+  float user[4]; /* the amp knobs they were built with */
+  int from, to;
+  int ready;  /* worked out, waiting for the switch (set off the audio thread, cleared on it) */
+  int done;   /* how the last one went: 1 switched, 0 dropped */
+  int nrun, nptr;
+  turn_run run[TURN_RUNS];
+  uint32_t ptr[TURN_PTRS]; /* where the pointers into the tone's own memory are (bytes) */
+} turn_t;
+
 struct sh_engine {
   double sr;
   float p[SHP_COUNT];
   slot_t slot[SH_SLOTS];
   int active, prev;
   int xf, xf_len;
+  int xf_now;  /* the length of the crossfade that is running */
+  int xf_same; /* 1 = between two settings of the same sound: they line up, so the weights add to one */
   float bufL[SH_MAX_BLOCK], bufR[SH_MAX_BLOCK], pL[SH_MAX_BLOCK], pR[SH_MAX_BLOCK], inb[SH_MAX_BLOCK];
   op_t dc;
   float in_g, vol_g, in_g_t, vol_g_t;
@@ -76,9 +102,12 @@ struct sh_engine {
   /* custom IRs per slot */
   float *ir[SH_SLOTS];
   int irlen[SH_SLOTS];
+  uint8_t *nam_mem[SH_SLOTS];
+  unsigned ids;
+  turn_t turn;
 };
 
-size_t sh_engine_mem_needed(void) { return sizeof(sh_engine) + (size_t)SH_SLOTS * (SLOT_BYTES + NAM_BYTES) + 64; }
+size_t sh_engine_mem_needed(void) { return sizeof(sh_engine) + (size_t)SH_SLOTS * (SLOT_BYTES + NAM_BYTES) + 2 * (size_t)TURN_MOST + 64; }
 
 sh_engine *sh_engine_init(void *mem, size_t bytes, double sr) {
   if (!mem || bytes < sh_engine_mem_needed()) return 0;
@@ -90,8 +119,12 @@ sh_engine *sh_engine_init(void *mem, size_t bytes, double sr) {
   for (int i = 0; i < SH_SLOTS; i++) {
     e->slot[i].ar.base = p + (size_t)i * SLOT_BYTES;
     e->slot[i].ar.size = SLOT_BYTES;
-    e->slot[i].nam_mem = p + (size_t)SH_SLOTS * SLOT_BYTES + (size_t)i * NAM_BYTES;
+    e->slot[i].nam_home = -1;
+    e->nam_mem[i] = p + (size_t)SH_SLOTS * SLOT_BYTES + (size_t)i * NAM_BYTES;
   }
+  p += (size_t)SH_SLOTS * (SLOT_BYTES + NAM_BYTES);
+  e->turn.pre[0].ar.base = p, e->turn.pre[0].ar.size = TURN_MOST;
+  e->turn.pre[1].ar.base = p + TURN_MOST, e->turn.pre[1].ar.size = TURN_MOST;
   e->active = -1, e->prev = -1;
   e->p[SHP_INPUT] = 0.5f, e->p[SHP_VOLUME] = 0.7f, e->p[SHP_GAIN] = -1, e->p[SHP_BASS] = 0.5f, e->p[SHP_MID] = 0.5f, e->p[SHP_TREBLE] = 0.5f, e->p[SHP_FX] = 0.5f;
   e->in_g = e->in_g_t = 1, e->vol_g = e->vol_g_t = 1;
@@ -268,7 +301,7 @@ static int junction_build(sh_engine *e, slot_t *s, const sh_spec *sp, const sh_g
 static int build_into(sh_engine *e, slot_t *s, const sh_spec *sp, const float *ir, int irlen) {
   double sr = e->sr;
   sh_arena *a = &s->ar;
-  a->used = 0, a->failed = 0;
+  a->used = 0, a->failed = 0, a->sig = 2166136261u;
   s->nb = 0, s->amp = -1, s->cab = -1, s->stereo_from = MAX_BLOCKS, s->amp_name[0] = 0;
   s->bass = sp->bass;
   /* 4.36: with a Junction in the tone, gear on its paths plays inside it (none: path marks ignored) */
@@ -398,10 +431,14 @@ static double low_vs_mid_db(slot_t *s, const float *x, int n, double sr, int bas
   return 10 * sh_log10((eol / eil) / (eom / eim));
 }
 
+/* a slot that is playing, fading out, or about to take over from a knob being turned */
+static int turning(const sh_engine *e) { return __atomic_load_n(&e->turn.ready, __ATOMIC_ACQUIRE); }
+static int busy(const sh_engine *e, int si) { return si == e->active || si == e->prev || (turning(e) && si == e->turn.to); }
+
 int sh_engine_build(sh_engine *e, int si, const char *text) {
   if (!e || si < 0 || si >= SH_SLOTS) return 0;
   slot_t *s = &e->slot[si];
-  if (si == e->active || si == e->prev) return 0; /* never rebuild what is playing */
+  if (busy(e, si)) return 0; /* never rebuild what is playing */
   static sh_spec sp; /* large; builds are not concurrent */
   if (!sh_parse_spec(text, &sp)) return 0;
   sp.user_gain = e->p[SHP_GAIN], sp.user_bass = e->p[SHP_BASS], sp.user_mid = e->p[SHP_MID], sp.user_treble = e->p[SHP_TREBLE];
@@ -462,7 +499,7 @@ int sh_engine_build(sh_engine *e, int si, const char *text) {
 int sh_engine_refresh(sh_engine *e, int si) {
   if (!e || si < 0 || si >= SH_SLOTS) return 0;
   slot_t *s = &e->slot[si];
-  if (!s->valid || si == e->active || si == e->prev) return 0; /* never touch what is playing */
+  if (!s->valid || busy(e, si)) return 0; /* never touch what is playing */
   static sh_spec sp;
   if (!sh_parse_spec(s->spec_text, &sp)) return 0;
   sp.user_gain = s->user[0], sp.user_bass = s->user[1], sp.user_mid = s->user[2], sp.user_treble = s->user[3];
@@ -480,6 +517,7 @@ int sh_engine_set_ir(sh_engine *e, int si, const float *ir, int len) {
   /* the IR lives in the slot's arena tail: store a copy in a fixed region */
   static float store[SH_SLOTS][8192];
   if (len > 8192) len = 8192;
+  e->slot[si].ir_id = ++e->ids;
   if (ir && len > 0) {
     sh_memcpy(store[si], ir, sizeof(float) * len);
     e->ir[si] = store[si], e->irlen[si] = len;
@@ -496,25 +534,180 @@ int sh_engine_set_nam(sh_engine *e, int si, const char *json, int len, int full_
   g_nam_err[0] = 0;
   if (!e || si < 0 || si >= SH_SLOTS) return 0;
   slot_t *s = &e->slot[si];
-  if (si == e->active || si == e->prev) { /* never change what is playing */
+  if (busy(e, si)) { /* never change what is playing */
     const char *m = "that slot is playing";
     int i = 0;
     while (m[i]) g_nam_err[i] = m[i], i++;
     g_nam_err[i] = 0;
     return 0;
   }
-  s->nam = 0, s->valid = 0;
+  s->nam = 0, s->valid = 0, s->nam_home = -1, s->nam_id = ++e->ids;
   if (!json || len <= 0) return 1;
-  s->nam = nam_load(json, len, s->nam_mem, NAM_BYTES, 0, g_nam_err, sizeof g_nam_err);
+  /* a room for it that no other tone's capture is in (a turned tone shares its room; there is always one free) */
+  int home = 0;
+  for (int i = 0; i < SH_SLOTS; i++)
+    if (e->slot[i].nam && e->slot[i].nam_home == home) home++, i = -1;
+  s->nam = nam_load(json, len, e->nam_mem[home], NAM_BYTES, 0, g_nam_err, sizeof g_nam_err);
+  s->nam_home = s->nam ? home : -1;
   s->nam_full = full_rig, s->nam_ref = gain_ref, s->nam_trim = trim_db, s->nam_squash = -1;
   return s->nam != 0;
 }
+
+/* ------------------------------------------------------------------ turn -- */
+static int same_text(const char *a, const char *b) {
+  while (*a && *a == *b) a++, b++;
+  return *a == *b;
+}
+
+/* the same gear in the same order and places, with the same knobs on it (their settings may differ) */
+static int same_gear(const sh_spec *a, const sh_spec *b) {
+  if (a->ngear != b->ngear || a->bass != b->bass) return 0;
+  for (int i = 0; i < a->ngear; i++) {
+    const sh_gear *x = &a->g[i], *y = &b->g[i];
+    if (x->slot != y->slot || x->path != y->path || x->nk != y->nk || !same_text(x->key, y->key)) return 0;
+    for (int k = 0; k < x->nk; k++)
+      if (!same_text(x->k[k].name, y->k[k].name) || x->k[k].lo != y->k[k].lo || x->k[k].hi != y->k[k].hi) return 0;
+  }
+  return 1;
+}
+
+int sh_turn_dry;
+static int turn_build(sh_engine *e, slot_t *t, const slot_t *like, const char *text, const float *ir, int irlen) {
+  static sh_spec sp;
+  if (!sh_parse_spec(text, &sp)) return 0;
+  sp.user_gain = e->turn.user[0], sp.user_bass = e->turn.user[1], sp.user_mid = e->turn.user[2], sp.user_treble = e->turn.user[3];
+  t->nam = like->nam, t->nam_full = like->nam_full, t->nam_ref = like->nam_ref, t->nam_trim = like->nam_trim, t->nam_squash = like->nam_squash;
+  t->nam_id = like->nam_id, t->ir_id = like->ir_id;
+  sh_turn_dry = 1;
+  int ok = build_into(e, t, &sp, ir, irlen);
+  sh_turn_dry = 0;
+  if (!ok) return 0;
+  int n = 0;
+  while (text[n] && n < (int)sizeof(t->spec_text) - 1) t->spec_text[n] = text[n], n++;
+  t->spec_text[n] = 0;
+  return !text[n];
+}
+
+int sh_engine_turn(sh_engine *e, int si, const char *text) {
+  if (!e || si < 0 || si >= SH_SLOTS || turning(e)) return 0;
+  int from = e->active;
+  if (from < 0 || !e->slot[from].valid || busy(e, si)) return 0;
+  turn_t *t = &e->turn;
+  slot_t *s = &e->slot[from], *to = &e->slot[si], *a = &t->pre[t->flip], *b = &t->pre[t->flip ^ 1];
+  static sh_spec old, new;
+  if (!sh_parse_spec(s->spec_text, &old) || !sh_parse_spec(text, &new) || !same_gear(&old, &new)) return 0;
+  if (s->ar.used > TURN_MOST) return 0;
+  const float *u = &e->p[SHP_GAIN];
+  int same_user = t->user[0] == u[0] && t->user[1] == u[1] && t->user[2] == u[2] && t->user[3] == u[3];
+  /* (turning on from the last step: that step's `now` is this one's `was`, so only one is built) */
+  if (same_user && t->now_ok && b->nam_id == s->nam_id && b->ir_id == s->ir_id && same_text(b->spec_text, s->spec_text)) {
+    slot_t *x = a;
+    a = b, b = x;
+    t->flip ^= 1, t->was_ok = 1;
+  }
+  t->now_ok = 0;
+  if (!t->was_ok || !same_user || a->nam_id != s->nam_id || a->ir_id != s->ir_id || !same_text(a->spec_text, s->spec_text)) {
+    t->was_ok = 0;
+    for (int i = 0; i < 4; i++) t->user[i] = u[i];
+    if (!turn_build(e, a, s, s->spec_text, e->ir[from], e->irlen[from])) return 0;
+    t->was_ok = 1;
+  }
+  if (!turn_build(e, b, s, text, e->ir[from], e->irlen[from])) return 0;
+  t->now_ok = 1;
+  /* all three must be laid out the same */
+  size_t used = a->ar.used;
+  if (used != b->ar.used || used != s->ar.used || a->ar.sig != b->ar.sig || a->ar.sig != s->ar.sig) return 0;
+  if (a->nb != b->nb || a->nb != s->nb || a->stereo_from != b->stereo_from || a->amp != b->amp || a->cab != b->cab) return 0;
+  for (int i = 0; i < a->nb; i++)
+    if (a->b[i].process != b->b[i].process || a->b[i].user != b->b[i].user || a->b[i].flags != b->b[i].flags || a->b[i].process != s->b[i].process) return 0;
+  /* what differs: pointers into the tone's own memory, and what the knob does */
+  t->nrun = t->nptr = 0;
+  const uint32_t *wa = (const uint32_t *)a->ar.base, *wb = (const uint32_t *)b->ar.base;
+  uint32_t nw = (uint32_t)((used + 3) / 4);
+  const uint32_t pw = sizeof(void *) / 4;
+  for (uint32_t i = 0; i < nw; i++) {
+    if (i % pw == 0 && i + pw <= nw) {
+      uintptr_t pa = *(const uintptr_t *)(wa + i), pb = *(const uintptr_t *)(wb + i);
+      uintptr_t ba = (uintptr_t)a->ar.base, bb = (uintptr_t)b->ar.base;
+      if (pa >= ba && pa < ba + used && pb - bb == pa - ba) {
+        if (t->nptr >= TURN_PTRS) return 0;
+        t->ptr[t->nptr++] = i * 4;
+        i += pw - 1;
+        continue;
+      }
+    }
+    if (wa[i] == wb[i]) continue;
+    if (t->nrun && t->run[t->nrun - 1].at + t->run[t->nrun - 1].n == i) t->run[t->nrun - 1].n++;
+    else {
+      if (t->nrun >= TURN_RUNS) return 0;
+      t->run[t->nrun].at = i, t->run[t->nrun].n = 1, t->nrun++;
+    }
+  }
+  /* the new slot: the same capture and cabinet, and the new settings' own text */
+  to->valid = 0;
+  sh_memcpy(to->ar.base, b->ar.base, used); /* (only so the memory is at hand when the switch comes) */
+  to->nam = s->nam, to->nam_home = s->nam_home, to->nam_id = s->nam_id;
+  to->nam_full = s->nam_full, to->nam_ref = s->nam_ref, to->nam_trim = s->nam_trim, to->nam_squash = s->nam_squash;
+  if (to->ir_id != s->ir_id) sh_engine_set_ir(e, si, e->ir[from], e->irlen[from]), to->ir_id = s->ir_id;
+  sh_memcpy(to->spec_text, b->spec_text, sizeof to->spec_text);
+  sh_memcpy(to->amp_name, s->amp_name, sizeof to->amp_name);
+  to->bass = s->bass;
+  for (int i = 0; i < 4; i++) to->user[i] = t->user[i];
+  t->from = from, t->to = si;
+  __atomic_store_n(&t->ready, 1, __ATOMIC_RELEASE);
+  return 1;
+}
+
+/* the switch itself, at the start of a block, once any crossfade is over */
+static void turn_go(sh_engine *e) {
+  turn_t *t = &e->turn;
+  if (!turning(e)) return;
+  if (e->p[SHP_BYPASS] > 0.5f) e->xf = 0, e->prev = -1; /* (nothing fades while the tone isn't heard) */
+  if (e->xf > 0 && e->prev >= 0) return;
+  slot_t *s = &e->slot[t->from], *to = &e->slot[t->to];
+  t->done = 0;
+  if (e->active == t->from && s->valid) {
+    size_t used = s->ar.used;
+    uint32_t *w = (uint32_t *)to->ar.base;
+    const uint32_t *wa = (const uint32_t *)t->pre[t->flip].ar.base, *wb = (const uint32_t *)t->pre[t->flip ^ 1].ar.base;
+    sh_memcpy(to->ar.base, s->ar.base, (used + 15) & ~(size_t)15);
+    for (int i = 0; i < t->nptr; i++) {
+      uintptr_t *p = (uintptr_t *)(to->ar.base + t->ptr[i]);
+      if (*p - (uintptr_t)s->ar.base < used) *p = *p - (uintptr_t)s->ar.base + (uintptr_t)to->ar.base;
+    }
+    /* a place the sound itself has moved on since (an envelope, a turning wave) goes on from there */
+    for (int i = 0; i < t->nrun; i++)
+      for (uint32_t k = t->run[i].at, z = k + t->run[i].n; k < z; k++)
+        if (w[k] == wa[k]) w[k] = wb[k];
+    to->ar.used = used, to->ar.failed = 0, to->ar.sig = s->ar.sig;
+    sh_memcpy(to->b, s->b, sizeof(sh_block) * s->nb);
+    for (int i = 0; i < s->nb; i++) {
+      to->b[i].st = to->ar.base + ((uint8_t *)s->b[i].st - s->ar.base);
+      to->b[i].name = t->pre[t->flip ^ 1].b[i].name;
+    }
+    to->nb = s->nb, to->stereo_from = s->stereo_from, to->amp = s->amp, to->cab = s->cab;
+    /* as loud as the tone was: turned up is louder, as on the real thing */
+    to->out_gain = s->out_gain;
+    to->cls[0] = s->cls[0], to->cls[1] = s->cls[1], to->cls_db = s->cls_db;
+    to->valid = 1;
+    if (to->amp >= 0 && (t->user[0] != e->p[SHP_GAIN] || t->user[1] != e->p[SHP_BASS] || t->user[2] != e->p[SHP_MID] || t->user[3] != e->p[SHP_TREBLE]))
+      amp_user(&to->b[to->amp], e->p[SHP_GAIN], e->p[SHP_BASS], e->p[SHP_MID], e->p[SHP_TREBLE]);
+    e->prev = t->from, e->active = t->to;
+    e->xf = e->xf_now = (int)(e->sr * TURN_MS / 1000), e->xf_same = 1;
+    t->done = 1;
+  }
+  __atomic_store_n(&t->ready, 0, __ATOMIC_RELEASE);
+}
+
+/* 1 while a turn waits for its switch; then sh_engine_turned says if it took */
+int sh_engine_turning(const sh_engine *e) { return e ? turning(e) : 0; }
+int sh_engine_turned(const sh_engine *e) { return e ? e->turn.done : 0; }
 
 void sh_engine_select(sh_engine *e, int si) {
   if (!e || si < 0 || si >= SH_SLOTS || !e->slot[si].valid || si == e->active) return;
   e->prev = e->active;
   e->active = si;
-  e->xf = e->prev >= 0 ? e->xf_len : 0;
+  e->xf = e->xf_now = e->prev >= 0 ? e->xf_len : 0, e->xf_same = 0;
   if (!e->xf) e->prev = -1;
   for (int i = 0; i < 64; i++) e->p[SHP_SHOW0 + i] = 0; /* the new tone shows its own */
 }
@@ -735,6 +928,7 @@ void sh_engine_process(sh_engine *e, const float *in, float *outL, float *outR, 
     e->m_in2 += (double)in[i] * in[i];
   }
   drop_process(e, e->inb, n);
+  turn_go(e);
   if (e->p[SHP_BYPASS] > 0.5f || e->active < 0) {
     for (int i = 0; i < n; i++) outL[i] = outR[i] = e->p[SHP_BYPASS] > 0.5f ? e->inb[i] : 0;
   } else {
@@ -747,9 +941,11 @@ void sh_engine_process(sh_engine *e, const float *in, float *outL, float *outR, 
       sh_memcpy(e->pL, e->inb, sizeof(float) * n);
       run_chain(p, e->pL, e->pR, n, e->inb, e->mouth);
       for (int i = 0; i < n; i++) {
-        float t = e->xf > 0 ? (float)e->xf / e->xf_len : 0;
+        float t = e->xf > 0 ? (float)e->xf / e->xf_now : 0;
         if (e->xf > 0) e->xf--;
-        float a = sh_sqrtf(1 - t), b = sh_sqrtf(t);
+        float a, b;
+        if (e->xf_same) b = t * t * (3 - 2 * t), a = 1 - b;
+        else a = sh_sqrtf(1 - t), b = sh_sqrtf(t);
         outL[i] = e->bufL[i] * g * a + e->pL[i] * p->out_gain * b;
         outR[i] = e->bufR[i] * g * a + e->pR[i] * p->out_gain * b;
       }

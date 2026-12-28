@@ -290,6 +290,8 @@ static struct {
   int rate, in_rate, in_period, out_period;
   ring_t in_ring, song_ring, voice_ring, mouth_ring, tap_ring, processed_ring, mix_ring;
   _Atomic int monitor;
+  _Atomic int turn_wait; /* a turned knob's switch is being waited for: ring `turned` once it's done */
+  plat_bell turned;
   drs_t in_drs;
   slip_t song_slip;
   int song_rate, song_on;
@@ -472,6 +474,7 @@ void host_on_render(float *L, float *R, int frames) {
     } else
       sh_engine_mouth(H.eng, 0);
     sh_engine_process(H.eng, H.inbuf, H.gl, H.gr, n);
+    if (atomic_load(&H.turn_wait) && !sh_engine_turning(H.eng)) atomic_store(&H.turn_wait, 0), plat_bell_ring(&H.turned);
     int song = H.song_on && H.song_rate, voice = H.voice_on && H.voice_rate;
     if (song || voice) {
       if (song) slip_pull(&H.song_slip, &H.song_ring, H.sl, H.sr_, n);
@@ -652,6 +655,45 @@ static void cmd_build(const char *j) {
   send_json(b);
 }
 
+/* a slot's own cabinet or capture, or another's too (a turned tone plays with the ones of the tone it was) */
+static void let_go(void **of, int slot) {
+  void *p = of[slot];
+  of[slot] = 0;
+  for (int i = 0; i < SLOTS; i++)
+    if (of[i] == p) return;
+  free(p);
+}
+
+/* 4.69: a knob turned on the tone that is playing: {"cmd":"turn","slot":n,"spec":"…"} → {"ev":"turned","slot":n,"ok":…}.
+   The slot takes over by itself, everything still ringing (sh_engine_turn). Not ok: build and select as before. */
+static void cmd_turn(const char *j) {
+  int slot = (int)jnum(j, "slot", -1), from = H.active, ok = 0;
+  char *spec = jstr(j, "spec");
+  if (spec && slot >= 0 && slot < SLOTS && slot != from && from >= 0 && H.eng && atomic_load(&H.running)) {
+    /* a tone just picked is switched to at the next block */
+    for (int i = 0; i < 40 && sh_engine_selected(H.eng) != from; i++) plat_sleep_ms(1);
+    if (sh_engine_selected(H.eng) == from && sh_engine_turn(H.eng, slot, spec)) {
+      atomic_store(&H.turn_wait, 1);
+      for (int i = 0; i < 10 && sh_engine_turning(H.eng); i++) plat_bell_wait(&H.turned, 50);
+      atomic_store(&H.turn_wait, 0);
+      ok = !sh_engine_turning(H.eng) && sh_engine_turned(H.eng);
+    }
+  }
+  if (ok) {
+    H.active = slot;
+    free(H.spec[slot]);
+    H.spec[slot] = spec, spec = 0;
+    if (H.ir[slot] != H.ir[from]) let_go((void **)H.ir, slot), H.ir[slot] = H.ir[from];
+    H.irlen[slot] = H.irlen[from];
+    if (H.nam[slot] != H.nam[from]) let_go((void **)H.nam, slot), H.nam[slot] = H.nam[from];
+    H.namlen[slot] = H.namlen[from], H.namfull[slot] = H.namfull[from], H.namref[slot] = H.namref[from], H.namtrim[slot] = H.namtrim[from];
+  }
+  free(spec);
+  char b[80];
+  snprintf(b, sizeof b, "{\"ev\":\"turned\",\"slot\":%d,\"ok\":%s}", slot, ok ? "true" : "false");
+  send_json(b);
+}
+
 static void cmd_ir(const char *j) {
   int slot = (int)jnum(j, "slot", -1);
   char *path = jstr(j, "path");
@@ -659,8 +701,8 @@ static void cmd_ir(const char *j) {
     free(path);
     return;
   }
-  free(H.ir[slot]);
-  H.ir[slot] = 0, H.irlen[slot] = 0;
+  let_go((void **)H.ir, slot);
+  H.irlen[slot] = 0;
   char err[300] = {0};
   if (path && path[0]) {
     if (!load_wav_ir(path, H.rate ? H.rate : 48000, &H.ir[slot], &H.irlen[slot], err, sizeof err)) send_error("ir", err, "ir");
@@ -668,7 +710,8 @@ static void cmd_ir(const char *j) {
   free(path);
   if (H.eng) {
     sh_engine_set_ir(H.eng, slot, H.ir[slot], H.irlen[slot]);
-    if (H.spec[slot]) sh_engine_build(H.eng, slot, H.spec[slot]);
+    /* ("build":0: a build of this slot comes next anyway, so the tone isn't built twice) */
+    if (H.spec[slot] && jnum(j, "build", 1)) sh_engine_build(H.eng, slot, H.spec[slot]);
   }
 }
 
@@ -704,8 +747,8 @@ static void cmd_nam(const char *j) {
     free(path);
     return;
   }
-  free(H.nam[slot]);
-  H.nam[slot] = 0, H.namlen[slot] = 0;
+  let_go((void **)H.nam, slot);
+  H.namlen[slot] = 0;
   H.namfull[slot] = (int)jnum(j, "fullRig", 0) != 0;
   H.namref[slot] = (float)jnum(j, "gainRef", 0.5);
   H.namtrim[slot] = (float)jnum(j, "trim", 0);
@@ -750,6 +793,7 @@ static void handle_json(const char *j) {
     atomic_store(&H.running, 0);
     send_json("{\"ev\":\"stopped\"}");
   } else if (!strcmp(cmd, "build")) cmd_build(j);
+  else if (!strcmp(cmd, "turn")) cmd_turn(j);
   else if (!strcmp(cmd, "refresh")) { /* 4.21: a stored tone put back to its just-built state */
     int slot = (int)jnum(j, "slot", -1);
     int ok = slot >= 0 && slot < SLOTS && slot != H.active && H.eng ? sh_engine_refresh(H.eng, slot) : 0;
@@ -794,8 +838,57 @@ static void handle_json(const char *j) {
   } else if (!strcmp(cmd, "ir")) cmd_ir(j);
   else if (!strcmp(cmd, "nam")) cmd_nam(j);
   else if (!strcmp(cmd, "monitor")) atomic_store(&H.monitor,(int)jnum(j,"on",0));
-  else if (!strcmp(cmd, "quit")) atomic_store(&H.quit, 1);
   free(cmd);
+}
+
+/* 4.69: commands are carried out here, in the order they came, and the reader below only takes them in.
+   Building a tone takes 20 to 200 ms; while it did both, the song's sound waited behind it, and a tone
+   that changed (or a knob that turned) during a song could leave a hole in the song. */
+typedef struct job {
+  struct job *next;
+  char json[];
+} job;
+static struct {
+  plat_mutex lock;
+  plat_bell bell;
+  job *first, *last;
+  int ending;
+} J;
+
+static void job_add(const void *json, size_t len) {
+  job *n = (job *)malloc(sizeof(job) + len + 1);
+  if (!n) return;
+  n->next = 0;
+  memcpy(n->json, json, len);
+  n->json[len] = 0;
+  plat_lock(&J.lock);
+  if (J.last) J.last->next = n;
+  else J.first = n;
+  J.last = n;
+  plat_unlock(&J.lock);
+  plat_bell_ring(&J.bell);
+}
+
+static PLAT_THREAD_FN(job_thread) {
+  (void)arg;
+  for (;;) {
+    plat_lock(&J.lock);
+    job *n = J.first;
+    if (n) {
+      J.first = n->next;
+      if (!J.first) J.last = 0;
+    }
+    int ending = J.ending;
+    plat_unlock(&J.lock);
+    if (n) {
+      handle_json(n->json);
+      free(n);
+    } else if (ending) break;
+    else plat_bell_wait(&J.bell, 1000);
+  }
+  if (atomic_load(&H.running)) io_stop();
+  atomic_store(&H.running, 0);
+  PLAT_THREAD_RET;
 }
 
 /* ---------------------------------------------------------------- pump -- */
@@ -941,11 +1034,15 @@ int main(int argc, char **argv) {
   ring_init(&H.voice_ring, 1 << 15);
   ring_init(&H.mouth_ring, 1 << 15);
   H.active = -1;
-  plat_thread pump;
+  plat_bell_init(&H.turned);
+  plat_mutex_init(&J.lock);
+  plat_bell_init(&J.bell);
+  plat_thread pump, jobs;
   plat_thread_start(&pump, pump_thread, 0);
   char b[200];
   snprintf(b, sizeof b, "{\"ev\":\"hello\",\"version\":\"%s\",\"backend\":\"%s\"}", VERSION, io_backend_name());
   send_json(b);
+  plat_thread_start(&jobs, job_thread, 0);
   /* reader loop */
   size_t cap = 1 << 20, have = 0;
   unsigned char *buf = (unsigned char *)malloc(cap + 1);
@@ -974,10 +1071,12 @@ int main(int argc, char **argv) {
       if (have - off < 8 + len) break;
       unsigned char *payload = buf + off + 8;
       if (type == 1) {
-        char save = (char)payload[len];
-        payload[len] = 0;
-        handle_json((const char *)payload);
-        payload[len] = (unsigned char)save;
+        job_add(payload, len);
+        if (len < 64 && len >= 6) { /* {"cmd":"quit"}: nothing after it matters */
+          char q[64];
+          memcpy(q, payload, len), q[len] = 0;
+          if (strstr(q, "\"quit\"")) atomic_store(&H.quit, 1);
+        }
       } else if (type == 2 && atomic_load(&H.running)) {
         ring_write(&H.song_ring, (const float *)payload, len / 4);
       } else if (type == 4 && atomic_load(&H.running)) {
@@ -992,9 +1091,12 @@ int main(int argc, char **argv) {
       have -= off;
     }
   }
+  plat_lock(&J.lock);
+  J.ending = 1;
+  plat_unlock(&J.lock);
+  plat_bell_ring(&J.bell);
+  plat_thread_join(jobs); /* (it lets go of the devices when it's done) */
   atomic_store(&H.quit, 1);
-  if (atomic_load(&H.running)) io_stop();
-  atomic_store(&H.running, 0);
   plat_thread_join(pump);
   return 0;
 }

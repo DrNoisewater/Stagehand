@@ -2119,7 +2119,7 @@ body.modal-open .toasts { right: auto; left: 18px; width: min(320px, calc(100vw 
 .tuner3.tn-solo .card-head h2 { display: none; }
 .tuner3.tn-solo:not(.tower) .tn-note { font-size: 72px; min-width: 110px; }
 .tuner3.tn-solo:not(.tower) .tn-strings button { height: 44px; }
-/* 4.68.2: one face for every tuner, wherever it is: a dark plate with a brass edge, the pickers
+/* 4.69: one face for every tuner, wherever it is: a dark plate with a brass edge, the pickers
    in one row, the look button at the end. Only the size changes from place to place. */
 .tuner3.tuner3.tuner3 { --ink: #f7efdd; --ink-2: #d9cfb9; --ink-3: #9d937f; background: #15120f !important; border: 1px solid #6c5c43 !important;
   border-radius: 3px; box-shadow: inset 0 0 0 3px #0b0a08, inset 0 0 0 4px #a88d5730; color: var(--ink); font-family: var(--font); padding: 12px 14px; }
