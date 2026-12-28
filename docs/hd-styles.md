@@ -81,6 +81,8 @@ normals, so light runs over the bevel. The footprint is unchanged. `HDGem` keeps
 
 `n` now includes the bevel. `hdGemLit(g, base, shine)` gives the usual lit block (body, rim, highlight);
 add your own glow on top. Keep a note's string colour clearly readable: players find strings by colour.
+Strings sleep until their next note is near (4.68, `strings3d.js`): `t.glow` rises where a string is awake, and
+`hdstyle.js` dims sleeping ones and fades strings and frets out past where you play, for every style.
 Keep emissive peaks small; a block brighter than about 1 everywhere blooms into a white blob.
 
 ```glsl

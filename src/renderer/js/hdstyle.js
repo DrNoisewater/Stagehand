@@ -359,6 +359,8 @@ attribute vec4 iP0;       // start x, y, z, radius
 attribute vec4 iP1;       // end x, y, z, kind (0 string, 1 fret wire, 2 nut, 3 light post)
 attribute vec4 iC;        // colour, glow (a hit: 0..1)
 attribute vec4 iE;        // which string (0..5), wound (0/1), along offset, spare
+uniform vec4 uWake[8];    // where each string is awake (strings3d.js)
+varying vec4 vWk;
 varying vec3 vN;
 varying vec3 vV;
 varying vec3 vWp;
@@ -387,6 +389,7 @@ void main() {
   vWp = wp; vC = iC; vE = iE; vKind = iP1.w; vR = r;
   vAlong = iE.z + aT.x * len + aT.y * r;
   vAround = atan(position.y, position.x);
+  vWk = uWake[int(iE.x + 0.5)];
   gl_Position = projectionMatrix * mv;
 }`;
 const TUBE_FS = (glsl) => /* glsl */ `
@@ -400,6 +403,8 @@ varying float vAlong;
 varying float vAround;
 varying float vKind;
 varying float vR;
+varying vec4 vWk;
+uniform vec3 uPlay;       // the neck that shows: from, to, fade
 struct HDTube {
   vec3 n; vec3 v;   // view space
   vec3 wp;          // world (z = time ahead)
@@ -417,9 +422,19 @@ void main() {
   HDTube t;
   t.n = normalize(vN); t.v = normalize(vV); t.wp = vWp; t.col = vC.rgb; t.glow = vC.a; t.kind = vKind;
   t.str = vE.x; t.wound = vE.y; t.along = vAlong; t.around = vAround; t.r = vR;
+  // 4.68: strings sleep until needed and light up where the next note lands; strings and frets fade
+  // out away from where you play. The same for every style, whatever it makes its strings of.
+  float wu = (vWp.x - vWk.x) / vWk.z;
+  float wake = vKind < 0.5 ? vWk.y * exp(-wu * wu) : 0.0;
+  t.glow = max(t.glow, wake * 0.8);
   vec4 c = hdTube(t);
   float a = c.a * hdFade(vWp.z);
-  if (a < 0.003) discard;
+  if (vKind < 2.5) {
+    float k = max(0.0, 1.0 - max(0.0, max(uPlay.x - vWp.x, vWp.x - uPlay.y)) / uPlay.z);
+    a *= max(k * k * (3.0 - 2.0 * k), wake);
+    if (vKind < 0.5) c.rgb *= mix(0.58, 1.0, clamp(wake * 1.5 + vC.a, 0.0, 1.0));
+  }
+  if (a < 0.012) discard;
   gl_FragColor = vec4(c.rgb * uGain, a);
 }`;
 
@@ -698,7 +713,7 @@ const STYLES = {}; // loaded style modules by id
  * The engine for the highway (one per highway). R3 is the 3D renderer (highway3d.js); ratio is the fret
  * spacing. Nothing is drawn until a style with `hd` is in use and every program is compiled.
  */
-export function createHD(R3, { ratio }) {
+export function createHD(R3, { ratio, strings }) {
   const grid = new THREE.Vector2(0, 0); // drums: the road's left edge and a lane's width (0: a neck's frets)
   const { scene, renderer, camera } = R3;
   const U = {
@@ -829,7 +844,7 @@ export function createHD(R3, { ratio }) {
     if (def.tube) {
       const geo = capsule(12);
       parts.tubes = new Batch(geo, ['iP0', 'iP1', 'iC', 'iE'], 128);
-      parts.tubeMesh = addMesh(geo, mat(TUBE_VS, TUBE_FS(def.tube.glsl), def.tube.uniforms || {}, { depthWrite: true }), 2);
+      parts.tubeMesh = addMesh(geo, mat(TUBE_VS, TUBE_FS(def.tube.glsl), { ...strings, ...def.tube.uniforms }, { depthWrite: true }), 2);
       parts.meshes.push(parts.tubeMesh);
     }
     if (def.trail) {

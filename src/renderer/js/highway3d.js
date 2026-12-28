@@ -110,8 +110,8 @@ const ROD_A0 = -Math.PI * 0.55; // from just under the front …
 const ROD_SPAN = Math.PI * 1.25; // … over the top to just behind
 const RODS = new Map();
 /** The corner colours for a rod of colour `hex`: 'string' (lying across, lit from above) or 'post' (standing up). */
-export function rodShades(hex, kind = 'string', facets = 6) {
-  const key = `${hex}|${kind}|${facets}`;
+export function rodShades(hex, kind = 'string', facets = 6, a = 1) {
+  const key = `${hex}|${kind}|${facets}|${a}`;
   let out = RODS.get(key);
   if (out) return out;
   out = [];
@@ -137,7 +137,7 @@ export function rodShades(hex, kind = 'string', facets = 6) {
       lit = 0.42 + 0.66 * d;
       spec = Math.pow(d, 30) * 0.55;
     }
-    out.push(mix(hex, '#ffffff', spec, 1, lit));
+    out.push(mix(hex, '#ffffff', spec, a, lit));
   }
   RODS.set(key, out);
   return out;

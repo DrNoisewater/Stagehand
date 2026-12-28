@@ -217,7 +217,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 
 ## What's new
 
-- **4.68.0:** Record a riff hears you much better and puts it where you played it on the neck, and its editor is all new. Pedals are shown off with real guitar, 16 riffs to pick from. In the Quest: smooth drums, your lyric look, new scenes, and pinch and hold to face forward.
+- **4.68.0:** Record a riff hears you much better and puts it where you played it on the neck, and its editor is all new. The strings on the highway look like real ones, and light up where your next note lands. Pedals are shown off with real guitar, 16 riffs to pick from. In the Quest: smooth drums, your lyric look, new scenes, and pinch and hold to face forward.
 - **4.67.1:** Stagehand opens quicker, updates are a much smaller download, and it takes less room on your PC.
 - **4.67.0:** Singing, made for everybody. The tune to sing is read off the singer’s own recording, much more truly, in notes a person can sing. Every level wants the real notes; Easy and Medium follow you into your own key and give you more room, Hard wants the singer’s key, right on the note. It finds your microphone’s delay by itself, and in karaoke the singer can stay softly beside you. Finding the tune and writing a piano part show how far they really are, from the first moment. Sing along works in the Quest headset too. The Pop2Piano add-on is gone, and its download is cleared off your PC: Stagehand’s own piano part is better.
 - **4.66.2:** Drums show up in the Quest app, and the piano can be heard in it. The headset takes a newer Stagehand by itself, and Settings › Quest headset says how that’s going.
