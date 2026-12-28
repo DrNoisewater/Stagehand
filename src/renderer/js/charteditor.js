@@ -16,6 +16,7 @@ import { api } from './api.js';
 import { emit } from './store.js';
 import { h, icon, toast, showMenu, modal, closeMenu } from './ui.js';
 import { buildTab, setNeckHabit, openStrings, tuningName } from './tabfit.js';
+import { loadWays } from './ways.js';
 import { edit, flatten, handOf, copyOf, placesFor, midisOf } from './editmodel.js';
 import { SNAPS, perBeat, snapTime, stepAt, tighten, steadyBeats, findBeat } from './editgrid.js';
 import { STRING, GUT, RULER, CHORDS, WAVE, TOP, wavePeaks, drawTimeline, drawOverview, drawNeck, neckFrom, neckSpot } from './editview.js';
@@ -40,6 +41,7 @@ const recall = () => {
 /** Opens the edit screen for one of your parts or riffs. Resolves when it closes ({ saved }). */
 export async function openEditor({ songId, partId, onSaved } = {}) {
   const part = await api.parts.get(songId, partId);
+  await loadWays(() => api.ways.get());
   if (!part || !part.events) return toast({ title: 'Nothing to edit yet', message: 'This part hasn’t been charted.', kind: 'info' });
   const riff = songId === RIFFS;
   const kind = part.kind === 'bass' ? 'bass' : 'guitar';

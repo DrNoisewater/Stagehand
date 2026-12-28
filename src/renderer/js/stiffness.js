@@ -91,5 +91,96 @@ export function stiffCurve(x, sr, t, to, midi) {
   if (end - t < 0.075) return null;
   const curve = new Float64Array(STEPS);
   // early, while the high overtones still ring (they go first on a wound string)
-  return look(x, sr, at(t + 0.005), at(Math.min(0.1, end - t - 0.01)), midi, curve) ? curve : null;
+  if (!look(x, sr, at(t + 0.005), at(Math.min(0.1, end - t - 0.01)), midi, curve)) return null;
+  return Math.max(...curve) > 8 ? curve : null; // fewer overtones than that say nothing
+}
+
+// Each open string's stiffness (×0.00001) on the sets people use: an everyday electric set (plain third
+// string), an acoustic one, an electric one with a wound third. give: how far your own may be from it (as a
+// ratio's logarithm). edge: how much likelier a set is to begin with.
+const SETS = {
+  guitar: [
+    { b: [14, 8.5, 5.6, 10.4, 4.3, 1.45], edge: 1 },
+    { b: [14, 9.5, 5.2, 3, 6.5, 1.95], edge: 0 },
+    { b: [16, 12.5, 7.2, 4.5, 5.8, 1.75], edge: 0 },
+  ],
+};
+const GIVE = [0.3, 0.22, 0.15, 0.2, 0.15, 0.15];
+const NEAR = 3; // a note may sit this many steps off its string's stiffness
+const LEAN = 0.004; // and loses this much per step
+export const K = { sharp: 0.01, most: 5 };
+
+const up = Math.log(2) / 6 / Math.log(STEP); // steps stiffer per fret: a shorter string is a stiffer one
+
+/** How well a curve fits a string whose stiffness at that fret is at step `at` (1: nothing fits better). */
+function fits(curve, top, at) {
+  let v = 0;
+  for (let i = Math.max(0, Math.ceil(at - NEAR)); i <= Math.min(STEPS - 1, Math.floor(at + NEAR)); i++) v = Math.max(v, curve[i] / top - Math.abs(i - at) * LEAN);
+  return v;
+}
+
+/**
+ * Adds `stiff` to every single note long enough to tell: { midi, on: [per string, 0 the likeliest and up] }.
+ * It learns your own strings from the take as it goes: `place(events)` says where the notes would be played so
+ * far and how hard that is ({ at: [{ s, f } | null], cost }), and each string is then set to what its notes showed. Returns the strings' stiffness.
+ */
+export function feelStrings(x, sr, events, open, place, { kind = 'guitar', known = null } = {}) {
+  const sets = SETS[kind];
+  if (!sets) return null;
+  const list = [...events].sort((a, b) => a.t - b.t);
+  const got = [];
+  list.forEach((e, i) => {
+    delete e.stiff;
+    if (e.midi === null || e.midi === undefined || e.chord) return;
+    // (a pick right on the heels of this one, even a soft one, would muddle it)
+    let to = e.t + e.dur;
+    for (let j = i + 1; j < list.length && list[j].t < to; j++) if (list[j].keep !== false || list[j].midi !== e.midi) to = Math.min(to, list[j].t);
+    const curve = stiffCurve(x, sr, e.t, to, e.midi);
+    if (curve) got.push({ e, curve, top: Math.max(...curve) });
+  });
+  return settle(got, events, open, place, sets, known);
+}
+
+/** The second half of feelStrings: from the curves to the strings. known: how they were last time, if you know. */
+export function settle(got, events, open, place, sets = SETS.guitar, known = null) {
+  if (!got.length) return null;
+  const at = new Map(events.map((e, i) => [e, i]));
+  const slack = open.map((o, s) => (o - [40, 45, 50, 55, 59, 64][s]) * up); // a slacker string is a stiffer one
+  const mark = (mine, say) => {
+    for (const { e, curve, top } of got) {
+      const v = open.map((o, s) => (e.midi - o < 0 || e.midi - o > 24 ? null : fits(curve, top, mine[s] + (e.midi - o) * up)));
+      e.stiff = { midi: e.midi, on: v.map((q) => (q === null ? 0 : Math.round(Math.min(K.most, (1 - q) / K.sharp) * say * 100) / 100)) };
+    }
+  };
+  const starts = sets.map((k) => ({ home: k.b.map((b, s) => stepOf(b * 1e-5) - slack[s]), edge: k.edge }));
+  if (known) starts.push({ home: known.map((b, s) => stepOf(b) - slack[s]), edge: 1 });
+  let win = null;
+  for (const { home, edge } of starts) {
+    let mine = home;
+    let where = null;
+    for (let pass = 0; pass < 3; pass++) {
+      mark(mine, pass ? 1 : 0.5);
+      where = place(events);
+      mine = home.map((h, s) => {
+        const on = got.filter(({ e }) => { const p = where.at[at.get(e)]; return p && p.s === s; });
+        let best = -Infinity;
+        let to = h;
+        const far = Math.floor((2 * GIVE[s]) / Math.log(STEP)); // no string is further off than this
+        for (let d = -far; d <= far; d++) {
+          let v = -0.5 * ((d * Math.log(STEP)) / GIVE[s]) ** 2;
+          for (const { e, curve, top } of on) v -= Math.min(K.most, (1 - fits(curve, top, h + d + (e.midi - open[s]) * up)) / K.sharp);
+          if (v > best) (best = v), (to = h + d);
+        }
+        return to;
+      });
+    }
+    // The likeliest strings are the ones on which it's also the likeliest thing to have played: on the wrong
+    // ones, a run in one place turns into a crooked walk down the neck.
+    mark(mine, 1);
+    let cost = place(events).cost - edge;
+    mine.forEach((m, s) => (cost += 0.5 * (((m - home[s]) * Math.log(STEP)) / GIVE[s]) ** 2));
+    if (!win || cost < win.cost) win = { mine, cost };
+  }
+  mark(win.mine, 1);
+  return win.mine.map((i, s) => bAt(i + slack[s]));
 }

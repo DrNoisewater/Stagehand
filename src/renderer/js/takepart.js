@@ -12,6 +12,7 @@ import { takeCard } from './takecard.js';
 import { songTimeMap, steadyMarks, TRANSCRIBE_VERSION, loopPasses, passEvents } from './transcribe.js';
 import { buildTab, openStrings, neckHabit } from './tabfit.js';
 import { listen } from './listening.js';
+import { loadWays, libraryWays } from './ways.js';
 
 /** Only the marks needed to follow the song: where it jumped, paused or changed speed. */
 export function thinMarks(marks, sr) {
@@ -64,7 +65,7 @@ export async function keepTake({ di, rate, marks, ctx, takeId = null }) {
     songId: ctx.songId,
     name: ctx.name ? ctx.name(existing) : nameFor(ctx, existing.filter((p) => p.kind === ctx.kind).length + 1),
     kind: ctx.kind,
-    hand: neckHabit(ctx.kind), // where you usually play (Neck in the edit screen)
+    hand: ctx.kind === 'bass' ? neckHabit('bass') : null, // on a guitar the strings say where you were (stiffness.js); on a bass, where you usually play
     type: ctx.kind === 'bass' ? 'bass' : 'lead',
     created: Date.now(),
     status: 'recorded',
@@ -101,6 +102,24 @@ export async function dryTake(songId, id) {
   return { pcm: new Float32Array(a.pcm.buffer, a.pcm.byteOffset, a.pcm.byteLength / 4), rate: a.rate };
 }
 
+// How stiff your strings are, worked out from your last good take (stiffness.js): the next one starts from there.
+const STRINGS = 'stagehand.strings.guitar';
+function yourStrings(part) {
+  if (part.kind === 'bass') return null;
+  try {
+    const v = JSON.parse(localStorage.getItem(STRINGS) ?? 'null');
+    return Array.isArray(v) && v.length === 6 && v.every((x) => x > 1e-6 && x < 1e-2) ? v : null;
+  } catch (_) {
+    return null;
+  }
+}
+function keepStrings(part, res) {
+  if (part.kind === 'bass' || !res.mine || res.events.filter((e) => e.keep && e.stiff).length < 24) return; // too little to go on
+  try {
+    localStorage.setItem(STRINGS, JSON.stringify(res.mine));
+  } catch (_) {}
+}
+
 /** Was this part charted by an older Stagehand, that heard less? */
 export const heardByOldEars = (part) => !!part.analysis && (part.analysis.version || 1) < TRANSCRIBE_VERSION;
 
@@ -109,8 +128,10 @@ export const heardByOldEars = (part) => !!part.analysis && (part.analysis.versio
  * The chart itself isn't touched. onProgress(0–1).
  */
 export async function hearPart(part, pcm, rate, onProgress) {
+  await loadWays(() => api.ways.get());
   const open = openStrings(part.kind, part.take.physical);
-  const res = await listen(pcm, rate, { instrument: part.kind, lowest: open[0], highest: open[open.length - 1] + (part.maxFret || 24) }, onProgress);
+  const res = await listen(pcm, rate, { lib: libraryWays(), known: yourStrings(part), instrument: part.kind, lowest: open[0], highest: open[open.length - 1] + (part.maxFret || 24), open, tuning: part.take.physical, hand: part.hand ?? null }, onProgress);
+  keepStrings(part, res);
   const toSong = songTimeMap(part.take.marks, rate, part.take.delay);
   const events = res.events.map((e) => {
     const t0 = toSong(e.t);
@@ -132,7 +153,7 @@ export async function hearPart(part, pcm, rate, onProgress) {
     }
     seen.set(k, true);
   }
-  part.analysis = { version: TRANSCRIBE_VERSION, gateDb: res.gateDb, noiseDb: res.noiseDb, chords: res.chords, strings: res.strings, ear: !!res.ear, at: Date.now() };
+  part.analysis = { version: TRANSCRIBE_VERSION, gateDb: res.gateDb, noiseDb: res.noiseDb, chords: res.chords, strings: !!res.mine, ear: !!res.ear, at: Date.now() };
   part.heard = events; // straight from the audio, never edited
   // looping a section: each time round is a pass of its own, kept; one becomes the chart
   part.passes = loopPasses(part.take.marks, rate, pcm.length / rate);

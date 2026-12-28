@@ -104,11 +104,11 @@ assert.equal(findBeat([n(0, 1), n(1, 1)]), null);
   const tab = buildTab({ kind: 'guitar', physical: o.tuning, events: [{ t: 1, dur: 2, midi: 40 }, { t: 1.5, dur: 0.5, midi: 40 }], length: 4 });
   assert.ok(tab.notes[0].sus < 0.5);
 }
-// the string it sounded like tips the balance
+// the string it was heard on tips the balance (stiffness.js; the whole of it is in fretboard.test.mjs)
 {
-  const evs = [{ t: 1, dur: 0.3, midi: 59, where: { 59: [2, 6, 5, 5, 0, 2] } }];
+  const evs = [{ t: 1, dur: 0.3, midi: 59, stiff: { midi: 59, on: [5, 5, 5, 5, 0, 0] } }];
   assert.equal(fitShapes(evs, o)[0].pos[0].s, 4);
-  evs[0].where = { 59: [2, 6, 6, 0, 6, 2] };
+  evs[0].stiff.on = [5, 5, 5, 0, 5, 0];
   assert.equal(fitShapes(evs, o)[0].pos[0].s, 3);
 }
 

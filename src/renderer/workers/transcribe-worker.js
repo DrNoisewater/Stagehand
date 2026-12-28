@@ -3,13 +3,15 @@
  * these at once and gives each a job:
  *   base    the exact picks (transcribe.js) and how long notes ring (Basic Pitch)
  *   ear     a stretch of the recording, to the guitar ear (guitarear.js)
- *   finish  all of it put together, and which strings it sounded like (whichstring.js)
+ *   finish  all of it put together, and which strings it was played on (stiffness.js)
  */
 import { transcribe } from '../js/transcribe.js';
 import { runModel, decode, resample } from '../js/basicpitch.js';
 import { mergeChords } from '../js/chordmerge.js';
 import { earNotes, mergeEar } from '../js/guitarear.js';
-import { hearStrings, readFilters, SR as STRINGS_SR } from '../js/whichstring.js';
+import { feelStrings } from '../js/stiffness.js';
+import { useLibrary } from '../js/ways.js';
+import { placed } from '../js/tabfit.js';
 import { engineProgram } from '../js/ortwasm.js';
 
 const bytesOf = async (path) => {
@@ -47,10 +49,9 @@ const kept = new Map(); // what base() heard, for finish()
 const jobs = {
   async base({ take, x, sr, opts }) {
     const mono = transcribe(x, sr, opts);
-    const k = { x, sr, mono, out: null, y: null, chords: 'on' };
+    const k = { x, sr, mono, out: null, chords: 'on' };
     try {
-      k.y = resample(x, sr, STRINGS_SR);
-      k.out = await runModel(await model('basic-pitch/nmp.onnx'), await ortEngine(), k.y);
+      k.out = await runModel(await model('basic-pitch/nmp.onnx'), await ortEngine(), resample(x, sr));
     } catch (err) {
       k.chords = `off: ${String((err && err.message) || err)}`;
     }
@@ -61,23 +62,16 @@ const jobs = {
     return earNotes(await model('guitar-ear/guitar-ear.bin'), await ortEngine(), x, sr, { bass, onPart: say });
   },
   async finish({ take, ear, opts }) {
-    const { x, sr, mono, out, y, chords } = kept.get(take);
+    const { x, sr, mono, out, chords } = kept.get(take);
     kept.delete(take);
     const range = { lowest: opts.lowest, highest: opts.highest };
     const res = ear && mergeEar(mono, out && out.note, ear, range);
     // no ear, or it made nothing of a sound that plainly has notes (nothing like a guitar): the older way
     if (!res || (!res.events.some((e) => e.keep) && mono.events.some((e) => e.keep && e.midi !== null))) return { ...(out ? mergeChords(x, sr, mono, decode(out), range) : mono), chords };
-    let strings = 'on';
-    if (opts.instrument === 'bass') strings = 'off: a bass';
-    else {
-      try {
-        const filters = readFilters(await bytesOf('tabcnn/cqt.bin'));
-        await hearStrings(await model('tabcnn/tabcnn.bin'), await ortEngine(), filters, y || resample(x, sr, STRINGS_SR), res.events);
-      } catch (err) {
-        strings = `off: ${String((err && err.message) || err)}`;
-      }
-    }
-    return { ...res, chords, strings, ear: true };
+    if (opts.lib) useLibrary(opts.lib);
+    // how stiff your own strings are, and which one each note was on (a bass isn't measured yet)
+    const mine = opts.open && opts.instrument !== 'bass' ? feelStrings(x, sr, res.events, opts.open, (list) => placed(list, { kind: 'guitar', tuning: opts.tuning, hand: opts.hand ?? null }), { known: opts.known }) : null;
+    return { ...res, chords, mine, ear: true };
   },
 };
 

@@ -247,6 +247,7 @@ class FakePortMain extends EventEmitter {
       });
       return { rev: 1, seconds: sound ? 30 : 0, notes: notes.sort((a, b) => a.t - b.t) };
     },
+    'ways.get': () => null,
     'pianoparts.list': () => savedParts.list(),
     'pianoparts.get': (id, kind) => savedParts.get(id, kind),
     'pianoparts.put': (id, kind, rev, value) => savedParts.put(id, kind, rev, value),
