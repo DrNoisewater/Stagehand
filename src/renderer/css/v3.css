@@ -203,19 +203,22 @@ input[type='range'].glow-range:disabled { opacity: 0.4; }
 
 /* tuner */
 .tuner3 .tn-row { display: flex; align-items: center; gap: 16px; }
-.tuner3 .tn-note { width: 64px; text-align: center; font-size: 50px; font-weight: 800; color: var(--ink-3); line-height: 1; }
+.tuner3 .tn-note { min-width: 76px; flex: none; text-align: center; font-size: 50px; font-weight: 800; color: var(--ink-3); line-height: 1; }
 .tuner3 .tn-note.ok { color: #7fe0a6; text-shadow: 0 0 18px rgba(107, 212, 154, 0.35); }
 .tuner3 .tn-note.near { color: var(--tungsten-hi); }
-.tuner3 .tn-scale { position: relative; height: 10px; border-radius: 5px; background: linear-gradient(90deg, rgba(255, 107, 107, 0.35), rgba(255, 200, 87, 0.22) 34%, rgba(107, 212, 154, 0.55) 50%, rgba(255, 200, 87, 0.22) 66%, rgba(255, 107, 107, 0.35)); }
+.tuner3 .tn-scale { overflow-x: clip; position: relative; height: 10px; border-radius: 5px; background: linear-gradient(90deg, rgba(255, 107, 107, 0.35), rgba(255, 200, 87, 0.22) 34%, rgba(107, 212, 154, 0.55) 50%, rgba(255, 200, 87, 0.22) 66%, rgba(255, 107, 107, 0.35)); }
 .tuner3 .tn-scale::before { content: ''; position: absolute; left: 50%; top: -4px; width: 1px; height: 18px; background: rgba(255, 255, 255, 0.5); }
-.tuner3 .tn-needle { position: absolute; left: 50%; top: -6px; width: 4px; height: 22px; margin-left: -2px; border-radius: 2px; background: var(--ink-2); opacity: 0.3; transition: left 0.08s linear; }
-.tuner3 .tn-needle.ok { background: #7fe0a6; box-shadow: 0 0 6px 1px rgba(107, 212, 154, 0.5); }
+/* the needle is as wide as the bar with the line drawn in its middle: moving it is only a transform */
+.tuner3 .tn-needle { --nd: var(--ink-2); position: absolute; left: 0; top: -6px; width: 100%; height: 22px; margin: 0; background: none; box-shadow: none; opacity: 0.3; transition: opacity 0.15s; }
+.tuner3 .tn-needle::after { content: ''; position: absolute; left: calc(50% - 2px); top: 0; bottom: 0; width: 4px; border-radius: 2px; background: var(--nd); }
+.tuner3 .tn-needle.ok { --nd: #7fe0a6; background: none; box-shadow: none; }
+.tuner3 .tn-needle.ok::after { box-shadow: 0 0 6px 1px rgba(107, 212, 154, 0.5); }
 .tuner3 .tn-read { display: flex; justify-content: space-between; margin-top: 8px; font-size: 11.5px; color: #a3afb5; font-variant-numeric: tabular-nums; }
 .tuner3 .tn-read .c { color: var(--ink-2); }
 .tuner3 .tn-read .c.ok { color: #7fe0a6; }
 .tuner3 .tn-strings { display: grid; grid-template-columns: repeat(var(--n, 6), minmax(0, 1fr)); gap: 6px; margin-top: 12px; }
 .tuner3 .tn-strings button { --gel: #888; height: 32px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--gel) 40%, transparent); background: color-mix(in srgb, var(--gel) 6%, transparent); color: color-mix(in srgb, var(--gel) 70%, #fff); font-weight: 700; }
-.tuner3 .tn-strings button.on { border-color: var(--gel); background: color-mix(in srgb, var(--gel) 20%, transparent); color: #fff; animation: shLit 2.8s ease-in-out infinite; }
+.tuner3 .tn-strings button.on { border-color: var(--gel); background: color-mix(in srgb, var(--gel) 20%, transparent); color: #fff; box-shadow: 0 0 0 1px var(--gel), 0 0 14px -2px color-mix(in srgb, var(--gel) 45%, transparent); }
 .tuner3 .tn-strings button.locked { outline: 2px solid var(--gel); outline-offset: 2px; }
 .tuner3 select { height: 28px; font-size: 12px; padding: 0 6px; width: auto; max-width: 170px; }
 
@@ -1173,9 +1176,7 @@ span.official svg { width: 11px; height: 11px; fill: none; stroke: currentColor;
 .tcheck-row:not(.keep) .tcheck-to { color: var(--tungsten-hi); }
 .tcheck-arrow { font-size: 18px; text-align: center; color: var(--ink-2); }
 .tcheck-state { font-size: 14px; color: var(--ink-2); }
-.tcheck-tuner { padding: 14px 16px 12px; border-radius: var(--r-md); background: var(--deck-2); border: 1px solid var(--rule-soft); margin-top: 4px; }
-.tcheck-tuner .tn-needle { opacity: 1; background: #fff; }
-.tcheck-tuner .tn-needle.ok { background: #7fe0a6; }
+.tcheck-tuner { margin-top: 4px; }
 .tcheck-offer { display: grid; gap: 8px; justify-items: center; padding: 14px 16px; border-radius: var(--r-md); background: var(--tungsten-soft); border: 1px solid var(--tungsten-line); }
 .tcheck-dropbtn { width: 100%; height: 54px; font-size: 19px; gap: 10px; box-shadow: 0 0 0 3px var(--tungsten-soft), 0 4px 14px rgba(0, 0, 0, 0.35); }
 .tcheck-dropgo { font-size: 24px; line-height: 1; font-weight: 800; }
@@ -2091,22 +2092,23 @@ body.modal-open .toasts { right: auto; left: 18px; width: min(320px, calc(100vw 
 .tuner3.tower .tn-bar .tn-scale, .tuner3.tower .tn-bar .tn-read > span:not(.c) { display: none; }
 .tuner3.tower .tn-bar { order: 3; flex: none !important; }
 .tuner3.tower .tn-bar .tn-read { justify-content: center; margin-top: 0; font-size: 14px; font-weight: 700; }
-.tuner3.tower .tn-note { order: 2; width: auto; font-size: 64px; }
-.tuner3.tower .tn-tower { order: 1; display: block; position: relative; width: 100%; height: 150px; }
-.tuner3.tower.tn-solo .tn-tower { height: 210px; }
-.tuner3.tower .tn-t-col { position: absolute; left: 50%; top: 4px; bottom: 4px; width: 26px; margin-left: -13px; border-radius: 6px;
+.tuner3.tower .tn-note { order: 2; width: auto; font-size: clamp(34px, 9vh, 64px); }
+.tuner3.tower .tn-tower { order: 1; display: block; overflow: clip; position: relative; width: 100%; height: clamp(70px, calc(100vh - 610px), 150px); }
+.tuner3.tower.tn-solo .tn-tower { height: clamp(70px, calc(100vh - 440px), 210px); }
+.tuner3.tower .tn-t-col { position: absolute; left: 50%; top: 10px; bottom: 10px; width: 26px; margin-left: -13px; border-radius: 6px;
   background: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0 5px, transparent 5px 9px); overflow: visible; }
 /* lit segments from the middle to where you are: green near the middle, amber, then red */
-.tuner3.tower .tn-t-fill { position: absolute; left: 0; right: 0; border-radius: 3px; opacity: 0; transition: top 0.08s linear, height 0.08s linear;
-  top: calc(50% - max(0, var(--off, 0)) * 1%); height: calc(max(var(--off, 0), var(--off, 0) * -1) * 1%);
-  background: linear-gradient(180deg, #ff5a4d 0%, #ffc857 30%, #6bd49a 47%, #6bd49a 53%, #ffc857 70%, #ff5a4d 100%); background-size: 100% 142px; background-position: 0 calc(max(0, var(--off, 0)) * -1.42px);
+.tuner3.tower .tn-t-fill { position: absolute; left: 0; right: 0; top: 0; bottom: 0; border-radius: 3px; opacity: 0;
+  clip-path: inset(calc(50% - max(0, var(--off, 0)) * 1%) 0 calc(50% - max(0, var(--off, 0) * -1) * 1%) 0);
+  background: linear-gradient(180deg, #ff5a4d 0%, #ffc857 30%, #6bd49a 47%, #6bd49a 53%, #ffc857 70%, #ff5a4d 100%);
   -webkit-mask: repeating-linear-gradient(180deg, #000 0 5px, transparent 5px 9px); mask: repeating-linear-gradient(180deg, #000 0 5px, transparent 5px 9px); }
-.tuner3.tower.tn-solo .tn-t-fill { background-size: 100% 202px; background-position: 0 calc(max(0, var(--off, 0)) * -2.02px); }
 .tuner3.tower.heard .tn-t-fill { opacity: 1; }
 .tuner3.tower .tn-t-zero { position: absolute; left: -90px; right: -90px; top: 50%; height: 1px; background: linear-gradient(90deg, transparent, rgba(127, 224, 166, 0.55) 30%, rgba(127, 224, 166, 0.55) 70%, transparent); }
-.tuner3.tower .tn-t-dot { position: absolute; left: 50%; top: calc(50% - var(--off, 0) * 1%); width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; border: 2px solid #fff; background: #5a646b; opacity: 0.3; transition: top 0.08s linear; }
-.tuner3.tower.heard .tn-t-dot { opacity: 1; background: #ffc857; }
-.tuner3.tower.intune .tn-t-dot { background: #7fe0a6; box-shadow: 0 0 14px 3px rgba(107, 212, 154, 0.6); }
+.tuner3.tower .tn-t-dot { position: absolute; left: 50%; top: 0; height: 100%; width: 20px; margin-left: -10px; opacity: 0.3; transform: translateY(calc(var(--off, 0) * -1%)); }
+.tuner3.tower .tn-t-dot::after { content: ''; position: absolute; left: 0; top: calc(50% - 10px); width: 20px; height: 20px; box-sizing: border-box; border-radius: 50%; border: 2px solid #fff; background: #5a646b; }
+.tuner3.tower.heard .tn-t-dot { opacity: 1; }
+.tuner3.tower.heard .tn-t-dot::after { background: #ffc857; }
+.tuner3.tower.intune .tn-t-dot::after { background: #7fe0a6; box-shadow: 0 0 14px 3px rgba(107, 212, 154, 0.6); }
 .tuner3.tower .tn-t-lab { position: absolute; right: calc(50% + 34px); font-size: 11px; color: #a3afb5; font-variant-numeric: tabular-nums; }
 .tuner3.tower .tn-t-lab.up { top: 0; } .tuner3.tower .tn-t-lab.dn { bottom: 0; }
 .tuner3.tower .tn-t-lab.up::after { content: ' sharp'; } .tuner3.tower .tn-t-lab.dn::after { content: ' flat'; }
@@ -2115,9 +2117,60 @@ body.modal-open .toasts { right: auto; left: 18px; width: min(320px, calc(100vw 
 .tuner3.tower .tn-strings button small { display: block; }
 .tuner3.tn-solo { box-shadow: none; background: transparent; border: 0; margin: 0; padding: 0; min-width: min(460px, 80vw); }
 .tuner3.tn-solo .card-head h2 { display: none; }
-.tuner3.tn-solo:not(.tower) .tn-note { font-size: 72px; width: 96px; }
+.tuner3.tn-solo:not(.tower) .tn-note { font-size: 72px; min-width: 110px; }
 .tuner3.tn-solo:not(.tower) .tn-strings button { height: 44px; }
-@media (prefers-reduced-motion: reduce) { .tuner3.tower .tn-t-fill, .tuner3.tower .tn-t-dot { transition: none; } }
+/* 4.68.2: one face for every tuner, wherever it is: a dark plate with a brass edge, the pickers
+   in one row, the look button at the end. Only the size changes from place to place. */
+.tuner3.tuner3.tuner3 { --ink: #f7efdd; --ink-2: #d9cfb9; --ink-3: #9d937f; background: #15120f !important; border: 1px solid #6c5c43 !important;
+  border-radius: 3px; box-shadow: inset 0 0 0 3px #0b0a08, inset 0 0 0 4px #a88d5730; color: var(--ink); font-family: var(--font); padding: 12px 14px; }
+.tuner3.tuner3::before, .tuner3.tuner3::after { display: none; }
+.tuner3 .card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; }
+.tuner3.tuner3 .card-head h2 { flex: 1 0 100%; margin: 0; font: 800 14px var(--font); letter-spacing: 0.1em; text-transform: uppercase; color: #f1ce68 !important; text-shadow: none; }
+.tuner3.tuner3 .card-head select { height: 28px; min-width: 0; margin: 0; background-color: #0f0c0a; border: 1px solid #5b5043; border-radius: 3px; color: #f7efdd; }
+.tuner3 .card-head select:first-of-type { flex: 1 1 0; max-width: none; }
+.tuner3.tuner3 .card-head .tn-look { margin-left: auto; color: #e3d8bf; background: #221d17; border: 1px solid #5b5043; border-radius: 3px; }
+.np-tuner .card-head h2, .tn-solo .card-head h2 { display: none; }
+.tcheck-tuner .card-head { margin-bottom: 2px; }
+.tcheck-tuner.tower .tn-tower { height: clamp(56px, calc(100vh - 620px), 130px); }
+.tcheck-tuner.tower .tn-note { font-size: clamp(30px, 6vh, 56px); }
+.modal-backdrop.tn-backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* a short screen: a smaller tower and string buttons, so nothing has to scroll */
+@media (max-height: 760px) {
+  .tuner3.tower .tn-strings button { height: 34px; }
+  .tuner3.tower .tn-strings button small { display: none; }
+  .tuner3 .tn-hz { display: none; }
+}
+/* the tuning check: two halves side by side when the screen isn't tall enough for one column */
+@media (max-height: 940px) and (min-width: 760px) {
+  .modal.tcheck-modal { width: min(900px, calc(100vw - 32px)); max-height: calc(100vh - 16px); }
+  .tcheck { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 18px; align-items: start; }
+  .tcheck > .tcheck-main { grid-column: 1; grid-row: 1 / span 2; }
+  .tcheck > .tc-tape { grid-column: 2; grid-row: 1; justify-self: center; }
+  .tcheck > .tcheck-side { grid-column: 2; grid-row: 2; }
+}
+@media (max-height: 720px) {
+  .tcheck .cameo-scrap.tc-tape, .tcheck .cameo.tc-cameo { display: none; }
+  .modal.tcheck-modal header { padding-top: 10px; padding-bottom: 6px; }
+  .modal.tcheck-modal footer { padding-top: 8px; padding-bottom: 10px; }
+  .modal.tcheck-modal .body { line-height: 1.3; }
+  .modal .body .tcheck p { margin-bottom: 6px; }
+  .tcheck-offer { padding: 8px 12px; gap: 4px; }
+  .tcheck-dropbtn { height: 40px; font-size: 16px; }
+  .tuner3.tuner3.tuner3.tcheck-tuner { padding: 6px 12px; }
+  .tcheck-tuner .tn-note { font-size: 34px; }
+  .tcheck-row { padding-top: 2px; padding-bottom: 2px; }
+  .tcheck-from, .tcheck-to { font-size: 17px; }
+  .tcheck-strings { margin-top: 0; }
+}
+@media (max-height: 560px) {
+  .tcheck-intro, .tcheck-ref, .tcheck-offer-why, .tcheck-always, .tcheck-live, .tcheck-or { font-size: 12px; }
+  .modal .body .tcheck p { margin-bottom: 4px; }
+  .tcheck-ref { padding: 4px 10px; }
+  .tuner3.tuner3.tuner3.tcheck-tuner { padding: 4px 10px; }
+  .tcheck-tuner.tower .tn-row { flex-direction: row; }
+  .tcheck-tuner.tower .tn-tower { width: 70px; }
+  .tcheck-tuner .tn-read { margin-top: 2px; }
+}
 /* the tuner is one press away wherever you are: on your guitar's card */
 .guitar-card .gc-tuner { display: flex; align-items: center; justify-content: center; gap: 7px; height: 32px; border-radius: 9px; border: 1px solid color-mix(in srgb, #6bd49a 45%, transparent); background: color-mix(in srgb, #6bd49a 10%, transparent); color: #c9f2da; font-weight: 700; font-size: 12.5px; cursor: pointer; }
 .guitar-card .gc-tuner:hover { background: color-mix(in srgb, #6bd49a 20%, transparent); color: #fff; }
@@ -2521,7 +2574,6 @@ button.sg-label:hover { color: var(--ink); }
 .sg-top.sg-bare .sg-slot:not(.vacant) .sg-k { height: 20px; font-size: 11.5px; }
 /* 4.48: Enter VR on the highway; glows when a headset is connected */
 .hw-chip.hw-vr svg { width: 18px; height: 18px; }
-.hw-chip.hw-vr.live { color: #1a1206; background: var(--tungsten, #ffb547); box-shadow: 0 0 14px rgba(255, 181, 71, .55); }
 /* the Connect your Quest window: address and code big enough to read from across the room */
 .vrc { display: grid; gap: 18px; padding: 4px 2px 6px; }
 .vrc-step { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: start; }

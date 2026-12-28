@@ -328,7 +328,7 @@ function drawSound() {
   $('soundHere').classList.toggle('on', there);
   $('soundPc').setAttribute('aria-pressed', String(!there));
   $('soundHere').setAttribute('aria-pressed', String(there));
-  $('soundNote').textContent = !there ? 'You hear the song on the computer.' : headAudio.ready ? 'You hear the song here. Your guitar stays on the computer.' : 'Tap “This headset” once more, or enter VR, to let it make sound here.';
+  $('soundNote').textContent = !there ? 'You hear the song on the computer.' : headAudio.ready ? 'It follows you: here while you’re in VR, on the computer when you’re not.' : 'Tap “This headset” once more, or enter VR, to let it make sound here.';
 }
 function setSound(to) {
   if (to === 'headset') headAudio.unlock().catch((err) => ($('soundNote').textContent = `No sound here: ${err.message}`));

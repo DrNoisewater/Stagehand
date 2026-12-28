@@ -538,8 +538,8 @@ function pushLive() {
   };
   clearTimeout(T.liveTimer);
   const since = performance.now() - T.liveT;
-  if (since > 140) go();
-  else T.liveTimer = setTimeout(go, 140 - since);
+  if (since > 35) go(); // (heard while the knob turns, not after)
+  else T.liveTimer = setTimeout(go, 35 - since);
 }
 
 /** After any edit: hear it, and show whether it differs from the saved tone. */
@@ -728,14 +728,14 @@ function renderEditor() {
   edit.onclick = () => setAdvanced(true);
   const use = h('button.btn.soft.te-use', { type: 'button', html: `${icon('guitar')}<span>Play with it now</span>` });
   use.onclick = () => (dirty() ? pushLive() : hear(d));
-  const demo = demoButton(d, 'tones:editor', { label: 'Demo riff', cls: 'big' });
+  const demo = demoButton(() => T.draft || d, 'tones:editor', { label: 'Demo riff', cls: 'big', loop: true });
   demo.classList.add('te-demo');
   // the small line over the name: guitar or bass, a real amp, where it is
   const real = realBadge(d);
   const where = d.mine ? (d.slot ? `Key ${slotKeyWords(d.slot)}` : 'Your tone') : d.from && d.from.song ? 'From a song' : d.from && d.from.preset ? 'Preset' : '';
   const kicker = h('small.te-kicker', null, d.kind === 'bass' ? 'Bass' : 'Guitar', real ? [' · ', h('span.te-real', { text: 'Real', title: real.title })] : '', where ? ` · ${where}` : '');
   editCol.append(
-    h('div.te-head', null, h('div.te-title', null, kicker, h('label.te-namebox', null, name, h('span.te-pen', { html: icon('edit'), 'aria-hidden': 'true' }))), demo, riffPicker(() => d, 'tones:editor'), use),
+    h('div.te-head', null, h('div.te-title', null, kicker, h('label.te-namebox', null, name, h('span.te-pen', { html: icon('edit'), 'aria-hidden': 'true' }))), demo, riffPicker(() => T.draft || d, 'tones:editor'), use),
     h('div.te-bar', null, edit, keyBtn, h('span.grow'), revertBtn, saveBtn, more),
     h('div.te-from', null, h('span.te-dirty', { hidden: !on, text: 'Changed, not saved: you hear your changes. Save keeps them; Revert or leaving the page goes back. · ' }), h('span', { text: `${desc.text}. ` }), d.mine ? `Your tone${d.from && d.from.song ? `, first saved from ${d.from.song}` : ''}.` : d.from && d.from.song ? `From ${d.from.song}. Saving makes your own copy, so the song keeps its tone.` : d.from && d.from.preset ? 'A Stagehand preset. Saving makes your own copy.' : '')
   );

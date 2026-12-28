@@ -14,9 +14,9 @@
 import { cameo, scrap } from './cameo.js';
 import { h, modal, toast } from './ui.js';
 import { rig } from './rig.js';
+import { createMeter, putText, STRING_COLORS, IN_TUNE } from './tuner.js';
 import { tuningPlan, tuningName, myTuning, myCents, myTuningFrom, setMyTuning, refLabel, howFar, whichString, dropAlways, setDropAlways, dropCovers } from './tuning.js';
 
-const COLORS = ['#ff4b55', '#ffcf3a', '#3da5ff', '#ff9a3c', '#45d07c', '#b67dff'];
 const skipped = new Set(); // songs × tunings you said "keep going" to, this session
 const warned = new Set(); // songs the "the Drop is still on" note was shown for, this session
 let open = null;
@@ -71,6 +71,9 @@ function show({ tab, song, kind, plan, key, songName, myName, what, sc, engine }
   if (paused) eng.pause();
   const done = new Set();
   const body = h('div.tcheck');
+  // two halves: side by side on a short screen, one under the other on a tall one
+  const main = h('div.tcheck-main');
+  const side = h('div.tcheck-side');
   // 4.9: the masking-tape note, and the possessed tuner keeping an eye on you
   body.append(scrap('tune-first', { cls: 'tc-tape', enter: 'slap' }) || '', cameo('event-tuning', { cls: 'tc-cameo', enter: 'peek', delay: 300 }) || '');
   const intro = h('p.tcheck-intro');
@@ -82,23 +85,23 @@ function show({ tab, song, kind, plan, key, songName, myName, what, sc, engine }
     h('b', { text: myName }),
     h('span', { text: from ? ` (from ${from}).` : '.' })
   );
-  body.append(intro);
-  if (plan.ref) body.append(h('p.tcheck-ref', { text: `Tune to ${plan.ref === 'A440' ? 'A = 440 Hz (standard pitch)' : `A = ${plan.ref.slice(1)} Hz`}: ${plan.ref === 'A440' ? 'back to normal' : 'slightly off standard pitch'}, so every string moves a little.` }));
+  body.append(main, side);
+  main.append(intro);
+  if (plan.ref) main.append(h('p.tcheck-ref', { text: `Tune to ${plan.ref === 'A440' ? 'A = 440 Hz (standard pitch)' : `A = ${plan.ref.slice(1)} Hz`}: ${plan.ref === 'A440' ? 'back to normal' : 'slightly off standard pitch'}, so every string moves a little.` }));
   // 4.2 (user: "too much, it needs to be simple and to the point like the one in Jam"): one
-  // tuner up top, the same look as the main tuner, for whichever string you pluck; below it a
-  // short list of the strings, each with what to do and a tick when it's done
-  const bigNote = h('div.tn-note', { text: '–' });
-  const needle = h('i.tn-needle');
-  const reading = h('span.c', { text: rig.on ? 'Pluck any string' : '' });
-  const gauge = h('div.tuner3.tcheck-tuner', null, h('div.tn-row', null, bigNote, h('div', { style: { flex: '1' } }, h('div.tn-scale', null, needle), h('div.tn-read', null, h('span', { text: '−50' }), reading, h('span', { text: '+50' })))));
-  body.append(gauge);
+  // tuner up top, the very meter the tuner has (in your look), for whichever string you pluck;
+  // below it a short list of the strings, each with what to do and a tick when it's done
+  const gauge = h('div.tuner3.tcheck-tuner', { 'aria-label': 'Tuner' });
+  const meter = createMeter(gauge);
+  gauge.append(h('div.card-head', null, meter.lookBtn), meter.row);
+  meter.idle(rig.on ? 'Play one open string' : 'Plug in your guitar to tune');
+  main.append(gauge);
   const rows = new Map();
   const list = h('div.tcheck-strings');
   // thin string at the top as you look down at the guitar
   for (const s of [...plan.strings].reverse()) {
-    const ci = (kind === 'bass' ? s.string + 2 : s.string) - 1;
     const state = h('span.tcheck-state', { text: s.keep ? 'Stays' : howFar(s.semis) });
-    const row = h(`div.tcheck-row${s.keep ? '.keep' : ''}`, { style: { '--sc': COLORS[ci] || '#9ab' } },
+    const row = h(`div.tcheck-row${s.keep ? '.keep' : ''}`, { style: { '--sc': STRING_COLORS[s.string - 1] || '#9ab' } },
       h('span.tcheck-num', { text: String(s.num) }),
       h('span.tcheck-from', { text: s.from }),
       h('span.tcheck-arrow', { text: s.keep ? '=' : s.up ? '↑' : '↓' }),
@@ -108,9 +111,9 @@ function show({ tab, song, kind, plan, key, songName, myName, what, sc, engine }
     rows.set(s.string, { row, state, s, smooth: null });
     list.append(row);
   }
-  body.append(list);
+  side.append(list);
   const live = h('p.tcheck-live', { text: rig.on ? 'Pluck a string, any order: it shows which one and how close you are.' : `Connect your ${what} to tune here, or tune with your own tuner.` });
-  body.append(live);
+  side.append(live);
 
   const changing = plan.strings.filter((s) => !s.keep);
   const finish = (msg) => {
@@ -158,14 +161,14 @@ function show({ tab, song, kind, plan, key, songName, myName, what, sc, engine }
     if (paused && !eng.playing) eng.play();
   } });
   m.el.classList.add('tcheck-modal');
-  m.el.parentElement.classList.add('over-highway');
+  m.el.parentElement.classList.add('over-highway', 'tn-backdrop');
   open = m;
 
   // listen: which string, how close. A string only gets its tick when it is within 3 cents
   // (the main tuner's "in tune" is 1.5, "near" is 6), held steady for 0.7 s, judged on the
   // settled note and not the pick attack. A ticked string played again and out by more than
   // 5 cents loses its tick.
-  const TUNED = 3; // cents
+  const TUNED = IN_TUNE; // cents
   const KEEP = 4; // stays "holding" up to here, so a wobble at the edge doesn't restart the count
   const SLIPPED = 5;
   const SETTLE = 250; // ms of each new note ignored: the attack is sharp
@@ -182,24 +185,15 @@ function show({ tab, song, kind, plan, key, songName, myName, what, sc, engine }
     slip = null;
     note = null;
   };
-  const say = (off) => {
-    const a = Math.abs(off);
-    reading.textContent = a <= TUNED ? 'In tune' : `${off > 0 ? '+' : '−'}${Math.round(a)} cents`;
-    reading.className = `c${a <= TUNED ? ' ok' : ''}`;
-  };
   const rest = () => {
     for (const r of rows.values()) r.row.classList.remove('now');
-    bigNote.textContent = '–';
-    bigNote.className = 'tn-note';
-    needle.classList.remove('ok');
-    needle.style.left = '50%';
-    reading.textContent = 'Pluck any string';
-    reading.className = 'c';
+    meter.quiet();
   };
   const tick = () => {
     raf = requestAnimationFrame(tick);
     if (!rig.on || finished) return;
     const now = performance.now();
+    meter.draw(now);
     const p = rig.pitch && rig.pitch();
     if (!p || !(p.clarity > 0.85)) {
       // silence: the needle rests, the next pluck is a new note
@@ -225,19 +219,13 @@ function show({ tab, song, kind, plan, key, songName, myName, what, sc, engine }
     for (const x of rows.values()) x.row.classList.toggle('now', x === r);
     // the needle is smooth; the judging uses the middle of the last few readings
     r.smooth = r.smooth == null || now - note.since < 60 ? off : r.smooth + (off - r.smooth) * 0.35;
-    const shown = Math.max(-50, Math.min(50, r.smooth));
-    const a = Math.abs(r.smooth);
-    needle.style.left = `${50 + shown}%`;
-    needle.classList.toggle('ok', a <= TUNED);
-    bigNote.textContent = r.s.to;
-    bigNote.className = `tn-note${a <= TUNED ? ' ok' : a < 6 ? ' near' : ''}`;
-    say(r.smooth);
+    meter.read(r.s.to, r.smooth, now);
     const settled = now - note.since >= SETTLE && note.raw.length >= 3;
     const j = median(note.raw);
     const wasDone = done.has(w.string.string);
     const dir = j < 0 ? 'Up' : 'Down';
     if (!settled) {
-      if (!wasDone) r.state.textContent = 'Listening…';
+      if (!wasDone) putText(r.state, 'Listening…');
       return;
     }
     if (wasDone) {
@@ -248,7 +236,7 @@ function show({ tab, song, kind, plan, key, songName, myName, what, sc, engine }
           done.delete(w.string.string);
           r.row.classList.remove('done');
           r.slipped = true;
-          r.state.textContent = `Slipped out: ${dir.toLowerCase()} ${Math.round(Math.abs(j))} cents`;
+          putText(r.state, `Slipped out: ${dir.toLowerCase()} ${Math.round(Math.abs(j))} cents`);
           live.textContent = `String ${r.s.num} is out of tune again.`;
           clearTimeout(finishTimer);
           hold = null;
@@ -261,13 +249,13 @@ function show({ tab, song, kind, plan, key, songName, myName, what, sc, engine }
       if (!hold || hold.string !== w.string.string) hold = { string: w.string.string, at: now };
       const held = now - hold.at;
       if (held < HOLD) {
-        r.state.textContent = 'Hold it…';
+        putText(r.state, 'Hold it…');
         return;
       }
       done.add(w.string.string);
       r.slipped = false;
       r.row.classList.add('done');
-      r.state.textContent = '✓ In tune';
+      putText(r.state, '✓ In tune');
       live.textContent = rig.on ? 'Pluck the next string.' : live.textContent;
       if (changing.length && changing.every((s) => done.has(s.string))) {
         finished = true;
@@ -278,7 +266,7 @@ function show({ tab, song, kind, plan, key, songName, myName, what, sc, engine }
       hold = null;
       const a = Math.abs(j);
       const way = a < 100 ? `${dir} a little (${Math.round(a)} cents)` : `${dir} ${howFar(a / 100).replace(/ (up|down)/, '')}`;
-      r.state.textContent = r.slipped ? `Slipped out: ${way.toLowerCase()}` : way;
+      putText(r.state, r.slipped ? `Slipped out: ${way.toLowerCase()}` : way);
     }
   };
   raf = requestAnimationFrame(tick);

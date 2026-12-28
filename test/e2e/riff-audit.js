@@ -1,6 +1,6 @@
 /** 4.37: Jam riffs in the full page. Jam, drums on, Record riff for a few seconds of the pretend guitar
  * (a plucked A2 every second), Stop: the take card charts it; Play my riff opens it on its own highway
- * with its groove playing; Learn it plays the version with your recording; My riffs on Jam and on Songs
+ * with its groove playing; Play has your recording in it, Play along only the groove; My riffs on Jam and on Songs
  * list it; rename it. Pictures: riff-*.png.
  *   SH_AUDIT=test/e2e/riff-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <out> */
 const path = require('path');
@@ -101,10 +101,10 @@ module.exports = async ({ page, outDir, check }) => {
   const renamed = await page.evaluate(async () => (await (await import('./js/api.js')).api.parts.list('__riffs__')).map((p) => p.name));
   check(renamed[0] === 'Sunday groove', `renamed and kept (${renamed})`);
 
-  // Learn it: the version with your recording in it
-  await page.locator('.rf-shelf .btn', { hasText: 'Learn it' }).click();
+  // Play: the version with your recording in it
+  await page.locator('.rf-shelf .btn.primary', { hasText: 'Play' }).click();
   await page.waitForFunction(() => window.__shHighway && window.__shHighway.open() && /:learn$/.test(window.__shHighway.songId() || ''), null, { timeout: 20000 });
-  check(true, 'Learn it opens the riff with your recording in it');
+  check(true, 'Play opens the riff with your recording in it');
   await page.keyboard.press('Escape');
   await sleep(500);
   // the edit screen, from the riff card: pick a note, a fret up, it's right, save

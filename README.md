@@ -217,6 +217,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 
 ## What's new
 
+- **4.69.0:** Turn a knob and you hear it while the riff plays, like on real gear. The music moves between the headset and the computer by itself. Start playing another instrument on a stopped song and the song goes with you. Riffs play with you in them, Back goes where you came from, and there is one quick tuner everywhere.
 - **4.68.1:** Riffs you record save themselves, even if Stagehand closes halfway, and wait in My riffs on the Jam page. They always open on your guitar or bass, held notes stay one note, and the editor comes up from anywhere. The strings look like real metal.
 - **4.68.0:** Record a riff hears you much better and puts it where you played it on the neck, and its editor is all new. The strings on the highway look like real ones, and light up where your next note lands. Pedals are shown off with real guitar, 16 riffs to pick from. In the Quest: smooth drums, your lyric look, new scenes, and pinch and hold to face forward.
 - **4.67.1:** Stagehand opens quicker, updates are a much smaller download, and it takes less room on your PC.

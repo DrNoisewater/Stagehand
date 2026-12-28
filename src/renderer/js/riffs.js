@@ -6,8 +6,8 @@
  *  - the dry recording (what the chart is heard from),
  *  - play.wav: what you jammed over, rebuilt exactly (groove, tempo, swing),
  *    after a one-bar count-in (two quiet seconds for a riff over nothing),
- *  - learn.wav: the same with your recording in it, to learn it by ear.
- * Played as the song 'riff:<id>' (or 'riff:<id>:learn'); main answers its audio
+ *  - learn.wav: the same with your recording in it. This is what Play plays; Play along leaves you out.
+ * Played as the song 'riff:<id>:learn' (or 'riff:<id>'); main answers its audio
  * and chart. Listed in My riffs on the Jam page and on the Songs page.
  *
  * Nothing is hidden or lost: a riff being recorded is kept on disk as a draft,
@@ -15,7 +15,7 @@
  */
 import { api } from './api.js';
 import { rig } from './rig.js';
-import { emit, on, setPage } from './store.js';
+import { emit, on, setPage, state } from './store.js';
 import { h, icon, esc, toast, confirmDialog, showMenu } from './ui.js';
 import { engine } from './stage.js';
 import * as stage from './stage.js';
@@ -138,7 +138,13 @@ const toneOf = (di, rate) => renderTone(rig.tone, di, rate, { ...rig.knobs, volu
  * A riff's sound, from the saved part and its recording: what you jammed over, and the same with
  * your recording in it. A learn version that won't render is left out, never stopping the chart.
  */
-async function makeBacking(part, pcm, rate, toned = null) {
+const making = new Map(); // riff id → its sound being made now
+function makeBacking(part, ...rest) {
+  const p = mixBacking(part, ...rest).finally(() => making.get(part.id) === p && making.delete(part.id));
+  making.set(part.id, p);
+  return p;
+}
+async function mixBacking(part, pcm, rate, toned = null) {
   const { groove: g, pre, firstBeat, seconds } = part.riff;
   const back = await renderGroove({ pattern: g ? g.pattern : null, bpm: g ? g.bpm : 120, volume: g ? g.volume : 0, firstBeat: firstBeat || 0, from: pre, seconds, rate });
   await api.parts.saveAudio(RIFFS, part.id, 'play', wav16(back.L, back.R, rate));
@@ -194,23 +200,44 @@ export function toggleRiff() {
 }
 
 // ---------------------------------------------------------------- play --
-/** Plays a riff on its own highway. learn: with your recording in it. */
-export async function playRiff(meta, { learn = false } = {}) {
+/** Your recording's sound is there to play: waited for while it's being made, made now if it never was. */
+async function yourSound(id) {
+  try {
+    if (making.has(id)) await making.get(id);
+    const has = async () => ((await api.parts.list(RIFFS)).find((p) => p.id === id) || {}).heard;
+    if (await has()) return true;
+    const { pcm, rate } = await dryTake(RIFFS, id);
+    await makeBacking(await api.parts.get(RIFFS, id), pcm, rate);
+    return !!(await has());
+  } catch (err) {
+    console.warn('riff sound', err);
+    return false;
+  }
+}
+
+/**
+ * Plays a riff on its own highway. learn: with your recording in it, as you'd expect of a recording
+ * (its sound is made first if it isn't there yet); without: only what you jammed over, to play it yourself.
+ */
+export async function playRiff(meta, { learn = true } = {}) {
+  if (learn) learn = await yourSound(meta.id);
   const song = {
     id: learn ? `riff:${meta.id}:learn` : `riff:${meta.id}`,
     title: meta.name,
-    artist: learn ? 'Your riff · with your recording' : 'Your riff',
+    artist: learn ? 'Your riff' : 'Your riff · you play it',
     length: meta.length || 0,
     arrangements: [],
     hasStems: false,
     riff: true,
   };
   try {
-    const { jamOpen, closeJam } = await import('./jam.js');
-    if (jamOpen()) closeJam();
+    (await import('./jam.js')).closeJam({ forSong: true });
     if (drums.on) drums.stop(); // the riff brings its own groove
     await stage.load(song, { autoplay: true, quiet: true });
-    await stage.openHighway();
+    const open = stage.openHighway();
+    played = meta.id;
+    setPage('now'); // Back comes back to where you picked it
+    await open;
   } catch (err) {
     toast({ title: 'Couldn’t play the riff', message: err.message, kind: 'err' });
   }
@@ -290,6 +317,13 @@ async function tidy() {
 tidyT = setTimeout(tidy, 6000);
 
 let lit = null; // { id, until }: the riff being pointed at
+let played = null; // the riff on the highway: back from it, it's the one lit up
+on('page', () => {
+  if (!played || state.page === 'now') return;
+  lit = { id: played, until: Date.now() + 2600, scroll: true };
+  played = null;
+  emit('riffs');
+});
 
 /** Goes to the Jam page and lights this riff up. */
 export async function showRiff(id) {
@@ -304,7 +338,7 @@ export async function showRiff(id) {
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 /**
- * My riffs: a card per riff (play, learn it, rename, show the file, delete). Refreshes itself.
+ * My riffs: a card per riff (play, play along, rename, show the file, delete). Refreshes itself.
  * few: show only the newest this many until "Show all". onCount: told how many there are.
  */
 export function riffList({ empty = 'No riffs yet. In Jam, press Record riff and play something.', few = 0 } = {}) {
@@ -322,10 +356,11 @@ export function riffList({ empty = 'No riffs yet. In Jam, press Record riff and 
     }
     for (const p of few && !all ? list.slice(0, few) : list) {
       const g = p.backing && p.backing.groove;
-      const play = h('button.btn.small.primary', { type: 'button', html: `${icon('play')}<span>Play</span>`, title: 'On its highway, with what you jammed over' });
+      const play = h('button.btn.small.primary', { type: 'button', html: `${icon('play')}<span>Play</span>`, title: 'Your recording, on its own highway' });
       play.onclick = () => playRiff({ id: p.id, name: p.name, length: p.length });
-      const learn = h('button.btn.small', { type: 'button', html: `${icon('music')}<span>Learn it</span>`, title: 'With your recording in it, to learn it by ear' });
-      learn.onclick = () => playRiff({ id: p.id, name: p.name, length: p.length }, { learn: true });
+      // (over nothing there'd be nothing to hear: only a riff you jammed over drums has this one)
+      const along = g ? h('button.btn.small', { type: 'button', html: `${icon(p.kind === 'bass' ? 'bass' : 'guitar')}<span>Play along</span>`, title: 'Only the drums: your part is yours to play' }) : '';
+      if (along) along.onclick = () => playRiff({ id: p.id, name: p.name, length: p.length }, { learn: false });
       const editB = h('button.btn.small.ghost', { type: 'button', html: `${icon('edit')}<span>Edit</span>`, title: 'Check and fix the chart' });
       editB.onclick = async () => (await import('./charteditor.js')).openEditor({ songId: RIFFS, partId: p.id });
       const more = h('button.btn.small.ghost.icon-only', { type: 'button', 'aria-label': 'More', html: icon('more') });
@@ -403,7 +438,7 @@ export function riffList({ empty = 'No riffs yet. In Jam, press Record riff and 
             h('span.rf-sub', { text: `${fmt(p.seconds || 0)} · ${[p.notes ? `${p.notes} note${p.notes === 1 ? '' : 's'}` : '', p.chords ? `${p.chords} chord${p.chords === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ') || 'no notes'} · ${new Date(p.created).toLocaleDateString()}` }),
             h('div.rf-chips', null, ...chips)
           ),
-          h('div.rf-actions', null, editB, learn, play, more)
+          h('div.rf-actions', null, editB, along, play, more)
         )
       );
     }

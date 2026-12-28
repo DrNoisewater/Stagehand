@@ -18,6 +18,7 @@ import { pieces, playPiece } from './pieces.js';
 import { lyricsLate } from './lyricstage.js';
 import { lyricStyle, lyricsLook, styleVersion, setOf, colourVars, FONTS, SIZES } from './lyric-style.js';
 import { toast } from './ui.js';
+import { state, setPage } from './store.js';
 import { singNews } from './companion-singnews.js';
 
 const r3 = (x) => Math.round((Number(x) || 0) * 1000) / 1000; // to a thousandth: the headset doesn't need more
@@ -282,7 +283,7 @@ function sendChart() {
   const song = stage.current();
   const tab = hw && hw.tab && hw.tab();
   const targets = hw && hw.targets && hw.targets();
-  if (!song || (hw.open && !hw.open())) return;
+  if (!song || !hw || (hw.open && !hw.open())) return; // (no highway yet: nothing to show there)
   const drums = hw.aside && hw.aside() && hw.drums ? hw.drums() : null;
   if (!drums && (!tab || !targets)) return;
   const venue = hw.venue ? hw.venue() : null;
@@ -398,7 +399,7 @@ kitInput.addEventListener('hit', (e) => {
 });
 
 function setClients(n, ears = 0, early = 0) {
-  headSound.setReady(n > 0 ? ears : 0, early);
+  headSound.setReady(n > 0 ? ears : 0, early, n);
   const before = clients;
   clients = Number(n) || 0;
   if (clients > before) (partsSent = null), (sheetsFor = null), (lookSent = 0); // a headset that just joined gets the parts list (and the sheet music)
@@ -446,12 +447,35 @@ const PRESSED = new Set(['play', 'pause', 'toggle', 'pick', 'mode', 'seek', 'spe
 let inHeadset = false;
 for (const kind of ['pointerdown', 'keydown']) window.addEventListener(kind, (e) => e.isTrusted && (inHeadset = false), true);
 
+/**
+ * What you do in the headset happens on the play screen here, so that's what has to be up: a full-screen Jam steps
+ * aside, and a song whose highway was closed gets it back (or nothing would score you, and a part you pick in there
+ * would never reach you).
+ */
+async function onStage({ highway = true } = {}) {
+  const { jamOpen, closeJam } = await import('./jam.js');
+  if (jamOpen()) closeJam({ forSong: true });
+  const song = stage.current();
+  if (!highway || !song || (HW() && HW().open())) return;
+  if (state.songs.has(song.id)) await actions.playAlong(song.id, { autoplay: false });
+  else {
+    const open = stage.openHighway();
+    setPage('now');
+    await open;
+  }
+  // (what was pressed in the headset needs the song's notes on the highway first: 3 seconds at most)
+  for (let i = 0; i < 30 && !(HW() && HW().open() && HW().tab()); i++) await new Promise((r) => setTimeout(r, 100));
+}
+const FOR_THE_STAGE = new Set(['play', 'toggle', 'part', 'drum-set', 'piano-set', 'sing-set', 'match']);
+
 async function command(c) {
   if (!c || !c.type) return;
   if (c.type === 'pause' && (c.gone || c.auto)) {
     if (!inHeadset) return;
   } else if (PRESSED.has(c.type)) inHeadset = true;
   if (c.type === 'drum-hit') return drumHit(c);
+  if (c.type === 'pick' || c.type === 'mode') await onStage({ highway: false });
+  else if (FOR_THE_STAGE.has(c.type) && !(c.type === 'toggle' && stage.engine && stage.engine.playing)) await onStage();
   if (c.type === 'sing-set') return void (c.k === 'on' ? HW() && HW().vocals && HW().vocals(!!c.v) : HW() && HW().sing && HW().sing.setLevel(c.v));
   if (c.type === 'drum-set') return void (HW() && HW().drumkit && HW().drumkit() && HW().drumkit().setPref(c.k, c.v));
   const engine = stage.engine;
@@ -469,6 +493,9 @@ async function command(c) {
   if (c.type === 'mode' && (c.mode === 'piano' || c.mode === 'drums')) {
     clearTimeout(waitPlay);
     waitPlay = 0;
+    // (the song that's on: just the instrument changes, and the song goes on where it is)
+    const on = stage.current();
+    if (on && on.id === c.id && HW() && HW().open()) return HW().pickAs(c.mode);
     return (await import('./playmodes.js')).runMode(c.id, c.mode);
   }
   const wantPlay = c.type === 'play' || (c.type === 'toggle' && !(engine && engine.playing) && !waitPlay);

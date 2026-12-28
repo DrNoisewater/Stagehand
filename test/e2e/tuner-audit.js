@@ -31,7 +31,7 @@ module.exports = async ({ page, outDir, check }) => {
     const el = document.querySelector('.modal .tuner3'), dot = el.querySelector('.tn-t-dot'), c = el.querySelector('.tn-t-col').getBoundingClientRect();
     dot.style.transition = 'none';
     el.classList.add('heard', 'sharp');
-    el.style.setProperty('--off', '22');
+    el.querySelector('.tn-tower').style.setProperty('--off', '22');
     const d = dot.getBoundingClientRect();
     return (d.top + d.height / 2 - c.top) / c.height;
   });

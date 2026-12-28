@@ -7,7 +7,7 @@ import { did } from './rewards.js';
 import { api } from './api.js';
 import { state as store, on as onStore } from './store.js';
 import { h, icon, esc, showMenu, toast } from './ui.js';
-import { rig, TUNINGS, openStrings, noteName, TONES } from './rig.js';
+import { rig, openStrings, noteName, TONES } from './rig.js';
 import { describe } from './gearspec.js';
 import { createRepeatBar } from './speedpop.js';
 
@@ -94,7 +94,6 @@ export function createTabView(host, stage) {
     systems: null,
     sysKey: '',
     curSection: -1,
-    lastTuner: null,
   };
 
   // ---------------------------------------------------------------- DOM --
@@ -1174,80 +1173,7 @@ export function createTabView(host, stage) {
     k('volume', 'Volume');
     k('input', 'Input level');
     panel.append(h('div.rig-label', { text: 'Amp' }), knobs);
-
-    // Tuner
-    rigEls.tunerNote = h('b.tn-note', { text: '–' });
-    rigEls.tunerCents = h('span.tn-cents', { text: rig.on ? 'Play one open string' : 'Turn on to tune' });
-    rigEls.tunerHz = h('span.tn-hz', { text: '' });
-    rigEls.needle = h('i.tn-needle');
-    rigEls.strobe = h('div.tn-strobe');
-    rigEls.strings = h('div.tn-strings');
-    const targets = tunerTargets();
-    targets.list.forEach((tg, s) => {
-      const el = h('button', { type: 'button', text: tg.name, title: `${tg.name}: ${tg.hz.toFixed(2)} Hz` });
-      el.style.setProperty('--c', STRING_COLORS[s]);
-      el.dataset.s = String(s);
-      el.onclick = () => {
-        V.lockString = V.lockString === s ? null : s;
-        for (const x of rigEls.strings.children) x.classList.toggle('locked', Number(x.dataset.s) === V.lockString);
-      };
-      rigEls.strings.append(el);
-    });
-    const tuneSel = h('select.input.small', { 'aria-label': 'Tuning' });
-    if (V.tab) tuneSel.append(h('option', { value: 'song', text: `This song: ${V.tab.tuningName || 'its tuning'}${V.tab.capo ? `, capo ${V.tab.capo}` : ''}` }));
-    tuneSel.append(h('option', { value: 'chromatic', text: 'Chromatic (any note)' }));
-    for (const t of TUNINGS) tuneSel.append(h('option', { value: t.id, text: t.name }));
-    tuneSel.value = prefs.tuning === 'song' && !V.tab ? 'chromatic' : prefs.tuning;
-    tuneSel.onchange = () => {
-      prefs.tuning = tuneSel.value;
-      V.lockString = null;
-      savePrefs();
-      renderPanel();
-    };
-    const refSel = h('select.input.small', { 'aria-label': 'Reference pitch' });
-    const songRef = V.tab ? 440 * Math.pow(2, (V.tab.cents || 0) / 1200) : 440;
-    refSel.append(h('option', { value: 'song', text: `Song: A = ${songRef.toFixed(1)} Hz` }));
-    for (const hz of [440, 432, 442, 444, 446]) refSel.append(h('option', { value: String(hz), text: `A = ${hz} Hz` }));
-    refSel.value = prefs.ref;
-    refSel.onchange = () => {
-      prefs.ref = refSel.value;
-      savePrefs();
-      renderPanel();
-    };
-    panel.append(
-      h('div.rig-label', { text: 'Tuner' }),
-      h('div.tn-pick', null, tuneSel, refSel),
-      h(
-        'div.tuner',
-        null,
-        h('div.tn-top', null, rigEls.tunerNote, h('div.tn-read', null, rigEls.tunerCents, rigEls.tunerHz)),
-        rigEls.strobe,
-        h('div.tn-scale', null, h('span'), rigEls.needle),
-        rigEls.strings
-      )
-    );
     panel.append(h('p.fine', { text: 'Use headphones or speakers on this PC. If you hear yourself twice, turn off “Listen to this device” for the cable in Windows sound settings.' }));
-  }
-
-  /** Target pitches for the tuner, from the chosen tuning and reference. */
-  function tunerTargets() {
-    const tab = V.tab;
-    const bass = tab && tab.type === 'bass';
-    const n = bass ? 4 : 6;
-    const refCents = prefs.ref === 'song' ? (tab ? tab.cents || 0 : 0) : 1200 * Math.log2(Number(prefs.ref) / 440);
-    let midis;
-    if (prefs.tuning === 'chromatic' || (prefs.tuning === 'song' && !tab)) return { chromatic: true, refCents, list: [] };
-    if (prefs.tuning === 'song') midis = openStrings(tab);
-    else {
-      const t = TUNINGS.find((x) => x.id === prefs.tuning) || TUNINGS[0];
-      const base = bass ? [28, 33, 38, 43] : [40, 45, 50, 55, 59, 64];
-      midis = base.map((m, i) => m + t.o[i]);
-    }
-    const list = midis.slice(0, n).map((m) => {
-      const cents = m * 100 + refCents;
-      return { midi: m, cents, name: noteName(m), hz: 440 * Math.pow(2, (cents - 6900) / 1200) };
-    });
-    return { chromatic: false, refCents, list };
   }
 
   function updateRig() {
@@ -1256,64 +1182,6 @@ export function createTabView(host, stage) {
     rigEls.inMeter.style.width = `${Math.min(100, l.input * 300)}%`;
     rigEls.outMeter.style.width = `${Math.min(100, l.output * 300)}%`;
     rigEls.clip.hidden = !l.clip;
-    const now = performance.now();
-    // Strobe: the stripes drift at a speed set by how far off you are, and stand still when in tune.
-    if (V.strobeCents !== undefined && rigEls.strobe) {
-      const dt = Math.min(0.1, (now - (V.lastStrobe || now)) / 1000);
-      V.strobePos = ((V.strobePos || 0) + V.strobeCents * dt * 6) % 240;
-      rigEls.strobe.style.backgroundPositionX = `${V.strobePos}px`;
-      rigEls.strobe.classList.toggle('ok', Math.abs(V.strobeCents) < 1);
-    }
-    V.lastStrobe = now;
-    if (now - (V.lastTuner || 0) < 60) return;
-    V.lastTuner = now;
-    const p = rig.pitch();
-    if (!p) {
-      rigEls.needle.style.opacity = '0.25';
-      rigEls.strobe.style.opacity = '0.3';
-      V.strobeCents = 0;
-      return;
-    }
-    const cents = 100 * (12 * Math.log2(p.hz / 440) + 69);
-    const tg = tunerTargets();
-    let target = null;
-    let off;
-    let label;
-    let targetHz = null;
-    if (!tg.chromatic && tg.list.length) {
-      let best = Infinity;
-      tg.list.forEach((x, s) => {
-        if (V.lockString != null && s !== V.lockString) return;
-        const d = cents - x.cents;
-        if (Math.abs(d) < Math.abs(best)) {
-          best = d;
-          target = s;
-        }
-      });
-      if (Math.abs(best) <= 350 || V.lockString != null) {
-        off = best;
-        label = tg.list[target].name;
-        targetHz = tg.list[target].hz;
-      } else target = null;
-    }
-    if (target === null) {
-      const rel = cents - tg.refCents;
-      const m = Math.round(rel / 100);
-      off = rel - m * 100;
-      label = `${noteName(m)}${Math.floor(m / 12) - 1}`;
-      targetHz = 440 * Math.pow(2, (m * 100 + tg.refCents - 6900) / 1200);
-    }
-    const a = Math.abs(off);
-    rigEls.tunerNote.textContent = label;
-    rigEls.tunerCents.textContent = a < 0.5 ? 'In tune' : `${a.toFixed(1)} cents ${off > 0 ? 'sharp' : 'flat'}${a > 100 ? ` · ${off > 0 ? 'tune down' : 'tune up'}` : ''}`;
-    rigEls.tunerHz.textContent = `${p.hz.toFixed(2)} Hz · target ${targetHz.toFixed(2)} Hz`;
-    rigEls.tunerCents.className = `tn-cents${a < 1 ? ' ok' : a < 5 ? ' near' : ''}`;
-    rigEls.needle.style.left = `${50 + Math.max(-50, Math.min(50, off))}%`;
-    rigEls.needle.classList.toggle('ok', a < 1);
-    rigEls.needle.style.opacity = '1';
-    rigEls.strobe.style.opacity = '1';
-    V.strobeCents = Math.max(-50, Math.min(50, off));
-    for (const el of rigEls.strings.children) el.classList.toggle('on', Number(el.dataset.s) === target);
   }
 
   rig.addEventListener('change', () => {

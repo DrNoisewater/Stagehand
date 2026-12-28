@@ -81,7 +81,7 @@ test('pieces that come too late are counted, so the PC sends further ahead', () 
 test('only headsets that can be heard get the song, marked with when it’s due', () => {
   const c = Object.create(Companion.prototype);
   const got = [];
-  const conn = (device, sound) => ({ device, sound, sendBytes: (b) => got.push(['bytes', b]), send: (t) => got.push(['text', JSON.parse(t)]) });
+  const conn = (device, sound, vr = true, ago = 0) => ({ device, sound, vr, heard: Date.now() - ago, sendBytes: (b) => got.push(['bytes', b]), send: (t) => got.push(['text', JSON.parse(t)]) });
   c.conns = new Set([conn({ id: 'a' }, true), conn({ id: 'b' }, false), conn(null, true)]);
   const d = new Int16Array([1, -2, 300, -400]);
   c.pushAudio({ rate: 44100, i: 9000, at: 1234.5, d });
@@ -100,4 +100,23 @@ test('only headsets that can be heard get the song, marked with when it’s due'
   c.pushLive({ type: 'nonsense' });
   c.pushAudio({ rate: 1 });
   assert.equal(got.length, 3);
+});
+
+test('the song only goes to a headset that’s on a head and answering; the rest of the time this computer has it', () => {
+  const c = Object.create(Companion.prototype);
+  const conn = (more) => ({ device: { id: 'a' }, sound: true, vr: true, heard: Date.now(), ...more });
+  const ears = (x) => ((c.conns = new Set([x])), c._who().ears.length);
+  assert.equal(ears(conn()), 1, 'on your head');
+  assert.equal(ears(conn({ vr: false })), 0, 'lying on the desk, its app open');
+  assert.equal(ears(conn({ sound: false })), 0, 'it can’t make sound yet');
+  const x = conn({ heard: Date.now() - 3500 });
+  assert.equal(ears(x), 0, 'not a word for three seconds: asleep, switched off, or out of Wi-Fi');
+  assert.equal(c._who().online.size, 1, 'still counted as there for a moment');
+  x.heard = Date.now();
+  assert.equal(ears(x), 0, 'back: not at the first word, or the song would jump to and fro');
+  x.hushed -= 2500;
+  assert.equal(ears(x), 1, 'but soon');
+  x.heard -= 6000;
+  c._who();
+  assert.deepEqual([c._who().online.size, c._who().worn.size], [0, 0], 'and after a while it isn’t called connected any more');
 });

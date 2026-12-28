@@ -79,6 +79,8 @@ export function createStringLife(THREE) {
 // What a sleeping string is made of: steel, the low ones wrapped in bronze-nickel. Classic's shader and every
 // style's tube (hdstyle.js) use these same lines. Fragment shaders only (fwidth).
 export const STEEL_GLSL = /* glsl */ `
+// how much the metal is held back: 0 is the full shine, higher is quieter. The wake-up glow itself isn't touched.
+const float ST_CALM = 0.45;
 float stSq(float x) { return x * x; }
 // where on the string you're looking: -1 its underside, 1 its top
 float stAcross(vec3 n, vec3 v) { return dot(n, normalize(cross(v, vec3(1.0, 0.0, 0.0)))); }
@@ -97,7 +99,7 @@ vec2 stWrap(float x, float h, float r) {
   return mix(turn, vec2(0.8, 0.34), smoothstep(2.4, 3.2, lv));
 }
 // how much the grooves darken whatever light is on the string
-float stTurns(float x, float h, float r, float wound) { return mix(1.0, 0.4 + 0.6 * stWrap(x, h, r).x, wound); }
+float stTurns(float x, float h, float r, float wound) { return mix(1.0, mix(0.4 + 0.6 * stWrap(x, h, r).x, 0.92, ST_CALM), wound); }
 // n, v: normal and way to the eye (view space). col: the string's colour. lamp: the stage light it reflects.
 vec3 stSteel(vec3 n, vec3 v, vec3 col, vec3 lamp, float x, float str, float wound, float r) {
   float h = stAcross(n, v);
@@ -118,10 +120,10 @@ vec3 stSteel(vec3 n, vec3 v, vec3 col, vec3 lamp, float x, float str, float woun
   c += tint * (1.0 - smoothstep(-0.75, 0.0, h)) * 0.4;
   vec3 shine = mix(vec3(1.0), lamp, 0.3);
   vec2 wr = stWrap(x, h, r);
-  c *= mix(1.0, 0.3 + 0.75 * wr.x, wound);
-  c += shine * top * (0.65 + 0.5 * spot) * lamps * mix(1.0, 0.35 * wr.x, wound);
-  c += shine * wound * wr.y * (0.1 + 0.5 * smoothstep(-0.3, 0.6, h)) * lamps; // each turn catches the light
-  return c;
+  c *= mix(1.0, mix(0.3 + 0.75 * wr.x, 0.9, ST_CALM), wound); // gentler from turn to groove
+  c += shine * top * (0.65 + 0.5 * spot) * lamps * mix(1.0, 0.35 * wr.x, wound) * (1.0 - ST_CALM);
+  c += shine * wound * wr.y * (0.1 + 0.5 * smoothstep(-0.3, 0.6, h)) * lamps * (1.0 - ST_CALM); // each turn catches the light
+  return c * (1.0 - 0.5 * ST_CALM); // and all of it a shade darker
 }
 `;
 

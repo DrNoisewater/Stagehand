@@ -1,7 +1,7 @@
 /** Bottom pane: transport, timeline, full-mix lane and per-stem lanes. */
 import { did } from './rewards.js';
 import { api } from './api.js';
-import { state, on, emit, upsertSongs, setPage, splitFirst } from './store.js';
+import { state, on, emit, upsertSongs, setPage, splitFirst, leaveSong, songFromName } from './store.js';
 import { h, icon, esc, toast, stemsLeft } from './ui.js';
 import { stemCard, loadUnmixer, unmixerReady } from './stemcard.js';
 import { AudioEngine, loadTrackData, STEM_ORDER } from './audio-engine.js';
@@ -201,7 +201,8 @@ const mainCol = h('div.np-main', null, body, tabHost, scoreLine);
 const panel = h('aside.np-panel', { 'aria-label': 'Practice panel' });
 root.append(head, h('div.np-center', null, mainCol, panel), foot);
 
-backBtn.onclick = () => setPage(state.backPage && state.backPage !== 'now' ? state.backPage : 'songs');
+backBtn.onclick = () => leaveSong();
+on('page', () => state.page === 'now' && (backBtn.lastElementChild.textContent = songFromName())); // it says where it goes
 prevBtn.onclick = () => actions.playAdjacent(-1);
 nextBtn.onclick = () => actions.playAdjacent(1);
 playBtn.onclick = () => toggle();
@@ -1692,7 +1693,7 @@ function makeHighway() {
       borrowPlayer: () => borrowPlayer(),
       giveBack: (snap) => giveBack(snap),
       // back to where you came from: Songs (the list, search and place), or the Piano, Drums or Coach page you started it on
-      goBack: () => setPage(state.backPage || 'songs'),
+      goBack: () => leaveSong(),
       showView: (v) => setStageView(v),
       onHighwayClosed: () => {
         if (tabView && tabView.visible) tabView.stemsChanged();

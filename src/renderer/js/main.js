@@ -49,12 +49,13 @@ function tickStems() {
     emit('stems-tick');
   }, 1000);
 }
-import { setPage, goBack } from './store.js';
+import { setPage, goBack, leaveSong } from './store.js';
 import { openJump, closeJump, jumpOpen } from './jumpbox.js';
 import './jam.js';
 import './activity.js';
 import './displaysettings.js'; // 4.23: the TV safe area (Settings › Look and screen) // 4.23: what's going on in the background, at the bottom of the menu
 import './song-auto.js';
+import './smartpick.js'; // the song goes to the instrument you start playing
 import './companion-link.js'; // 4.16: the Quest companion (does nothing until a headset connects)
 
 // 3.9: the mouse's back button (and Alt+←, the Back key) goes to the previous screen:
@@ -220,7 +221,7 @@ document.addEventListener('keydown', (e) => {
   else if (digit && ctrl && !e.shiftKey && digit[1] !== '0') stage.toggleMute(Number(digit[1]) - 1, e.altKey);
   else if (digit && ctrl && !e.shiftKey && !e.altKey) stage.zoom(0);
   else if (digit && !ctrl) useSlot(slotForDigit(digit[1], e.shiftKey));
-  else if (e.key === 'Escape' && state.page === 'now' && !stage.highwayOpen()) setPage(state.backPage || 'songs');
+  else if (e.key === 'Escape' && state.page === 'now' && !stage.highwayOpen()) leaveSong();
   else if (e.key === 'F2' || (ctrl && e.key.toLowerCase() === 'e')) actions.editSongs();
   else if (e.key === '+' || e.key === '=') stage.zoom(1);
   else if (e.key === '-') stage.zoom(-1);

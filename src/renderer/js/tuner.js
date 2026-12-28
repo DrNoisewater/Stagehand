@@ -7,10 +7,16 @@
  */
 import { did } from './rewards.js';
 import { h, icon } from './ui.js';
-import { rig, TUNINGS, noteName } from './rig.js';
+import { rig, TUNINGS } from './rig.js';
 import { myTuning, myCents, tuningName } from './tuning.js';
 
-const STRING_COLORS = ['#ff4b55', '#ffcf3a', '#3da5ff', '#ff9a3c', '#45d07c', '#b67dff'];
+/** One colour per string, low to high: every tuner and the tuning check use these. */
+export const STRING_COLORS = ['#ff4b55', '#ffcf3a', '#3da5ff', '#ff9a3c', '#45d07c', '#b67dff'];
+// note letters as tuning.js writes them, so a string is called the same thing everywhere
+const LETTERS = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+const noteName = (midi) => LETTERS[((midi % 12) + 12) % 12];
+/** Within this many cents a string is in tune (the needle turns green, the check ticks it). */
+export const IN_TUNE = 2;
 
 function load() {
   try {
@@ -42,6 +48,94 @@ export function setTunerLook(look) {
 }
 const ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th'];
 
+/** 4.68.2: write text only when it changes, so the page isn't laid out again for nothing. */
+export function putText(el, text) {
+  if (el.textContent !== text) el.textContent = text;
+}
+
+const HEAR_MS = 33; // how often the tuner listens
+const WORDS_MS = 100; // how often the small numbers change (faster can't be read)
+const EASE_MS = 40; // how quickly the needle closes the gap
+
+/** Can this tuner be seen? A covered or hidden one neither listens nor draws. */
+function inSight(el) {
+  if (!el.isConnected || (el.checkVisibility && !el.checkVisibility({ visibilityProperty: true }))) return false;
+  const b = document.body.classList;
+  if (b.contains('modal-open') && !el.closest('.modal-backdrop')) return false; // a window is over it
+  if (b.contains('jam-showing') && !el.closest('.jam, .highway, .modal-backdrop')) return false; // full-screen Jam is over it
+  return !b.contains('hw-whole') || !!el.closest('.highway, .modal-backdrop'); // the highway is over it
+}
+
+/**
+ * The meter every tuner shows (and the tuning check): note, needle or tower,
+ * cents, and the button that changes the look. root is the .tuner3 it lives in.
+ */
+export function createMeter(root) {
+  const M = { off: 0, to: 0, frame: 0, words: 0 };
+  const note = h('div.tn-note', { text: '–' });
+  const needle = h('i.tn-needle');
+  const cents = h('span.c', { text: 'Play one open string' });
+  // 4.11: two looks, yours to pick (here, or Settings › Look and screen)
+  const lookBtn = h('button.icon-btn.tn-look', { type: 'button' });
+  const tower = h('div.tn-tower', { 'aria-hidden': 'true' }, h('span.tn-t-lab.up', { text: '+50' }), h('span.tn-t-lab.dn', { text: '−50' }), h('div.tn-t-col', null, h('i.tn-t-fill'), h('i.tn-t-zero'), h('i.tn-t-dot')));
+  const row = h('div.tn-row', null, note, h('div.tn-bar', { style: { flex: '1' } }, h('div.tn-scale', null, needle), h('div.tn-read', null, h('span', { text: '−50' }), cents, h('span', { text: '+50' }))), tower);
+  const applyLook = () => {
+    const look = tunerLook();
+    root.classList.toggle('tower', look === 'tower');
+    lookBtn.innerHTML = icon(look === 'tower' ? 'levels' : 'sliders');
+    lookBtn.title = look === 'tower' ? 'Tower look. Click for the needle look' : 'Needle look. Click for the tower look';
+    lookBtn.setAttribute('aria-label', 'Change how the tuner looks');
+  };
+  lookBtn.onclick = () => setTunerLook(tunerLook() === 'tower' ? 'bar' : 'tower');
+  window.addEventListener('stagehand:tuner-look', applyLook);
+  applyLook();
+  const quiet = () => {
+    root.classList.remove('heard', 'intune');
+    needle.classList.remove('ok');
+  };
+  return {
+    row,
+    lookBtn,
+    quiet,
+    /** Nothing to hear yet: say why. */
+    idle(text) {
+      quiet();
+      putText(note, '–');
+      note.className = 'tn-note';
+      putText(cents, text);
+      cents.className = 'c';
+    },
+    /** A reading: the note's letter and how far off it is, in cents. */
+    read(label, off, now = performance.now()) {
+      const a = Math.abs(off);
+      const ok = a <= IN_TUNE;
+      const fresh = note.textContent !== label || !root.classList.contains('heard');
+      putText(note, label);
+      note.className = `tn-note${ok ? ' ok' : a < 8 ? ' near' : ''}`;
+      if (fresh || ok !== needle.classList.contains('ok') || now - M.words >= WORDS_MS) {
+        M.words = now;
+        putText(cents, ok ? 'In tune' : `${Math.round(a)} cents ${off > 0 ? 'sharp' : 'flat'}`);
+      }
+      cents.className = `c${ok ? ' ok' : ''}`;
+      M.to = Math.max(-50, Math.min(50, off));
+      root.classList.add('heard');
+      root.classList.toggle('intune', ok);
+      root.classList.toggle('sharp', off > 0);
+      needle.classList.toggle('ok', ok);
+    },
+    /** Once a picture: the needle (and the tower) glide to the last reading. */
+    draw(now) {
+      const dt = Math.min(100, now - M.frame);
+      M.frame = now;
+      if (M.off === M.to) return;
+      M.off += (M.to - M.off) * (1 - Math.exp(-dt / EASE_MS));
+      if (Math.abs(M.to - M.off) < 0.05) M.off = M.to;
+      needle.style.transform = `translateX(${M.off.toFixed(2)}%)`;
+      tower.style.setProperty('--off', M.off.toFixed(2));
+    },
+  };
+}
+
 let tunerWin = null;
 /** The tuner in a window of its own, from anywhere (U, or Tuner on your guitar's card). */
 export async function openTuner() {
@@ -50,6 +144,7 @@ export async function openTuner() {
   const t = createTuner();
   t.el.classList.add('tn-solo');
   tunerWin = modal({ title: 'Tuner', body: t.el, onClose: () => (t.hide(), (tunerWin = null)) });
+  tunerWin.el.parentElement.classList.add('tn-backdrop'); // no blur behind a moving needle
   t.show();
   return tunerWin;
 }
@@ -62,34 +157,19 @@ export function createTuner() {
       localStorage.setItem('stagehand.tuner3', JSON.stringify(prefs));
     } catch (_) {}
   };
-  const T = { lock: null, last: 0, raf: 0, visible: false };
+  const T = { lock: null, last: 0, raf: 0, visible: false, tg: null, tgAt: 0, words: 0, seen: false, seenAt: 0 };
   const el = h('section.card.tint.tuner3', { 'aria-label': 'Tuner', style: { '--gel': '#6bd49a' } });
   const tuneSel = h('select.input', { 'aria-label': 'Tuning' });
   const refSel = h('select.input', { 'aria-label': 'Reference pitch' });
-  const note = h('div.tn-note', { text: '–' });
-  const needle = h('i.tn-needle');
-  const cents = h('span.c', { text: 'Play one open string' });
+  const meter = createMeter(el);
   const hz = h('span', { text: '' });
   const strings = h('div.tn-strings');
-  // 4.11: two looks, yours to pick (here, or Settings › Look and screen)
-  const lookBtn = h('button.icon-btn.tn-look', { type: 'button' });
-  const tower = h('div.tn-tower', { 'aria-hidden': 'true' }, h('span.tn-t-lab.up', { text: '+50' }), h('span.tn-t-lab.dn', { text: '−50' }), h('div.tn-t-col', null, h('i.tn-t-fill'), h('i.tn-t-zero'), h('i.tn-t-dot')));
-  const applyLook = () => {
-    const look = tunerLook();
-    el.classList.toggle('tower', look === 'tower');
-    lookBtn.innerHTML = icon(look === 'tower' ? 'levels' : 'sliders');
-    lookBtn.title = look === 'tower' ? 'Tower look. Click for the needle look' : 'Needle look. Click for the tower look';
-    lookBtn.setAttribute('aria-label', 'Change how the tuner looks');
-  };
-  lookBtn.onclick = () => setTunerLook(tunerLook() === 'tower' ? 'bar' : 'tower');
-  window.addEventListener('stagehand:tuner-look', applyLook);
   el.append(
-    h('div.card-head', null, h('h2', { text: 'Tuner' }), h('span.grow'), tuneSel, refSel, lookBtn),
-    h('div.tn-row', null, note, h('div.tn-bar', { style: { flex: '1' } }, h('div.tn-scale', null, needle), h('div.tn-read', null, h('span', { text: '−50' }), cents, h('span', { text: '+50' }))), tower),
+    h('div.card-head', null, h('h2', { text: 'Tuner' }), tuneSel, refSel, meter.lookBtn),
+    meter.row,
     h('div.tn-read.tn-hz', { style: { justifyContent: 'center' } }, hz),
     strings
   );
-  applyLook();
 
   function bass() {
     // what's plugged in, when Stagehand has heard it; else the tone you picked
@@ -130,6 +210,7 @@ export function createTuner() {
   }
 
   function build() {
+    T.tg = null;
     tuneSel.innerHTML = '';
     const w = wanted();
     tuneSel.append(h('option', { value: 'auto', text: `${w.name} (${w.from})` }));
@@ -168,26 +249,23 @@ export function createTuner() {
     build();
   };
 
-  function update() {
-    const now = performance.now();
-    if (now - T.last < 60) return;
-    T.last = now;
+  /** Read the string once: what note, how far off. The meter draws it. */
+  function hear(now) {
     const p = rig.on ? rig.pitch() : null;
     if (!p) {
-      needle.style.opacity = '0.3';
-      needle.classList.remove('ok');
-      el.classList.remove('heard', 'intune');
-      if (!rig.on) {
-        note.textContent = '–';
-        note.className = 'tn-note';
-        cents.textContent = 'Plug in your guitar to tune';
-        cents.className = 'c';
-        hz.textContent = '';
+      if (rig.on) meter.quiet();
+      else {
+        meter.idle('Plug in your guitar to tune');
+        putText(hz, '');
       }
       return;
     }
     const c = 100 * (12 * Math.log2(p.hz / 440) + 69);
-    const tg = targets();
+    if (!T.tg || now - T.tgAt > 250) {
+      T.tg = targets();
+      T.tgAt = now;
+    }
+    const tg = T.tg;
     let target = null;
     let off;
     let label;
@@ -215,27 +293,29 @@ export function createTuner() {
       label = noteName(m);
       targetHz = 440 * Math.pow(2, (m * 100 + tg.refCents - 6900) / 1200);
     }
-    const a = Math.abs(off);
-    note.textContent = label;
-    note.className = `tn-note${a < 1.5 ? ' ok' : a < 6 ? ' near' : ''}`;
-    cents.textContent = a < 0.5 ? 'In tune' : `${a.toFixed(1)} cents ${off > 0 ? 'sharp' : 'flat'}`;
-    cents.className = `c${a < 1.5 ? ' ok' : ''}`;
-    hz.textContent = `${p.hz.toFixed(2)} Hz · target ${targetHz.toFixed(2)} Hz`;
-    needle.style.left = `${50 + Math.max(-50, Math.min(50, off))}%`;
-    el.style.setProperty('--off', Math.max(-50, Math.min(50, off)).toFixed(1));
-    el.classList.add('heard');
-    el.classList.toggle('intune', a < 1.5);
-    el.classList.toggle('sharp', off > 0);
-    needle.style.opacity = '1';
-    needle.classList.toggle('ok', a < 1.5);
+    meter.read(label, off, now);
+    if (now - T.words >= WORDS_MS) {
+      T.words = now;
+      putText(hz, `${p.hz.toFixed(2)} Hz · target ${targetHz.toFixed(2)} Hz`);
+    }
     for (const b of strings.children) b.classList.toggle('on', Number(b.dataset.s) === target);
   }
 
   function loop() {
     T.raf = 0;
     if (!T.visible) return;
-    update();
     T.raf = requestAnimationFrame(loop);
+    const now = performance.now();
+    if (now - T.seenAt > 200) {
+      T.seenAt = now;
+      T.seen = inSight(el);
+    }
+    if (!T.seen) return;
+    if (now - T.last >= HEAR_MS - 4) {
+      T.last = now;
+      hear(now);
+    }
+    meter.draw(now);
   }
 
   let lastKind = null;
@@ -270,6 +350,7 @@ export function createTuner() {
     show() {
       refresh(); // what you're tuned to may have changed while it was hidden
       T.visible = true;
+      T.seenAt = 0;
       did('tuner');
       if (!T.raf) T.raf = requestAnimationFrame(loop);
     },

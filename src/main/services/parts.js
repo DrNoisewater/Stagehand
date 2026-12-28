@@ -173,7 +173,7 @@ class Parts {
     for (const n of names.filter((x) => x.endsWith('.json'))) {
       try {
         const p = JSON.parse(await fsp.readFile(path.join(this._songDir(songId), n), 'utf8'));
-        out.push({ ...(songId === RIFFS ? { playable: names.includes(`${p.id}.play.wav`) } : {}), id: p.id, name: p.name, type: p.type, kind: p.kind, created: p.created, saved: p.saved, status: p.status, notes: p.tab ? p.tab.notes.length : 0, chords: p.tab ? p.tab.chordEvents.length : 0, unsure: p.tab ? p.tab.notes.filter((x) => x.unsure).length + p.tab.chordEvents.filter((x) => x.unsure).length : 0, takeId: p.takeId || null, seconds: p.take ? p.take.seconds : 0, backing: p.riff || null, length: p.tab ? p.tab.length : 0, chordNames: p.tab ? [...new Set(p.tab.chordEvents.map((c) => (p.tab.chords[c.chord] || {}).name).filter(Boolean))].slice(0, 6) : [] });
+        out.push({ ...(songId === RIFFS ? { playable: names.includes(`${p.id}.play.wav`), heard: names.includes(`${p.id}.learn.wav`) } : {}), id: p.id, name: p.name, type: p.type, kind: p.kind, created: p.created, saved: p.saved, status: p.status, notes: p.tab ? p.tab.notes.length : 0, chords: p.tab ? p.tab.chordEvents.length : 0, unsure: p.tab ? p.tab.notes.filter((x) => x.unsure).length + p.tab.chordEvents.filter((x) => x.unsure).length : 0, takeId: p.takeId || null, seconds: p.take ? p.take.seconds : 0, backing: p.riff || null, length: p.tab ? p.tab.length : 0, chordNames: p.tab ? [...new Set(p.tab.chordEvents.map((c) => (p.tab.chords[c.chord] || {}).name).filter(Boolean))].slice(0, 6) : [] });
       } catch (e) {
         this.log(`Parts: ${n} unreadable: ${e.message}`);
       }

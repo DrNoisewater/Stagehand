@@ -1,0 +1,39 @@
+/* Your headset's card (headsetcard.js), its chip at the top of the pages, and the VR button on the highway. */
+.hsc { position: fixed; z-index: 900; width: min(330px, calc(100vw - 16px)); box-sizing: border-box; padding: 16px; display: grid; gap: 12px; color: #e9e1d0; font: 13px/1.4 var(--font); background: linear-gradient(180deg, #1d1914, #131110); border: 1px solid #4a3d2b; border-radius: 6px; box-shadow: 0 18px 44px #000c, inset 0 1px 0 #ffffff12; outline: none; animation: hscIn .14s ease-out; }
+@keyframes hscIn { from { opacity: 0; transform: translateY(-5px); } }
+.hsc-head { display: grid; grid-template-columns: 50px 1fr; gap: 12px; align-items: center; }
+.hsc-face { width: 50px; height: 50px; display: grid; place-items: center; border-radius: 50%; color: #8a8071; background: #0c0b0a; border: 1px solid #ffffff1a; transition: color .2s, border-color .2s, box-shadow .2s; }
+.hsc-face svg { width: 30px; height: 30px; }
+.hsc[data-is='on'] .hsc-face { color: #ffcf7a; border-color: #b98a3c; }
+.hsc[data-is='worn'] .hsc-face { color: #1a1206; background: var(--tungsten, #ffb547); border-color: #ffd58c; box-shadow: 0 0 18px #ffb54766; }
+.hsc-title { font-size: 16px; font-weight: 800; color: #fff6e2; }
+.hsc-sub { color: #b9ae9b; font-size: 12.5px; }
+.hsc-k { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #a89873; padding-top: 12px; border-top: 1px solid #ffffff14; margin-bottom: -6px; }
+.hsc-foot { display: flex; align-items: center; gap: 8px; }
+
+/* where the music plays: two pictures to press, and where it is right now */
+.hsnd { display: grid; gap: 8px; }
+.hsnd-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.hsnd-pick { display: grid; justify-items: center; gap: 6px; padding: 12px 8px 10px; border-radius: 6px; border: 1px solid #ffffff1f; background: #00000040; color: #b9ae9b; font: 700 13px var(--font); cursor: pointer; transition: border-color .15s, background-color .15s, color .15s; }
+.hsnd-pick:hover { color: #fff; border-color: #ffffff4d; }
+.hsnd-pick:focus-visible { outline: 2px solid var(--focus, #ffb547); outline-offset: 2px; }
+.hsnd-pick[aria-pressed='true'] { color: #fff6e2; border-color: var(--tungsten, #ffb547); background: #ffb5471f; }
+.hsnd-pic { display: flex; align-items: center; gap: 6px; height: 24px; }
+.hsnd-pic svg { width: 23px; height: 23px; opacity: .45; transition: opacity .2s, color .2s; }
+.hsnd-pic svg[data-go] { width: 13px; height: 13px; }
+.hsnd-pic .here svg { opacity: 1; color: var(--tungsten, #ffb547); }
+.hsnd-pic > span { display: grid; }
+.hsnd-note { color: #b9ae9b; font-size: 12.5px; min-height: 2.8em; }
+
+.hchip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 4px; border: 1px solid #ffffff1f; background: #0b0a09b3; color: #cfc6b4; font: 600 11.5px var(--font); cursor: pointer; }
+.hchip[hidden], .hchip-note[hidden] { display: none; }
+.hchip:hover, .hchip.open { border-color: #ffffff55; background: #0b0a09e0; color: #fff; }
+.hchip-pic, .hchip-note { display: grid; }
+.hchip-pic svg { width: 17px; height: 17px; }
+.hchip-note svg { width: 12px; height: 12px; }
+.hchip[data-is='worn'] { color: #1a1206; border-color: #ffd58c; background: var(--tungsten, #ffb547); }
+
+/* the highway's VR button: a gold edge while a headset is connected, lit while it's on your head */
+.hw-chip.hw-vr.live { color: #ffd58c; border-color: #ffb547; background: transparent; box-shadow: none; }
+.hw-chip.hw-vr.live.worn { color: #1a1206; background: var(--tungsten, #ffb547); box-shadow: 0 0 14px rgba(255, 181, 71, .55); }
+@media (prefers-reduced-motion: reduce) { .hsc { animation: none; } }

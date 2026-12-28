@@ -11,6 +11,7 @@ import { guitarCardHost } from './sidebar.js';
 import { overview, drawBars, fmtTime } from './wave.js';
 import * as stage from './stage.js';
 import { goToButton } from './jumpbox.js';
+import { headsetChip } from './headsetcard.js';
 
 const app = document.getElementById('app');
 const PAGES = ['play', 'songs', 'discover', 'tones', 'gear', 'progress', 'coach', 'now', 'greenroom', 'piano', 'drums', 'wind', 'ocarina'];
@@ -234,6 +235,7 @@ chipHead.addEventListener('focus', showPop);
 chipHead.addEventListener('keydown', (e) => e.key === 'Escape' && hidePop(true));
 pop.addEventListener('focusout', () => setTimeout(() => !pop.matches(':hover') && !chip.matches(':hover') && hidePop(), 0));
 on('page', () => hidePop(true));
+let headset = null;
 function placeChip() {
   const banner = document.getElementById('identity-banner');
   if (!banner) return void guitarCardHost.append(chip);
@@ -244,7 +246,8 @@ function placeChip() {
     banner.append(corner);
   }
   if (opts && opts.parentElement !== corner) corner.append(opts);
-  corner.append(chip);
+  headset ||= headsetChip(); // (your Quest's, while one is connected)
+  corner.append(headset, chip);
 }
 // identity.js fills the banner when it loads; wait for it once
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', placeChip, { once: true });

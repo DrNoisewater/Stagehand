@@ -205,7 +205,10 @@ export function layout(m, c) {
     const w = (740 - (list.length - 1) * 12) / list.length;
     list.forEach(([v, text, on]) => b(`${id}:${v}`, 268 + list.findIndex((x) => x[0] === v) * (w + 12), y, w, h, 'btn', text, { on, ...more }));
   };
-  const sounds = [['pc', 'Computer', c.sound !== 'headset'], ['headset', 'This headset', c.sound === 'headset']];
+  // (it follows you: off your head, the PC takes the song back by itself, and gives it back when you return)
+  const here = c.sound === 'headset';
+  const sounds = [['pc', 'Computer', !here], ['headset', 'This headset', here]];
+  const follows = here ? 'off your head, the computer plays it' : 'your guitar plays there too';
   if (m.tab === 'drums' && c.drums) {
     const o = c.drums.opts || {};
     const lit = (list, v) => list.map(([id, text]) => [id, text, id === v]);
@@ -227,7 +230,7 @@ export function layout(m, c) {
     } else if (k.air || !k.kit) b('padsHome', k.kit ? 644 : 268, 504, 364, 80, 'btn', 'Put the pads back', { off: !k.air });
     const says = k.mine ? ['Play your own kit: the notes land on your drums.', 'Kick twice starts the song'] : k.air ? ['Hit the pads with your controllers. Either trigger is the kick.', 'To move or size the pads, pause and hold the grips'] : ['Play your own kit: the notes come to the line in front of you.', 'Press Air drums for pads round you to hit instead'];
     b('padsSay', 16, 590, 992, 62, 'label', says[0], { sub: says[1] });
-    pick('sound', 660, 92, 'Music from', '', sounds);
+    pick('sound', 660, 92, 'Music from', here ? 'follows you' : '', sounds);
     return out;
   }
   if (m.tab === 'piano' && c.piano) {
@@ -253,7 +256,7 @@ export function layout(m, c) {
       b(`dialv:${k}`, x + 70, line(5), 98, H, 'value', say[k], { sub: name });
       b(`dial:${k}+`, x + 172, line(5), 66, H, 'btn', '+');
     });
-    pick('sound', line(6), 92, 'Music from', '', sounds);
+    pick('sound', line(6), 92, 'Music from', here ? 'follows you' : '', sounds);
     return out;
   }
   /** One song: press it to open it (its part, its speed), or its ▶ to play it straight away. */
@@ -426,7 +429,7 @@ export function layout(m, c) {
     opts('guitar', 236, 'Guitar outline', 'shown when your room is hidden', [['off', 'Off', !p.guitar.on], ['on', 'On', !!p.guitar.on]]);
     if (c.piano && c.canPassthrough) b('handsReal', 16, 356, 992, 104, 'label', 'Your hands and piano', { sub: 'your own real ones, whether the rest of your room is shown or hidden' });
     else opts('hands', 356, 'Your hands', 'while a song plays', [['bright', 'Bright', p.hands === 'bright'], ['dim', 'Dim', p.hands === 'dim'], ['faint', 'Faint', p.hands === 'faint']]);
-    opts('sound', 476, 'Music from', 'your guitar stays on the computer', sounds);
+    opts('sound', 476, 'Music from', follows, sounds);
     b('exit', 16, 600, 992, 140, 'primary', c.leaving ? 'Press again to leave' : c.app ? 'Quit Stagehand' : 'Leave VR', { sub: c.leaving ? 'or wait and nothing happens' : c.app ? 'on the headset. It stays open on the computer' : 'back to the page', warn: true });
   }
   return out;

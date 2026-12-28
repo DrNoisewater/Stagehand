@@ -91,9 +91,6 @@ html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin
 html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app .sr-shelf { background:transparent; }
 html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) .gear-faceplate { background:var(--L-panel-2); box-shadow:inset 0 0 0 1.5px var(--L-line); }
 html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) .gear-face > img { filter:drop-shadow(0 10px 10px #0006); }
-/* Jam tuner */
-html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app :is(.tn-read span,.tn-hz) { color:var(--L-ink-2); }
-html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app :is(.tn-note.ok,.tn-read .c.ok) { color:#0f8a4a; }
 /* Progress */
 html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app :is(.lv-xp,.lv-today,.np-fine,.pspot-eyebrow,.pg-tab) { color:var(--L-ink-2); }
 html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app .pg-tab { background:var(--L-panel); }
@@ -106,7 +103,6 @@ html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin
 html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app .ts-chain { color:var(--L-ink); }
 html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app :is(.tk-card.on .tk-name,.tk-card.on .tk-n,.ts-key.here span,.ts-key.here b,.sr-shelf[aria-pressed='true'] span,.slot.on .num,.slot.on span) { color:var(--L-pick-ink) !important; }
 html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app .demo-btn { color:var(--L-ink); }
-html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app .tn-strings button { color:var(--L-ink); }
 html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app .sh-activity { background:transparent; border-color:var(--L-frame-ink-2); opacity:1; }
 html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app .search input { border:0 !important; background:transparent !important; }
 
