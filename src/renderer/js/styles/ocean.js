@@ -275,18 +275,13 @@ vec4 hdTube(HDTube t) {
   float spec = pow(max(dot(n, normalize(L + v)), 0.0), 50.0);
   float facing = max(dot(n, v), 0.0);
   if (t.kind < 0.5) {
-    // a string: a glowing filament in its colour, brightest down its core; a soft pulse runs along it
-    float wind = 1.0;
-    if (t.wound > 0.5) {
-      float w = t.along * 200.0;
-      float aw = fwidth(w);
-      wind = 0.8 + 0.2 * mix(0.5 + 0.5 * sin(w * 6.2832), 0.5, clamp(aw * 1.5 - 0.3, 0.0, 1.0));
-    }
+    // a string: metal in sea light while it sleeps, then a glowing filament with a soft pulse along it
+    float wind = hdTurns(t);
     float flow = 1.0 + 0.1 * sin(t.along * 0.9 - uTime * 1.4) * uMotion;
     vec3 hot = mix(t.col, vec3(0.9, 1.0, 1.0), 0.15 + 0.4 * t.glow);
     vec3 c = t.col * (0.3 + 0.35 * dif) * wind + hot * pow(facing, 1.4) * (1.0 + 1.2 * t.glow + 0.3 * uHeat) * flow * wind;
     c += vec3(0.8, 1.0, 1.0) * spec * 0.5;
-    return vec4(c, 1.0);
+    return vec4(mix(hdSteel(t, vec3(0.45, 1.0, 0.92)), c, t.up), 1.0);
   }
   if (t.kind < 1.5) {
     // a fret wire: pale, wet metal lit from above; it lights up when a note lands on it

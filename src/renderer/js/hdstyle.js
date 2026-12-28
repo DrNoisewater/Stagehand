@@ -35,6 +35,7 @@
  * simplest surface (uQ = 0), no shimmer.
  */
 import * as THREE from '../vendor/three/three.module.min.js';
+import { STEEL_GLSL } from './strings3d.js';
 
 // --------------------------------------------------------------- shader library --
 export const LIB = /* glsl */ `
@@ -416,7 +417,13 @@ struct HDTube {
   float along;      // world units along it (for windings, flowing light)
   float around;     // angle around it
   float r;          // radius
+  float up;         // 0 asleep (bare metal), 1 awake or hit (the style's own string)
 };
+${STEEL_GLSL}
+// a sleeping string: real metal, lit by the style's own stage light (lamp)
+vec3 hdSteel(HDTube t, vec3 lamp) { return stSteel(t.n, t.v, t.col, lamp, t.along, t.str, t.wound, t.r); }
+// the winding showing through an awake string
+float hdTurns(HDTube t) { return stTurns(t.along, stAcross(t.n, t.v), t.r, t.wound); }
 ${glsl}
 void main() {
   HDTube t;
@@ -426,13 +433,13 @@ void main() {
   // out away from where you play. The same for every style, whatever it makes its strings of.
   float wu = (vWp.x - vWk.x) / vWk.z;
   float wake = vKind < 0.5 ? vWk.y * exp(-wu * wu) : 0.0;
+  t.up = clamp((wake + vC.a) * 1.5, 0.0, 1.0);
   t.glow = max(t.glow, wake * 0.8);
   vec4 c = hdTube(t);
   float a = c.a * hdFade(vWp.z);
   if (vKind < 2.5) {
     float k = max(0.0, 1.0 - max(0.0, max(uPlay.x - vWp.x, vWp.x - uPlay.y)) / uPlay.z);
     a *= max(k * k * (3.0 - 2.0 * k), wake);
-    if (vKind < 0.5) c.rgb *= mix(0.58, 1.0, clamp(wake * 1.5 + vC.a, 0.0, 1.0));
   }
   if (a < 0.012) discard;
   gl_FragColor = vec4(c.rgb * uGain, a);

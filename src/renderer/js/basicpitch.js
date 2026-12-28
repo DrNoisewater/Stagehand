@@ -79,6 +79,22 @@ export function frameTime(i) {
   return (i * HOP) / SR - offset * Math.floor(i / ANNOT_N_FRAMES);
 }
 
+/**
+ * Seconds ↔ frames of runModel's answer. The model hears the take in windows, and each one's frames run a
+ * little past where the next begins: counted straight through they'd be 0.15 s off after half a minute.
+ */
+const WIN_FRAMES = ANNOT_N_FRAMES - N_OLAP_FRAMES;
+export function frameAt(t) {
+  if (!Number.isFinite(t)) return t;
+  const s = Math.max(0, t) * SR;
+  const w = Math.floor(s / WIN_HOP);
+  return w * WIN_FRAMES + Math.min(WIN_FRAMES - 1, (s - w * WIN_HOP) / HOP);
+}
+export function timeAt(i) {
+  const w = Math.floor(i / WIN_FRAMES);
+  return (w * WIN_HOP + (i - w * WIN_FRAMES) * HOP) / SR;
+}
+
 /** Model output → notes (note_creation.output_to_notes_polyphonic + pitch bends). */
 export function decode(out, { onsetThresh = 0.5, frameThresh = 0.3, minNoteLen = 6, minMidi = 21, maxMidi = 108, energyTol = 11, melodia = true } = {}) {
   const frames = out.note.map((r) => Float32Array.from(r));

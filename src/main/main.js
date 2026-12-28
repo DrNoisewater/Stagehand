@@ -857,6 +857,11 @@ function registerIpc() {
   handle('parts:remove', (songId, id) => parts.remove(songId, id));
   handle('parts:saveAudio', (songId, id, variant, bytes) => parts.saveAudio(songId, id, variant, bytes));
   handle('parts:rename', (songId, id, name) => parts.rename(songId, id, name));
+  handle('parts:draftAppend', (id, bytes, meta) => parts.draftAppend(id, bytes, meta));
+  handle('parts:drafts', () => parts.drafts());
+  handle('parts:draftRead', (id) => parts.draftRead(id));
+  handle('parts:draftDrop', (id) => parts.draftDrop(id));
+  handle('parts:show', (songId, id) => shell.showItemInFolder(parts.recordingPath(songId, id)));
   // Export for Rocksmith: what DLC Builder builds a song from (services/rsexport.js)
   handle('export:rocksmith', async (songId, partId) => {
     const r = await dialog.showOpenDialog(win, { title: 'Where should the export go?', buttonLabel: 'Export here', properties: ['openDirectory', 'createDirectory'] });

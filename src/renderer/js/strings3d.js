@@ -76,6 +76,55 @@ export function createStringLife(THREE) {
   };
 }
 
+// What a sleeping string is made of: steel, the low ones wrapped in bronze-nickel. Classic's shader and every
+// style's tube (hdstyle.js) use these same lines. Fragment shaders only (fwidth).
+export const STEEL_GLSL = /* glsl */ `
+float stSq(float x) { return x * x; }
+// where on the string you're looking: -1 its underside, 1 its top
+float stAcross(vec3 n, vec3 v) { return dot(n, normalize(cross(v, vec3(1.0, 0.0, 0.0)))); }
+// the wrap: x is how high on a turn (0 in the groove), y the light that turn catches
+vec2 stTurn(float w) {
+  float s = fract(w) * 2.0 - 1.0;
+  return vec2(1.0 - s * s * s * s, exp(-stSq((s + 0.25) / 0.38)));
+}
+vec2 stWrap(float x, float h, float r) {
+  float w = (x + h * r * 1.2) / (0.035 + r * 0.9); // one turn each; thicker strings have coarser wrap; slanted
+  // In a small or low picture the turns get coarser, so a wound string never goes flat: always about six pixels
+  // to a turn. Only past that is it an even tone, never a shimmer.
+  float lv = max(log2(max(fwidth(x), 1e-6) / (0.035 + r * 0.9) / 0.17), 0.0);
+  float k = min(floor(lv), 2.0);
+  vec2 turn = mix(stTurn(w * exp2(-k)), stTurn(w * exp2(-min(k + 1.0, 2.0))), smoothstep(0.0, 1.0, min(lv - k, 1.0)));
+  return mix(turn, vec2(0.8, 0.34), smoothstep(2.4, 3.2, lv));
+}
+// how much the grooves darken whatever light is on the string
+float stTurns(float x, float h, float r, float wound) { return mix(1.0, 0.4 + 0.6 * stWrap(x, h, r).x, wound); }
+// n, v: normal and way to the eye (view space). col: the string's colour. lamp: the stage light it reflects.
+vec3 stSteel(vec3 n, vec3 v, vec3 col, vec3 lamp, float x, float str, float wound, float r) {
+  float h = stAcross(n, v);
+  float fh = fwidth(h) * 0.5; // on a thin string the sharp lines widen to what a pixel can show
+  float wt = sqrt(0.0225 + fh * fh);
+  float wl = sqrt(0.0144 + fh * fh);
+  float top = exp(-stSq((h - 0.45) / wt)) * sqrt(0.15 / wt); // the bright line along the top
+  float low = exp(-stSq((h + 0.68) / wl)) * sqrt(0.12 / wl); // a faint second reflection underneath
+  float body = mix(0.12, 0.62, smoothstep(-0.5, 0.65, h)) * (1.0 - 0.4 * exp(-stSq((h + 0.2) / 0.24)));
+  // stage lights caught along its length
+  float lamps = 0.86 + 0.2 * sin(x * 1.7 + str * 2.1) + 0.13 * sin(x * 4.3 + str * 5.3);
+  float spot = pow(0.5 + 0.5 * sin(x * 2.6 + str * 1.9), 6.0);
+  vec3 tint = col / max(max(col.r, max(col.g, col.b)), 0.05);
+  vec3 tone = mix(vec3(0.82, 0.86, 0.93), vec3(0.86, 0.72, 0.5), wound);
+  // the string's colour is light on the metal: a tint, and a rim low down
+  vec3 c = tone * mix(vec3(1.0), tint, 0.22) * body * lamps;
+  c += mix(lamp, tint, 0.4) * low * 0.4 * lamps;
+  c += tint * (1.0 - smoothstep(-0.75, 0.0, h)) * 0.4;
+  vec3 shine = mix(vec3(1.0), lamp, 0.3);
+  vec2 wr = stWrap(x, h, r);
+  c *= mix(1.0, 0.3 + 0.75 * wr.x, wound);
+  c += shine * top * (0.65 + 0.5 * spot) * lamps * mix(1.0, 0.35 * wr.x, wound);
+  c += shine * wound * wr.y * (0.1 + 0.5 * smoothstep(-0.3, 0.6, h)) * lamps; // each turn catches the light
+  return c;
+}
+`;
+
 const SEGS = 160;
 const SIDES = 10;
 const VS = /* glsl */ `
@@ -86,46 +135,54 @@ uniform vec3 uCol[8];
 uniform vec4 uWake[8];
 uniform vec2 uEnds;
 varying vec3 vN;
+varying vec3 vNv;
+varying vec3 vV;
 varying vec3 vCol;
 varying vec4 vWk;
 varying float vX;
 varying float vWound;
+varying float vStr;
+varying float vR;
 void main() {
   int s = int(aS.x + 0.5);
   vec4 S = uStr[s];
   float x = mix(uEnds.x, uEnds.y, aS.y);
   float u = (x - uSwing[s]) / 1.3;
   vN = vec3(0.0, sin(aS.z), cos(aS.z));
-  vCol = uCol[s]; vWk = uWake[s]; vX = x; vWound = S.z;
+  vCol = uCol[s]; vWk = uWake[s]; vX = x; vWound = S.z; vStr = aS.x; vR = S.y;
+  vNv = normalMatrix * vN;
   // a string this guitar doesn't have has no thickness
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(x, S.x + S.w * exp(-u * u) + vN.y * S.y, vN.z * S.y, 1.0);
+  vec4 mv = modelViewMatrix * vec4(x, S.x + S.w * exp(-u * u) + vN.y * S.y, vN.z * S.y, 1.0);
+  vV = -mv.xyz;
+  gl_Position = projectionMatrix * mv;
 }`;
 const FS = /* glsl */ `
 uniform vec3 uPlay;
 uniform float uGain;
 varying vec3 vN;
+varying vec3 vNv;
+varying vec3 vV;
 varying vec3 vCol;
 varying vec4 vWk;
 varying float vX;
 varying float vWound;
+varying float vStr;
+varying float vR;
+${STEEL_GLSL}
 void main() {
   float k = max(0.0, 1.0 - max(0.0, max(uPlay.x - vX, vX - uPlay.y)) / uPlay.z);
   float side = k * k * (3.0 - 2.0 * k);
   float wu = (vX - vWk.x) / vWk.z;
   float wake = vWk.y * exp(-wu * wu);
-  float a = max(side * 0.86, wake);
+  vec3 n = normalize(vNv);
+  vec3 v = normalize(vV);
+  // asleep: bare metal. Worked out before the discard, so every pixel's neighbours are there for fwidth.
+  vec3 c = stSteel(n, v, vCol, vec3(0.8, 0.86, 1.0), vX, vStr, vWound, vR);
+  float turns = stTurns(vX, stAcross(n, v), vR, vWound);
+  float a = max(side * 0.96, wake);
   if (a < 0.012) discard;
-  // steel, tinted with the string's colour: bronze winding on the low ones, bright and plain on the high
-  vec3 body = mix(vCol, vWound > 0.5 ? vec3(0.79, 0.66, 0.47) : vec3(0.87, 0.89, 0.92), 0.28);
   float d = max(0.0, dot(normalize(vN), vec3(0.0, 0.8, 0.6)));
-  float wind = 1.0;
-  if (vWound > 0.5) {
-    float w = vX * 40.0;
-    // finer than the picture can show: an even tone, never a shimmer
-    wind = 0.72 + 0.28 * mix(0.5 + 0.5 * sin(w * 6.2832), 0.5, clamp(fwidth(w) * 2.0 - 0.4, 0.0, 1.0));
-  }
-  vec3 c = (body * (0.24 + 0.62 * d) + vec3(1.0) * pow(d, 22.0) * 0.42) * wind;
-  vec3 lit = vCol * (0.9 + 0.35 * d) + vec3(1.0) * pow(d, 12.0) * 0.7;
+  vec3 lit = (vCol * (0.9 + 0.35 * d) + vec3(1.0) * pow(d, 12.0) * 0.7) * turns;
   c = mix(c, lit, min(1.0, wake * 1.15) * 0.9);
   gl_FragColor = vec4(c * uGain, a);
 }`;

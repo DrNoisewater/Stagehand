@@ -11,7 +11,7 @@
  * under it it's charted and marked to check, and under SHOW it's kept out of
  * the chart but not thrown away (`soft`), so the edit screen can bring it in.
  */
-import { resample } from './basicpitch.js';
+import { resample, frameAt, timeAt } from './basicpitch.js';
 
 const SR = 16000;
 const HOP = 160; // 10 ms
@@ -142,19 +142,32 @@ export async function earNotes(session, ort, x, sr, { bass = false, onPart = nul
   return bass ? notes.map((n) => ({ ...n, t: Math.max(0, n.t - LATE) * fast, midi: n.midi - 12 })) : notes;
 }
 
-const BP_FPS = 22050 / 256;
-/** How long a note rang: until Basic Pitch stops hearing it, or it's picked again. */
-function rang(heard, midi, t, next) {
+/**
+ * How long a note rang: until Basic Pitch stops hearing it, or it's picked again. Vibrato and bends carry it
+ * into the next notes up, so it's followed there, unless a note of its own starts there (starts(midi, a, b)).
+ */
+function rang(heard, midi, t, next, starts) {
   const b = midi - LOW;
-  let i = Math.round((t + 0.02) * BP_FPS);
-  const from = i;
+  const end = Math.min(heard.length, frameAt(next));
+  const from = Math.round(frameAt(t + 0.02));
+  let at = b;
+  let i = from;
   let quiet = 0;
-  while (i < heard.length && i / BP_FPS < next) {
-    quiet = heard[i][b] < 0.4 ? quiet + 1 : 0;
+  while (i < end) {
+    const f = heard[i];
+    let to = at;
+    for (const k of [at - 1, at + 1]) if (k >= b - 1 && k <= b + 3 && f[k] > f[to] && f[k] >= 0.4) to = k;
+    if (to !== at) {
+      const s = timeAt(i);
+      if (to !== b && starts(to + LOW, Math.max(t + 0.03, s - 0.08), s + 0.08)) break;
+      at = to;
+    }
+    // (once it rings it's followed down further: a held note fades)
+    quiet = f[at] < (i - from < 12 ? 0.4 : 0.25) ? quiet + 1 : 0;
     if (quiet > (i - from < 12 ? 9 : 4)) break;
     i++;
   }
-  return Math.max(0.05, Math.min(next, (i - quiet) / BP_FPS) - t);
+  return Math.max(0.05, Math.min(next, timeAt(i - quiet)) - t);
 }
 
 /** Notes picked together: a strum's strings follow each other closely and never repeat one. */
@@ -202,6 +215,7 @@ export function mergeEar(mono, heard, ear, { lowest = 28, highest = 100 } = {}) 
     nextOf.set(n, later.get(n.midi) ?? Infinity);
     if (n.c >= SHOW) later.set(n.midi, n.t);
   }
+  const starts = (midi, a, b) => inRange.some((n) => n.midi === midi && n.c >= SHOW && n.t > a && n.t < b);
   const picks = mono.events.filter((e) => e.midi !== null || e.peakDb > mono.gateDb);
   let pi = 0;
   const near = (t) => {
@@ -220,7 +234,7 @@ export function mergeEar(mono, heard, ear, { lowest = 28, highest = 100 } = {}) 
     if (pick === used) pick = null; // (one pick, one event)
     if (pick) used = pick;
     const t = pick && Math.abs(pick.t - first) < 0.035 ? pick.t : first;
-    const length = (n) => (heard ? rang(heard, n.midi, n.t, nextOf.get(n)) : pick ? pick.dur : 0.3);
+    const length = (n) => (heard ? rang(heard, n.midi, n.t, nextOf.get(n), starts) : pick ? pick.dur : 0.3);
     const dur = Math.max(...g.map(length));
     const c = Math.min(...g.map((n) => n.c));
     const ev = { t: r4(t), dur: r4(dur), midi: Math.min(...g.map((n) => n.midi)), cents: 0, peakDb: pick ? pick.peakDb : null, attack: 'pick', keep: true, c };
@@ -258,7 +272,7 @@ export function mergeEar(mono, heard, ear, { lowest = 28, highest = 100 } = {}) 
     else if (e.midi !== n.midi && !(e.chord || []).some((q) => q.midi === n.midi)) (e.quiet = e.quiet || []).push({ midi: n.midi, c: n.c });
   }
   for (const g of strums(lone)) {
-    const ev = { t: r4(g[0].t), dur: r4(Math.max(...g.map((n) => (heard ? rang(heard, n.midi, n.t, nextOf.get(n)) : 0.2)))), midi: Math.min(...g.map((n) => n.midi)), cents: 0, peakDb: null, attack: 'pick', keep: false, soft: true, c: Math.max(...g.map((n) => n.c)), unsure: { pitch: 'Heard very faintly' } };
+    const ev = { t: r4(g[0].t), dur: r4(Math.max(...g.map((n) => (heard ? rang(heard, n.midi, n.t, nextOf.get(n), starts) : 0.2)))), midi: Math.min(...g.map((n) => n.midi)), cents: 0, peakDb: null, attack: 'pick', keep: false, soft: true, c: Math.max(...g.map((n) => n.c)), unsure: { pitch: 'Heard very faintly' } };
     if (g.length > 1) ev.chord = g.map((n) => ({ midi: n.midi, amp: n.c, c: n.c })).sort((a, b) => a.midi - b.midi);
     soft.push(ev);
   }

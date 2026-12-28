@@ -83,6 +83,22 @@
 .rf-chip.rf-name { background: transparent; border-style: dashed; color: var(--ink); }
 .rf-chip.rf-check { color: var(--tungsten); border-color: rgba(255, 181, 71, .5); background: rgba(255, 181, 71, .1); }
 .rf-actions { grid-area: actions; display: flex; gap: 6px; justify-content: flex-end; }
+.rf-page { margin: 0 0 18px; }
+.rf-more { grid-column: 1 / -1; justify-self: center; }
+.rf-todo { border-style: dashed; border-color: rgba(255, 181, 71, .4); }
+.rf-todo .rf-dot { background: #2a2f38; box-shadow: inset 0 -3px 0 #0004; color: var(--tungsten); }
+.rf-busy .rf-dot { animation: rf-listen 1.3s ease-in-out infinite; }
+@keyframes rf-listen { 50% { box-shadow: 0 0 0 6px rgba(255, 181, 71, .25); } }
+.rf-lit { border-color: var(--tungsten); animation: rf-lit .8s ease-in-out 3; box-shadow: 0 0 0 2px var(--tungsten), 0 0 22px rgba(255, 181, 71, .45); }
+@keyframes rf-lit { 50% { box-shadow: 0 0 0 4px var(--tungsten), 0 0 34px rgba(255, 181, 71, .7); } }
+/* the take card's "Saved as …": press it to see it in the list */
+.rf-saved { display: inline-flex; align-items: center; gap: 7px; align-self: flex-start; margin: 0 0 8px; padding: 5px 12px; border-radius: 999px; background: rgba(69, 208, 124, .12); border: 1px solid rgba(69, 208, 124, .5); color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; animation: rf-pop .25s ease-out; }
+.rf-saved[hidden] { display: none; }
+.rf-saved:hover { background: rgba(69, 208, 124, .24); }
+.rf-saved .i { width: 14px; height: 14px; color: #45d07c; }
+@keyframes rf-pop { from { transform: scale(.9); opacity: 0; } }
+:root[data-calm='true'] :is(.rf-busy .rf-dot, .rf-lit, .rf-saved) { animation: none; }
+@media (prefers-reduced-motion: reduce) { .rf-busy .rf-dot, .rf-lit, .rf-saved { animation: none; } }
 /* Jam's Record riff button: a red light that blinks while it records */
 .jam-chip.jam-riff { gap: 7px; }
 .jam-chip.jam-riff[aria-pressed='true'] { background: #5a1f22; border-color: #ff6b6b; color: #fff; box-shadow: 0 0 16px rgba(255, 75, 85, .45); }

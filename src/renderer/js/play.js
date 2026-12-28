@@ -6,6 +6,7 @@ import './rewards.js';
 import { state, on, setPage, emit } from './store.js';
 import { openJam, registerJamControls, jamOpen, backingControls, recordControl, riffButton } from './jam.js';
 import './tuning.js';
+import { riffList } from './riffs.js';
 import { dropConsole } from './dropui.js';
 import { h, icon, esc, toast, showMenu, holdButton } from './ui.js';
 import { rig } from './rig.js';
@@ -524,6 +525,8 @@ const launchOptions=h('div.jam-launch-options');
 const auto=h('input',{type:'checkbox',checked:localStorage.getItem('stagehand.autoVisual')==='1'?true:null});
 auto.onchange=()=>localStorage.setItem('stagehand.autoVisual',auto.checked?'1':'0');
 launchOptions.append(backingControls,recordControl,h('label.check',null,auto,h('span',{text:'Open visualizer after 60 seconds of playing'})));root.insertBefore(launchOptions,slotsHost);
+// your riffs, right under the Record button
+root.insertBefore(h('section.card.rf-page', { 'aria-label': 'My riffs' }, h('div.card-head', null, h('h2', { text: 'My riffs' })), riffList({ few: 3, empty: 'No riffs yet. Press R and play something.' })), slotsHost);
 registerJamControls({Tones:slotsHost,Rig:rigCard,Tuner:tuner.el,Drop:dropCard,Drums:drumsCard,Looper:loopCard},()=>{renderAll();tuner.show();});
 let activeSeconds=0,lastActivity=0;
 setInterval(()=>{if(rig.on&&!rig.muted&&(rig.levels().input||0)>.0001)lastActivity=Date.now();

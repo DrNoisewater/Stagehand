@@ -341,12 +341,12 @@ vec4 hdTube(HDTube t) {
   float facing = max(dot(n, v), 0.0);
   vec3 r = reflect(-v, n);
   if (t.kind < 0.5) {
-    // a laser: a white-hot core inside a glowing tube of the string's colour
+    // a string: chrome-lit metal while it sleeps, then a laser: a white-hot core in its colour
     float flow = 1.0 + 0.06 * sin(t.along * 2.0 - uTime * 5.0) * uMotion;
     float core = pow(facing, 5.0);
     vec3 c = t.col * (0.55 + 0.6 * facing) * (1.0 + 0.9 * t.glow + 0.3 * uHeat) * flow;
     c += mix(t.col, vec3(1.0), 0.6) * core * (0.9 + 1.4 * t.glow);
-    return vec4(c, 1.0);
+    return vec4(mix(hdSteel(t, vec3(1.0, 0.45, 0.9)), c * hdTurns(t), t.up), 1.0);
   }
   if (t.kind < 2.5) {
     // fret wires and the nut: polished chrome showing the neon room

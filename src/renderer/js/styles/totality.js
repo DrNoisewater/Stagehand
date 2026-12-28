@@ -311,7 +311,10 @@ vec4 hdTube(HDTube t) {
     c=mix(vec3(0.055,0.058,0.085),t.col,0.22+0.45*n+0.33*collar);
     c+=vec3(1.,0.91,0.68)*sheen+gold*(0.21*uPulse*uFx+collar*0.3);
   }
-  return vec4(c+mix(t.col,vec3(1.),0.6)*t.glow*uFx,1.);
+  c+=mix(t.col,vec3(1.),0.6)*t.glow*uFx;
+  // a string: metal in the gold of the eclipse while it sleeps
+  if(t.kind<0.5) c=mix(hdSteel(t,vec3(1.,0.76,0.42)),c*hdTurns(t),t.up);
+  return vec4(c,1.);
 }`;
 
 const TRAIL = /* glsl */ `

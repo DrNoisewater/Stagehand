@@ -13,6 +13,8 @@ module.exports = async ({ page, outDir, check }) => {
   const sleep = (ms) => page.waitForTimeout(ms);
   const shot = (name) => page.screenshot({ path: path.join(outDir, `riff-${name}.png`) });
 
+  // drums were the last thing played: a riff must still open as what it was recorded on
+  await page.evaluate(async () => (await import('./js/pick.js')).setPick({ i: 'drums' }));
   // Jam, the drums, Record riff
   await page.evaluate(() => window.__jam.open());
   await sleep(800);
@@ -43,10 +45,25 @@ module.exports = async ({ page, outDir, check }) => {
   check(card.chips.some((c) => /\d+ note/i.test(c)), `notes heard from the pretend guitar (${card.chips.join(', ')})`);
   await shot('card');
 
+  check(/Riff 1/.test(await page.locator('.rf-saved').textContent()), 'the card says where it’s kept');
+  // the edit screen straight from the card, over Jam's full screen: all of it shows, not only its highway
+  await page.locator('.modal .btn', { hasText: /Edit chart|Check the/ }).click();
+  await page.waitForSelector('.ced', { state: 'attached', timeout: 8000 });
+  await page.waitForFunction(() => !/Getting your take ready/.test(document.querySelector('.ced-status')?.textContent || ''), null, { timeout: 30000 });
+  await sleep(500);
+  const seen = await page.evaluate(() => { const c = document.querySelector('.ced-canvas'); const r = c.getBoundingClientRect(); return { shows: getComputedStyle(c).visibility, top: !!document.elementFromPoint(r.left + 200, r.top + r.height / 2)?.closest('.ced'), jam: document.querySelector('.jam').hidden }; });
+  check(seen.shows === 'visible' && seen.top && seen.jam, `the edit screen shows over Jam (${JSON.stringify(seen)})`);
+  await shot('editor-from-jam');
+  await page.locator('.ced button[aria-label="Close"]').click();
+  await sleep(500);
+  const listed = await page.evaluate(() => [...document.querySelectorAll('#page-play .rf-card, .rf-page .rf-card')].map((c) => c.innerText.replace(/\s+/g, ' ')));
+  check(listed.length > 0 && /Riff 1/.test(listed[0]), `My riffs is on the Jam page (${listed[0]})`);
+  await shot('jam-page');
+
   // Play my riff: its own highway, its own groove
   const logs = [];
   page.on('console', (m) => logs.push(m.text()));
-  await page.locator('.modal .btn.primary').click();
+  await page.locator('.rf-page .rf-card .btn.primary').first().click();
   try {
     await page.waitForFunction(() => window.__shHighway && window.__shHighway.open() && window.__shHighway.tab(), null, { timeout: 20000 });
   } catch (e) {
@@ -58,9 +75,9 @@ module.exports = async ({ page, outDir, check }) => {
   await sleep(2500);
   const hw = await page.evaluate(() => {
     const t = window.__shHighway.tab();
-    return { song: window.__shHighway.songId(), mine: !!t.mine, notes: t.notes.length + t.chordEvents.length, beats: t.beats.length, tuning: t.tuning.slice(0, 2), playing: !!document.querySelector('.highway:not([hidden])') };
+    return { song: window.__shHighway.songId(), mine: !!t.mine, notes: t.notes.length + t.chordEvents.length, beats: t.beats.length, on: document.querySelector('.hw-parts').innerText.trim(), tuning: t.tuning.slice(0, 2), playing: !!document.querySelector('.highway:not([hidden])') };
   });
-  check(/^riff:/.test(hw.song) && hw.mine && hw.notes > 0 && hw.beats > 0, `the riff on its own highway: notes, bars from the groove (${JSON.stringify(hw)})`);
+  check(/^riff:/.test(hw.song) && hw.mine && hw.notes > 0 && hw.beats > 0 && !/drums/i.test(hw.on), `the riff on its own highway, on the guitar: notes, bars from the groove (${JSON.stringify(hw)})`);
   await shot('highway');
   await page.evaluate(() => window.__shHighway.leave());
   await sleep(800);
