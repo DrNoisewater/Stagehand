@@ -2,16 +2,18 @@
  * Watch on real guitar: the song's notes on a realistic 3D guitar or bass neck, seen from the
  * player's side (Watch › Watch on real guitar, top bar of the highway).
  *
- * Each note is a marker in its string's colour (the highway's and tab's colours) with the finger (1 to 4,
- * 0 for open) or the fret; a ring closes onto it and lands on the beat. The picked string rings and glows
- * from the fret to the bridge; bends curve it sideways to a target ring (½, full, release); slides leave a
- * trail; hammer-ons and pull-offs get a small arc; vibrato wobbles; a chord gets an outline and its name.
- * A faint band shows where the hand sits. The tab runs in its own strip above the picture.
+ * A dot in its string's colour (the highway's and tab's colours) sits where each finger goes. A coming
+ * note fills from the middle and is full on the beat, and an arc leads to it from the note before. A chord
+ * is a gold hand shape; a paper card at the right shows its name and chord box, with the next chord under
+ * it. Between chords the card shows where the index finger sits. A bend has a ring to push the string to,
+ * and a bent string carries its neighbours along. Jumps up the neck are announced ahead. The tab runs in
+ * its own strip above the picture.
  *
- * Everything is painted here (rosewood, flame-maple sunburst, pearl, the room), nothing is downloaded.
+ * The neck is painted here (rosewood, flame-maple sunburst, pearl, the room), nothing is downloaded;
+ * the dots and words are drawn flat on top of it.
  *
  * It reads the same song clock as the highway (pause, seek and speed all follow) and only reads
- * the chart: nothing is scored here. Everything it makes on the graphics card is freed on close.
+ * the chart: nothing is scored here. Everything it makes is freed on close.
  *
  *   openNeckView({ engine, toggle, tab, title, sub, onClose }) → { close }
  *   neckOpen() → true while the view is up
@@ -19,18 +21,19 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { EffectComposer } from '../vendor/three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from '../vendor/three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from '../vendor/three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js';
-import { BokehPass } from '../vendor/three/addons/postprocessing/BokehPass.js';
 import { ShaderPass } from '../vendor/three/addons/postprocessing/ShaderPass.js';
 import { h, icon, esc } from './ui.js';
 
 const KEY = 'stagehand.neckview';
 const K = 92 / 60; // the scene counts in beats at 92 per minute; the song's seconds are scaled to that
-const LOOK = 1.6; // beats of notes shown ahead
 const STRING_COLORS = ['#ff4b55', '#ffcf3a', '#3da5ff', '#ff9a3c', '#45d07c', '#b67dff']; // the same as the highway and tab
 const OPEN = { guitar: [40, 45, 50, 55, 59, 64], bass: [28, 33, 38, 43] };
+const GOLD = '#f2b544';
+const DARKNUM = [false, true, false, true, true, false]; // strings whose colour wants a dark number
 const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+const F = (px, w = 900) => `${w} ${px}px Archivo,"Segoe UI",system-ui,sans-serif`;
+const TAB_FONT = (wt, px) => `${wt} ${px}px "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif`;
 const SHAPES = {
   guitar: { L: 64.8, w0: 4.3, w12: 5.25, n: 6, frets: 22, joint: 16, cm: 0.58, body: 1, r: [0.058, 0.046, 0.036, 0.022, 0.017, 0.0135], wound: 3 },
   bass: { L: 86.4, w0: 3.9, w12: 5.3, n: 4, frets: 20, joint: 15, cm: 0.62, body: 1.22, r: [0.1, 0.085, 0.067, 0.05], wound: 4 },
@@ -76,8 +79,7 @@ function prepare(tab, kind) {
   const make = (x, t, sus, finger, chordName) => {
     if (!(x.s >= 0 && x.s < nStr) || !(x.f >= 0)) return;
     const slide = x.slideTo !== undefined ? x.slideTo : x.slideUnpitchTo;
-    const n = { t: t * K, s: x.s, f: x.f, d: Math.max(sus || 0, 0.14) * K, g: 0 };
-    if (x.f > 0) n.g = finger > 0 ? finger : Math.max(1, Math.min(4, x.f - Math.max(1, anchorAt(t).fret) + 1));
+    const n = { t: t * K, s: x.s, f: x.f, d: Math.max(sus || 0, 0.14) * K, gf: x.f > 0 && finger > 0 ? finger : 0 };
     if (slide !== undefined && slide > 0 && slide !== x.f) n.slide = slide;
     if (x.hammerOn) n.tech = 'H';
     else if (x.pullOff) n.tech = 'P';
@@ -99,13 +101,9 @@ function prepare(tab, kind) {
     ce.strings.forEach((x, i) => make(x, ce.t, ce.sus, shape && shape.fingers ? shape.fingers[x.s] : 0, i === 0 && shape && shape.name ? shape.name : null));
   }
   out.sort((a, b) => a.t - b.t || a.s - b.s);
-  const lastOn = [];
   let maxD = 0;
   let maxF = 0;
   for (const n of out) {
-    const p = lastOn[n.s];
-    if (n.tech && p && n.t - p.t < 1.2 * K && n.t > p.t) n.prev = p;
-    lastOn[n.s] = n;
     if (n.d > maxD) maxD = n.d;
     maxF = Math.max(maxF, n.f, n.slide || 0);
   }
@@ -122,52 +120,46 @@ function stringNames(tab, kind) {
 export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClose } = {}) {
   if (current || !tab) return current;
   const kind = tab.type === 'bass' || tab.strings === 4 ? 'bass' : 'guitar';
-  let label = loadPrefs().dots === 'fret' ? 'fret' : 'finger';
+  let dots = loadPrefs().dots === 'fret' ? 'fret' : 'finger'; // what the dots of a chord show
   const data = prepare(tab, kind);
   const texs = [];
 
-  // the page: a top bar, the tab strip, then the picture with two small labels over it
+  // the page: a top bar, the tab strip, then the picture
   const back = h('button.hw-back', { type: 'button', title: 'Back (Esc)', html: `${icon('chevronLeft')}<span>Back</span>` });
   const titleBox = h('div.hw-title', { html: `<b>${esc(title)}</b><span>${esc(sub)}</span>` });
   const playBtn = h('button.hw-play', { type: 'button', title: 'Play / pause (Space)' });
   const timeEl = h('div.hw-time');
-  const dotsBtn = h('button.hw-chip', { type: 'button', title: 'What the note markers show: which finger, or which fret' });
+  const dotsBtn = h('button.hw-chip', { type: 'button', title: 'What the dots of a chord show: which finger, or which fret' });
   const top = h('div.nv-top', null, back, titleBox, h('div.hw-transport', null, playBtn, timeEl), h('span.nv-grow'), dotsBtn);
   const tabC = h('canvas.nv-tab');
   const stageEl = h('div.nv-stage');
   const cvs = h('canvas.nv-gl');
-  const chordEl = h('div.nv-chord');
-  const hintEl = h('div.nv-hint');
-  stageEl.append(cvs, h('div.nv-vignette'), chordEl, hintEl);
+  stageEl.append(cvs, h('div.nv-vignette'));
   const root = h('div.nv-root', { role: 'dialog', 'aria-label': 'Watch on real guitar' }, top, tabC, stageEl);
-  const paintDots = () => (dotsBtn.textContent = label === 'finger' ? 'Markers: finger' : 'Markers: fret');
+  const paintDots = () => (dotsBtn.textContent = dots === 'finger' ? 'Chords: finger' : 'Chords: fret');
   paintDots();
   dotsBtn.onclick = () => {
-    label = label === 'finger' ? 'fret' : 'finger';
-    savePrefs({ ...loadPrefs(), dots: label });
+    dots = dots === 'finger' ? 'fret' : 'finger';
+    savePrefs({ ...loadPrefs(), dots });
     paintDots();
+    stale();
   };
   document.body.append(root);
 
   const tc = tabC.getContext('2d');
-  let win = [];
   const near = (a, b) => {
     const out = [];
     for (let i = lowerBound(data.notes, a - data.maxD); i < data.notes.length && data.notes[i].t <= b; i++) if (data.notes[i].t + data.notes[i].d >= a) out.push(data.notes[i]);
     return out;
   };
 
-  const NV = { ...SHAPES[kind] };
-  NV.frets = Math.max(NV.frets, Math.min(24, data.maxF));
-  NV.names = stringNames(tab, kind);
-  // each string keeps its colour from the highway and the tab: red low E, yellow A, blue D, orange G, green B, purple high e
-  const COL = STRING_COLORS.map((c) => new THREE.Color(c));
-  const rgb = (s, k = 1) => [COL[s].r * k, COL[s].g * k, COL[s].b * k];
-  let I, fx, wAt, xe, group;
-  let strings = [];
-  let fretNums = [];
-  let camX = null;
-  let anchorS = 1;
+  const I = { ...SHAPES[kind] }; // this instrument's measures
+  I.frets = Math.max(I.frets, Math.min(24, data.maxF));
+  I.names = stringNames(tab, kind);
+  const fx = (n) => I.L * (1 - Math.pow(2, -n / 12));
+  const wAt = (x) => I.w0 + ((I.w12 - I.w0) * Math.max(x, 0)) / (I.L / 2);
+  const xe = fx(I.frets) + 0.7; // where the fretboard ends
+  const strings = [];
 
   // ---------- renderer, camera, light ----------
   const renderer = new THREE.WebGLRenderer({ canvas: cvs, antialias: false, powerPreference: 'high-performance' });
@@ -182,41 +174,11 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
   const msRT = new THREE.WebGLRenderTarget(512, 512, { samples: 8, type: THREE.HalfFloatType });
   const composer = new EffectComposer(renderer, msRT);
   composer.addPass(new RenderPass(scene, camera));
-  // a camera lens: sharp where the hand plays, softly out of focus further along the neck and behind.
-  // Glows, rings and labels live on layer 1: they are drawn after the lens, so they stay crisp.
-  renderer.shadowMap.autoUpdate = false; // shadows are drawn once a picture, not once per pass
-  const dof = new BokehPass(scene, camera, { focus: 28, aperture: 0.0003, maxblur: 0.006 });
-  {
-    const run = dof.render.bind(dof);
-    dof.render = (...args) => {
-      const bgk = scene.background;
-      scene.background = null;
-      run(...args);
-      scene.background = bgk;
-    };
-  }
-  composer.addPass(dof);
-  const overlay = new RenderPass(scene, camera);
-  overlay.clear = false;
-  {
-    const run = overlay.render.bind(overlay);
-    overlay.render = (...args) => {
-      const bgk = scene.background;
-      scene.background = null;
-      camera.layers.set(1);
-      run(...args);
-      camera.layers.set(0);
-      scene.background = bgk;
-    };
-  }
-  composer.addPass(overlay);
-  // only the lit-up notes are bright enough to glow; the guitar itself never blooms
-  const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.5, 0.5, 1.05);
-  composer.addPass(bloom);
+  renderer.shadowMap.autoUpdate = false; // shadows are only redrawn when the light or a string moves
   composer.addPass(new OutputPass());
   // a whisper of film grain, so flat dark areas don't look computer-made
   const grain = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, t: { value: 0 } },
+    uniforms: { tDiffuse: { value: null }, t: { value: 1 } },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: 'uniform sampler2D tDiffuse; uniform float t; varying vec2 vUv; void main() { vec4 c = texture2D(tDiffuse, vUv); float n = fract(sin(dot(vUv * 917.3 + t, vec2(12.9898, 78.233))) * 43758.5453); c.rgb += (n - 0.5) * 0.026; gl_FragColor = c; }',
   });
@@ -415,7 +377,6 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
     wound: new THREE.MeshStandardMaterial({ color: 0xc6c0b0, metalness: 1, roughness: 0.38, bumpMap: windTex, bumpScale: 1.2, envMapIntensity: 0.85 }),
     plastic: new THREE.MeshStandardMaterial({ color: 0x121213, roughness: 0.55, envMapIntensity: 0.4 }),
     body: new THREE.MeshPhysicalMaterial({ map: burstTex, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 0.55 }),
-    zone: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.06, depthWrite: false, toneMapped: false }),
   };
 
   // ---------- geometry helpers ----------
@@ -555,12 +516,6 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
       return this.f(this.a + (this.b - this.a) * t, o);
     }
   }
-  const zone = new THREE.Mesh(new THREE.BufferGeometry(), M.zone);
-  zone.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));
-  zone.geometry.setIndex([0, 2, 1, 1, 2, 3]);
-  zone.renderOrder = 2;
-  zone.frustumCulled = false;
-
   // soft shade where the fret wire meets the wood, at the nut, and along both edges of the board
   function shadeBoard() {
     const c = woodTex.image, g = c.getContext('2d'), W = c.width, H = c.height, wb = wAt(xe) + 0.4;
@@ -590,16 +545,9 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
     woodTex.needsUpdate = true;
   }
 
+  const group = new THREE.Group();
+  scene.add(group);
   function build() {
-    if (group) {
-      scene.remove(group);
-      group.traverse((o) => o.geometry && o.geometry.dispose());
-    }
-    group = new THREE.Group();
-    scene.add(group);
-    fx = (n) => I.L * (1 - Math.pow(2, -n / 12));
-    wAt = (x) => I.w0 + ((I.w12 - I.w0) * Math.max(x, 0)) / (I.L / 2);
-    xe = fx(I.frets) + 0.7;
     const w0 = I.w0, we = wAt(xe), L = I.L, n = I.n;
     for (const t of [woodTex, woodBump]) {
       t.repeat.set(1 / xe, 1 / (we + 0.4));
@@ -690,301 +638,13 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
     windTex.repeat.set((L + 5) / (I.r[0] * 1.1) / 8, 1);
     // the strings are made once and reshaped in place each picture (they bend and ring);
     // making a new tube per ringing string every picture made chords stutter
-    strings = [];
     for (let s = 0; s < n; s++) {
       const m = new THREE.Mesh(new THREE.TubeGeometry(new SCurve(stringFn(s, null), 0, L + 5), TUBE_SEG, I.r[s] * 1.4, TUBE_RAD), s < I.wound ? M.wound : M.plain);
       m.castShadow = true;
       m.frustumCulled = false; // (it moves; its first bounds would go stale)
       group.add(m);
-      strings.push({ m, key: '-', glow: Array.from({ length: 65 }, () => new THREE.Vector3()) });
+      strings.push({ m, key: '-' });
     }
-    // fret numbers, small, along the player's edge of the neck
-    fretNums = [];
-    for (let k = 1; k <= I.frets; k++) {
-      const sp = sprite(), x = (fx(k - 1) + fx(k)) / 2;
-      sp.position.set(x, -0.7, wAt(x) / 2 + 0.95);
-      fretNums.push(sp);
-      group.add(sp);
-    }
-    group.add(zone);
-    pool.forEach((p) => group.add(p));
-    pucks.forEach((p) => group.add(p.m));
-    ribs.forEach((r) => group.add(r.mesh));
-  }
-
-  // ---------- sprites: note markers and small labels ----------
-  const texCache = {};
-  const tex = (k, w, hh, draw) => texCache[k] || (texCache[k] = canvasTex(w, hh, draw));
-  const CS = 256, CR = 100, CK = (2 * CR) / CS; // marker picture size, marker radius, share of the picture it fills
-  const FONT = (wt, px) => `${wt} ${px}px "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif`;
-  // where a bend or slide has to arrive: a dashed ring, solid once it's reached
-  function ghostTex(s, lock) {
-    return tex(`g${s}${lock}`, CS, CS, (g) => {
-      const c = CS / 2, r = CR, col = STRING_COLORS[s];
-      g.fillStyle = lock ? col + '30' : col + '1a';
-      g.beginPath();
-      g.arc(c, c, r, 0, 7);
-      g.fill();
-      g.lineWidth = lock ? 14 : 10;
-      g.strokeStyle = lock ? '#fff' : col;
-      g.lineCap = 'round';
-      if (!lock) g.setLineDash([26, 20]);
-      g.beginPath();
-      g.arc(c, c, r - 7, 0, 7);
-      g.stroke();
-    });
-  }
-  function fretTex(k, hot) {
-    return tex(`f${k}${hot}`, 128, 96, (g) => {
-      g.font = FONT(hot ? 800 : 600, hot ? 64 : 52);
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.shadowColor = 'rgba(0,0,0,.9)';
-      g.shadowBlur = 8;
-      g.fillStyle = hot ? '#ffffff' : 'rgba(214,206,194,.62)';
-      g.fillText(String(k), 64, 50);
-    });
-  }
-  function pillTex(t, s) {
-    return tex(`p${t}${s}`, 256, 96, (g, w, hh) => {
-      g.font = FONT(800, 50);
-      const tw = g.measureText(t).width + 44, x = (w - tw) / 2;
-      g.fillStyle = 'rgba(12,11,14,.92)';
-      g.beginPath();
-      g.roundRect(x, 12, tw, hh - 24, (hh - 24) / 2);
-      g.fill();
-      g.lineWidth = 5;
-      g.strokeStyle = STRING_COLORS[s];
-      g.stroke();
-      g.fillStyle = '#fff';
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillText(t, w / 2, hh / 2 + 2);
-    });
-  }
-  function tagTex(t, s) {
-    return tex(`t${t}${s}`, 96, 96, (g) => {
-      g.fillStyle = 'rgba(12,11,14,.94)';
-      g.beginPath();
-      g.arc(48, 48, 38, 0, 7);
-      g.fill();
-      g.lineWidth = 5;
-      g.strokeStyle = STRING_COLORS[s];
-      g.stroke();
-      g.font = FONT(800, 50);
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillStyle = '#fff';
-      g.fillText(t, 48, 51);
-    });
-  }
-  function glowTex() {
-    return tex('glow', 128, 128, (g) => {
-      const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-      r.addColorStop(0, 'rgba(255,255,255,1)');
-      r.addColorStop(0.2, 'rgba(255,255,255,.5)');
-      r.addColorStop(0.55, 'rgba(255,255,255,.12)');
-      r.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = r;
-      g.fillRect(0, 0, 128, 128);
-    });
-  }
-  function sprite() {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ depthTest: false, depthWrite: false, toneMapped: false, transparent: true }));
-    s.renderOrder = 10;
-    s.layers.set(1);
-    return s;
-  }
-  const pool = Array.from({ length: 220 }, sprite);
-  let used = 0;
-  // glow: colour multiplier (above 1 blooms); tint: a THREE.Color for the glow sprites
-  function put(t, x, y, z, size, op = 1, glow = 1, order = 10, aspect = 1, add = false, tint = null) {
-    const s = pool[used++];
-    if (!s) return;
-    s.visible = true;
-    s.material.map = t;
-    s.material.opacity = op;
-    s.material.blending = add ? THREE.AdditiveBlending : THREE.NormalBlending;
-    if (tint) s.material.color.copy(tint).multiplyScalar(glow);
-    else s.material.color.setScalar(glow);
-    s.position.set(x, y, z);
-    s.scale.set(size * aspect, size, 1);
-    s.renderOrder = order;
-  }
-
-  // ---------- note discs: small glossy pucks in the string's colour that sit on the string, cast a real
-  // shadow and catch the studio light; the finger (or fret) is printed on top, turned to read upright ----------
-  const PR = 1, PH = 0.36, PE = 0.13;
-  const puckGeo = (() => {
-    const V = THREE.Vector2, P = [new V(0, 0), new V(PR - PE, 0)];
-    for (let i = 1; i <= 6; i++) {
-      const a = -Math.PI / 2 + ((Math.PI / 2) * i) / 6;
-      P.push(new V(PR - PE + PE * Math.cos(a), PE + PE * Math.sin(a)));
-    }
-    for (let i = 0; i <= 6; i++) {
-      const a = ((Math.PI / 2) * i) / 6;
-      P.push(new V(PR - PE + PE * Math.cos(a), PH - PE + PE * Math.sin(a)));
-    }
-    P.push(new V(0.5, PH + 0.025), new V(0, PH + 0.03));
-    return new THREE.LatheGeometry(P, 56);
-  })();
-  const decalGeo = new THREE.CircleGeometry(0.74, 48);
-  // the number on a disc: dark on a lit disc (as in the tab strip), white on the others
-  function digitTex(t, mode) {
-    return tex(`d${t}${mode}`, 128, 128, (g) => {
-      g.font = FONT(800, t.length > 1 ? 70 : 92);
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      if (mode === 'on') {
-        g.shadowColor = 'rgba(255,255,255,.45)';
-        g.shadowBlur = 6;
-        g.fillStyle = '#16120e';
-      } else {
-        g.shadowColor = 'rgba(0,0,0,.7)';
-        g.shadowBlur = 8;
-        g.shadowOffsetY = 2;
-        g.fillStyle = mode === 'later' ? 'rgba(255,255,255,.8)' : '#fff';
-      }
-      g.fillText(t, 64, 69);
-    });
-  }
-  const pucks = [];
-  for (let i = 0; i < 90; i++) {
-    const m = new THREE.Mesh(puckGeo, new THREE.MeshPhysicalMaterial({ roughness: 0.32, clearcoat: 0.7, clearcoatRoughness: 0.12, envMapIntensity: 0.75 }));
-    m.castShadow = true;
-    m.visible = false;
-    m.renderOrder = 6;
-    const d = new THREE.Mesh(decalGeo, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-    d.position.y = PH + 0.036;
-    d.rotation.x = -Math.PI / 2;
-    d.renderOrder = 7;
-    m.add(d);
-    pucks.push({ m, d });
-  }
-  let puckUsed = 0;
-  const _pm = new THREE.Matrix4(), _pn = new THREE.Vector3(), _pu = new THREE.Vector3(), _pr = new THREE.Vector3(), _pd = new THREE.Vector3(), _pc = new THREE.Vector3();
-  // (x, y, z): where its base sits; size: across; state: on (being played), next, later
-  function puck(s, state, txt, x, y, z, size, op) {
-    const P = pucks[puckUsed++];
-    if (!P) return;
-    const { m, d } = P, mat = m.material, c = COL[s];
-    // lies on the board, tipped part of the way toward the camera so the number reads easily
-    _pc.subVectors(camL, _pd.set(x, y, z)).normalize();
-    _pn.set(0, 1, 0).lerp(_pc, 0.45).normalize();
-    _pu.copy(camU).addScaledVector(_pn, -camU.dot(_pn)).normalize();
-    _pr.crossVectors(_pu, _pn);
-    _pm.makeBasis(_pr, _pn, _pu.negate());
-    m.quaternion.setFromRotationMatrix(_pm);
-    m.position.set(x, y, z);
-    m.scale.setScalar(size / 2);
-    m.visible = true;
-    mat.color.copy(c);
-    mat.emissive.copy(c);
-    if (state === 'on') mat.emissiveIntensity = 0.22;
-    else if (state === 'next') mat.emissiveIntensity = 0.12;
-    else {
-      mat.color.multiplyScalar(0.32);
-      mat.emissiveIntensity = 0.06;
-    }
-    mat.opacity = op;
-    mat.transparent = op < 0.999;
-    d.material.map = digitTex(txt, state);
-    d.material.opacity = op;
-  }
-
-  // ---------- ribbons: soft lines that always face the camera (string glow, trails, arcs, rings, outlines) ----------
-  const RIBN = 72, RIBP = 96, ribs = [];
-  let ribUsed = 0;
-  const camL = new THREE.Vector3(), camR = new THREE.Vector3(), camU = new THREE.Vector3(), _T = new THREE.Vector3(), _S = new THREE.Vector3(), _V = new THREE.Vector3();
-  {
-    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
-    const idx = [];
-    for (let k = 0; k < RIBP - 1; k++)
-      for (let j = 0; j < 3; j++) {
-        const a = k * 4 + j, b = a + 1, c = a + 4, d = a + 5;
-        idx.push(a, b, c, b, d, c);
-      }
-    for (let i = 0; i < RIBN; i++) {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(RIBP * 12), 3).setUsage(THREE.DynamicDrawUsage));
-      g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(RIBP * 16), 4).setUsage(THREE.DynamicDrawUsage));
-      g.setIndex(idx);
-      const m = new THREE.Mesh(g, mat);
-      m.frustumCulled = false;
-      m.visible = false;
-      m.layers.set(1);
-      ribs.push({ mesh: m, g });
-    }
-  }
-  const WHITE = [1, 1, 1];
-  // pts: the line's points; hw: half width (number or fn(u)); al: opacity (number or fn(u)); fe: how soft the edges are
-  function ribbon(pts, hw, col, al, order = 8, fe = 0.5) {
-    const r = ribs[ribUsed];
-    if (!r) return;
-    const n = Math.min(pts.length, RIBP);
-    if (n < 2) return;
-    ribUsed++;
-    const P = r.g.attributes.position.array, C = r.g.attributes.color.array, off = [-1, -(1 - fe), 1 - fe, 1];
-    for (let i = 0; i < n; i++) {
-      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
-      _T.subVectors(b, a);
-      _V.subVectors(camL, pts[i]);
-      _S.crossVectors(_T, _V);
-      if (_S.lengthSq() < 1e-12) _S.copy(camU);
-      _S.normalize();
-      const u = i / (n - 1), w = typeof hw === 'function' ? hw(u) : hw, A = typeof al === 'function' ? al(u) : al;
-      for (let j = 0; j < 4; j++) {
-        const k = i * 4 + j;
-        P[k * 3] = pts[i].x + _S.x * w * off[j];
-        P[k * 3 + 1] = pts[i].y + _S.y * w * off[j];
-        P[k * 3 + 2] = pts[i].z + _S.z * w * off[j];
-        C[k * 4] = col[0];
-        C[k * 4 + 1] = col[1];
-        C[k * 4 + 2] = col[2];
-        C[k * 4 + 3] = j === 0 || j === 3 ? 0 : A;
-      }
-    }
-    r.g.attributes.position.needsUpdate = true;
-    r.g.attributes.color.needsUpdate = true;
-    r.g.setDrawRange(0, (n - 1) * 18);
-    r.mesh.visible = true;
-    r.mesh.renderOrder = order;
-  }
-  function circlePts(c, R, seg = 40) {
-    const o = [];
-    for (let i = 0; i <= seg; i++) {
-      const a = (Math.PI * 2 * i) / seg;
-      o.push(new THREE.Vector3().copy(c).addScaledVector(camR, Math.cos(a) * R).addScaledVector(camU, Math.sin(a) * R));
-    }
-    return o;
-  }
-  // outline round a chord's markers: their convex hull pushed outward by R with round corners
-  function hullOutline(pts, R, y) {
-    const q = pts.map((p) => [p.x, p.z]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-    const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-    const lo = [], up = [];
-    for (const p of q) {
-      while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop();
-      lo.push(p);
-    }
-    for (const p of q.slice().reverse()) {
-      while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop();
-      up.push(p);
-    }
-    const hl = lo.slice(0, -1).concat(up.slice(0, -1)), m = hl.length, out = [];
-    for (let i = 0; i < m; i++) {
-      const a = hl[(i + m - 1) % m], b = hl[i], c = hl[(i + 1) % m];
-      const a0 = Math.atan2(-(b[0] - a[0]), b[1] - a[1]), a1 = Math.atan2(-(c[0] - b[0]), c[1] - b[1]);
-      let da = a1 - a0;
-      while (da < 0) da += Math.PI * 2;
-      const st = Math.max(2, Math.ceil(da / 0.3));
-      for (let k = 0; k <= st; k++) {
-        const an = a0 + (da * k) / st;
-        out.push(new THREE.Vector3(b[0] + R * Math.cos(an), y, b[1] + R * Math.sin(an)));
-      }
-    }
-    if (out.length) out.push(out[0].clone());
-    return out;
   }
 
   // ---------- note state ----------
@@ -1013,29 +673,17 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
   function nBend(n, now) {
     let b = bendOnly(n, now);
     const u = now - n.t;
-    if (n.vib && u > 0.25) b += 0.6 * Math.sin((u - 0.25) * Math.PI * 7) * clamp((u - 0.25) / 0.4, 0, 1);
+    // vibrato: a plain note is pushed and let back; a bent one sags a little and comes back up to its pitch
+    if (n.vib && u > 0.25) b += (b > 0.3 ? -0.45 : 0.4) * (0.5 - 0.5 * Math.cos((u - 0.25) * Math.PI * 7)) * clamp((u - 0.25) / 0.4, 0, 1);
     return b;
   }
-  // the next bend move still to come (or just reached): where the string must go and when
-  function bendGoal(n, now) {
-    const P = n.bend;
-    if (!P) return null;
-    const u = now - n.t;
-    for (let i = 1; i < P.length; i++) {
-      if (P[i][1] === P[i - 1][1]) continue;
-      let fin = true;
-      for (let k = i + 1; k < P.length; k++) if (P[k][1] !== P[k - 1][1]) fin = false;
-      if (u < P[i][0] + (fin ? n.d : 0.35)) return { from: P[i - 1][1], to: P[i][1], t1: P[i][0] };
-    }
-    return null;
-  }
-  function activeOn(s, now) {
-    let a = null;
-    for (const n of win) if (n.s === s && now >= n.t && now < n.t + n.d) a = n;
-    return a;
-  }
-  // a string's shape: pressed down onto its fret, pushed sideways in a smooth curve by a bend, ringing after it's picked
-  const KB = 11;
+  // a string's shape: pressed down onto its fret, pushed sideways by a bend
+  const KB = 70; // how tight the corner at the finger is
+  // 0 at the nut and the bridge, 1 at the finger, straight in between
+  const kink = (x, xd) => {
+    const xx = clamp(x, 0, I.L), a = xx / xd, b = (I.L - xx) / (I.L - xd);
+    return Math.max(0, -Math.log(Math.exp(-KB * a) + Math.exp(-KB * b)) / KB) / (1 - Math.log(2) / KB);
+  };
   function stringFn(s, st) {
     const L = I.L;
     return (x, o) => {
@@ -1043,22 +691,34 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
       if (st && st.fr > 0) {
         const xF = fx(st.fr), yF = 0.125;
         y = x <= xF ? sh(0) + (yF - sh(0)) * (x / xF) : yF + (sh(L) - yF) * clamp((x - xF) / (L - xF), 0, 1);
-        if (st.off) {
-          const xd = dotX(st.fr), xx = Math.min(x, L), a = xx / xd, b = (L - xx) / (L - xd);
-          z += (st.off * (-Math.log(Math.exp(-KB * a) + Math.exp(-KB * b)) / KB)) / (1 - Math.log(2) / KB);
-        }
+        if (st.off) z += st.off * kink(x, dotX(st.fr));
       }
-      if (st && st.amp) {
-        const x0 = st.fr > 0 ? fx(st.fr) : 0;
-        if (x > x0 && x < L) {
-          const w = Math.sin((Math.PI * (x - x0)) / (L - x0));
-          y += st.amp * w * 0.4;
-          z += st.amp * w;
-        }
+      // carried along by the string being bent next to it, and held down a little by the fingertip
+      if (st && st.push) {
+        const q = kink(x, st.push.x);
+        z += st.push.z * q;
+        if (!(st.fr > 0)) y -= Math.max(0, y - 0.15) * q * clamp(Math.abs(st.push.z) / 0.25, 0, 1);
       }
       if (x > L) y = sh(L) - (x - L) * 0.12;
       return o.set(x, y, z);
     };
+  }
+
+  // A bent string can't pass through the ones beside it: the finger carries them along, bunched up in front of it.
+  // held: what is pressed on each string ({ fr, off }, or null); gives back the same with each neighbour's push
+  const BUNCH = 0.27; // how close two strings get under a fingertip, middle to middle
+  function carry(held) {
+    const o = held.map((h) => (h ? h.off : 0)), by = Array(I.n).fill(0);
+    const go = (from, to) => {
+      // from the bent string outward, each one only as far as it has to
+      const dir = to < from ? 1 : -1, x = by[from] || (held[from] && held[from].off ? dotX(held[from].fr) : 0);
+      if (!x || o[from] * dir <= 0) return;
+      const need = o[from] * dir + BUNCH - spAt(x);
+      if (need > o[to] * dir) { o[to] = need * dir; by[to] = x; }
+    };
+    for (let s = I.n - 1; s > 0; s--) go(s, s - 1);
+    for (let s = 0; s < I.n - 1; s++) go(s, s + 1);
+    return held.map((h, s) => (by[s] ? { fr: 0, off: 0, ...h, push: { x: by[s], z: o[s] - (h ? h.off : 0) } } : h));
   }
 
   // ---------- tab strip ----------
@@ -1074,7 +734,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
     tc.clearRect(0, 0, w, hh);
     const n = I.n, top = 22, gap = (hh - 38) / (n - 1), px = Math.round(w * 0.24), ppb = clamp(w / 8, 90, 200), fs = clamp(gap * 0.82, 11, 17);
     // string lines in their colours, names at the left
-    tc.font = FONT(700, 11);
+    tc.font = TAB_FONT(700, 11);
     tc.textAlign = 'center';
     tc.textBaseline = 'middle';
     ROWS(n).forEach((s, i) => {
@@ -1108,7 +768,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
         tc.fillRect(x, y - 2, len, 4);
       }
       const t = String(nt.f);
-      tc.font = FONT(800, fs);
+      tc.font = TAB_FONT(800, fs);
       const bw = Math.max(fs * 1.25, tc.measureText(t).width + 10), bh = fs * 1.3;
       tc.globalAlpha = past ? 0.35 : 1;
       tc.fillStyle = act ? col : '#121117';
@@ -1123,7 +783,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
       tc.strokeStyle = col;
       tc.fillStyle = col;
       tc.lineWidth = 1.6;
-      tc.font = FONT(800, fs * 0.62);
+      tc.font = TAB_FONT(800, fs * 0.62);
       const ex = x + bw / 2 + 3;
       if (nt.bend) {
         const P = nt.bend, up = P[0][1] < P[P.length - 1][1] || P[0][1] === 0, amt = Math.max(...P.map((b) => b[1]));
@@ -1168,39 +828,8 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
   }
 
   const ampName = (a) => (a >= 3 ? '1½' : a >= 2 ? 'full' : '½');
-  function techLabel(n) {
-    let t = null;
-    if (n.bend) {
-      const P = n.bend, a = P[0][1], mx = Math.max(...P.map((b) => b[1])), e = P[P.length - 1][1];
-      t = a > 0 ? (e < a ? 'Pre-bend and release' : `Pre-bend ${ampName(a)}`) : e < mx ? `Bend ${ampName(mx)} and release` : `Bend ${ampName(mx)}`;
-    }
-    if (n.vib) t = t ? t + ', vibrato' : 'Vibrato';
-    if (t) return t;
-    if (n.tech === 'H') return 'Hammer-on';
-    if (n.tech === 'P') return 'Pull-off';
-    if (n.slide != null) return `Slide ${n.slide > n.f ? 'up' : 'down'} to ${n.slide}`;
-    return null;
-  }
-  let hintNow = '';
-  let chordNow = '';
-  const setHud = (el, v, cur) => {
-    if (v === cur) return cur;
-    if (v) el.innerHTML = v;
-    el.classList.toggle('on', !!v);
-    return v;
-  };
 
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), v3 = new THREE.Vector3();
-  const AP = 1.1; // beats the timing ring takes to close on a marker
-  // the player's own view: eyes above the low-string edge, toward the body, looking down along the neck
-  const NV_CAM = { fov: 30, x: 11, y: 16, z: 18 };
-  const cam = { v: 0, d: 1, dv: 0 };
-  let slow = 0;
-  // a smooth spring toward a moving goal (speed carries over between pictures, so no sudden starts or stops)
-  const damp = (cur, goal, vel, T, dt) => {
-    const w = 2 / T, x = w * dt, e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x), ch = cur - goal, tmp = (vel + w * ch) * dt;
-    return [goal + (ch + tmp) * e, (vel - w * tmp) * e];
-  };
   // the key light moves with the camera in steps of one shadow pixel, so shadows never shimmer
   const LD = new THREE.Vector3(18, 34, 16).normalize();
   const LR = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), LD).normalize();
@@ -1211,236 +840,814 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
     key.target.position.copy(LR).multiplyScalar(u).addScaledVector(LU, v).addScaledVector(LD, w);
     key.position.copy(key.target.position).addScaledVector(LD, 42);
   }
-  // one picture: songT in seconds; dt and sec in real seconds
-  function frame(songT, dt, sec) {
-    const now = songT * K;
-    win = near(now - 0.3, now + LOOK + 0.05);
-    // where the hand is now and where it is about to go: the camera aims a little ahead, so it is
-    // already gliding when the hand shifts, and it eases in and out (it has weight, it never jerks)
-    const af = (t) => Math.max(1, data.anchorAt(t).fret);
-    const a = af(songT);
-    const aim = fx(a * 0.45 + af(songT + 0.4) * 0.35 + af(songT + 0.9) * 0.2 + 1.6);
-    const dGoal = clamp(0.8 + (0.2 * (fx(a + 1) - fx(a))) / (fx(2) - fx(1)), 0.8, 1); // closer in where frets are narrow
-    if (camX === null) {
-      anchorS = a;
-      camX = aim;
-      cam.v = 0;
-      cam.d = dGoal;
-      cam.dv = 0;
+
+  // ---------- what goes on top of the neck: dots, words and the card ----------
+  const ov = h('canvas', { style: 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none' });
+  const og = ov.getContext('2d');
+  stageEl.append(ov);
+  const jumps = [];
+  let groups, singles, maxSus = 0, G;
+  let dpr = 1; // real pixels to one of the overlay's own (screen density times the window's size)
+
+  // every strum of a chord: its time, name, fret and finger on each string (-1: not played)
+  function chordGroups() {
+    const out = [];
+    for (let i = 0; i < data.notes.length; ) {
+      let j = i + 1;
+      while (j < data.notes.length && Math.abs(data.notes[j].t - data.notes[i].t) < 1e-6) j++;
+      if (j - i > 1) {
+        const ns = data.notes.slice(i, j), frets = Array(I.n).fill(-1), fingers = Array(I.n).fill(0);
+        for (const n of ns) { frets[n.s] = n.f; fingers[n.s] = n.gf; }
+        const name = (ns.find((n) => n.chord) || {}).chord || '';
+        out.push({ t: ns[0].t, end: ns[0].t + Math.max(...ns.map((n) => n.d)), name, frets, fingers, key: name + frets.join(), raws: ns });
+      }
+      i = j;
     }
-    anchorS += (a - anchorS) * Math.min(1, dt * 6);
-    [camX, cam.v] = damp(camX, aim, cam.v, 0.5, dt);
-    [cam.d, cam.dv] = damp(cam.d, dGoal, cam.dv, 0.9, dt);
-    const look = v3.set(camX + 1.5, -0.4, 0.4);
-    // a slow, tiny drift, as if held by a steady hand
-    const dx = Math.sin(sec * 0.23) * 0.2, dy = Math.sin(sec * 0.31 + 1.3) * 0.12;
-    camera.position.set(look.x + NV_CAM.x * cam.d + dx, look.y + NV_CAM.y * cam.d + dy, look.z + NV_CAM.z * cam.d);
-    camera.up.set(0, 1, 0);
-    camera.lookAt(look);
-    dof.uniforms.focus.value = camera.position.distanceTo(look);
-    grain.uniforms.t.value = sec % 10;
-    camera.updateMatrixWorld();
-    const me = camera.matrixWorld.elements;
-    camL.copy(camera.position);
-    camR.set(me[0], me[1], me[2]);
-    camU.set(me[4], me[5], me[6]);
-    placeKey(camX + 2);
-    fill.position.set(camX - 20, 14, 24);
-    fill.target.position.set(camX, 0, 0);
-    rim.position.set(camX - 14, 10, -26);
-    rim.target.position.set(camX, 0, 0);
-    // the hand's place: a faint lit band across the four frets it covers
-    {
-      const x0 = fx(Math.max(0, anchorS - 1)), x1 = fx(anchorS + 3), P = zone.geometry.attributes.position.array, y = 0.02;
-      const z0 = wAt(x0) / 2, z1 = wAt(x1) / 2;
-      P.set([x0, y, -z0, x0, y, z0, x1, y, -z1, x1, y, z1]);
-      zone.geometry.attributes.position.needsUpdate = true;
-    }
-    ribs.forEach((r) => (r.mesh.visible = false));
-    ribUsed = 0;
-    pool.forEach((p) => (p.visible = false));
-    used = 0;
-    pucks.forEach((p) => (p.m.visible = false));
-    puckUsed = 0;
-    // strings: from the pressed fret to the bridge the string rings; behind the fret it stays still
-    for (let s = 0; s < I.n; s++) {
-      const n = activeOn(s, now);
-      let st = null;
-      if (n) {
-        const age = now - n.t, fr = nFret(n, now), env = Math.max(0.12, Math.exp(-age * 2.4)) * clamp((n.t + n.d - now) / 0.2, 0, 1);
-        st = { fr: fr > 0 ? fr : 0, off: dirOf(s) * nBend(n, now) * I.cm, amp: 0.09 * env * Math.sin(sec * 46 + s * 1.7), env };
-      }
-      const k = st ? `${st.fr.toFixed(3)}|${st.off.toFixed(3)}|${st.amp.toFixed(3)}` : '';
-      const S = strings[s];
-      S.st = st;
-      S.n = n;
-      if (k !== S.key) {
-        S.key = k;
-        shapeTube(S.m.geometry, stringFn(s, st), 0, I.L + 5, I.r[s] * 1.4);
-      }
-    }
-    // a picked string glows in its colour, brightest just after the pick, fading as it rings out
-    for (let s = 0; s < I.n; s++) {
-      const st = strings[s].st;
-      if (!st) continue;
-      const x0 = st.fr > 0 ? fx(st.fr) : 0, f = stringFn(s, { fr: st.fr, off: st.off, amp: 0 }), pts = strings[s].glow;
-      for (let i = 0; i <= 64; i++) f(x0 + ((I.L - x0) * i) / 64, pts[i]);
-      const e = st.env, r = I.r[s];
-      ribbon(pts, (u) => 0.1 + 0.16 * e * Math.sin(Math.PI * u) ** 0.6, rgb(s), (u) => 0.09 * (0.3 + e) * Math.sin(Math.PI * Math.min(1, u * 1.15)) ** 0.4, 7, 0.95);
-      ribbon(pts, r * 1.2 + 0.01, rgb(s, 1.2), (u) => (0.22 + 0.4 * e) * (1 - 0.7 * u), 9, 0.35);
-    }
-    // ---- note markers ----
-    const items = [], hot = new Set();
-    for (const n of win) {
-      if (!(n.t - now < LOOK && now < n.t + n.d + 0.15)) continue;
-      const act = now >= n.t && now < n.t + n.d, past = now >= n.t + n.d, dtA = n.t - now, fr = nFret(n, now);
-      if (act || (dtA > 0 && dtA < 0.6)) hot.add(Math.round(fr));
-      const st = n.f > 0 ? { fr, off: dirOf(n.s) * nBend(n, now) * I.cm, amp: 0 } : null, sf = stringFn(n.s, st), x = dotX(fr);
-      items.push({ n, act, past, dtA, fr, x, sf, st, p: sf(x, new THREE.Vector3()) });
-    }
-    const live = items.filter((i) => !i.past);
-    const nextT = Math.min(...live.filter((i) => i.dtA > 0).map((i) => i.n.t));
-    // size each marker to the string spacing; chord markers shrink so they never touch
-    for (const it of live) {
-      const chord = live.some((o) => o !== it && Math.abs(o.n.t - it.n.t) < 1e-6), sp = spAt(it.x);
-      it.base = (chord ? sp * 0.96 : Math.min(1.7, sp * 1.45)) * (!it.act && it.n.t !== nextT ? 0.82 : 1);
-      it.fit = 1;
-    }
-    for (const a2 of live)
-      for (const b2 of live) {
-        if (a2 === b2) continue;
-        const dd = Math.hypot(a2.p.x - b2.p.x, a2.p.z - b2.p.z);
-        if (dd < 0.3) continue;
-        a2.fit = Math.min(a2.fit, Math.max(0.45, (2 * dd * 0.85) / (a2.base + b2.base)));
-      }
-    for (const it of items) {
-      const goal = it.past ? it.n.sm || it.base : it.base * it.fit;
-      it.n.sm = it.n.sm == null || it.n.t - now > LOOK - 0.05 ? goal : it.n.sm + (goal - it.n.sm) * Math.min(1, dt * 10);
-      it.size = it.n.sm;
-    }
-    const byT = {};
-    for (const it of live) (byT[it.n.t.toFixed(3)] || (byT[it.n.t.toFixed(3)] = [])).push(it);
-    let hint = null, hintAt = null, chord = null;
-    for (const it of items) {
-      const { n, act, past, dtA, fr, x, sf, p } = it, hitAge = now - n.t, s = n.s, C = COL[s];
-      const state = act ? 'on' : n.t === nextT ? 'next' : 'later', txt = label === 'finger' ? String(n.g || 0) : String(Math.round(fr));
-      const op = act ? 1 : dtA > 0 ? clamp(1.6 - dtA / LOOK, 0.55, 1) : clamp(1 - (now - n.t - n.d) / 0.15, 0, 1);
-      const covered = !act && !past && live.some((o) => o.act && o.n.s === s && Math.hypot(o.p.x - p.x, o.p.z - p.z) < 0.5 * it.size);
-      const sAct = live.some((o) => o.act && o.n.s === s);
-      const pop = act && hitAge < 0.25 ? 1 + 0.22 * Math.pow(1 - hitAge / 0.25, 2) : 1, dia = it.size * pop, py = p.y + 0.32;
-      // where the string meets the fret: a small bright spot in the string's colour
-      if (act && n.f > 0) {
-        sf(fx(fr), _a);
-        put(glowTex(), _a.x, _a.y + 0.05, _a.z, dia * 0.8, 0.4, 1.1, 9, 1, true, C);
-      }
-      // a slide: its path shown ahead of time, the place it ends, and a trail while it moves
-      if (n.slide != null && !past) {
-        const x1 = dotX(n.slide), x0 = dotX(n.f), sf2 = stringFn(s, { fr: n.slide, off: 0, amp: 0 }), pts = [], tr = [];
-        for (let i = 0; i <= 24; i++) {
-          sf2(x0 + ((x1 - x0) * i) / 24, _a);
-          pts.push(new THREE.Vector3(_a.x, _a.y + 0.32, _a.z));
-        }
-        ribbon(pts, 0.05, rgb(s), 0.28 * op, 9, 0.6);
-        if (act && Math.abs(x - x0) > 0.05) {
-          for (let i = 0; i <= 24; i++) {
-            sf(x0 + ((x - x0) * i) / 24, _a);
-            tr.push(new THREE.Vector3(_a.x, _a.y + 0.32, _a.z));
-          }
-          ribbon(tr, (u) => 0.04 + 0.14 * u, rgb(s, 1.3), (u) => 0.85 * u, 13, 0.55);
-        }
-        sf2(x1, _a);
-        put(ghostTex(s, 0), _a.x, _a.y + 0.32, _a.z, (dia * 0.95) / CK, 0.85 * op, 1, 12);
-      }
-      // hammer-on / pull-off: a small arc from the note before, marked h or p
-      if (n.tech && n.prev && !past && (act || !sAct) && (act || dtA < 0.5)) {
-        const q = n.prev, qf = q.f > 0 ? { fr: q.f, off: 0, amp: 0 } : null;
-        stringFn(q.s, qf)(dotX(nFret(q, q.t)), _b);
-        const A = new THREE.Vector3(_b.x, _b.y + 0.32, _b.z), B = new THREE.Vector3(p.x, py, p.z), Mid = A.clone().add(B).multiplyScalar(0.5);
-        Mid.y += A.distanceTo(B) * 0.45 + 0.7;
-        ribbon(new THREE.QuadraticBezierCurve3(A, Mid, B).getPoints(28), 0.05, rgb(s, 1.2), 0.9 * op, 13, 0.5);
-        const m = new THREE.Vector3().copy(A).multiplyScalar(0.25).addScaledVector(Mid, 0.5).addScaledVector(B, 0.25);
-        put(tagTex(n.tech === 'H' ? 'h' : 'p', s), m.x, m.y, m.z, 0.8, op, 1, 17);
-      }
-      // a bend: a ring where the string has to reach, filling and locking in when it gets there
-      if (n.bend && !past && (act || (!sAct && dtA < 0.7))) {
-        const gl = bendGoal(n, now);
-        if (gl) {
-          const lbl = gl.to < gl.from ? 'release' : ampName(gl.to - gl.from);
-          const q = stringFn(s, { fr, off: dirOf(s) * gl.to * I.cm, amp: 0 })(x, _c).clone();
-          const cur = bendOnly(n, now), prog = clamp((cur - gl.from) / (gl.to - gl.from), 0, 1), locked = act && prog > 0.985, ga = act ? 1 : 0.6 * op;
-          const gd = it.size * 1.12;
-          if (!locked) ribbon([new THREE.Vector3(p.x, py, p.z), new THREE.Vector3(q.x, q.y + 0.32, q.z)], 0.05, rgb(s), 0.5 * ga, 9, 0.6);
-          put(ghostTex(s, locked ? 1 : 0), q.x, q.y + 0.32, q.z, gd / CK, ga, 1, 12);
-          if (prog > 0.02 && !locked) put(glowTex(), q.x, q.y + 0.32, q.z, gd * 1.8 * prog, 0.4 * ga, 1.2, 12, 1, true, C);
-          if (locked) {
-            const ag = now - n.t - gl.t1;
-            if (ag < 0.35) {
-              const e = ag / 0.35;
-              ribbon(circlePts(new THREE.Vector3(q.x, q.y + 0.32, q.z), (gd / 2) * (1 + 0.8 * e), 36), 0.06 * (1 - e) + 0.02, rgb(s, 1.6), 1 - e, 16, 0.5);
-            }
-          }
-          const side = dirOf(s) * (gl.to > gl.from ? 1 : -1);
-          put(pillTex(lbl, s), q.x, q.y + 0.4, q.z + side * (gd * 0.5 + 0.55), 0.72, 0.95 * ga, 1, 18, 256 / 96);
-        }
-      }
-      // contact shadow on the wood, then the marker itself
-      if (!covered) {
-        puck(s, state, txt, p.x, p.y + 0.06, p.z, dia, op);
-      }
-      // timing: a ring in the string's colour closes onto the marker and lands on the beat; on the hit it flashes outward
-      if (dtA > 0 && dtA < AP) {
-        const u = dtA / AP;
-        ribbon(circlePts(new THREE.Vector3(p.x, py, p.z), (dia / 2) * (1.04 + 0.8 * u), 48), 0.035 + 0.035 * (1 - u), rgb(s, 1.2), 0.25 + 0.75 * (1 - u), 16, 0.5);
-      }
-      if (act && hitAge < 0.3) {
-        const e = hitAge / 0.3;
-        ribbon(circlePts(new THREE.Vector3(p.x, py, p.z), (dia / 2) * (1.05 + 0.9 * e), 48), 0.07 * (1 - e) + 0.015, rgb(s, 2), (1 - e) * (1 - e), 17, 0.5);
-        put(glowTex(), p.x, py, p.z, dia * (1.6 + 1.4 * e), 0.28 * (1 - e) * (1 - e), 1, 14, 1, true, C);
-      }
-      const lb = techLabel(n);
-      if (lb && dtA < 0.9 && (act || dtA > 0) && (!hintAt || n.t < hintAt)) {
-        hint = `<i style="--c:${STRING_COLORS[s]}"></i>${esc(lb)}`;
-        hintAt = n.t;
-      }
-      if (n.chord && (act || (dtA > 0 && dtA < 0.6))) chord = n.chord;
-    }
-    // a chord: a fine outline joining its markers
-    for (const k in byT) {
-      const G = byT[k];
-      if (G.length < 2) continue;
-      const act = G.some((i) => i.act), op = act ? 1 : clamp(1.35 - G[0].dtA / LOOK, 0.5, 1);
-      const R = Math.max(...G.map((i) => i.size)) / 2 + 0.18, hull = hullOutline(G.map((i) => i.p), R, G[0].p.y + 0.3);
-      ribbon(hull, 0.03, WHITE, (act ? 0.55 : 0.3) * op, 10, 0.55);
-      ribbon(hull, 0.14, WHITE, (act ? 0.07 : 0.035) * op, 9, 0.95);
-    }
-    hintNow = setHud(hintEl, hint || '', hintNow);
-    chordNow = setHud(chordEl, chord ? esc(chord) : '', chordNow);
-    fretNums.forEach((sp, i) => {
-      const on = hot.has(i + 1);
-      sp.material.map = fretTex(i + 1, on);
-      sp.material.opacity = on ? 1 : 0.85;
-      sp.scale.set(on ? 1.35 : 1.0, on ? 1.0 : 0.75, 1);
-    });
-    // if this PC can't keep a smooth picture, the lens blur and grain switch off by themselves
-    slow = dt > 0.028 ? slow + dt : Math.max(0, slow - dt * 0.5);
-    if (slow > 1.5 && dof.enabled) dof.enabled = grain.enabled = false;
-    renderer.shadowMap.needsUpdate = true;
-    composer.render();
-    drawTab(now);
+    return out;
+  }
+  // notes of one finger on one fret across two or more strings are one barre
+  function barres(c) {
+    const by = {};
+    c.frets.forEach((f, s) => { if (f > 0 && c.fingers[s]) (by[`${c.fingers[s]}:${f}`] || (by[`${c.fingers[s]}:${f}`] = [])).push(s); });
+    return Object.entries(by).filter(([, l]) => l.length > 1).map(([k, l]) => ({ finger: +k.split(':')[0], f: +k.split(':')[1], lo: Math.min(...l), hi: Math.max(...l), strings: l }));
   }
 
-  function resize() {
-    const w = stageEl.clientWidth;
-    const hh = stageEl.clientHeight;
-    if (!w || !hh) return;
-    renderer.setSize(w, hh, false);
-    composer.setSize(w, hh);
-    camera.aspect = w / hh;
-    camera.fov = NV_CAM.fov * Math.max(1, Math.min(1.8, 1.78 / Math.max(0.5, camera.aspect)));
-    camera.updateProjectionMatrix();
+  const chordNum = (c, s) => (dots === 'fret' ? c.frets[s] : c.fingers[s] || c.frets[s]);
+
+  // a chord diagram: low string left, nut or "5fr", dots in string colours with finger or fret numbers, o and x
+  function diagram(g, c, x, y, w, hh, o = {}) {
+    const n = I.n, fr = c.frets.filter((f) => f > 0), max = Math.max(...fr, 1), base = max <= 4 ? 1 : Math.min(...fr);
+    const rows = Math.max(4, max - base + 1), sx = w / (n - 1), top = y + sx * 0.95, sy = (hh - sx * 0.95) / rows;
+    const ink = o.ink || '#f4efe4';
+    g.save();
+    g.lineCap = 'round';
+    g.strokeStyle = o.line || 'rgba(244,239,228,.5)';
+    g.lineWidth = Math.max(1, sx * 0.07);
+    for (let s = 0; s < n; s++) { g.beginPath(); g.moveTo(x + s * sx, top); g.lineTo(x + s * sx, top + rows * sy); g.stroke(); }
+    for (let r = 0; r <= rows; r++) { g.beginPath(); g.moveTo(x, top + r * sy); g.lineTo(x + w, top + r * sy); g.stroke(); }
+    if (base === 1) { g.fillStyle = ink; g.fillRect(x - 1, top - sx * 0.24, w + 2, sx * 0.26); }
+    else if (!o.noBase) { g.fillStyle = ink; g.font = F(Math.min(22, sx * 0.82), 800); g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillText(`${base}fr`, x - Math.min(18, sx * 0.65), top + sy * 0.5); }
+    const R = Math.min(sx * 0.49, sy * 0.45), fy = (f) => top + (f - base + 0.5) * sy;
+    const bs = barres(c), inBar = new Set();
+    for (const b of bs) {
+      b.strings.forEach((s) => inBar.add(s));
+      g.strokeStyle = o.ink ? '#1a140d' : GOLD;
+      g.lineWidth = R * 1.8;
+      g.beginPath(); g.moveTo(x + b.lo * sx, fy(b.f)); g.lineTo(x + b.hi * sx, fy(b.f)); g.stroke();
+      g.fillStyle = o.ink ? '#fff' : '#14100b'; g.font = F(R * 1.45); g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(String(dots === 'fret' ? b.f : b.finger), x + ((b.lo + b.hi) / 2) * sx, fy(b.f) + 1);
+    }
+    c.frets.forEach((f, s) => {
+      const px = x + s * sx, my = y + sx * 0.28;
+      if (f < 0 && !o.noMute) {
+        g.strokeStyle = o.ink ? '#6b6154' : '#8d8a90'; g.lineWidth = sx * 0.11; const k = sx * 0.2;
+        g.beginPath(); g.moveTo(px - k, my - k); g.lineTo(px + k, my + k); g.moveTo(px + k, my - k); g.lineTo(px - k, my + k); g.stroke();
+      } else if (f === 0) {
+        g.lineWidth = sx * 0.15; g.strokeStyle = STRING_COLORS[s];
+        g.beginPath(); g.arc(px, my, sx * 0.25, 0, 7); g.stroke();
+        if (o.ink) { g.lineWidth = 1; g.strokeStyle = '#1a140d'; g.beginPath(); g.arc(px, my, sx * 0.34, 0, 7); g.stroke(); }
+      } else if (f > 0 && !inBar.has(s)) {
+        g.fillStyle = STRING_COLORS[s]; g.strokeStyle = '#14100b'; g.lineWidth = Math.max(1.2, R * 0.14);
+        g.beginPath(); g.arc(px, fy(f), R, 0, 7); g.fill(); g.stroke();
+        if (!o.small) { g.fillStyle = DARKNUM[s] ? '#14100b' : '#fff'; g.font = F(R * 1.4); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(chordNum(c, s)), px, fy(f) + 1); }
+      }
+    });
+    g.restore();
   }
-  const ro = new ResizeObserver(resize);
-  ro.observe(stageEl);
+
+  // ----- the song as the overlay reads it, in song seconds -----
+  const FILL = 0.7, POP = 0.12, FADE = 0.12, GRID = 60;
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  const after = (list, t) => { let a = 0, b = list.length; while (a < b) { const m = (a + b) >> 1; if (list[m].t <= t) a = m + 1; else b = m; } return a; };
+
+  function setupLook() {
+    groups = chordGroups().map((c) => ({ ...c, t: c.t / K }));
+    const chordTimes = new Set(groups.map((c) => c.t.toFixed(3)));
+    singles = data.notes.filter((n) => !chordTimes.has((n.t / K).toFixed(3))).map((n) => ({ raw: n, t: n.t / K, sus: n.d / K, s: n.s, f: n.f, key: `${n.s}:${n.f}` }));
+    for (const n of singles) maxSus = Math.max(maxSus, n.sus);
+    singles.forEach((n, i) => {
+      const nx = singles[i + 1], gr = groups[after(groups, n.t)];
+      const next = Math.min(nx ? nx.t : 1e9, gr ? gr.t : 1e9);
+      n.held = n.sus > 0.4;
+      n.end = n.sus > 0.15 ? Math.min(n.t + n.sus, next) : Math.min(next, n.t + 0.35);
+    });
+    // a jump: the next thing played is more than 7 frets from the one before
+    let prev = null;
+    for (const e of [...groups.map((c) => ({ t: c.t, fr: c.frets.filter((f) => f > 0) })), ...singles.map((n) => ({ t: n.t, fr: n.f > 0 ? [n.f] : [] }))].sort((a, b) => a.t - b.t)) {
+      if (!e.fr.length) continue;
+      const f = Math.min(...e.fr);
+      if (prev && Math.abs(f - prev.f) > 7 && e.t - prev.t < 2) jumps.push({ t: e.t, from: Math.min(prev.t + 0.1, e.t - 0.3), f: e.fr.length > 1 ? f : e.fr[0] });
+      prev = { t: e.t, f };
+    }
+    // same fret on the next string just after: it sits a little back, so neither dot covers the other
+    singles.forEach((n, i) => {
+      for (let j = i - 1; j >= 0 && n.t - singles[j].t < 0.5; j--) if (singles[j].f === n.f && n.f > 0 && Math.abs(singles[j].s - n.s) === 1 && !singles[j].back) n.back = true;
+    });
+    simulate();
+  }
+
+  // the chord ringing at T (held until something else is played), and since when something else has been
+  function chordAt(T) {
+    const i = after(groups, T) - 1;
+    if (i < 0) return null;
+    const c = groups[i], j = after(singles, c.t), one = singles[j] && singles[j].t <= T ? singles[j].t : null;
+    const gone = one !== null ? one : c.t + 2;
+    const alpha = T < gone ? 1 : one !== null ? 0 : 1 - (T - gone) / FADE;
+    return alpha > 0 ? { c, alpha, live: T < gone } : null;
+  }
+
+  // where the view and the hand are at every 1/60 s of the song, so any moment can be asked for
+  function simulate() {
+    const end = Math.max(engine.duration || 0, ...[groups, singles].map((l) => (l.length ? l[l.length - 1].t : 0))) + 3;
+    const N = Math.ceil(end * GRID), dt = 1 / GRID, W_ = 7, span = 4;
+    G = { x0: new Float32Array(N), x1: new Float32Array(N), hand: new Uint8Array(N) };
+    let A0 = 0, A1 = span, loose = 0, x0 = -1.25, x1 = fx(span) + 0.25, v0 = 0, v1 = 0, hand = 1, other = 0;
+    for (let i = 0; i < N; i++) {
+      const T = i * dt;
+      let lo = 99, hi = 0, open = false;
+      const see = (f) => { if (f === 0) open = true; else if (f > 0) { lo = Math.min(lo, f); hi = Math.max(hi, f); } };
+      // about to jump: look only at what is before it; once under way: only at what is after
+      const jp = jumps.find((j) => T < j.t + 0.3 && j.t - T < 1.6);
+      const gliding = jp && T >= jp.from;
+      const skip = (t) => jp && (gliding ? t < jp.t - 1e-6 : t >= jp.t - 1e-6);
+      for (let j = after(groups, T - 0.3); j < groups.length && groups[j].t <= T + 1.2; j++) if (!skip(groups[j].t)) groups[j].frets.forEach(see);
+      const held = chordAt(T);
+      if (held && held.live && !skip(held.c.t)) held.c.frets.forEach(see);
+      for (let j = after(singles, T - 0.3 - maxSus); j < singles.length && singles[j].t <= T + 1.2; j++) {
+        const n = singles[j];
+        if (n.end < T - 0.3 || skip(n.t)) continue;
+        see(n.f);
+        if (n.raw.slide != null) see(n.raw.slide);
+      }
+      if (hi || open) {
+        if (!hi) { lo = 1; hi = 3; }
+        const nut = open || lo <= 2, a0 = nut ? 0 : lo - 1, a1 = Math.max(hi, a0 + span);
+        const fits = (nut ? A0 === 0 : A0 <= lo - 1) && A1 >= hi;
+        const tight = A1 - A0 <= a1 - a0 + 1 && Math.abs(A0 - a0) <= 1;
+        loose = fits && !tight ? loose + dt : 0;
+        if (!fits || loose > 0.8) { A0 = a0; A1 = a1; loose = 0; }
+      }
+      const g0 = A0 === 0 ? -1.25 : fx(A0) - 0.25, g1 = fx(A1) + 0.25;
+      const w = gliding ? 16 : W_;
+      v0 += (w * w * (g0 - x0) - 2 * w * v0) * dt; x0 += v0 * dt;
+      v1 += (w * w * (g1 - x1) - 2 * w * v1) * dt; x1 += v1 * dt;
+      if (Math.abs(g0 - x0) < 0.01 && Math.abs(v0) < 0.05) { x0 = g0; v0 = 0; }
+      if (Math.abs(g1 - x1) < 0.01 && Math.abs(v1) < 0.05) { x1 = g1; v1 = 0; }
+      G.x0[i] = x0; G.x1[i] = x1;
+      // the hand: where the chart puts the index finger, without hopping there and back for a moment
+      const anchor = Math.max(1, data.anchorAt(T + 0.05).fret), n = singles[after(singles, T + 0.05) - 1];
+      other = anchor !== hand ? other + dt : 0;
+      if (other > 0.7 || (anchor !== hand && n && n.f > 0 && (n.f < hand || n.f > hand + 4))) { hand = anchor; other = 0; }
+      G.hand[i] = hand;
+    }
+    for (let i = 1, a = 0; i <= N; i++) {
+      if (i < N && G.hand[i] === G.hand[a]) continue;
+      if (a && i - a < 0.4 * GRID) G.hand.fill(G.hand[a - 1], a, i);
+      a = i;
+    }
+  }
+
+  // the same chord shape moved along the neck: how many frets
+  function shifted(a, b) {
+    let d = null;
+    for (let s = 0; s < I.n; s++) {
+      const p = a.frets[s], q = b.frets[s];
+      if (p < 0 && q < 0) continue;
+      if (p <= 0 || q <= 0 || a.fingers[s] !== b.fingers[s]) return 0;
+      if (d === null) d = q - p;
+      else if (q - p !== d) return 0;
+    }
+    return d || 0;
+  }
+
+  let glKey = '', shadeKey = '', camFor = '', strKey = '', shadowX = 1e9, drawn = '';
+  const shade = document.createElement('canvas'), gold = document.createElement('canvas');
+  const stale = () => (drawn = mainKey = nextKey = '');
+  // one picture, at song time T. The overlay is laid out as if the stage were about 1440 by 635 and then
+  // scaled to the window, so nothing is cut off in a small one or tiny in a big one.
+  function frame(T) {
+    const cw = stageEl.clientWidth, ch = stageEl.clientHeight;
+    if (!cw || !ch) return;
+    const ratio = Math.min(1.5, devicePixelRatio || 1), zoom = clamp(Math.min(cw / 1440, ch / 635), 0.7, 2);
+    const stamp = `${T}|${cw}x${ch}|${ratio}`;
+    if (stamp === drawn) return; // paused and nothing has changed
+    drawn = stamp;
+    const now = T * K, W = cw / zoom, H = ch / zoom;
+    dpr = ratio * zoom;
+    const size = `${cw}x${ch}@${ratio}`;
+    if (ov.dataset.size !== size) {
+      ov.dataset.size = size;
+      ov.width = Math.round(cw * ratio); ov.height = Math.round(ch * ratio);
+      renderer.setPixelRatio(ratio);
+      renderer.setSize(cw, ch, false);
+      composer.setPixelRatio(ratio);
+      composer.setSize(cw, ch);
+      glKey = shadeKey = camFor = mainKey = nextKey = '';
+      if (cardEl) cardEl.remove();
+      cardEl = null;
+    }
+    const gi = Math.max(0, Math.min(G.x0.length - 1, T * GRID)), i0 = Math.floor(gi), i1 = Math.min(G.x0.length - 1, i0 + 1), u = gi - i0;
+    const x0 = G.x0[i0] + (G.x0[i1] - G.x0[i0]) * u, x1 = G.x1[i0] + (G.x1[i1] - G.x1[i0]) * u;
+
+    // ----- what is happening -----
+    const held = chordAt(T), cur = held ? held.c : null, curA = held ? held.alpha : 0, live = held && held.live;
+    const strum = live ? T - cur.t : 9;
+    // notes sounding (or just let go), one per spot
+    const sound = [];
+    const last = after(singles, T) - 1, lastChord = groups[after(groups, T) - 1];
+    for (let j = last; j >= 0 && singles[j].t > singles[last].t - 1e-3; j--) {
+      const n = singles[j];
+      if (T >= n.end + FADE || (lastChord && lastChord.t > n.t)) continue;
+      sound.push({ n, al: T < n.end ? 1 : 1 - (T - n.end) / FADE });
+    }
+    const nowNote = sound.length ? sound[0].n : null;
+    // the next spots to be played, a repeated one shown once
+    const coming = [];
+    const jp = jumps.find((j) => T < j.t && j.t - T < 1.6), waiting = jp && T < jp.from;
+    for (let j = after(singles, T); j < singles.length && singles[j].t <= T + 1 && coming.length < 3; j++) {
+      const n = singles[j];
+      if (waiting && n.t >= jp.t - 1e-6) break;
+      if (!coming.some((o) => o.key === n.key)) coming.push(n);
+    }
+    let ng = after(groups, T);
+    while (live && ng < groups.length && groups[ng].key === cur.key) ng++;
+    const nextChord = groups[ng] || null;
+    const ghost = nextChord && nextChord.t - T <= FILL && !(coming.length && coming[0].t < nextChord.t) ? nextChord : null;
+    // same shape, other fret: said from a little before the change until a little after it
+    let moved = null;
+    if (live && nextChord && nextChord.t - T < 1.5 && !(coming.length && coming[0].t < nextChord.t)) moved = { d: shifted(cur, nextChord), c: nextChord };
+
+    // ----- the 3D guitar: only drawn again when the view or a string has moved -----
+    let pressed = Array(I.n).fill(null);
+    if (live) for (const n of cur.raws) {
+      const on = n.f > 0 && now < n.t + n.d;
+      pressed[n.s] = { fr: on ? nFret(n, now) : n.f, off: on ? dirOf(n.s) * nBend(n, now) * I.cm : 0 };
+    }
+    for (const { n } of sound) {
+      if (T < n.end && !pressed[n.s]) pressed[n.s] = { fr: nFret(n.raw, now), off: dirOf(n.s) * nBend(n.raw, now) * I.cm };
+    }
+    pressed = carry(pressed);
+    let sKey = '';
+    for (let s = 0; s < I.n; s++) {
+      const st = pressed[s];
+      const k = st ? `${st.fr.toFixed(3)}|${st.off.toFixed(3)}|${st.push ? st.push.z.toFixed(3) + st.push.x.toFixed(2) : ''}` : '';
+      const S = strings[s];
+      if (k !== S.key) { S.key = k; shapeTube(S.m.geometry, stringFn(s, st), 0, I.L + 5, I.r[s] * 1.4); }
+      sKey += k + ';';
+    }
+
+    const rect = [40, 45, W - 350, H - 40]; // the card has the right edge
+    const cKey = `${x0.toFixed(3)},${x1.toFixed(3)}`;
+    const proj = (p) => { const v = v3.copy(p).project(camera); return [(v.x + 1) * W / 2, (1 - v.y) * H / 2]; };
+    if (cKey !== camFor) {
+      camFor = cKey;
+      const pts = [];
+      for (const x of [x0, x1]) {
+        for (const sg of [1, -1]) pts.push(new THREE.Vector3(x, 0.3, sg * (wAt(x) / 2 + 0.15)));
+        pts.push(new THREE.Vector3(Math.max(x, 0.9), -0.7, wAt(x) / 2 + 1.15));
+      }
+      const yaw = (13 * Math.PI) / 180, pitch = (60 * Math.PI) / 180; // the player's own view, from above the low string
+      const dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+      camera.fov = 24;
+      camera.aspect = W / H;
+      camera.updateProjectionMatrix();
+      const Tg = new THREE.Vector3((x0 + x1) / 2, 0, 0.3);
+      let D = 40;
+      for (let it = 0; it < 40; it++) {
+        camera.position.copy(Tg).addScaledVector(dir, D);
+        camera.lookAt(Tg);
+        camera.updateMatrixWorld();
+        const q = pts.map(proj), xs = q.map((p) => p[0]), ys = q.map((p) => p[1]);
+        const bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys);
+        const me = camera.matrixWorld.elements, upp = (2 * D * Math.tan((camera.fov * Math.PI) / 360)) / H;
+        const dx = (Math.max(...xs) + Math.min(...xs)) / 2 - (rect[0] + rect[2]) / 2;
+        const dy = (Math.max(...ys) + Math.min(...ys)) / 2 - (rect[1] + rect[3]) / 2;
+        Tg.addScaledVector(_a.set(me[0], me[1], me[2]), dx * upp * 0.8).addScaledVector(_b.set(me[4], me[5], me[6]), -dy * upp * 0.8);
+        D *= 1 + (Math.max(bw / (rect[2] - rect[0]), bh / (rect[3] - rect[1])) - 1) * 0.7;
+      }
+      const cx = (x0 + x1) / 2;
+      placeKey(cx + 2);
+      fill.position.set(cx - 20, 14, 24); fill.target.position.set(cx, 0, 0);
+      rim.position.set(cx - 14, 10, -26); rim.target.position.set(cx, 0, 0);
+    }
+    if (cKey + sKey !== glKey) {
+      glKey = cKey + sKey;
+      // the shadows only need redoing when the light or a string moves
+      if (sKey !== strKey || Math.abs((x0 + x1) / 2 - shadowX) > 0.2) {
+        strKey = sKey;
+        shadowX = (x0 + x1) / 2;
+        renderer.shadowMap.needsUpdate = true;
+      }
+      composer.render();
+    }
+
+    // ----- everything drawn on top, flat and in true colours -----
+    og.setTransform(dpr, 0, 0, dpr, 0, 0);
+    og.clearRect(0, 0, W, H);
+    const P = (x, y, z) => proj(_c.set(x, y, z));
+    const at = (s, x, st) => proj(stringFn(s, st)(x, v3b));
+    const rest = (s, x, f) => at(s, x, f > 0 ? { fr: f, off: 0 } : null);
+    const dotAt = (f) => (f <= 0 ? -0.25 : fx(f) - Math.max(0.3 * (fx(f) - fx(f - 1)), 0.55));
+    const where = (s, f) => rest(s, dotAt(f), f);
+    const riding = (s, f) => { const st = live && pressed[s]; return st && st.fr > 0 ? at(s, dotAt(f) + (fx(st.fr) - fx(f)), st) : where(s, f); };
+    const gapAt = (x) => { const a = P(x, 0.2, sz(0, x)), b = P(x, 0.2, sz(1, x)); return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+    const gap = gapAt(Math.max(0, (x0 + x1) / 2));
+    let R = Math.max(22, gap * 0.505);
+    // neighbours on the same fret touch at most
+    for (const c of [live && cur, ghost].filter(Boolean)) c.frets.forEach((f, s) => {
+      if (f < 0 || c.frets[s + 1] !== f) return;
+      const a = where(s, f), b = where(s + 1, f);
+      R = Math.min(R, Math.hypot(a[0] - b[0], a[1] - b[1]) * 0.485);
+    });
+    const SR = Math.max(29, Math.min(56, gap * 0.62));
+    const taken = [], rightEdge = W - 345;
+
+    // the rest of the neck steps back into the dark (painted at quarter size, again only when the view moves)
+    if (shadeKey !== cKey) {
+      shadeKey = cKey;
+      shade.width = Math.round(W / 4); shade.height = Math.round(H / 4);
+      const g = shade.getContext('2d');
+      g.fillStyle = 'rgba(3,2,5,.66)';
+      g.fillRect(0, 0, shade.width, shade.height);
+      g.globalCompositeOperation = 'destination-out';
+      g.filter = 'blur(7px)';
+      const z = (x) => wAt(Math.max(0, x)) / 2 + 1.5;
+      const l = x0 - 0.3, r = x1 + 0.2;
+      g.beginPath();
+      for (const [x, sg] of [[l, -1], [r, -1], [r, 1], [l, 1]]) { const p = P(x, 0, sg * z(x)); g.lineTo(p[0] / 4, p[1] / 4); }
+      g.closePath();
+      g.fill();
+    }
+    og.drawImage(shade, 0, 0, W, H);
+    const seg = (a, b, col, wd) => { og.strokeStyle = col; og.lineWidth = wd; og.lineCap = 'round'; og.beginPath(); og.moveTo(...a); og.lineTo(...b); og.stroke(); };
+    // strings: sounding ones take their colour, ones left out of the chord go dim
+    for (let s = 0; s < I.n; s++) {
+      const st = pressed[s];
+      if (live && cur.frets[s] < 0) {
+        og.strokeStyle = 'rgba(5,3,6,.6)'; og.lineWidth = Math.max(3, gap * 0.095); og.lineCap = 'round';
+        og.beginPath();
+        for (let i = 0; i <= 30; i++) og.lineTo(...at(s, ((x1 + 8) * i) / 30, st));
+        og.stroke();
+      }
+      else if (st && (sound.some((o) => o.n.s === s) || (live && cur.frets[s] >= 0))) {
+        og.strokeStyle = STRING_COLORS[s] + 'b0'; og.lineWidth = Math.max(2, gap * 0.07); og.lineCap = 'round';
+        const from = st.fr > 0 ? fx(st.fr) : 0;
+        og.beginPath();
+        for (let i = 0; i <= 30; i++) og.lineTo(...at(s, from + ((x1 + 6 - from) * i) / 30, st));
+        og.stroke();
+      }
+    }
+
+    // the gold hand shape
+    const pop = (age) => (age >= 0 && age < POP ? 1 + 0.15 * (1 - age / POP) : 1);
+    if (cur) {
+      const bs = barres(cur), inBar = new Set(bs.flatMap((b) => b.strings));
+      const nodes = [];
+      cur.frets.forEach((f, s) => { if (f > 0 && !inBar.has(s)) nodes.push({ s, p: riding(s, f) }); });
+      gold.width = Math.round(cw / 2); gold.height = Math.round(ch / 2);
+      const g = gold.getContext('2d');
+      g.scale(gold.width / W, gold.height / H);
+      g.strokeStyle = g.fillStyle = GOLD;
+      g.lineCap = g.lineJoin = 'round';
+      g.lineWidth = R * 2.5;
+      for (let i = 1; i < nodes.length; i++) { g.beginPath(); g.moveTo(...nodes[i - 1].p); g.lineTo(...nodes[i].p); g.stroke(); }
+      for (const n of nodes) { g.beginPath(); g.arc(...n.p, R * 1.25, 0, 7); g.fill(); }
+      for (const b of bs) {
+        if (!nodes.length) continue;
+        g.beginPath(); g.moveTo(...nodes[0].p); g.lineTo(...where(Math.max(b.lo, Math.min(b.hi, nodes[0].s)), b.f)); g.stroke();
+      }
+      og.globalAlpha = curA * (strum < 0.16 ? 0.42 + 0.2 * (1 - strum / 0.16) : 0.42);
+      og.drawImage(gold, 0, 0, W, H);
+      og.globalAlpha = 1;
+    }
+
+    const num = (t, p, r, col) => { og.fillStyle = col; og.font = F(r * (String(t).length > 1 ? 1.25 : 1.35)); og.textAlign = 'center'; og.textBaseline = 'middle'; og.fillText(String(t), p[0], p[1] + r * 0.07); };
+    const circle = (p, r) => { og.beginPath(); og.arc(p[0], p[1], Math.max(0, r), 0, 7); };
+    const ink = (s) => (DARKNUM[s] ? '#140e08' : '#fff');
+    const solid = (s, p, r, t, al = 1) => {
+      og.save();
+      og.globalAlpha = al;
+      og.shadowColor = 'rgba(0,0,0,.75)'; og.shadowBlur = 10 * dpr; og.shadowOffsetY = 4 * dpr;
+      og.fillStyle = STRING_COLORS[s]; circle(p, r); og.fill();
+      og.shadowColor = 'transparent';
+      og.lineWidth = Math.max(2, r * 0.1); og.strokeStyle = '#0d090c'; circle(p, r); og.stroke();
+      if (t !== '') num(t, p, r, ink(s));
+      og.restore();
+      taken.push([p[0] - r, p[1] - r, p[0] + r, p[1] + r]);
+    };
+    const refill = (s, p, r, t, q, al) => {
+      solid(s, p, r, '', al);
+      og.save();
+      og.globalAlpha = al;
+      og.fillStyle = 'rgba(10,8,12,.5)'; circle(p, r * 0.9); og.fill();
+      og.fillStyle = STRING_COLORS[s]; circle(p, r * 0.9 * q); og.fill();
+      og.restore();
+      edged(t, p, r, al);
+    };
+    // to come: a ring that fills from the middle and is full on the beat
+    const filling = (s, p, r, t, q, al = 1) => {
+      og.save();
+      og.globalAlpha = al;
+      og.fillStyle = 'rgba(12,9,13,.85)'; circle(p, r); og.fill();
+      og.lineWidth = r * 0.18; og.strokeStyle = STRING_COLORS[s]; circle(p, r * 0.91); og.stroke();
+      // until the beat there is always a dark gap inside the ring: only the note being played is solid
+      if (q > 0) {
+        circle(p, r * 0.7 * q * q); og.clip();
+        og.fillStyle = STRING_COLORS[s]; circle(p, r); og.fill();
+      }
+      og.restore();
+      edged(t, p, r, al);
+      taken.push([p[0] - r, p[1] - r, p[0] + r, p[1] + r]);
+    };
+    function edged(t, p, r, al) {
+      og.save();
+      og.globalAlpha = al;
+      og.font = F(r * (String(t).length > 1 ? 1.25 : 1.35)); og.textAlign = 'center'; og.textBaseline = 'middle';
+      og.lineJoin = 'round'; og.lineWidth = Math.max(3, r * 0.22); og.strokeStyle = '#0d090c';
+      og.strokeText(String(t), p[0], p[1] + r * 0.07);
+      og.fillStyle = '#fff'; og.fillText(String(t), p[0], p[1] + r * 0.07);
+      og.restore();
+    }
+    const flash = (p, r, age, al = 1) => {
+      if (age < 0 || age >= 0.18) return;
+      const q = age / 0.18;
+      og.save(); og.globalAlpha = al * (1 - q) * 0.9; og.strokeStyle = '#fff'; og.lineWidth = 3; circle(p, r * (1.1 + 0.7 * q)); og.stroke(); og.restore();
+    };
+    const openRing = (s, sounding, r, al = 1, q = 0) => {
+      const p = where(s, 0);
+      og.save();
+      og.globalAlpha = al;
+      og.fillStyle = sounding ? STRING_COLORS[s] + '70' : 'rgba(12,9,13,.6)'; circle(p, r); og.fill();
+      if (q > 0) { og.fillStyle = STRING_COLORS[s] + '90'; circle(p, r * q); og.fill(); }
+      og.lineWidth = r * 0.34; og.strokeStyle = '#0d090c'; circle(p, r * 0.88); og.stroke();
+      og.lineWidth = r * 0.22; og.strokeStyle = STRING_COLORS[s]; circle(p, r * 0.88); og.stroke();
+      og.restore();
+      taken.push([p[0] - r, p[1] - r, p[0] + r, p[1] + r]);
+    };
+    const mute = (s, al) => {
+      const p = where(s, 0), k = R * 0.42;
+      og.save(); og.globalAlpha = al;
+      og.fillStyle = 'rgba(14,11,15,.92)'; circle(p, R * 0.72); og.fill();
+      seg([p[0] - k, p[1] - k], [p[0] + k, p[1] + k], '#aaa5ad', R * 0.2);
+      seg([p[0] + k, p[1] - k], [p[0] - k, p[1] + k], '#aaa5ad', R * 0.2);
+      og.restore();
+    };
+    const labels = [];
+    const label = (text, p, r, col, px, up) => labels.push({ text, p, r, col, px, up });
+
+    // the hops: from the note now to the next, and faintly on to the one after
+    const spotNow = nowNote && T < nowNote.end ? nowNote : null;
+    const path = [spotNow, ...coming.filter((n) => !spotNow || n.key !== spotNow.key)].filter(Boolean);
+    const xOf = (n) => dotAt(n.f) - (n.back ? 0.38 * (fx(n.f) - fx(n.f - 1)) : 0);
+    const spot = (n) => rest(n.s, xOf(n), n.f);
+    for (let i = Math.min(path.length - 1, 2); i >= 1; i--) {
+      const m = path[i - 1], n = path[i];
+      if (n.t - T > FILL) continue;
+      const a = spot(m), b = spot(n), wd = Math.max(3, SR * (i === 1 ? 0.13 : 0.07));
+      hop(a, b, SR, SR * 0.9, i === 1 ? 0.95 : 0.4, wd, m.s >= 4 ? 1 : -1);
+      const word = n.raw.tech === 'H' ? 'hammer-on' : n.raw.tech === 'P' ? 'pull-off' : '';
+      if (word && i === 1) label(word, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], SR * 1.5, '#ffe9bd', 22);
+    }
+    // after a chord, far up the neck: an arrow shows the hand where it is going
+    if (live && cur.frets.some((f) => f > 0) && coming.length && coming[0].t - T <= FILL && coming[0].f > 0 && !jumps.some((j) => Math.abs(j.t - coming[0].t) < 1e-3) && Math.abs(coming[0].f - Math.min(...cur.frets.filter((f) => f > 0))) >= 4) {
+      const top = cur.frets.reduce((a, f, s) => (f > 0 ? s : a), 0);
+      hop(where(top, cur.frets[top]), spot(coming[0]), R, SR, 0.95, Math.max(4, SR * 0.16), 1);
+    }
+
+    // the chord to come
+    if (ghost) {
+      const q = clamp01(1 - (ghost.t - T) / FILL), al = clamp01((FILL - (ghost.t - T)) / 0.12);
+      ghost.frets.forEach((f, s) => {
+        if (live && cur.frets[s] === f) return;
+        if (f > 0) filling(s, where(s, f), R * (0.86 + 0.14 * q), chordNum(ghost, s), q, al);
+        else if (f === 0) openRing(s, false, R * 0.94, al, q);
+      });
+    }
+    if (cur) {
+      const bs = barres(cur), inBar = new Set(bs.flatMap((b) => b.strings));
+      for (const b of bs) {
+        const a = where(b.lo, b.f), z = where(b.hi, b.f);
+        og.globalAlpha = curA;
+        seg(a, z, '#140e08', R * 2 * pop(strum) + 3);
+        seg(a, z, GOLD, R * 2 * pop(strum) - 4);
+        const mid = (b.lo + b.hi) / 2, m1 = where(Math.floor(mid), b.f), m2 = where(Math.ceil(mid), b.f);
+        num(dots === 'fret' ? b.f : b.finger, [(m1[0] + m2[0]) / 2, (m1[1] + m2[1]) / 2], R * 1.05, '#140e08');
+        og.globalAlpha = 1;
+      }
+      cur.frets.forEach((f, s) => {
+        if (f < 0) mute(s, curA);
+        else if (f === 0) { openRing(s, true, R * 0.94 * pop(strum), curA); flash(where(s, 0), R, strum, curA); }
+        else if (!inBar.has(s)) { const p = riding(s, f); solid(s, p, R * pop(strum), chordNum(cur, s), curA); flash(p, R, strum, curA); }
+      });
+    }
+
+    // a bend inside a chord is said too
+    const bent = live && cur.raws.find((n) => n.bend && n.f > 0 && now < n.t + n.d);
+    if (bent) { const m = Math.max(...bent.bend.map((b) => b[1])); label(m >= 2 && m < 3 ? 'Full bend' : `${ampName(m)} bend`, riding(bent.s, bent.f), R + 22, STRING_COLORS[bent.s], 32); }
+
+    // single notes to come
+    // no dot covers another: the one played now keeps its place, each later one shrinks to fit
+    const placed = [];
+    const nowAt = sound.map(({ n }) => {
+      const raw = n.raw, fr = nFret(raw, now);
+      const x = xOf(n) + (raw.slide != null ? (dotAt(raw.slide) - dotAt(n.f)) * clamp01((fr - n.f) / (raw.slide - n.f)) : 0);
+      const own = pressed[n.s], p = at(n.s, x, n.f > 0 ? { fr, off: dirOf(n.s) * nBend(raw, now) * I.cm, push: own && own.push } : null);
+      const o = { p, r: SR * pop(T - n.t), k: 1 };
+      placed.push({ o, rim: SR * 0.06, grow: T < n.end ? 1.08 : 1 });
+      return o;
+    });
+    if (cur && curA > 0.5) cur.frets.forEach((f, s) => f > 0 && placed.push({ o: { p: where(s, f), r: R }, rim: 1, grow: 1, fixed: true }));
+    const later = [];
+    coming.forEach((n, rank) => {
+      if (sound.some((o) => o.n.key === n.key && T < o.n.end + FADE)) return;
+      const q = clamp01(1 - (n.t - T) / FILL), p = spot(n);
+      let r = SR * (0.76 + 0.14 * q), hide = false;
+      for (const d of placed) {
+        const gapPx = Math.hypot(p[0] - d.o.p[0], p[1] - d.o.p[1]) - 2;
+        let other = d.o.r * d.grow + d.rim;
+        if (r + other <= gapPx) continue;
+        if (gapPx < other * 0.9) { hide = true; break; }
+        r = Math.max(gapPx - other, gapPx * 0.42);
+        // if that is still too big, the earlier one gives way a little
+        if (r + other > gapPx && !d.fixed) d.o.r = (gapPx - r - d.rim) / d.grow;
+        else if (r + other > gapPx) r = gapPx - other;
+        other = 0;
+      }
+      if (hide || r < 9) return;
+      placed.push({ o: { p, r }, rim: 1, grow: 1 });
+      later.push({ n, rank, p, r, q });
+    });
+    later.reverse().forEach(({ n, rank, p, r, q }) => {
+      const al = clamp01((1 - (n.t - T)) / 0.15) * [1, 0.92, 0.7][rank];
+      if (n.raw.bend && rank === 0 && q > 0) target(n, r, al, false);
+      filling(n.s, p, r, n.f, q, al);
+    });
+    // and the ones sounding
+    for (let i = sound.length - 1; i >= 0; i--) {
+      const { n, al } = sound[i], age = T - n.t, raw = n.raw;
+      const { p, r } = nowAt[i];
+      if (raw.bend && i === 0) target(n, SR, al, true);
+      const again = coming.find((o) => o.key === n.key);
+      // the same spot again: the dot dims and fills once more (a held one only just before)
+      const redo = n.held ? 0.2 : FILL;
+      if (again && age > 0.14 && again.t - T < redo) refill(n.s, p, r, n.f, clamp01(1 - (again.t - T) / redo), al);
+      else solid(n.s, p, T < n.end ? r * 1.08 : r, n.f, al);
+      // the note being played wears a white rim
+      if (n === nowNote && T < n.end) { og.save(); og.strokeStyle = '#fff'; og.lineWidth = Math.max(3, SR * 0.11); circle(p, r * 1.08); og.stroke(); og.restore(); }
+      flash(p, SR, age, al);
+      // the bend has arrived: its ring locks white round the dot
+      const top = raw.bend && i === 0 ? Math.max(...raw.bend.map((b) => b[1])) : 0;
+      if (top && bendOnly(raw, now) >= top - 0.04) { og.save(); og.globalAlpha = al; og.strokeStyle = '#fff'; og.lineWidth = SR * 0.2; circle(p, r * 1.14); og.stroke(); og.restore(); }
+      if (n.held && T < n.t + n.sus) {
+        og.save(); og.globalAlpha = al; og.lineCap = 'round';
+        for (const [col, wd] of [['#140e08', 11], ['#fff', 6]]) {
+          og.strokeStyle = col; og.lineWidth = wd; og.beginPath();
+          og.arc(p[0], p[1], SR * 1.28 + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp01((n.t + n.sus - T) / n.sus)); og.stroke();
+        }
+        og.restore();
+      }
+      const word = raw.slide != null ? 'slide' : raw.tech === 'H' ? 'hammer-on' : raw.tech === 'P' ? 'pull-off' : '';
+      if (word && i === 0 && !labels.some((l) => l.text === word)) label(word, p, SR + 12, STRING_COLORS[n.s], 22);
+    }
+
+    // a bend: the ring the string has to reach; white once it is there
+    function target(n, r, al, on) {
+      const raw = n.raw, steps = Math.max(...raw.bend.map((b) => b[1]));
+      const st = { fr: n.f, off: dirOf(n.s) * steps * I.cm }, q = at(n.s, xOf(n), st);
+      const have = on ? bendOnly(raw, now) : 0, locked = on && have >= steps - 0.04;
+      og.save();
+      og.globalAlpha = al;
+      og.lineCap = 'round';
+      og.strokeStyle = locked ? '#fff' : STRING_COLORS[n.s];
+      og.lineWidth = locked ? r * 0.16 : r * 0.14;
+      if (!locked) og.setLineDash([r * 0.36, r * 0.26]);
+      circle(q, r * 1.04); og.stroke();
+      og.setLineDash([]);
+      const p = spot(n);
+      if (on && have < steps * 0.6) {
+        const a = [p[0] + r * 1.15, p[1]], b = [q[0] + r * 1.2, q[1] + 2], c = [Math.max(a[0], b[0]) + r, (a[1] + b[1]) / 2];
+        for (const [col, wd] of [['#140e08', 14], ['#fff', 7]]) { og.strokeStyle = col; og.lineWidth = wd; og.beginPath(); og.moveTo(...a); og.quadraticCurveTo(...c, ...b); og.stroke(); }
+        arrowHead(b, Math.atan2(b[1] - c[1], b[0] - c[0]), 17, '#fff');
+      }
+      og.restore();
+      taken.push([q[0] - r, q[1] - r, q[0] + r, q[1] + r]);
+      const mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+      label(steps >= 2 && steps < 3 ? 'Full bend' : `${ampName(steps)} bend`, mid, r + 22, STRING_COLORS[n.s], 32);
+      if (on && raw.vib && now - raw.t > 0.25) label('Vibrato', mid, r + 22, STRING_COLORS[n.s], 26);
+    }
+
+    if (moved && moved.d) {
+      const ps = [];
+      moved.c.frets.forEach((f, s) => f > 0 && ps.push(where(s, f)));
+      const mid = [ps.reduce((a, p) => a + p[0], 0) / ps.length, ps.reduce((a, p) => a + p[1], 0) / ps.length];
+      label(`Same shape, ${moved.d > 0 ? 'up' : 'down'} ${Math.abs(moved.d)} fret${Math.abs(moved.d) > 1 ? 's' : ''}`, mid, R * 3.2, GOLD, 30, true);
+    }
+
+    // fret numbers: the one being played in its string's colour, the coming ones white
+    const played = {}, soon = new Set();
+    if (live) cur.frets.forEach((f, s) => f > 0 && !played[f] && (played[f] = STRING_COLORS[s]));
+    if (spotNow && spotNow.f > 0) played[Math.round(nFret(spotNow.raw, now))] = STRING_COLORS[spotNow.s];
+    for (const n of coming) if (n.t - T <= FILL) soon.add(n.f);
+    if (ghost) ghost.frets.forEach((f) => f > 0 && soon.add(f));
+    for (let k = 1; k <= I.frets; k++) {
+      const x = (fx(k - 1) + fx(k)) / 2, p = P(x, -0.6, wAt(x) / 2 + 0.95);
+      if (p[0] < 20 || p[0] > W - 335 || p[1] > H - 18 || p[1] < 14) continue;
+      const col = played[k], on = col || soon.has(k);
+      og.font = F(on ? 36 : 21, on ? 900 : 700);
+      og.textAlign = 'center'; og.textBaseline = 'middle';
+      og.shadowColor = '#000'; og.shadowBlur = 8 * dpr;
+      og.fillStyle = col || (on ? '#fff' : 'rgba(214,206,194,.38)');
+      og.fillText(String(k), p[0], p[1]);
+      if (on) taken.push([p[0] - 24, p[1] - 20, p[0] + 24, p[1] + 20]);
+      og.shadowBlur = 0; og.shadowColor = 'transparent';
+    }
+
+    // about to jump: chevrons run up the neck from the chord, and say where to
+    const jj = jumps.find((j) => j.t - T < 0.8 && j.t - T > 0.1);
+    if (jj && cur && cur.frets.some((f) => f > 0) && T < jj.from + 0.1) {
+      const ps = [];
+      cur.frets.forEach((f, s) => f > 0 && ps.push({ f, p: where(s, f) }));
+      const top = Math.max(...ps.map((o) => o.f)), a = P(dotAt(top), 0.4, 0), b = P(dotAt(top) + 1, 0.4, 0);
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+      const ahead = ghost ? ghost.frets.map((f, s) => (f > 0 ? where(s, f)[0] : 0)) : [];
+      const from = Math.max(...ps.map((o) => o.p[0]), ...ahead) + R + 34, q = [from, a[1] + (d[1] / d[0]) * (from - a[0])];
+      for (let i = 0; i < 3; i++) {
+        const lit = 0.45 + 0.55 * clamp01(1 - Math.abs(((T * 5) % 3) - i));
+        og.save(); og.translate(q[0] + d[0] * i * 40, q[1] + d[1] * i * 40); og.rotate(Math.atan2(d[1], d[0])); og.lineCap = og.lineJoin = 'round';
+        for (const [col, wd] of [['#140e08', 17], [GOLD, 10]]) { og.strokeStyle = col; og.lineWidth = wd; og.globalAlpha = lit; og.beginPath(); og.moveTo(-12, -26); og.lineTo(14, 0); og.lineTo(-12, 26); og.stroke(); }
+        og.restore();
+        taken.push([q[0] + d[0] * i * 40 - 16, q[1] + d[1] * i * 40 - 30, q[0] + d[0] * i * 40 + 18, q[1] + d[1] * i * 40 + 30]);
+      }
+      label(`${ordinal(jj.f)} fret`, [q[0] + d[0] * 100, q[1] + d[1] * 100], 14, GOLD, 34);
+    }
+
+    // words go where they cover no dot
+    for (const l of labels) {
+      og.font = F(l.px, 900);
+      const w = og.measureText(l.text).width + l.px * 1.3, hh = l.px * 1.65, r = l.r;
+      const [px, py] = l.p;
+      const tries = [[r + w / 2, 0], [0, -r - hh / 2], [-r - w / 2, 0], [0, r + hh / 2], [r + w / 2, -r], [-r - w / 2, -r], [r + w / 2, r], [-r - w / 2, r], [0, -r * 2 - hh], [0, r * 2 + hh], [r * 2 + w / 2, 0]];
+      let best = null;
+      if (l.up) tries.unshift([0, -r - hh / 2], [0, -r * 1.6 - hh]);
+      for (const [dx, dy] of tries) {
+        const x = Math.max(w / 2 + 8, Math.min(rightEdge - w / 2, px + dx)), y = Math.max(hh / 2 + 8, Math.min(H - hh / 2 - 8, py + dy));
+        const over = taken.reduce((a, b) => a + Math.max(0, Math.min(b[2], x + w / 2) - Math.max(b[0], x - w / 2)) * Math.max(0, Math.min(b[3], y + hh / 2) - Math.max(b[1], y - hh / 2)), 0);
+        if (!best || over < best.over) best = { x, y, over };
+        if (!over) break;
+      }
+      pill(l.text, best.x, best.y, l.col, l.px);
+      taken.push([best.x - w / 2, best.y - hh / 2, best.x + w / 2, best.y + hh / 2]);
+    }
+
+    cards(T, H, live ? cur : null, nextChord, G.hand[i0], spotNow || nowNote, strum);
+    drawTab(now);
+  }
+  const v3b = new THREE.Vector3();
+
+  const ordinal = (n) => `${n}${[, 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th'}`;
+  function pill(t, x, y, col, px) {
+    og.save();
+    og.font = F(px, 900);
+    const w = og.measureText(t).width + px * 1.3, hh = px * 1.65;
+    og.fillStyle = 'rgba(12,9,13,.94)'; og.strokeStyle = col; og.lineWidth = 3;
+    og.beginPath(); og.roundRect(x - w / 2, y - hh / 2, w, hh, hh / 2); og.fill(); og.stroke();
+    og.fillStyle = '#fff'; og.textAlign = 'center'; og.textBaseline = 'middle'; og.fillText(t, x, y + px * 0.07);
+    og.restore();
+  }
+  function arrowHead(p, ang, sz, col) {
+    og.save(); og.translate(...p); og.rotate(ang);
+    og.fillStyle = col; og.strokeStyle = '#140e08'; og.lineWidth = 3;
+    og.beginPath(); og.moveTo(sz * 0.6, 0); og.lineTo(-sz * 0.7, -sz * 0.7); og.lineTo(-sz * 0.7, sz * 0.7); og.closePath(); og.stroke(); og.fill();
+    og.restore();
+  }
+  // an arc from dot a to dot b, ending in an arrow at b's edge
+  function hop(a, b, ra, rb, al, wd, side) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
+    if (L < 1) return;
+    let nx = -dy / L, ny = dx / L;
+    if (dx < 0 ? ny < 0 : ny > 0) { nx = -nx; ny = -ny; } // forward goes over the top
+    if (dx < 0) { nx = -nx; ny = -ny; } // ...and back comes under
+    if (side < 0) { nx = -nx; ny = -ny; }
+    const h = Math.max(ra, rb) * 1.5, c = [(a[0] + b[0]) / 2 + nx * h, (a[1] + b[1]) / 2 + ny * h];
+    const at = (t) => [(1 - t) * (1 - t) * a[0] + 2 * (1 - t) * t * c[0] + t * t * b[0], (1 - t) * (1 - t) * a[1] + 2 * (1 - t) * t * c[1] + t * t * b[1]];
+    let t0 = 0, t1 = 1;
+    while (t0 < 0.5 && Math.hypot(at(t0)[0] - a[0], at(t0)[1] - a[1]) < ra + 3) t0 += 0.02;
+    while (t1 > 0.5 && Math.hypot(at(t1)[0] - b[0], at(t1)[1] - b[1]) < rb + wd * 1.6) t1 -= 0.02;
+    og.save(); og.globalAlpha = al; og.lineCap = 'round'; og.strokeStyle = '#ffe9bd'; og.lineWidth = wd;
+    og.shadowColor = '#000'; og.shadowBlur = 8;
+    og.beginPath();
+    for (let i = 0; i <= 24; i++) og.lineTo(...at(t0 + ((t1 - t0) * i) / 24));
+    og.stroke();
+    const e = at(t1), f = at(t1 - 0.04);
+    arrowHead(e, Math.atan2(e[1] - f[1], e[0] - f[0]), wd * 2, '#ffe9bd');
+    og.restore();
+  }
+  // a torn piece of setlist paper, with a little grain
+  function torn(g, w, hh) {
+    let k = 7;
+    const j = () => ((k = (k * 16807) % 2147483647) / 2147483647) * 6;
+    g.beginPath();
+    for (let x = 0; x <= w; x += 11) g.lineTo(Math.min(x, w - 1), 2 + j());
+    g.lineTo(w - 3, hh - 8);
+    for (let x = w; x >= 0; x -= 9) g.lineTo(Math.max(x, 1), hh - 2 - j() * 1.6);
+    g.closePath();
+    const gr = g.createLinearGradient(0, 0, w, hh);
+    gr.addColorStop(0, '#efe6d2'); gr.addColorStop(1, '#d8ccb1');
+    g.fillStyle = gr;
+    g.fill();
+    g.save(); g.clip();
+    for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(80,60,35,${j() / 40})`; g.fillRect((j() / 6) * w, (j() / 6) * hh, 1.5, 1.5); }
+    g.restore();
+  }
+
+  // ----- the paper card: the chord now (or where the hand is) and the chord to come -----
+  let cardEl, main, next, bar, barBg, mainKey = '', nextKey = '';
+  function cards(T, H, chord, nextChord, hand, nowNote, strum) {
+    if (!cardEl) {
+      const zoom = dpr / Math.min(1.5, devicePixelRatio || 1);
+      cardEl = h('div', { style: `position:absolute;right:${16 * zoom}px;top:${14 * zoom}px;width:300px;height:${H - 28}px;transform:scale(${zoom});transform-origin:100% 0;pointer-events:none` });
+      stageEl.append(cardEl);
+      const big = Math.round(Math.min(370, H - 230));
+      // drawn at the screen's own sharpness, laid out in the overlay's units
+      const paper = (w, hh, style) => {
+        const c = h('canvas', { style: `${style};width:${w}px;height:${hh}px` });
+        c.width = Math.round(w * dpr); c.height = Math.round(hh * dpr);
+        c.getContext('2d').scale(c.width / w, c.height / hh);
+        return c;
+      };
+      main = paper(268, big, 'position:absolute;left:30px;top:0;filter:drop-shadow(0 10px 18px rgba(0,0,0,.75))');
+      next = paper(230, 184, `position:absolute;left:49px;top:${big + 18}px;background:rgba(16,13,18,.92);border:1px solid rgba(242,181,68,.35);border-radius:10px`);
+      barBg = h('div', { style: `position:absolute;left:8px;top:8px;width:8px;height:${big + 194}px;border-radius:6px;background:rgba(242,181,68,.18)` });
+      bar = h('div', { style: `position:absolute;left:8px;width:8px;border-radius:6px;background:${GOLD}` });
+      cardEl.append(main, next, barBg, bar);
+    }
+    const big = parseFloat(main.style.height);
+    const ahead = [];
+    if (!chord) for (let j = after(singles, T - 0.001); j < singles.length && singles[j].t <= T + 2; j++) ahead.push(singles[j]);
+    if (!chord && nowNote) ahead.unshift(nowNote);
+    const key = chord ? `c${chord.key}` : `n${hand}|${nowNote ? nowNote.key : ''}|${ahead.map((n) => n.key).join()}`;
+    if (key !== mainKey) {
+      mainKey = key;
+      const g = main.getContext('2d');
+      g.clearRect(0, 0, 268, big);
+      torn(g, 268, big);
+      g.fillStyle = '#1a140d'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+      if (chord) {
+        // a chart with no chord names shows just the box, with more room for it
+        if (chord.name) {
+          g.font = F(chord.name.length > 4 ? 54 : chord.name.length > 2 ? 62 : 82);
+          g.fillText(chord.name, 134, 86, 236);
+        }
+        const y = chord.name ? 108 : 34;
+        diagram(g, chord, 72, y, 136, big - y - 24, { ink: '#1a140d', line: 'rgba(26,20,13,.65)' });
+      } else {
+        g.font = F(17, 700);
+        g.fillText('Index finger', 134, 34);
+        g.font = F(54);
+        g.fillText(`Fret ${hand}`, 134, 86);
+        handBox(g, hand, ahead, nowNote, 72, 112, 140, big - 140);
+      }
+    }
+    const soon = nextChord && nextChord.t - T < 3 ? nextChord : null;
+    const nk = soon ? soon.key : '';
+    if (nk !== nextKey && soon) {
+      const g = next.getContext('2d');
+      g.clearRect(0, 0, 230, 184);
+      g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+      g.fillStyle = '#b6ad9e'; g.font = F(17, 700); g.fillText('Next', 14, 28);
+      g.fillStyle = '#f4efe4'; g.font = F(soon.name.length > 4 ? 22 : soon.name.length > 2 ? 27 : 34); g.fillText(soon.name, 14, 66, 100);
+      diagram(g, soon, 136, 30, 78, 140, {});
+    }
+    nextKey = nk;
+    next.style.display = barBg.style.display = bar.style.display = soon ? 'block' : 'none';
+    if (soon) {
+      let start = chord ? chord.t : soon.t - 3;
+      if (chord) for (let i = after(groups, T) - 2; i >= 0 && groups[i].key === chord.key; i--) start = groups[i].t;
+      const left = clamp01((soon.t - T) / Math.max(0.1, soon.t - start)), hh = big + 194;
+      bar.style.top = `${8 + hh * (1 - left)}px`;
+      bar.style.height = `${hh * left}px`;
+    }
+    main.style.transform = `rotate(-1.2deg) scale(${strum < POP ? 1 + 0.025 * (1 - strum / POP) : 1})`;
+  }
+  // the hand's four or five frets, drawn like a chord diagram, with the notes of the next moments
+  function handBox(g, base, notes, nowNote, x, y, w, hh) {
+    const top = Math.max(...notes.map((n) => n.f).filter((f) => f >= base && f < base + 5), base + 3);
+    const rows = top - base + 1, sx = w / (I.n - 1), sy = hh / rows;
+    g.strokeStyle = 'rgba(26,20,13,.65)'; g.lineWidth = 1.6; g.lineCap = 'round';
+    for (let s = 0; s < I.n; s++) { g.beginPath(); g.moveTo(x + s * sx, y); g.lineTo(x + s * sx, y + rows * sy); g.stroke(); }
+    for (let r = 0; r <= rows; r++) { g.beginPath(); g.moveTo(x, y + r * sy); g.lineTo(x + w, y + r * sy); g.stroke(); }
+    g.fillStyle = '#1a140d'; g.font = F(20, 800); g.textAlign = 'right'; g.textBaseline = 'middle';
+    for (let r = 0; r < rows; r++) g.fillText(String(base + r), x - 20, y + (r + 0.5) * sy);
+    const R = Math.min(sx * 0.6, sy * 0.45), seen = new Set();
+    const list = nowNote ? [...notes.filter((n) => n.key !== nowNote.key), nowNote] : notes;
+    for (const n of list) {
+      if (n.f < base || n.f >= base + rows || seen.has(n.key)) continue;
+      seen.add(n.key);
+      const on = nowNote && n.key === nowNote.key, r = on ? R : R * 0.6;
+      g.fillStyle = STRING_COLORS[n.s]; g.strokeStyle = '#14100b'; g.lineWidth = on ? 3.5 : 1.5;
+      g.beginPath(); g.arc(x + n.s * sx, y + (n.f - base + 0.5) * sy, r, 0, 7); g.fill(); g.stroke();
+    }
+  }
 
   // the same song clock the highway reads, smoothed between its small steps
   const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -1457,13 +1664,12 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
     lastNow = ts;
     const raw = engine.position || 0;
     if (!engine.playing || !Number.isFinite(vclock) || Math.abs(raw - vclock) > 0.2) {
-      if (Math.abs(raw - vclock) > 1) camX = null; // a jump: the camera lands there at once
       vclock = raw;
     } else {
       vclock += realDt * (engine.speed || 1);
       vclock += (raw - vclock) * Math.min(1, realDt * 4);
     }
-    frame(vclock, Math.min(0.05, realDt), ts / 1000);
+    frame(vclock);
     const tt = `${fmt(Math.max(0, raw))} / ${fmt(engine.duration || 0)}`;
     if (tt !== lastTimeText) timeEl.textContent = lastTimeText = tt;
     if (lastPlaying !== !!engine.playing) {
@@ -1491,7 +1697,6 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
     closed = true;
     cancelAnimationFrame(raf);
     document.removeEventListener('keydown', onKey, true);
-    ro.disconnect();
     scene.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
       const m = o.material;
@@ -1500,12 +1705,11 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
     for (const m of Object.values(M)) m.dispose();
     for (const t of texs) t.dispose();
     if (scene.environment) scene.environment.dispose();
-    bloom.dispose();
-    dof.dispose();
     grain.dispose();
     composer.dispose();
     msRT.dispose();
     renderer.dispose();
+    for (const c of [ov, shade, gold, tabC, main, next]) if (c) c.width = c.height = 0;
     try {
       renderer.forceContextLoss();
     } catch (_) {}
@@ -1514,9 +1718,9 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
     if (onClose) onClose();
   }
 
-  I = NV;
   build();
-  resize();
+  setupLook();
+  document.fonts.load(F(20)).then(stale, () => {}); // drawn again once the lettering is in
   raf = requestAnimationFrame(step);
   current = { close };
   return current;
