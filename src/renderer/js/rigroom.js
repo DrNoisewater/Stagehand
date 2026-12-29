@@ -106,8 +106,8 @@ export async function openRig({ tone = null, kind = null, add = null, onSaved = 
     };
     clearTimeout(liveTimer);
     const since = performance.now() - liveT;
-    if (since > 140) go();
-    else liveTimer = setTimeout(go, 140 - since);
+    if (since > 35) go(); // (heard while the knob turns, not after)
+    else liveTimer = setTimeout(go, 35 - since);
   }
   function restore() {
     try {
@@ -346,8 +346,8 @@ export async function openRig({ tone = null, kind = null, add = null, onSaved = 
     };
   top.append(h('span.rr-title', { text: isNew ? 'Create a tone' : 'Edit tone' }), nameIn, h('span.rr-kind', { text: k === 'bass' ? 'Bass' : 'Guitar' }), demo, guide, h('span.grow'), undoB, redoB, resetB, keySel, saveB, closeB);
   nameIn.value = R.t.name || '';
-  // one button for the whole visit: it plays the rig as it is when pressed (R.t is edited in place)
-  const demoB = demoButton(R.t, 'rigroom', { label: 'Demo riff', cls: 'rr-demo-btn' });
+  // one button for the whole visit: it plays the rig as it is right now, knobs and all (R.t is edited in place)
+  const demoB = demoButton(R.t, 'rigroom', { label: 'Demo riff', cls: 'rr-demo-btn', loop: true });
   demoB.addEventListener('click', () => ((R.heard = true), drawSteps()));
   demo.append(demoB, riffPicker(() => R.t, 'rigroom', { cls: 'compact' }));
   R.t.slot = R.t.slot || null;

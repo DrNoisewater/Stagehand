@@ -63,13 +63,15 @@ export async function songOut() {
 /** What the song can play on: [{ id, label, on, off (why it can't now) }]. */
 export async function songOuts() {
   const now = await songOut();
-  const headset = { id: 'headset', label: 'Quest headset', on: now.how === 'headset', off: headSound.ready ? '' : 'not connected' };
+  // picked, it follows you: in there while it's on your head, and on the computer's own speakers the rest of the time
+  const headset = { id: 'headset', label: headSound.on ? 'Quest headset (follows you)' : 'Quest headset, once it’s on your head', on: headSound.want, off: headSound.linked || headSound.want ? '' : 'not connected' };
+  const here = !headSound.want;
   if (engine.native) {
     const list = (await rig.devices()).outputs || [];
-    return [...list.map((d) => ({ id: `rig:${d.id}`, label: say(d.label), on: now.how === 'engine' && (rig.outputId ? d.id === rig.outputId : d.isDefault) })), headset];
+    return [...list.map((d) => ({ id: `rig:${d.id}`, label: say(d.label), on: here && now.how === 'engine' && (rig.outputId ? d.id === rig.outputId : d.isDefault) })), headset];
   }
   const list = await outputs();
-  return [{ id: '', label: `The one Windows uses (${list.def})`, on: now.how === 'windows' && !engine.sinkId }, ...list.map((d) => ({ id: d.id, label: say(d.label), on: now.how === 'windows' && d.id === now.id })), headset];
+  return [{ id: '', label: `The one Windows uses (${list.def})`, on: here && now.how === 'windows' && !engine.sinkId }, ...list.map((d) => ({ id: d.id, label: say(d.label), on: here && now.how === 'windows' && d.id === now.id })), headset];
 }
 /** Sends the song somewhere else. It's remembered (also as Settings › Sound). */
 export async function setSongOut(id) {

@@ -228,6 +228,13 @@ export function createMixer(root, { who }) {
     share.disabled = true;
     await rig.setEngine({ exclusive: false });
     share.disabled = false;
+    toast({
+      title: 'They share now',
+      message: 'Your guitar is heard a little later this way. Done with the piano? Go back to fastest.',
+      kind: 'info',
+      timeout: 15000,
+      actions: [{ label: 'Back to fastest', onClick: () => rig.setEngine({ exclusive: true }).then(paint) }],
+    });
     paint();
   };
   let asked = 0;

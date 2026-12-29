@@ -204,6 +204,9 @@ static int wk_ps_init(wk_ps *p, sh_arena *a, double sr, double rmax) {
   p->dmax = p->dmin + p->search + 6.0 * ms + p->xf_len * (rmax - 1);
   p->cmp = p->xf_len < 64 ? 64 : p->xf_len;
   p->len = (int)(p->dmax + p->cmp * rmax + p->xf_len * rmax + 64);
+  /* room for the shift that needs most (an octave up), whatever this one is: a turned knob finds it the same size */
+  int most = (int)(87.5 * ms) + 65;
+  if (p->len < most) p->len = most;
   p->buf = (float *)ar_alloc(a, sizeof(float) * p->len);
   p->rp[0] = -p->dmin - 64;
   return p->buf != 0;

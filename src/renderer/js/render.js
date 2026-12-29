@@ -3,9 +3,11 @@
  * the same amp engine, run in a worker. Used for tone demos and
  * for turning recorded takes (the dry guitar) into what you heard.
  */
-import { P } from './rig.js';
-import { toSpec, loadGear, ampGain } from './gearspec.js';
+import { P, rig, GATE_MODES } from './rig.js';
+import { toSpec, loadGear, ampGain, labLatch, labVals, LAB_VAL0 } from './gearspec.js';
 import { resolveCapture } from './captures.js';
+import { cabinetFor, cabSamples } from './cabinets.js';
+import { loopView } from './loopswitch.js';
 
 let worker = null;
 let seq = 0;
@@ -13,12 +15,13 @@ const waiting = new Map();
 
 /**
  * tone: a gear chain; di: Float32Array of the dry guitar (mono); knobs: the
- * rig's knob values (input, volume, gain, bass, mid, treble, fx).
+ * rig's knob values (input, volume, gain, bass, mid, treble, fx), and drop: semitones, if the Drop was on.
  * Returns { L, R } at the same rate. Runs in a worker, so the page (and the
  * live guitar) never waits for it.
  */
 export async function renderTone(tone, di, rate, knobs = {}) {
   await loadGear();
+  tone = loopView(tone, rig._sideOf(tone)); // a Loop switcher: the loop you were playing
   if (!worker) {
     worker = new Worker(new URL('../workers/render-worker.js', import.meta.url));
     worker.onmessage = (e) => {
@@ -32,7 +35,11 @@ export async function renderTone(tone, di, rate, knobs = {}) {
   const k = { input: 0.5, volume: 0.7, bass: 0.5, mid: 0.5, treble: 0.5, fx: 0.5, ...knobs };
   const params = ['input', 'volume', 'bass', 'mid', 'treble', 'fx'].map((name) => [P[name], Number(k[name])]);
   params.push([P.gain, k.gain === undefined || k.gain === null ? -1 : Number(k.gain)]);
-  params.push([P.room, k.room ?? 0.5]);
+  params.push([P.room, k.room ?? rig.room ?? 0.5]);
+  if (k.drop) params.push([P.drop, Number(k.drop)]); // semitones the Drop lowered the guitar by when it was played
+  params.push([P.gate, GATE_MODES[rig.gate] ?? 0]);
+  params.push([P.labLatch, labLatch(tone)]);
+  for (const [n, v] of Object.entries(labVals(tone))) params.push([LAB_VAL0 + Number(n), v]);
   const id = ++seq;
   const copy = new Float32Array(di);
   // the real amp, as the live rig would play it
@@ -44,11 +51,16 @@ export async function renderTone(tone, di, rate, knobs = {}) {
       if (r.ok) nam = { bytes: new Uint8Array(await r.arrayBuffer()), fullRig: cap.fullRig, gainRef: cap.gainRef };
     } catch (_) {}
   }
+  // …and its cabinet. (4.69: this was left out, so a recorded riff came back through a plainer speaker than
+  // you played through. Your own cabinet file can't be read here: the drawn speaker stands in for it.)
+  const cab = tone.ir ? null : cabinetFor(tone, cap);
+  const ir = cab ? await cabSamples(cab, rate).catch((e) => (console.warn('Cabinet for the recording:', e.message), null)) : null;
   const transfer = [copy.buffer];
   if (nam) transfer.push(nam.bytes.buffer);
+  if (ir) transfer.push(ir.buffer);
   return new Promise((resolve, reject) => {
     waiting.set(id, { resolve, reject });
-    worker.postMessage({ id, wasmUrl: new URL('../worklets/rig-dsp.wasm', import.meta.url).href, spec: toSpec(tone), di: copy, rate, params, nam }, transfer);
+    worker.postMessage({ id, wasmUrl: new URL('../worklets/rig-dsp.wasm', import.meta.url).href, spec: toSpec(tone), di: copy, rate, params, nam, ir }, transfer);
   });
 }
 

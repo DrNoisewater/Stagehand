@@ -422,6 +422,18 @@ export function setView(view, { keepSearch = false } = {}) {
   emit('view');
 }
 
+/** Where a song was opened from: the page Back returns to, and what it's called on the Back button. */
+const PAGE_NAMES = { songs: 'Songs', play: 'Jam', coach: 'Coach', progress: 'Progress', piano: 'Piano', drums: 'Drums', wind: 'Wind', ocarina: 'Ocarina', tones: 'Tones', gear: 'Gear', discover: 'Discover', greenroom: 'Backstage' };
+export const songFrom = () => (state.page !== 'now' ? state.page : state.backPage && state.backPage !== 'now' ? state.backPage : 'songs');
+export const songFromName = () => (songFrom() === 'songs' && state.view && state.view.kind === 'karaoke' ? 'Karaoke' : PAGE_NAMES[songFrom()] || 'Songs');
+/** Back from a song: the page it was opened from, and the full-screen Jam if that's where you were. */
+export function leaveSong() {
+  const jam = state.backJam;
+  setPage(songFrom());
+  state.backJam = false;
+  if (jam) import('./jam.js').then((j) => j.openJam());
+}
+
 /** play | songs | discover | tones | progress | now (the song you're practising). */
 export function setPage(page, { quiet = false, keepSearch = false } = {}) {
   // 4.23: Karaoke is a list in Songs now (one library, one search); the old page's links land there
@@ -429,6 +441,7 @@ export function setPage(page, { quiet = false, keepSearch = false } = {}) {
   // (the Ocarina is a side step, opened from the instrument button: never the page to go back to)
   const side = state.page === 'now' || state.page === 'ocarina';
   if (page === 'now' && !side) state.backPage = state.page;
+  if (page !== 'now') state.backJam = false;
   const changed = state.page !== page;
   if (changed) remember();
   // playing a song from your results and coming back keeps them; going to another page doesn't

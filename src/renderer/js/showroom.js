@@ -71,9 +71,10 @@ function build() {
   };
 }
 
+const plain = {}; // the clean amp and cabinet around a piece, for guitar and for bass
 function testRig(it, knobs) {
   const kind = it.bass ? 'bass' : 'guitar';
-  const base = buildTone(freshChoices(kind));
+  const base = (plain[kind] ||= buildTone(freshChoices(kind)));
   const gear = base.gear.filter((g) => g.slot === 'amp' || g.slot === 'cab');
   const ampI = gear.findIndex((g) => g.slot === 'amp');
   const cabI = gear.findIndex((g) => g.slot === 'cab');
@@ -212,15 +213,16 @@ function drawShow() {
     showEl.append(panel);
   }
   // hear it, compare it, play through it
-  const hearB = h('button.btn.primary.sr-hear', { type: 'button', title: 'A real guitar or bass, through this gear' });
+  const hearB = h('button.btn.primary.sr-hear', { type: 'button', title: 'A real guitar or bass, through this gear. Turn the knobs while it plays' });
+  const hearing = () => String(demoPlaying() || '').startsWith(`gear:${it.key}:`);
   const paintHear = () => {
-    const on = demoPlaying() === `gear:${it.key}:a`;
-    hearB.innerHTML = on ? '<span class="eq"><i></i><i></i><i></i></span><span>Playing…</span>' : `${icon('play')}<span>Hear it</span>`;
+    const on = hearing();
+    hearB.innerHTML = on ? '<span class="eq"><i></i><i></i><i></i></span><span>Stop</span>' : `${icon('play')}<span>Hear it</span>`;
   };
   // the same riff whichever side of A/B is playing: the one that suits this piece
   const riff = () => riffFor(testRig(it, knobs), it.key).id;
-  const hear = () => (playDemo(testRig(it, knobs), `gear:${it.key}:a`, paintHear, { riff: riff() }), paintHear());
-  hearB.onclick = () => (demoPlaying() === `gear:${it.key}:a` ? (stopDemo(), paintHear()) : hear());
+  const hear = () => (playDemo(() => testRig(it, knobs), `gear:${it.key}:a`, paintHear, { riff: riff(), loop: true }), paintHear());
+  hearB.onclick = () => (hearing() ? (stopDemo(), paintHear()) : side ? side(S.ab) : hear());
   let side = null; // set by the A/B switch below
   const riffB = riffPicker(() => testRig(it, knobs), `gear:${it.key}:a`, { subject: it.key, play: () => (side && S.ab === 'b' ? side('b') : hear()) });
   const otherKey = S.prevOnShelf.get(it.cat);
@@ -234,15 +236,15 @@ function drawShow() {
       S.ab = which;
       a.setAttribute('aria-pressed', String(which === 'a'));
       b.setAttribute('aria-pressed', String(which === 'b'));
-      let t;
-      if (which === 'a') t = testRig(it, knobs);
-      else if (other) t = testRig(other, S.knobs.get(other.key) || {});
-      else {
-        t = testRig(it, knobs);
+      const rigNow = () => {
+        if (which === 'a') return testRig(it, knobs);
+        if (other) return testRig(other, S.knobs.get(other.key) || {});
+        const t = testRig(it, knobs);
         t.gear = t.gear.map((g) => (g.key === it.key ? { ...g, bypass: true } : g));
-      }
-      playDemo(t, `gear:${it.key}:${which}`, paintHear, { riff: riff() });
-      if (S.live) rig.setLiveTone({ ...t, fromLabel: 'Trying gear in the showroom' });
+        return t;
+      };
+      playDemo(rigNow, `gear:${it.key}:${which}`, paintHear, { riff: riff(), loop: true });
+      if (S.live) rig.setLiveTone({ ...rigNow(), fromLabel: 'Trying gear in the showroom' });
     };
     side = go;
     a.onclick = () => go('a');
@@ -287,12 +289,16 @@ async function toRig(it, tone) {
 }
 
 let liveTimer = 0;
+let liveAt = 0;
+/** A knob moved: your guitar hears it while it turns (it used to wait until your hand stopped). */
 function changed() {
-  if (!S.live) return;
-  clearTimeout(liveTimer);
-  liveTimer = setTimeout(hearLive, 120);
+  if (!S.live || liveTimer) return;
+  liveTimer = setTimeout(hearLive, Math.max(0, 35 - (performance.now() - liveAt)));
 }
 function hearLive() {
+  clearTimeout(liveTimer);
+  liveTimer = 0;
+  liveAt = performance.now();
   const it = S.items.find((x) => x.key === S.pick);
   if (!it || !S.live) return;
   rig.setLiveTone({ ...testRig(it, S.knobs.get(it.key) || {}), fromLabel: 'Trying gear in the showroom' });

@@ -47,6 +47,7 @@ class El {
 }
 globalThis.Node = El;
 globalThis.window = globalThis;
+globalThis.stagehand = { on() {} }; // (the tuner in the card counts towards your rewards)
 if (!globalThis.addEventListener) globalThis.addEventListener = () => {};
 globalThis.document = { createElement: (t) => new El(t), createTextNode: (t) => Object.assign(new El('#text'), { textContent: t }), addEventListener() {}, body: new El('body'), querySelectorAll: () => [], getElementById: () => new El('div') };
 globalThis.getComputedStyle = () => ({ zIndex: '0' });

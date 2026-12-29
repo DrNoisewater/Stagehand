@@ -164,9 +164,11 @@ export function openJam() {
   J.raf = requestAnimationFrame(frame);
 }
 
-export function closeJam() {
+/** forSong: a song is opening on top; its Back button comes back here. */
+export function closeJam({ forSong = false } = {}) {
   if (!J.open) return;
   J.open = false;
+  if (forSong) state.backJam = true;
   closeDrawer();document.querySelector('.jam-launch-options')?.prepend(backingControls,recordControl,recordingsControl);
 
   cancelAnimationFrame(J.raf);

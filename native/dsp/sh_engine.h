@@ -23,6 +23,14 @@ int sh_engine_build(sh_engine *e, int slot, const char *spec);
 /* 4.21: a built tone (not the one playing) put back to its just-built state: nothing left ringing
    or held in it. 0 if it isn't built or is playing. */
 int sh_engine_refresh(sh_engine *e, int slot);
+/* 4.69: the tone that is playing, with knobs turned: spec is the same gear in the same places with
+   other settings. Takes over from it in `slot` with everything still ringing, and louder or quieter
+   as the knob says (its loudness isn't evened out). Works it out off the audio thread; the switch
+   itself happens in sh_engine_process, after any crossfade: sh_engine_turning is 1 until then, and
+   sh_engine_turned says if it took. 0 = can't be turned: build it instead. */
+int sh_engine_turn(sh_engine *e, int slot, const char *spec);
+int sh_engine_turning(const sh_engine *e);
+int sh_engine_turned(const sh_engine *e);
 /* Gives a slot a custom cabinet impulse response (mono floats at the engine rate). */
 int sh_engine_set_ir(sh_engine *e, int slot, const float *ir, int len);
 /* Puts a real amp capture (.nam file text) in a slot's amp place; json NULL clears it.

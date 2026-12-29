@@ -17,10 +17,10 @@ void *ar_alloc(sh_arena *a, size_t bytes) {
     a->failed = 1;
     return 0;
   }
+  sh_memset(a->base + a->used, 0, at + bytes - a->used); /* (the gap before it too: two builds must match) */
   a->used = at + bytes;
-  void *p = a->base + at;
-  sh_memset(p, 0, bytes);
-  return p;
+  a->sig = (a->sig ^ (uint32_t)bytes) * 16777619u;
+  return a->base + at;
 }
 
 /* ------------------------------------------------------------- strings -- */

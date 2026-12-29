@@ -12,7 +12,8 @@ import { holdable, labLit, labLever, labLeverAt, footMode, setFootMode } from '.
 import { LOOP_KEY } from './loopswitch.js';
 import { labLights } from './labshow.js';
 import { talkbox } from './talkbox.js';
-import { renderTone, demoClip, RIFFS, riffFor, riffChoice, setRiffChoice } from './render.js';
+import { playLive } from './livedemo.js';
+import { demoClip, RIFFS, riffFor, riffChoice, setRiffChoice } from './render.js';
 import { resolveCapture } from './captures.js';
 import { knobDrag, showKnobGuide } from './knobdrag.js';
 
@@ -998,59 +999,52 @@ export function gearSummary(g) {
 }
 
 // ------------------------------------------------------------ tone demos --
-const D = { src: null, gain: null, ctx: null, playing: null, cache: new Map() };
+const D = { src: null, gain: null, ctx: null, playing: null, turn: 0 };
 
 export function demoPlaying() {
   return D.playing;
 }
 
-/** Plays a short riff through a tone (on the same output as the song). id marks which button shows as playing.
- * riff: the one to use (A/B passes the same to both sides); else your pick, or what suits the tone. */
-export async function playDemo(tone, id, onEnd, { riff } = {}) {
+/**
+ * Plays a riff through a tone (on the same output as the song), live: the knobs, switches and gear are heard as
+ * they change (livedemo.js). tone: the tone, or a function that gives it as it is now. id marks which button shows
+ * as playing. riff: the one to use (A/B passes the same to both sides); else your pick, or what suits the tone.
+ * loop: round and round until it's stopped, for the pages with knobs to turn.
+ */
+export async function playDemo(tone, id, onEnd, { riff, loop = false } = {}) {
   stopDemo();
-  if (!tone || !tone.gear || !tone.gear.length) return;
-  D.playing = id || 'demo';
+  const getTone = typeof tone === 'function' ? tone : () => tone;
+  const first = getTone();
+  if (!first || !first.gear || !first.gear.length) return;
+  const mine = (D.playing = id || 'demo');
+  const turn = ++D.turn;
   const done = () => {
-    if (D.playing === (id || 'demo')) D.playing = null;
+    if (D.turn === turn) D.playing = D.src = null;
     if (onEnd) onEnd();
     document.dispatchEvent(new Event('sh-demo'));
   };
+  const failed = (message) => {
+    if (D.turn !== turn) return;
+    if (D.src) D.src.stop();
+    toast({ title: 'Couldn’t play the demo', message, kind: 'err' });
+    done();
+  };
   try {
     const { ctx, node } = await engine.extraOut();
+    if (!D.ctx) engine.addEventListener('state', () => D.playing && engine.playing && stopDemo()); // it makes way for the song
     if (D.ctx !== ctx) {
       D.ctx = ctx;
       D.gain = ctx.createGain();
       D.gain.gain.value = 0.9;
       D.gain.connect(node);
     }
-    const rate = ctx.sampleRate;
-    const cap = resolveCapture(tone);
-    const played = RIFFS.find((r) => r.id === riff) || riffFor(tone, id);
-    const key = `v3|${played.id}|${rate}|${tone.kind}|${JSON.stringify(tone.gear)}|${cap ? `${cap.path}|${cap.gainRef}` : ''}`;
-    let out = D.cache.get(key);
-    if (!out) {
-      const di = await demoClip(rate, played);
-      out = await renderTone(tone, di, rate, { input: 0.5, volume: 0.7 });
-      D.cache.set(key, out);
-      if (D.cache.size > 12) D.cache.delete(D.cache.keys().next().value);
-    }
-    if (D.playing !== (id || 'demo')) return;
-    const b = ctx.createBuffer(2, out.L.length, rate);
-    b.copyToChannel(out.L, 0);
-    b.copyToChannel(out.R, 1);
-    const s = ctx.createBufferSource();
-    s.buffer = b;
-    s.connect(D.gain);
-    s.onended = () => {
-      if (D.src === s) D.src = null;
-      done();
-    };
-    s.start();
-    D.src = s;
+    const di = await demoClip(ctx.sampleRate, RIFFS.find((r) => r.id === riff) || riffFor(first, id));
+    if (D.turn !== turn || D.playing !== mine) return;
+    const src = await playLive({ ctx, out: D.gain, di, getTone, loop, onEnd: done, onError: failed });
+    if (D.turn !== turn || D.playing !== mine) return src.stop();
+    D.src = src;
   } catch (err) {
-    D.playing = null;
-    toast({ title: 'Couldn’t play the demo', message: err.message, kind: 'err' });
-    if (onEnd) onEnd();
+    failed(err.message);
   }
 }
 
@@ -1059,22 +1053,18 @@ export function stopDemo() {
   D.src = null;
   const was = D.playing;
   D.playing = null;
+  D.turn++;
   if (was) setTimeout(() => document.dispatchEvent(new Event('sh-demo')), 0);
-  if (s) {
-    try {
-      s.onended = null;
-      s.stop();
-    } catch (_) {}
-  }
+  if (s) s.stop();
 }
-
-/** A ▶ button that plays a tone's demo riff and shows when it's playing. */
-export function demoButton(tone, id, { label = '', cls = '' } = {}) {
-  const b = h(`button.demo-btn${cls ? `.${cls}` : ''}`, { type: 'button', 'aria-label': `Hear a demo riff${tone && tone.name ? `: ${tone.name}` : ''}` });
+/** A ▶ button that plays a tone's demo riff and shows when it's playing. tone and loop: as playDemo. */
+export function demoButton(tone, id, { label = '', cls = '', loop = false } = {}) {
+  const named = typeof tone === 'function' ? tone() : tone;
+  const b = h(`button.demo-btn${cls ? `.${cls}` : ''}`, { type: 'button', 'aria-label': `Hear a demo riff${named && named.name ? `: ${named.name}` : ''}` });
   const paint = () => {
     const on = D.playing === id;
     b.setAttribute('aria-pressed', String(on));
-    b.innerHTML = `${on ? '<span class="eq"><i></i><i></i><i></i></span>' : icon('play')}${label ? `<span>${esc(on ? 'Playing…' : label)}</span>` : ''}`;
+    b.innerHTML = `${on ? '<span class="eq"><i></i><i></i><i></i></span>' : icon('play')}${label ? `<span>${esc(on ? (loop ? 'Stop' : 'Playing…') : label)}</span>` : ''}`;
   };
   b.onclick = (e) => {
     e.stopPropagation();
@@ -1082,7 +1072,7 @@ export function demoButton(tone, id, { label = '', cls = '' } = {}) {
       stopDemo();
       paint();
     } else {
-      playDemo(tone, id, paint);
+      playDemo(tone, id, paint, { loop });
       paint();
       document.dispatchEvent(new Event('sh-demo'));
     }
@@ -1100,7 +1090,7 @@ export function demoButton(tone, id, { label = '', cls = '' } = {}) {
  * Which riff you hear: its name (press for the next one, played at once) and a list with Auto.
  * id and subject are the same as the demo button beside it; play replays that button's sound.
  */
-export function riffPicker(getTone, id, { subject = id, play, cls = '' } = {}) {
+export function riffPicker(getTone, id, { subject = id, play, cls = '', loop = true } = {}) {
   const next = h('button.riff-next', { type: 'button', title: 'Next riff' });
   const list = h('button.riff-list', { type: 'button', title: 'All riffs', 'aria-label': 'All riffs', html: icon('chevron') });
   const box = h(`span.riff-pick${cls ? `.${cls}` : ''}`, { role: 'group', 'aria-label': 'Demo riff' }, next, list);
@@ -1113,7 +1103,7 @@ export function riffPicker(getTone, id, { subject = id, play, cls = '' } = {}) {
     setRiffChoice(choice);
     stopDemo();
     if (play) play();
-    else playDemo(getTone(), id, null, { riff: mine().id });
+    else playDemo(getTone, id, null, { riff: mine().id, loop });
     document.dispatchEvent(new Event('sh-demo'));
     document.dispatchEvent(new Event('sh-riff'));
   };

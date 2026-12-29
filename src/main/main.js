@@ -1515,7 +1515,7 @@ app.whenReady().then(async () => {
     songs: () => Object.values(library.data.songs || {}),
     parts: (song) => tabs.list(song),
     read: (song, id) => withFileRead(song.path, () => tabs.notes(song, id)),
-    quiet: () => !stems.playing, // never while a song plays
+    quiet: () => !stems.playing && !(rigAudio && rigAudio.inUse()), // never while a song plays, or you do
     slow: () => rigAudio && rigAudio.state !== 'idle', // your guitar's on: further apart
     log,
   });

@@ -42,7 +42,7 @@ html[data-calm='true'] .cameo { animation:none !important; }
 /* --------------------------------------------------------- tuning check, timing -- */
 .tcheck { position:relative; }
 .tcheck .cameo-scrap.tc-tape { display:block; margin:-6px auto 6px; --size:230px; }
-.tcheck .cameo.tc-cameo { position:absolute; right:-6px; top:-10px; --size:84px; }
+.tcheck .cameo.tc-cameo { position:absolute; right:0; top:-10px; --size:84px; }
 .hw-syncbox .cameo.sync-cameo { display:block; margin:0 auto 6px; --size:116px; }
 .hw-syncbox:has(.sync-cameo) .hw-sync-ring { display:none; }
 

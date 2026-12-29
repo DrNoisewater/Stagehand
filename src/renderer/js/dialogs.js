@@ -507,6 +507,7 @@ const PANES = {
     const guitar = await import('./guitarsettings.js');
     el.append(sub('sec-guitar', 'Guitar and bass'));
     await guitar.guitarPane(part(el), setting);
+    el.append(row('smart-pick', 'Switch to what you pick up', 'With a song stopped, start playing your piano, drums or guitar and the song is on that one.', (await import('./smartpick.js')).smartPickSwitch()));
     el.append(sub('sec-amps', 'Real amps'));
     await (await import('./realamps.js')).pane(part(el), setting);
     el.append(sub('sec-piano', 'Piano'), ...guitar.pianoRows(setting));

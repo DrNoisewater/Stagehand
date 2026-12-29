@@ -48,6 +48,7 @@ const ROWS = {
     ['input', 'Guitar input', 'Your Rocksmith cable or audio interface.', 'cable interface microphone jack'],
     ['input-level', 'Calibration', 'Strum hard to set the input level.', 'input level gain volume too quiet loud calibrate'],
     ['room', 'Room', 'A little space around your amp.', 'reverb ambience echo'],
+    ['smart-pick', 'Switch to what you pick up', 'Start playing piano, drums or guitar and the song is on that one.', 'automatic instrument change follow smart midi keyboard kit'],
     ['amps-on', 'Real amps', 'Recordings of real amps in your tones.', 'nam captures tone amp'],
     ['tone3000', 'TONE3000', 'Connect for free real amps.', 'account key sign in captures nam', true],
     ['my-amps', 'Your real amps', 'The captures you have, and more to get.', 'nam captures download add', true],

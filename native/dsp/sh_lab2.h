@@ -70,7 +70,7 @@ static wk_c *claude_build(const sh_gear *g, sh_arena *a, double sr, int bass, co
   s->c.clean = 1;
   wk_base(&s->c, WK_CLAUDE, g, sr, bass, live, 1.f);
   s->max = (int)(sh_clamp(wk_raw(g, "context", 2), 0.5, 8) * CL_FPS);
-  s->env = (float *)ar_alloc(a, sizeof(float) * (s->max + 2));
+  s->env = (float *)ar_alloc(a, sizeof(float) * (8 * CL_FPS + 2)); /* the longest Context */
   if (!s->env) return 0;
   s->step = (int)(sr / CL_FPS);
   s->msa = wk_k(sr, 0.01), s->gk = wk_k(sr, 0.004), s->g = 1;
@@ -834,7 +834,7 @@ static wk_c *shango_build(const sh_gear *g, sh_arena *a, double sr, int bass, co
   s->rep = 0.85f * (float)sh_clamp(wk_raw(g, "repeats", 40) / 100.0, 0, 1);
   wk_blend((float)sh_clamp(wk_raw(g, "balance", 50) / 100.0, 0, 1), &s->gl, &s->ga);
   wk_set(&s->tone, sr, 1200 * s->c.fs, 0.7);
-  s->call = (float *)ar_alloc(a, sizeof(float) * (s->max + 1));
+  s->call = (float *)ar_alloc(a, sizeof(float) * ((int)(4 * sr) + 1)); /* the longest Length */
   if (!s->call || !wk_ps_init(&s->ps, a, sr, s->ratio > 1 ? s->ratio : 1)) return 0;
   s->c.run = shango_run;
   return &s->c;

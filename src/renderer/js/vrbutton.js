@@ -5,11 +5,9 @@
  * a window says to open the app (4.64); the moment the headset connects, the window closes.
  */
 import { api } from './api.js';
-import { h, icon, modal, showMenu, toast } from './ui.js';
+import { h, icon, modal, toast } from './ui.js';
 import { headSound } from './headsound.js';
-
-const GOGGLES =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5c0-1.4 1.1-2.5 2.5-2.5h13c1.4 0 2.5 1.1 2.5 2.5v6c0 1.4-1.1 2.5-2.5 2.5h-3.2l-1.9-2.4a1.8 1.8 0 0 0-2.8 0L8.7 17H5.5A2.5 2.5 0 0 1 3 14.5z"/><circle cx="8" cy="11" r="1.6"/><circle cx="16" cy="11" r="1.6"/></svg>';
+import { GOGGLES, headsetCard, onHeadset, standing } from './headsetcard.js';
 
 const online = (st) => !!(st && st.on && (st.devices || []).some((d) => d.online));
 const openSettings = () => import('./dialogs.js').then((m) => m.settings('quest')).catch(() => {});
@@ -62,7 +60,8 @@ function connect(st) {
   }, 900);
 }
 
-async function go(btn) {
+/** Into VR: shows what's needed for that, whatever stands in the way. */
+export async function enterVr(btn = {}) {
   if (!api.companion) return;
   btn.disabled = true;
   try {
@@ -73,32 +72,31 @@ async function go(btn) {
       toast({ title: 'The Quest companion couldn’t start', message: st.error });
       return openSettings();
     }
-    if (online(st)) return ask();
+    if (online(st)) return await ask();
     connect(st);
   } finally {
     btn.disabled = false;
   }
 }
 
-/** The highway's Enter VR chip; glows when a headset is connected. */
+/** The highway's VR button, and the arrow beside it: your headset's card (headsetcard.js). */
 export function vrChip() {
-  const btn = h('button.hw-chip.hw-vr', { type: 'button', title: 'Play this in your Quest headset', html: `${GOGGLES}<span>VR</span>` });
-  btn.onclick = () => go(btn);
-  // 4.58: the arrow beside it: does the song play out of the computer or the headset
-  const more = h('button.hw-chip.hw-more', { type: 'button', title: 'Where the music plays', 'aria-label': 'Where the music plays', 'aria-haspopup': 'menu', html: icon('chevron') });
-  more.onclick = () => {
-    const r = more.parentElement.getBoundingClientRect();
-    const pick = (to, label, sub, ic) => ({ label, sub, icon: ic, hint: () => (headSound.want === (to === 'headset') ? '✓' : ''), keep: true, onClick: () => headSound.set(to) });
-    showMenu(r.left, r.bottom + 6, [
-      { heading: true, label: 'Play the music through' },
-      pick('pc', 'This computer', 'Your speakers or headphones here', 'volume'),
-      pick('headset', 'The headset', headSound.want && !headSound.on ? 'As soon as your headset is in VR' : 'Its own speakers; your guitar stays here', 'eye'),
-    ]);
+  const btn = h('button.hw-chip.hw-vr', { type: 'button', html: `${GOGGLES}<span>VR</span>` });
+  const more = h('button.hw-chip.hw-more', { type: 'button', title: 'Your headset, and where the music plays', 'aria-label': 'Your headset, and where the music plays', 'aria-haspopup': 'dialog', html: icon('chevron') });
+  const box = h('div.hw-split', null, btn, more);
+  const card = () => headsetCard(more, () => enterVr(btn));
+  more.onclick = card;
+  let is = 'none';
+  // connected already: how it stands, and the music. Else: what it takes to get in there
+  btn.onclick = () => (is === 'worn' ? card() : enterVr(btn));
+  const paint = (st) => {
+    if (st) is = standing(st);
+    btn.classList.toggle('live', is === 'on' || is === 'worn');
+    btn.classList.toggle('worn', is === 'worn');
+    btn.title = is === 'worn' ? `Your headset is on your head${headSound.on ? ', the music too' : ''}` : is === 'on' ? 'Your headset is connected: put it on' : 'Play this in your Quest headset';
   };
-  const mark = (st) => btn.classList.toggle('live', online(st));
-  try {
-    api.on('companion:status', mark);
-    Promise.resolve(api.companion.status()).then(mark).catch(() => {});
-  } catch (_) {} // (no companion here: the button still asks when pressed)
-  return h('div.hw-split', null, btn, more);
+  onHeadset(paint);
+  headSound.addEventListener('change', () => paint());
+  paint();
+  return box;
 }

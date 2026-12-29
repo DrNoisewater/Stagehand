@@ -13,6 +13,7 @@ typedef struct {
   uint8_t *base;
   size_t size, used;
   int failed;
+  uint32_t sig; /* what was asked for, in order: two builds with the same sig and size are laid out the same */
 } sh_arena;
 
 void *ar_alloc(sh_arena *a, size_t bytes); /* zeroed, 16-byte aligned; NULL-safe failure flag */
@@ -169,6 +170,10 @@ struct sh_block {
   int meas;         /* 4.20: 1 while the engine measures the tone's loudness (wacky pedals play dry) */
   const float *side; /* 4.36: the singer's microphone for this call (same n), or NULL */
 };
+
+/* 4.69: 1 while a turned knob's two settings are worked out (sh_engine_turn): only what differs between them
+   counts, so a capture isn't settled and a cabinet that didn't change isn't worked out again */
+extern int sh_turn_dry;
 
 /* builders: return 0 on failure (unknown gear is skipped) */
 int amp_build(sh_block *b, const sh_gear *g, const sh_spec *s, sh_arena *a, double sr, float *gain_db_out);

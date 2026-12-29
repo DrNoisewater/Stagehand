@@ -267,7 +267,14 @@ int cab_build(sh_block *b, const sh_gear *g, sh_arena *a, double sr, int bass_ki
   /* the room: a floor bounce that comes sooner the closer the mic, and a few early reflections */
   int tail = (mp.dist > 0 || mp.room > 0) ? (int)(sr * 0.012) : 0;
   if (len + tail > CAB_FFT / 2) tail = CAB_FFT / 2 - len;
-  /* scratch from the arena: re, im (double) */
+  /* the speaker's own memory first, with room for the longest (a moved mic adds the tail), so a turned
+     knob finds it the same size; then room to work in (re, im), which is given back at the end */
+  int most = (int)(sr * (bass ? 0.044 : 0.034)) + 2;
+  conv_t *c = (conv_t *)ar_alloc(a, sizeof(conv_t));
+  if (!c) return 0;
+  float *ir = (float *)ar_alloc(a, sizeof(float) * most);
+  c->hist = (float *)ar_alloc(a, sizeof(float) * most * 2);
+  if (!ir || !c->hist) return 0;
   size_t mark = a->used;
   double *re = (double *)ar_alloc(a, sizeof(double) * CAB_FFT);
   double *im = (double *)ar_alloc(a, sizeof(double) * CAB_FFT);
@@ -275,6 +282,26 @@ int cab_build(sh_block *b, const sh_gear *g, sh_arena *a, double sr, int bass_ki
   uint32_t seed = 2166136261u;
   for (const char *p = g->key; *p; p++) seed = (seed ^ (uint8_t)*p) * 16777619u;
   if (!seed) seed = 1;
+  /* the last one worked out while a knob turned: the same cabinet and mic give the same */
+  static struct {
+    char key[sizeof g->key];
+    mic_place mp;
+    double sr;
+    int bass_kind, len;
+    float ir[CAB_FFT / 2];
+  } last;
+  int same = sh_turn_dry && last.len && last.sr == sr && last.bass_kind == bass_kind && last.mp.pos == mp.pos && last.mp.ang == mp.ang && last.mp.dist == mp.dist && last.mp.room == mp.room;
+  for (int i = 0; same && i < (int)sizeof g->key; i++) {
+    if (last.key[i] != g->key[i]) same = 0;
+    if (!g->key[i]) break;
+  }
+  if (same) {
+    sh_memcpy(ir, last.ir, sizeof(float) * last.len);
+    a->used = mark;
+    c->ir = ir, c->len = last.len;
+    b->st = c, b->process = cab_proc, b->name = g->key;
+    return 1;
+  }
   double ref = 0;
   {
     double f = 1000;
@@ -301,11 +328,6 @@ int cab_build(sh_block *b, const sh_gear *g, sh_arena *a, double sr, int bass_ki
     im[i] = m * sh_sin(ph);
   }
   sh_fft(re, im, CAB_FFT, 1);
-  conv_t *c = 0;
-  float *ir = 0;
-  /* keep ir in place: copy to float, then release scratch and allocate final */
-  float tmp_first[8];
-  (void)tmp_first;
   /* window tail */
   int fade = len / 4;
   for (int i = 0; i < len; i++) {
@@ -336,17 +358,13 @@ int cab_build(sh_block *b, const sh_gear *g, sh_arena *a, double sr, int bass_ki
   for (int i = 0; i < len; i++) cr += re[i] * sh_cos(-SH_TAU * 1000 * i / sr), ci += re[i] * sh_sin(-SH_TAU * 1000 * i / sr);
   double g1k = sh_sqrt(cr * cr + ci * ci);
   double norm = g1k > 1e-9 ? 1 / g1k : 1;
-  /* move result to the front of re as floats (re is at least len*2 floats big) */
-  float *fr = (float *)re;
-  for (int i = 0; i < len; i++) fr[i] = (float)(re[i] * norm);
-  /* allocate final buffers after the scratch; the scratch is wasted but small */
-  (void)mark;
-  c = (conv_t *)ar_alloc(a, sizeof(conv_t));
-  if (!c) return 0;
-  ir = (float *)ar_alloc(a, sizeof(float) * len);
-  c->hist = (float *)ar_alloc(a, sizeof(float) * len * 2);
-  if (!ir || !c->hist) return 0;
-  sh_memcpy(ir, fr, sizeof(float) * len);
+  for (int i = 0; i < len; i++) ir[i] = (float)(re[i] * norm);
+  if (sh_turn_dry) {
+    sh_memcpy(last.key, g->key, sizeof last.key);
+    sh_memcpy(last.ir, ir, sizeof(float) * len);
+    last.mp = mp, last.sr = sr, last.bass_kind = bass_kind, last.len = len;
+  }
+  a->used = mark;
   c->ir = ir;
   c->len = len;
   b->st = c;

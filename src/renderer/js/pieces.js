@@ -3,7 +3,7 @@
  * piece, bringing files in, favourites. The files themselves are looked after by src/main/services/pieces.js.
  */
 import { api } from './api.js';
-import { on as busOn, emit } from './store.js';
+import { on as busOn, emit, setPage } from './store.js';
 import { toast } from './ui.js';
 import * as stage from './stage.js';
 
@@ -33,10 +33,11 @@ const changed = async () => {
 export async function playPiece(p, { autoplay = true } = {}) {
   const song = { id: `piece:${p.id}`, title: p.title, artist: p.by || 'Sheet music', length: p.secs || 0, arrangements: [], hasStems: false, piece: true };
   try {
-    const { jamOpen, closeJam } = await import('./jam.js');
-    if (jamOpen()) closeJam();
+    (await import('./jam.js')).closeJam({ forSong: true });
     await stage.load(song, { autoplay, quiet: true });
-    await stage.openHighway();
+    const open = stage.openHighway();
+    setPage('now'); // Back comes back to where you picked it
+    await open;
     api.pieces.played(p.id).then(changed).catch(() => {});
   } catch (err) {
     toast({ title: 'Couldn’t open the piece', message: err.message, kind: 'err' });

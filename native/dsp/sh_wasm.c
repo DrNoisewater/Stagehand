@@ -54,6 +54,12 @@ __attribute__((export_name("set_nam"))) int set_nam(int slot, int len, int full_
 }
 __attribute__((export_name("nam_error"))) const char *nam_error(void) { return sh_engine_nam_error(); }
 __attribute__((export_name("refresh"))) int refresh(int slot) { return sh_engine_refresh(E, slot); }
+/* 4.69: the playing tone with knobs turned (its spec in buf_spec, as for build) into another slot; it takes over by
+   itself. 0 = can't be turned: build and select instead */
+__attribute__((export_name("turn"))) int turn(int slot) { return sh_engine_turn(E, slot, g_spec); }
+/* 1 while a turn waits for its switch (at the next process call, or once a crossfade is over); then turned: did it take */
+__attribute__((export_name("turning"))) int turning_(void) { return sh_engine_turning(E); }
+__attribute__((export_name("turned"))) int turned(void) { return sh_engine_turned(E); }
 __attribute__((export_name("select"))) void select_(int slot) { sh_engine_select(E, slot); }
 __attribute__((export_name("selected"))) int selected(void) { return sh_engine_selected(E); }
 __attribute__((export_name("param"))) void param(int id, float v) { sh_engine_param(E, id, v); }

@@ -35,6 +35,9 @@ const MAX_CONNS = 8;
 const WRONG_LIMIT = 5; // wrong codes before the code changes
 const PAIR_WAIT = 120e3; // a page that hasn't paired is let go after this
 const QUIET = 5000; // ms without a word from a headset that's in the song: it's gone
+const SILENT = 3000; // ms without a word (it says something every second): the song is played here meanwhile
+const CALM = 2000; // ms it has to be answering again before the song goes back to it
+const DEAD = 5 * 60e3; // ms without a word: the link itself is given up
 const TYPES = { '.jpg': 'image/jpeg', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.ttf': 'font/ttf', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.avif': 'image/avif', '.ogg': 'audio/ogg' };
 
 /** Milliseconds on a clock both Electron processes share (wall time at start + a steady clock since). */
@@ -184,7 +187,7 @@ class Companion extends EventEmitter {
       this._fwAt = Date.now();
       setImmediate(() => this.checkFirewall().catch(() => {}));
     }
-    const online = new Set([...this.conns].filter((x) => x.device).map((x) => x.device.id));
+    const { online, worn, ears } = this._who();
     return {
       on: !!this.server,
       wanted: c.on,
@@ -198,12 +201,13 @@ class Companion extends EventEmitter {
       code: this.server ? this.code : null,
       error: this.error,
       clients: online.size,
-      sound: [...this.conns].filter((x) => x.device && x.sound).length, // 4.58: headsets that can be heard
-      early: Math.max(0, ...[...this.conns].filter((x) => x.device && x.sound).map((x) => x.early || 0)),
+      worn: worn.size, // headsets on a head now, not just switched on somewhere
+      sound: ears.length, // 4.58: headsets that can be heard: on a head, answering, and able to make sound
+      early: Math.max(0, ...ears.map((x) => x.early || 0)),
       version: this.version,
       // isApp: the Quest app, not the headset's browser. app: the version it was put on with (null: from before it could
       // say). vr: the Stagehand whose VR code it last ran. cable: only a new app, by cable, will do
-      devices: c.devices.map((d) => ({ id: d.id, name: d.name, added: d.added, seen: d.seen, online: online.has(d.id), copy: this._copyOf(d.id), isApp: d.name === 'Meta Quest app', app: (d.app && d.app.v) || null, vr: d.vr || null, cable: d.name === 'Meta Quest app' && ((d.app && d.app.shell) || 1) < NEEDS_SHELL })),
+      devices: c.devices.map((d) => ({ id: d.id, name: d.name, added: d.added, seen: d.seen, online: online.has(d.id), worn: worn.has(d.id), copy: this._copyOf(d.id), isApp: d.name === 'Meta Quest app', app: (d.app && d.app.v) || null, vr: d.vr || null, cable: d.name === 'Meta Quest app' && ((d.app && d.app.shell) || 1) < NEEDS_SHELL })),
     };
   }
 
@@ -455,7 +459,7 @@ class Companion extends EventEmitter {
     buf.writeDoubleLE(Number(a.i) || 0, 8);
     buf.writeDoubleLE(a.at, 16);
     Buffer.from(a.d.buffer, a.d.byteOffset, a.d.length * 2).copy(buf, 24);
-    for (const c of this.conns) if (c.device && c.sound) c.sendBytes(buf);
+    for (const c of this.conns) if (this._hears(c)) c.sendBytes(buf);
   }
 
   /** 4.58: a piano key that just moved ('key'), or a note to sound in the headset ('voice'). */
@@ -469,7 +473,7 @@ class Companion extends EventEmitter {
     }
     if (!m || (m.type !== 'key' && m.type !== 'voice' && m.type !== 'drumhit')) return;
     const text = JSON.stringify(m);
-    for (const c of this.conns) if (c.device && (m.type !== 'voice' || c.sound)) c.send(text);
+    for (const c of this.conns) if (c.device && (m.type !== 'voice' || this._hears(c))) c.send(text);
   }
 
   /** 4.48: the highway's Enter VR: every connected headset shows its big Enter VR (one tap there starts it). */
@@ -518,7 +522,30 @@ class Companion extends EventEmitter {
   }
 
   _changed() {
+    this._told = this._whoKey();
     this.emit('status', this.status());
+  }
+
+  /** Who's there: headsets that answer, the ones on a head, and the ones that would hear the song. */
+  _who() {
+    const here = [...this.conns].filter((x) => x.device && !this._asleep(x));
+    return { online: new Set(here.map((x) => x.device.id)), worn: new Set(here.filter((x) => x.vr).map((x) => x.device.id)), ears: here.filter((x) => this._hears(x)) };
+  }
+  _whoKey() {
+    const w = this._who();
+    return `${[...w.online]}|${[...w.worn]}|${w.ears.length}`;
+  }
+
+  /** Not a word for a while: the headset sleeps, is switched off or out of Wi-Fi, though the link itself still looks open. */
+  _asleep(c) {
+    return Date.now() - c.heard > QUIET;
+  }
+  /** Would somebody hear the song in this headset, now? Only then does it go there: else this computer plays it. */
+  _hears(c) {
+    const now = Date.now();
+    if (!c.device || !c.sound || !c.vr) return false;
+    if (now - c.heard > SILENT) c.hushed = now;
+    return !c.hushed || now - c.hushed > CALM;
   }
 
   // ------------------------------------------------- can the headset get here --
@@ -684,7 +711,9 @@ exit 0`;
     if (plain) c.send = pieces(c.send.bind(c));
     this._reached(socket.remoteAddress, 'link');
     c.device = null;
+    c.heard = Date.now();
     this.conns.add(c);
+    this._watch();
     c.waitTimer = setTimeout(() => !c.device && c.close(4000), PAIR_WAIT);
     c.on('message', (text) => {
       let m;
@@ -708,18 +737,22 @@ exit 0`;
 
   /** 4.62: a headset that was in the song has gone quiet (off your head and asleep, out of Wi-Fi): the song stops there. */
   _gone(c) {
-    if (!c.vr) return;
-    c.vr = false;
-    if (this.last && this.last.playing && ![...this.conns].some((x) => x.vr)) this.emit('cmd', { type: 'pause', gone: true });
+    if (!c.vr || c.lost) return;
+    c.lost = true; // (said once; a word from it and it's back)
+    if (this.last && this.last.playing && ![...this.conns].some((x) => x.vr && !x.lost)) this.emit('cmd', { type: 'pause', gone: true });
   }
-  /** Looks for that while a headset is in the song (it says something at least once a second). */
+  /** Looks for that while a headset is linked (it says something at least once a second), and tells the page who's there. */
   _watch() {
     if (this._watching) return;
     this._watching = setInterval(() => {
       const now = Date.now();
-      for (const c of this.conns) if (c.vr && now - c.heard > QUIET) this._gone(c);
-      if (![...this.conns].some((c) => c.vr)) this._unwatch();
-    }, 1000);
+      for (const c of this.conns) {
+        if (c.vr && now - c.heard > QUIET) this._gone(c);
+        if (now - c.heard > DEAD) c.socket.destroy(); // (it makes a new link when it wakes up)
+      }
+      if (this._whoKey() !== this._told) this._changed();
+      if (!this.conns.size) this._unwatch();
+    }, 500);
     if (this._watching.unref) this._watching.unref();
   }
   _unwatch() {
@@ -857,6 +890,7 @@ exit 0`;
   _message(c, m) {
     const name = String(m.name || 'Quest').slice(0, 40);
     c.heard = Date.now();
+    c.lost = false;
     if (m.type === 'ping') {
       // the headset works out how far its clock is from ours (allowed before pairing: it says nothing)
       return c.send(JSON.stringify({ type: 'pong', id: m.id, t0: m.t0, pc: nowMs() }));
@@ -913,9 +947,10 @@ exit 0`;
     if (m.type === 'venue' && /^[a-z][a-z0-9-]{0,31}$/.test(m.id)) return this.emit('cmd', { type: 'venue', id: m.id });
     // 4.62: it's in the song now, or has left it
     if (m.type === 'vr') {
+      if (c.vr === !!m.on) return;
       c.vr = !!m.on;
-      if (c.vr) this._watch();
-      return;
+      c.hushed = 0; // (it says so itself: nothing to wait for)
+      return this._changed(); // (the song goes there, or comes back here)
     }
     // 4.58: the headset can be heard (or not), its music choice, and the piano's choices
     if (m.type === 'sound-ready') {

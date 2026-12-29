@@ -222,7 +222,7 @@ export async function pane(el, setting) {
       draw();
     };
     body.append(h('div.quest-card.qnow-code', null, h('span.quest-d', { text: 'First time only, if it asks for a code' }), h('b.quest-code', { text: st.code || '····' }), newCode));
-    body.append(h('div.quest-card', null, h('div.quest-k', { text: 'Play the music through' }), soundChoice(h)));
+    body.append(h('div.quest-card', null, h('div.quest-k', { text: 'The music' }), soundChoice(h)));
     body.append(devices());
     if (!st.devices.some((d) => d.online)) body.append(reach());
     body.append(browser());
@@ -307,7 +307,7 @@ export async function pane(el, setting) {
         st = await api.companion.forget(d.id);
         draw();
       };
-      const what = [d.online ? '' : `last seen ${ago(d.seen)}`, d.vr ? `Stagehand ${d.vr}` : '', d.app ? `app ${d.app}` : ''].filter(Boolean).join(' · ');
+      const what = [d.worn ? 'on your head' : d.online ? 'not on your head' : `last seen ${ago(d.seen)}`, d.vr ? `Stagehand ${d.vr}` : '', d.app ? `app ${d.app}` : ''].filter(Boolean).join(' · ');
       box.append(h('div.quest-dev', null, h(d.online ? 'span.status-pill.ok' : 'span.status-pill', { text: d.online ? 'Connected' : 'Not connected' }), h('span.quest-dev-name', { text: d.name }), h('span.quest-d', { text: what }), forget));
     }
     return box;

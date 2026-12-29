@@ -124,6 +124,9 @@ export class AudioEngine extends EventTarget {
     this.relayPort = null;
     this.relayMode = (() => {
       try {
+        // Before 4.69 this was also remembered when the song had only gone to the headset. The way through the
+        // page is less steady, so an old '1' that was never seen to help is forgotten.
+        if (localStorage.getItem('stagehand.songRelay') === '1' && localStorage.getItem('stagehand.songRelayWorks') !== '1') localStorage.removeItem('stagehand.songRelay');
         return localStorage.getItem('stagehand.songRelay') === '1';
       } catch (_) {
         return false;
@@ -171,7 +174,13 @@ export class AudioEngine extends EventTarget {
     return at + (this.extraLatency - this.lag) * 1000;
   }
 
-  async _applyRoute() {
+  /** One change at a time: a headset put on and taken off quickly must not leave the song playing to nobody. */
+  _applyRoute() {
+    const run = (this._routing || Promise.resolve()).then(() => this._route());
+    this._routing = run.catch(() => {});
+    return run;
+  }
+  async _route() {
     const ctx = this.ctx;
     if (!ctx) return;
     if (this.native || this.headset) {
@@ -195,6 +204,7 @@ export class AudioEngine extends EventTarget {
         return;
       }
       const route = this.native;
+      if (!route) return; // (changed back meanwhile: the next change in line sees to it)
       const port = await route.portFactory().catch(() => null);
       if (this.native !== route || this.headset || this.ctx !== ctx) {
         if (port) port.close();
@@ -225,19 +235,25 @@ export class AudioEngine extends EventTarget {
       }
       if (this.relayPort) this.relayPort.close();
       this.relayPort = null;
-      if (ctx.setSinkId) await ctx.setSinkId(this.sinkId || '').catch(() => {});
+      // (the speakers you picked aren't there: the ones Windows uses, never silence)
+      if (ctx.setSinkId) await ctx.setSinkId(this.sinkId || '').catch(() => ctx.setSinkId('').catch(() => {}));
     }
   }
 
   /** The song isn't reaching the native engine directly: send it through the page instead. */
   async useSongRelay() {
     if (this.relayMode || !this.native) return;
-    this.relayMode = true;
-    try {
-      localStorage.setItem('stagehand.songRelay', '1'); // remember: next time start this way
-    } catch (_) {}
+    this.relayMode = true; // (remembered once it's seen to help: keepSongRelay)
     if (this.tap) this.tap.port.postMessage({ type: 'port', port: null });
     await this._applyRoute();
+  }
+
+  /** The song arrives by way of the page and didn't without it: start this way next time. */
+  keepSongRelay() {
+    try {
+      localStorage.setItem('stagehand.songRelay', '1');
+      localStorage.setItem('stagehand.songRelayWorks', '1');
+    } catch (_) {}
   }
 
   /** Practice speed (0.25–1.5: slower or faster). Pitch stays the same. */
