@@ -47,83 +47,119 @@
     #1b1a19;
   border-bottom:2px solid #3a3026; box-shadow:inset 0 10px 24px #000a,inset 0 -8px 20px #0008;
 }
-/* 4.10: every piece stands where the board's layout puts it (gearbench.js rigBoard): signal order,
-   right to left, on one floor line; the cables are drawn between their jacks */
+/* 4.71: every piece has a place of its own on the board (rigboard.js): signal order, right to left, on one
+   floor line; pedals on their board, rack units in their case, cables between the jacks */
 .rb { position:relative; min-width:100%; height:100%; user-select:none; }
+.rb-under, .rb-deco { position:absolute; inset:0; pointer-events:none; }
+.rb-under { z-index:1; } .rb-deco { z-index:4; }
+.rb-under > *, .rb-deco > * { position:absolute; box-sizing:border-box; }
+.rb [hidden] { display:none !important; }
 .rb-cables { position:absolute; left:0; top:0; z-index:3; pointer-events:none; overflow:visible; }
 .rb-piece { position:absolute; z-index:2; }
 .rb-piece.dragging { z-index:6; }
-.rb-piece.settle { transition:left .16s ease-out, top .16s ease-out; }
 .rb-art { display:block; padding:0; border:0; background:none; cursor:pointer; border-radius:6px; touch-action:none; transition:filter .12s; }
-.rb-piece.pre .rb-art, .rb-piece.post .rb-art, .rb-piece.rack .rb-art { cursor:grab; }
+.rb-piece:is(.pre,.post,.rack) .rb-art { cursor:grab; }
 .rb-piece.dragging .rb-art { cursor:grabbing; filter:brightness(1.12) drop-shadow(0 18px 14px #000c); }
-.rb-piece.dragging.swap .rb-art { filter:brightness(1.15) drop-shadow(0 0 10px #8fe36a) drop-shadow(0 18px 14px #000c); }
 .rb-art img, .rb-art .gb-drawing { display:block; object-fit:contain; filter:drop-shadow(0 8px 8px #000c) drop-shadow(0 2px 2px #000); pointer-events:none; }
 .rb-art .gb-drawing svg { width:100%; height:100%; }
+.rb-piece.rack .rb-art img { filter:none; }
 .rb-art:hover { filter:brightness(1.08); }
 .rb-art:focus-visible { outline:2px solid #e3d8bf; outline-offset:4px; }
 .rb-piece.sel .rb-art { filter:drop-shadow(0 0 10px #ffcf7a99); }
 .rb-piece.off .rb-art img, .rb-piece.off .rb-art .gb-drawing { filter:grayscale(.75) brightness(.5) drop-shadow(0 8px 8px #000c); }
-/* the name, typed on a strip of masking tape under the piece */
-.rb-foot { position:absolute; left:50%; top:calc(100% + 7px); transform:translateX(-50%); width:max-content; display:flex; align-items:center; gap:6px; white-space:nowrap; z-index:1; }
+
+/* the pedalboard: dark rails with gaps between them, and a front lip that carries the names */
+.rb-deck { border-radius:7px; box-shadow:0 12px 16px #000a,0 2px 3px #000; }
+.rb-deck:is(.pre,.post) { border:1px solid #000;
+  background:
+    linear-gradient(180deg,#0000 calc(100% - 32px),#0009 calc(100% - 32px),#393633 calc(100% - 31px),#24211f calc(100% - 28px),#1a1816),
+    repeating-linear-gradient(180deg,#3b3835 0 1px,#2a2725 1px 20px,#1a1816 20px 22px,#0a0908 22px 29px);
+  box-shadow:inset 7px 0 0 -1px #2f2c29,inset -7px 0 0 -1px #2f2c29,inset 0 1px 0 #5a544d,0 12px 16px #000a,0 2px 3px #000; }
+.rb-deck:is(.pre,.post)::before, .rb-deck:is(.pre,.post)::after { content:''; position:absolute; bottom:12px; width:7px; height:7px; border-radius:50%; background:radial-gradient(circle at 35% 30%,#b9b2a4,#4b463f 70%); box-shadow:0 0 0 1px #0008; }
+.rb-deck:is(.pre,.post)::before { left:6px; } .rb-deck:is(.pre,.post)::after { right:6px; }
+/* the rack case: black ply with aluminium edges, the units screwed to the rails inside */
+.rb-deck.rack { border:3px solid #8b8a86; border-image:linear-gradient(160deg,#c9c6bf,#6c6a66 40%,#a5a29b 60%,#5a5855) 1; border-radius:0;
+  background:linear-gradient(90deg,#4a4845 0 2px,#1c1a19 2px 12px,#0b0a0a 12px calc(100% - 12px),#1c1a19 calc(100% - 12px) calc(100% - 2px),#4a4845 calc(100% - 2px)); }
+.rb-deck.rack::before { content:''; position:absolute; inset:-6px; --c:radial-gradient(circle at 40% 35%,#e4e1d9 0 2px,#8f8c86 3px 6px,#0000 7px); background:var(--c) 0 0/16px 16px,var(--c) 100% 0/16px 16px,var(--c) 0 100%/16px 16px,var(--c) 100% 100%/16px 16px; background-repeat:no-repeat; }
+/* where the piece in your hand will land */
+.rb-ghost { border:2px dashed #ffcf7a; border-radius:8px; background:#ffcf7a14; box-shadow:0 0 18px #ffcf7a3a,inset 0 0 14px #ffcf7a22; }
+.rb-spark { width:26px; height:26px; margin:-13px; border-radius:50%; background:radial-gradient(circle,#fff6d8 0 14%,#ffd27aaa 30%,#ffb54700 66%); animation:rb-spark .42s ease-out both; }
+@keyframes rb-spark { from { opacity:1; scale:.4; } 40% { opacity:1; scale:1.25; } to { opacity:0; scale:.9; } }
+
+/* a piece's name, typed on a strip of tape under it, next to its switch */
+.rb-foot { position:absolute; left:50%; top:calc(100% + 5px); transform:translateX(-50%); width:max-content; display:flex; align-items:center; gap:5px; z-index:1; }
+.rb-piece.rack .rb-foot { top:calc(100% + 2px); }
+.rb-piece:is(.pre,.post) .rb-foot { top:calc(100% + 2px); min-height:28px; }
 .rb-piece.amp .rb-foot { display:none; }
 .rb-piece.amp:not(:has(~ .rb-piece.cab)) .rb-foot { display:flex; }
-.rb-tape { position:relative; font-family:var(--rr-mono,'Typewriter Stagehand',monospace); font-size:10.5px; font-weight:700; line-height:1.2; padding:4px 13px 5px; color:#231d17; rotate:-1.2deg;
-  max-width:170px; white-space:normal; text-align:center; overflow-wrap:break-word; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; background:url('../art/scraps/cream-masking-tape.avif') center/100% 100% no-repeat; filter:drop-shadow(0 1px 1.5px #000a); }
-.rb-piece:nth-child(even) .rb-tape { rotate:1deg; }
-.rb-tape.duct { display:block; white-space:nowrap; background-image:url('../art/scraps/silver-duct-tape.avif'); color:#17191c; letter-spacing:.14em; text-transform:uppercase; padding:5px 14px 6px; rotate:2deg; }
-.rb-piece.sel .rb-foot::before { content:''; position:absolute; inset:-5px -16px -6px; z-index:-1; background:url('../art/scraps/yellow-highlighter-swipe.avif') center/100% 100% no-repeat; opacity:.95; rotate:-1deg; }
-.rb-switch { flex:none; width:22px; height:22px; border-radius:50%; padding:0; border:2px solid #9aa0a8; background:radial-gradient(circle at 35% 30%,#f2f4f6,#8b9097 55%,#4a4e54); box-shadow:0 2px 3px #000a; cursor:pointer; position:relative; }
-.rb-led { position:absolute; top:-9px; left:50%; width:7px; height:7px; margin-left:-3.5px; border-radius:50%; background:#3a1512; }
+.rb-tape { display:block; box-sizing:border-box; max-width:170px; padding:3px 7px 4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:center; font-family:Archivo,'Segoe UI',sans-serif; font-size:11.5px; font-stretch:76%; font-weight:750; line-height:1.2; color:#231d17;
+  background:url('../art/scraps/cream-masking-tape.avif') center/100% 100% no-repeat; filter:drop-shadow(0 1px 1.5px #000a); }
+/* (a pedal is narrow: a long name takes two lines) */
+.rb-piece:is(.pre,.post) .rb-tape { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; white-space:normal; text-wrap:balance; font-size:11px; line-height:1.02; padding:3px 6px 4px; }
+.rb-piece.sel .rb-tape { background:linear-gradient(#ffd978,#f2bd4c); border-radius:1px; }
+.rb-switch { flex:none; width:17px; height:17px; border-radius:50%; padding:0; border:2px solid #9aa0a8; background:radial-gradient(circle at 35% 30%,#f2f4f6,#8b9097 55%,#4a4e54); box-shadow:0 2px 3px #000a; cursor:pointer; position:relative; }
+.rb-led { position:absolute; top:50%; left:50%; width:7px; height:7px; margin:-3.5px; border-radius:50%; background:#3a1512; box-shadow:0 0 0 1px #0006; }
 .rb-switch[aria-pressed='true'] .rb-led { background:#ff3b2a; box-shadow:0 0 8px #ff3b2a,0 0 2px #fff; }
 .rb-switch:active { transform:translateY(1px); }
-.rb-jack { position:absolute; z-index:2; display:flex; flex-direction:column; align-items:center; gap:5px; }
-.rb-jack-ico { width:54px; height:54px; display:block; filter:drop-shadow(0 4px 5px #000a); }
-.rb-jack-ico svg { width:100%; height:100%; }
-/* your guitar comes in on a backstage tag */
-.rb-tag { display:grid; place-items:end center; width:78px; height:54px; padding:0 4px 9px; box-sizing:border-box; rotate:-4deg; font-family:var(--rr-mono,monospace); font-size:9.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#3a1c05; white-space:nowrap;
-  background:url('../art/scraps/backstage-pass-tag.avif') center/100% 100% no-repeat; filter:drop-shadow(0 2px 2px #000a); }
+
+/* your guitar, the speakers and the mic */
+.rb-jack { position:absolute; z-index:2; padding:0; border:0; background:none; font:inherit; }
+button.rb-jack { cursor:pointer; } button.rb-jack:hover .rb-jack-ico { filter:brightness(1.12); } button.rb-jack:focus-visible { outline:2px solid #e3d8bf; outline-offset:4px; border-radius:6px; }
+button.rb-jack .rb-tag { left:auto; right:5px; transform:none; } button.rb-jack:hover .rb-tag { color:#ffd978; } .rb-tag svg { width:10px; height:10px; margin-left:4px; vertical-align:-1px; }
+.rb-jack-ico { display:block; width:100%; height:100%; }
+.rb-jack-ico img, .rb-mic img { display:block; width:100%; height:100%; filter:drop-shadow(0 7px 7px #000b); }
+.rb-tag { position:absolute; left:50%; top:calc(100% + 3px); transform:translateX(-50%); padding:3px 8px; font-family:var(--rr-mono,monospace); font-size:10px; font-weight:700; letter-spacing:.04em; color:#efe6cf; white-space:nowrap; background:#14110eb8; border-radius:2px; z-index:5; }
+.rb-tag i { font-style:normal; } .rb.tight .rb-tag { padding:3px 5px; text-transform:capitalize; } .rb.tight .rb-tag i { display:none; }
+.rb-mic { position:absolute; z-index:4; padding:0; border:0; background:none; cursor:pointer; }
+.rb-mic:hover { filter:brightness(1.2); }
 .rb-empty { position:absolute; z-index:1; display:grid; place-items:center; box-sizing:border-box; border:2px dashed #5a4a33; border-radius:4px; color:#8f8676; font-size:12px; text-align:center; padding:6px; }
-/* the furniture: decoration only, never in the way of a click */
-.rb-deco { position:absolute; inset:0; z-index:4; pointer-events:none; }
-.rb-deco > * { position:absolute; }
-.rb-gaffer { translate:-50% 0; rotate:-.8deg; padding:5px 16px 6px; font-family:var(--rr-mono,monospace); font-size:10px; font-weight:700; letter-spacing:.16em; text-transform:uppercase; color:#d8d3c6; white-space:nowrap;
+
+/* the numbered tape on each group; its dot is the colour of the cable that feeds it */
+.rb-gaffer { translate:-50% 0; display:flex; align-items:center; gap:8px; padding:4px 14px 5px; font-family:var(--rr-mono,monospace); font-size:10px; font-weight:700; letter-spacing:.09em; color:#e4dfd2; white-space:nowrap;
   background:url('../art/scraps/black-gaffer-tape.avif') center top/100% 175% no-repeat; filter:drop-shadow(0 1px 2px #000c); }
-.rb-chalk { display:flex; align-items:center; gap:6px; opacity:.8; }
-.rb-chalk img { width:104px; height:auto; display:block; }
-.rb-chalk small { font-family:var(--rr-mono,monospace); font-size:10px; letter-spacing:.2em; text-transform:uppercase; color:#e9e6dc; }
+.rb-gaffer b { display:grid; place-items:center; width:16px; height:16px; border-radius:50%; font-size:10px; letter-spacing:0; color:#1a140b; background:#d9b877; }
+.rb-gaffer.loop b { background:#86b7cf; } .rb-gaffer.line b { background:#d6d3cc; }
 .rb-sticker { width:164px; height:79px; display:grid; place-items:center; rotate:-3deg; background:linear-gradient(#efe6cf,#e0d3b3) center/86% 58% no-repeat; filter:drop-shadow(0 2px 3px #000a); }
 .rb-sticker::after { content:''; position:absolute; inset:0; background:url('../art/scraps/peeling-sticker-frame.avif') center/100% 100% no-repeat; }
 .rb-sticker b { max-width:112px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:var(--rr-mono,monospace); font-size:11.5px; color:#1d2a52; text-transform:uppercase; letter-spacing:.04em; }
-.rb-eqsign { width:118px; height:auto; translate:-50% -50%; rotate:-5deg; filter:drop-shadow(0 2px 3px #000b); }
-.rb-runtape { width:46px; height:auto; translate:-50% -50%; opacity:.96; filter:drop-shadow(0 1px 1px #000a); }
-.rb-runtape[hidden] { display:none; }
-.rb-hint { translate:-50% 0; width:196px; height:96px; box-sizing:border-box; padding:16px 16px 0 34px; rotate:2deg; background:url('../art/scraps/lined-notebook-corner.avif') center/100% 100% no-repeat; filter:drop-shadow(0 3px 4px #000b);
-  font-family:var(--rr-mono,monospace); font-size:10.5px; font-weight:700; line-height:1.35; color:#1c2c63; animation:rb-hint-in .4s .5s cubic-bezier(.2,.9,.3,1.4) both; }
-.rb-hint img { position:absolute; right:-34px; bottom:-30px; width:62px; height:auto; rotate:38deg; }
-@keyframes rb-hint-in { from { opacity:0; scale:.7; } to { opacity:1; scale:1; } }
-html[data-decoration='reduced'] .rb-deco > :not(.rb-gaffer) { display:none; }
-html[data-decoration='reduced'] :is(.rb-tape, .rb-gaffer, .rb-tag) { background:#d9cba5; filter:none; }
-html[data-decoration='reduced'] .rb-gaffer { background:#2a2a29; }
-html[data-decoration='reduced'] .rb-piece.sel .rb-foot::before { display:none; }
-@media (prefers-reduced-motion: reduce) { .rb-hint { animation:none; } .rb-piece.settle { transition:none; } }
 
-/* the cables: braided tan with chrome jacks, like the photo */
+/* a word over the pedals: where an odd piece usually goes, or that gear can be dragged */
+.rb-note { position:absolute; z-index:5; box-sizing:border-box; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:6px 8px; padding:8px 10px 9px; color:#e9e1cf; font-size:12.5px; line-height:1.4; text-align:center; background:#17130fe6; border:1px solid #4a3d2a; border-radius:6px; box-shadow:0 6px 16px #0009; }
+.rb-note p { margin:0; flex:1 1 100%; text-wrap:balance; }
+.rb-note.hint { background:none; border-color:#0000; box-shadow:none; color:#cfc5b0; pointer-events:none; animation:rb-hint-in .4s .5s ease-out both; }
+.rb-tidy-go { display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border:0; border-radius:4px; background:linear-gradient(#ffd978,#e9ad3f); color:#22180a; font:inherit; font-weight:750; cursor:pointer; }
+.rb-tidy-go:hover { filter:brightness(1.08); } .rb-tidy-go svg { width:14px; height:14px; }
+.rb-tidy-no { display:grid; place-items:center; width:28px; height:28px; padding:0; border:1px solid #4a3d2a; border-radius:4px; background:none; color:#b9ae98; cursor:pointer; } .rb-tidy-no svg { width:13px; height:13px; }
+.rb-tidy-no:hover { color:#fff; border-color:#8a7450; }
+@keyframes rb-hint-in { from { opacity:0; translate:0 6px; } to { opacity:1; translate:none; } }
+html[data-decoration='reduced'] .rb-sticker { display:none; }
+html[data-decoration='reduced'] .rb-tape { background:#d9cba5; filter:none; }
+html[data-decoration='reduced'] .rb-gaffer { background:#2a2a29; filter:none; }
+@media (prefers-reduced-motion: reduce) { .rb-note.hint, .rb-spark { animation:none; } }
+
+/* the cables. Brass braid carries your guitar, blue the amp's loop, black everything from the mic on */
 .rb-shadow { fill:none; stroke:#000; stroke-opacity:.38; stroke-width:calc(6px * var(--cable, 1)); stroke-linecap:round; }
 .rb-braid { fill:none; stroke:#b89a66; stroke-width:calc(5px * var(--cable, 1)); stroke-linejoin:round; stroke-linecap:round; }
 .rb-weave { fill:none; stroke:#6e5634; stroke-width:calc(5px * var(--cable, 1)); stroke-dasharray:1.6 2.6; stroke-linecap:butt; opacity:.85; }
 .rb-sheen { fill:none; stroke:#f1dfb8; stroke-width:1.4; stroke-dasharray:3 2; opacity:.55; transform:translateY(-1.3px); }
+.rb-braid.loop { stroke:#5f93ad; } .rb-weave.loop { stroke:#274a5c; } .rb-sheen.loop { stroke:#cfe9f5; }
+.rb-braid.line { stroke:#262527; stroke-width:calc(5.4px * var(--cable, 1)); } .rb-weave.line { stroke:#434145; opacity:.6; } .rb-sheen.line { stroke:#c9c7c2; stroke-dasharray:none; opacity:.4; }
 .rb-braid.off, .rb-weave.off, .rb-sheen.off { opacity:.45; }
 /* the speaker lead from the head down to the cabinet: thick and black */
 .rb-braid.fat { stroke:#1b1b1c; stroke-width:calc(6.5px * var(--cable, 1)); } .rb-weave.fat { stroke:#3a3a3c; stroke-width:calc(6.5px * var(--cable, 1)); opacity:.5; } .rb-sheen.fat { stroke:#8d9096; opacity:.35; }
+/* what they plug in with: long plugs on the leads, flat round ones between pedals, the jack's own nut */
 .rb-plug { stroke:#6f747b; stroke-width:calc(8px * var(--cable, 1)); stroke-linecap:round; }
 .rb-plug-hi { stroke:#eef1f4; stroke-width:calc(3px * var(--cable, 1)); stroke-linecap:round; opacity:.9; }
 .rb-collar { stroke:#2b2d30; stroke-width:calc(8.5px * var(--cable, 1)); stroke-dasharray:1.5 2; }
+.rb-plug-neck { stroke:#c9ccd1; stroke-width:calc(5px * var(--cable, 1)); }
+.rb-cake { fill:#8d9198; stroke:#2b2d30; stroke-width:1.2; } .rb-cake-top { fill:#dfe2e6; opacity:.75; }
+.rb-sock { fill:#b5b8be; stroke:#26272a; stroke-width:1; }
 /* the signal: a light running along the cables, as bright as you play */
 .rb-glow { opacity:var(--sig,0); transition:opacity .25s; }
 .rb-pulse { fill:none; stroke:#ffd27a; stroke-width:3.2; stroke-linecap:round; stroke-dasharray:12 88; filter:drop-shadow(0 0 4px #ffb547); animation:rb-flow 1.15s linear infinite; animation-play-state:paused; }
 .rb.live .rb-pulse { animation-play-state:running; }
 .rb-pulse.off { stroke:#ffd27a55; }
+.rb-pulse.loop { stroke:#a9e2ff; filter:drop-shadow(0 0 4px #58b9ec); }
 @keyframes rb-flow { from { stroke-dashoffset:100; } to { stroke-dashoffset:0; } }
 @media (prefers-reduced-motion: reduce) { .rb-pulse { animation:none; stroke-dasharray:none; stroke-opacity:.35; } }
 
@@ -451,8 +487,6 @@ html[data-decoration='reduced'] .rr-ititle h3::after { display:none; }
 .gear-full img { max-width:100%; max-height:calc(100vh - 80px); object-fit:contain; filter:drop-shadow(0 20px 40px #000); }
 .gear-full small { color:#a99e8c; font:600 12px var(--font,'Archivo'); padding-top:10px; }
 
-.rmode { margin-left:auto; opacity:.85; }
-.rmode[aria-pressed='true'] { background:#3a2414; }
 /* 4.26: the fold reads as a tab you can see: gold edge, a round mark, the hint kept for wide places */
 .gear-sheet > summary { border-color:#7d6a42; border-left:4px solid #e3c26a; background:linear-gradient(180deg,#2c261d,#211d18); align-items:center; }
 .gear-sheet > summary::before { content:'▸'; display:inline-grid; place-items:center; width:18px; height:18px; border-radius:50%; background:#e3c26a; color:#1b1611; font-size:11px; flex:none; }
@@ -492,3 +526,24 @@ html[data-decoration='reduced'] .rr-ititle h3::after { display:none; }
 .loop-side.A.on { color:#14151a; background:#ff5a3d; border-color:#ff5a3d; box-shadow:0 0 10px rgba(255,90,61,.55); }
 .loop-side.B.on { color:#14151a; background:#4ad2ff; border-color:#4ad2ff; box-shadow:0 0 10px rgba(74,210,255,.55); }
 .loop-key { font-size:11px; padding:1px 6px; border-radius:4px; border:1px solid rgba(255,255,255,.2); color:var(--ink-3,#a99); }
+
+/* picking the guitar or bass that looks like yours (myguitar.js) */
+.mg-pop { position:fixed; z-index:9000; box-sizing:border-box; width:min(620px,calc(100vw - 24px)); padding:14px 16px 16px; color:#eee4cd; background:#191511; border:1px solid #57452b; border-radius:8px; box-shadow:0 18px 50px #000c; animation:mg-in .16s ease-out both; }
+.mg-pop header { display:flex; align-items:baseline; gap:12px; margin:0 0 10px; padding-right:34px; }
+.mg-pop header b { font-size:17px; font-weight:850; font-stretch:80%; }
+.mg-pop header span { color:#a99c84; font-size:12.5px; }
+.mg-x { position:absolute; right:10px; top:10px; display:grid; place-items:center; width:30px; height:30px; padding:0; border:0; border-radius:4px; background:none; color:#b9ae98; cursor:pointer; } .mg-x:hover { color:#fff; background:#ffffff14; } .mg-x svg { width:15px; height:15px; }
+.mg-row { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; }
+.mg-one { display:flex; flex-direction:column; align-items:center; gap:7px; padding:10px 4px 8px; border:1px solid #ffffff12; border-radius:6px; background:radial-gradient(70% 60% at 50% 45%,#3b332a,#211c17); color:#d9cfb9; font:inherit; font-size:11.5px; line-height:1.2; text-align:center; cursor:pointer; transition:transform .14s,border-color .14s; }
+.mg-one img { display:block; height:min(168px,24vh); width:auto; max-width:100%; object-fit:contain; filter:drop-shadow(0 6px 6px #000a); transition:transform .14s; }
+.mg-one:hover { border-color:#a98849; color:#fff; } .mg-one:hover img { transform:translateY(-3px) rotate(-1.5deg); }
+.mg-one[aria-checked='true'] { border-color:#ffcf7a; box-shadow:0 0 0 1px #ffcf7a,0 0 18px #ffcf7a2e; color:#ffe2a4; }
+.mg-one:focus-visible { outline:2px solid #fff3d6; outline-offset:2px; }
+@keyframes mg-in { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+@media (prefers-reduced-motion: reduce) { .mg-pop { animation:none; } .mg-one, .mg-one img { transition:none; } }
+
+/* where the picked piece stands, and why (rigorder.js) */
+.rb-word { display:flex; align-items:center; gap:8px; flex:none; margin:0 0 10px; color:#b9ae98; font-size:12.5px; line-height:1.35; }
+.rb-word i { flex:none; display:grid; place-items:center; width:17px; height:17px; border-radius:50%; background:#4f7a35; color:#f3ffe6; } .rb-word i svg { width:11px; height:11px; stroke-width:3; }
+.rb-word.odd { color:#f0dcae; } .rb-word.odd i { background:#ffc24d; color:#2a1c05; }
+.rb-word button { flex:none; padding:4px 10px; border:0; border-radius:3px; background:#ffc24d; color:#231704; font:inherit; font-weight:750; cursor:pointer; } .rb-word button:hover { background:#ffd57e; } .rb-word button:focus-visible { outline:2px solid #fff3d6; outline-offset:2px; }

@@ -20,6 +20,7 @@
 import { h, icon, toneToast, toast, modal } from './ui.js';
 import { api } from './api.js';
 import { rig } from './rig.js';
+import { homeSlot, placeFor } from './rigorder.js';
 import { on, emit } from './store.js';
 import { NAME_MAX, nameProblem, suggestName } from './tonename.js';
 import { tonelib, nowPlayingTone, orderedGear, knobsOf, saveTone, saveNewTone, assignSlot, useTone, bySlot, activeSlot, slotKeyWords, SLOT_COUNT } from './tonelib.js';
@@ -186,11 +187,6 @@ export function addChoices(block, kind) {
   if (!l) return [];
   return l[kind === 'bass' ? 1 : 0].filter((k) => gearInfo(k));
 }
-const slotForNew = (key) => {
-  const info = gearInfo(key) || {};
-  if (info.t === 'rack') return 'rack';
-  return /Modulation|Tremolo|Delay|Reverb/.test(info.c || '') ? 'post' : 'pre';
-};
 
 // ------------------------------------------------------ shared state --
 // your 50 presets (shared by every copy of the unit on screen), and the sound waiting to reach the rig
@@ -494,8 +490,8 @@ export function multifx() {
     screen = null;
     const key = addChoices(s.block, kind())[s.i];
     if (!key) return redraw();
-    const slot = slotForNew(key);
-    if (edit((w) => w.gear.push({ slot, key, knobs: {}, order: (w.gear.reduce((m, g) => Math.max(m, g.order || 0), 0) || 0) + 1 }))) {
+    const slot = homeSlot(key);
+    if (edit((w) => w.gear.push({ slot, key, knobs: {}, order: placeFor(w.gear, key, slot) }))) {
       sub = 0;
       sel = s.block;
     }

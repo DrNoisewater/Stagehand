@@ -1271,10 +1271,12 @@ export class Rig extends EventTarget {
       const backend = this.backend;
       // 4.20: a new or changed tone starts with every footswitch let go; its live switches (Haunt) follow it
       // (4.26: a footswitch clicked on stays on while the same tone is edited; a different tone starts clear)
-      if (this.lab.labLever) this.live('labLever', 0);
+      // (4.71: and so does a lever, where it was put)
+      const same = (tone.id || tone.name || '') === this._labWho;
+      if (this.lab.labLever && !(same && (play.gear || []).some((g) => g && !g.bypass && g.key === 'Pedal_Boing'))) this.live('labLever', 0);
       if (this.lab.labHold) {
         let present = 0;
-        if ((tone.id || tone.name || '') === this._labWho) for (const g of play.gear || []) if (g && !g.bypass && LAB_BITS[g.key]) present |= 1 << LAB_BITS[g.key];
+        if (same) for (const g of play.gear || []) if (g && !g.bypass && LAB_BITS[g.key]) present |= 1 << LAB_BITS[g.key];
         this.live('labHold', this.lab.labHold & present);
       }
       this.live('labLatch', labLatch(play));
@@ -1451,14 +1453,14 @@ export class Rig extends EventTarget {
   }
 
   /** 4.20: a new or changed tone: pedals no longer in it let go of everything; buttons that stay lit
-   * (Speak, Repeat, Dance) stay lit while the pedal stays in the same tone, and a held footswitch is
-   * let go. Live
-   * controls saved in the tone (Blue Prince's Room) follow it. */
+   * (Speak, Repeat, Dance) stay lit while the pedal stays in the same tone, and a lever stays where it
+   * was put. Live controls saved in the tone (Blue Prince's Room) follow it. */
   _labFollow(tone) {
     // a different tone (picked from a list, a famous tone, the song's next tone) starts with every
     // button out; the same tone being edited keeps its lit buttons
     const who = tone && (tone.id || tone.name || '');
-    if (who !== this._labWho) {
+    const same = who === this._labWho;
+    if (!same) {
       this._labWho = who;
       for (const n of Object.keys(this.labWords).map(Number)) this.labWord(n, 0);
     }
@@ -1471,21 +1473,21 @@ export class Rig extends EventTarget {
     };
     for (const n of Object.keys(this.labWords).map(Number)) this.labWord(n, have.has(n) ? this.labWords[n] & latched(have.get(n)) : 0);
     const vals = labVals(tone);
-    for (const n of new Set([...Object.keys(this.labLevers), ...Object.keys(vals)].map(Number))) this.labVal(n, vals[n] ?? 0);
+    for (const n of new Set([...Object.keys(this.labLevers), ...Object.keys(vals)].map(Number))) this.labVal(n, vals[n] ?? (same && this._isLever(have.get(n)) ? this.labLevers[n] || 0 : 0));
   }
 
-  /** 4.20: lets go of every footswitch and lever of the thirty (focus lost, guitar gone). Lit
-   * buttons and saved live controls stay. */
+  _isLever(key) {
+    return !!key && (gearInfo(key)?.m || []).some(([, type]) => type === 'lever');
+  }
+
+  /** 4.20: lets go of every button of the thirty that only acts while pressed (focus lost). What's
+   * clicked on and where a lever was put stay. */
   labLetGo() {
     for (const [n, bits] of Object.entries(this.labWords)) {
       const key = Object.keys(LAB_KINDS).find((k) => LAB_KINDS[k] === Number(n));
       let keep = 0;
       (gearInfo(key)?.m || []).forEach(([, type, bit]) => (type === 'latch' || type === 'hold') && (keep |= 1 << bit));
       this.labWord(Number(n), bits & keep);
-    }
-    for (const n of Object.keys(this.labLevers).map(Number)) {
-      const key = Object.keys(LAB_KINDS).find((k) => LAB_KINDS[k] === n);
-      if ((gearInfo(key)?.m || []).some(([, type]) => type === 'lever')) this.labVal(n, 0);
     }
   }
 

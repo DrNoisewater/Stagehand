@@ -2,8 +2,8 @@
  * 4.20: The Lab's footswitches and Boing's lever, played live.
  *
  * Each press goes straight to the sound engine (rig.live), never into the tone, so it is instant
- * and never saved. Everything lets go by itself when the window loses focus, the app is hidden,
- * the tone changes or the guitar is disconnected (rig.js), so nothing can stay stuck down.
+ * and never saved. What's on stays on until you click it off, the pedal leaves the tone or the guitar
+ * is disconnected (rig.js).
  */
 import { rig } from './rig.js';
 import { LAB_BITS, LAB_KINDS } from './gearspec.js';
@@ -46,29 +46,7 @@ export function labLeverAt(key = 'Pedal_Boing') {
   return key in LAB_KINDS ? rig.labLevers[LAB_KINDS[key]] || 0 : rig.lab.labLever;
 }
 
-/**
- * 4.26: footswitches that used to work only while held now click on and click off (you can't hold
- * a switch while you play). A player who wants the old way picks "Hold" once (kept on this PC).
- * Nothing is saved in a tone either way.
- */
-const MODE_KEY = 'stagehand.footswitchMode';
-export function footMode() {
-  try {
-    return localStorage.getItem(MODE_KEY) === 'hold' ? 'hold' : 'toggle';
-  } catch (_) {
-    return 'toggle';
-  }
-}
-export function setFootMode(m) {
-  try {
-    localStorage.setItem(MODE_KEY, m === 'hold' ? 'hold' : 'toggle');
-  } catch (_) {}
-  // let go of whatever was left on, then repaint every switch
-  labClearAll();
-  rig.dispatchEvent(new Event('lab'));
-}
-
-// switches pressed in Hold mode right now: only these let go when the window loses focus
+// buttons being pressed right now (a Tap): only these let go when the window loses focus
 const pressed = new Set();
 
 export function labReleaseAll() {
@@ -77,17 +55,7 @@ export function labReleaseAll() {
     labPress(key, false, Number(bit));
   }
   pressed.clear();
-  if (rig.lab.labLever) rig.live('labLever', 0);
   rig.labLetGo();
-}
-
-/** Lets go of every switch, clicked on or held (changing the mode). */
-function labClearAll() {
-  pressed.clear();
-  if (rig.lab.labHold) rig.live('labHold', 0);
-  if (rig.lab.labLever) rig.live('labLever', 0);
-  for (const n of Object.keys(rig.labWords).map(Number)) rig.labWord(n, 0);
-  for (const n of Object.keys(rig.labLevers).map(Number)) rig.labVal(n, 0);
 }
 
 if (typeof window !== 'undefined') {
@@ -96,17 +64,15 @@ if (typeof window !== 'undefined') {
 }
 
 /**
- * Makes `el` a footswitch that holds while pressed: pointer (captured, so sliding off still
- * counts until you let go), Space or Enter. Lets go on pointer up, cancel, lost capture, key up
- * and blur. Returns a function that removes it. A 'tap' works the same (the pedal acts on the
- * press); a 'latch' stays lit after a click until it's clicked again.
+ * Makes `el` one of a pedal's footswitches. Every one clicks on and clicks off: nobody has a foot on
+ * the mouse, and both hands are on the guitar (4.71; you could choose to hold them down before). A
+ * 'tap' is the exception, as it is a single moment (the tempo, Clear, Answer): it acts on the press.
+ * Space and Enter work too. Returns a function that takes it all off again.
  */
 export function holdable(el, key, bit = 0, type = 'hold') {
-  if (type === 'latch') return latchable(el, key, bit);
+  if (type !== 'tap') return latchable(el, key, bit);
   let down = false;
   const id = `${key}|${bit}`;
-  // 4.26: a 'hold' switch clicks on and off unless the player chose Hold; a 'tap' acts on the press
-  const toggles = () => type === 'hold' && footMode() === 'toggle';
   const set = (on) => {
     if (down === on) return;
     down = on;
@@ -114,8 +80,8 @@ export function holdable(el, key, bit = 0, type = 'hold') {
     else pressed.delete(id);
     labPress(key, on, bit);
   };
-  const press = () => (toggles() ? labPress(key, !labHeld(key, bit), bit) : set(true));
-  const up = () => !toggles() && set(false);
+  const press = () => set(true);
+  const up = () => set(false);
   el.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || el.disabled) return;
     e.preventDefault();
@@ -137,7 +103,6 @@ export function holdable(el, key, bit = 0, type = 'hold') {
     const on = labHeld(key, bit);
     if (!on) down = false; // let go elsewhere (focus lost, tone changed)
     el.classList.toggle('held', on);
-    el.classList.toggle('latched', on && toggles());
     el.setAttribute('aria-pressed', String(on));
   };
   rig.addEventListener('lab', paint);
@@ -145,10 +110,12 @@ export function holdable(el, key, bit = 0, type = 'hold') {
   return () => (set(false), rig.removeEventListener('lab', paint));
 }
 
-/** A button that stays lit (Speak, Repeat, Dance): click, Space or Enter turns it on and off. */
+/** On with a click, off with the next (Space and Enter too), lit while it's on. */
 export function latchable(el, key, bit = 0) {
   const flip = () => !el.disabled && labPress(key, !labHeld(key, bit), bit);
-  const click = (e) => (e.preventDefault(), flip());
+  const press = (e) => e.button === 0 && flip(); // on the way down, like a real one
+  const click = (e) => (e.preventDefault(), e.detail === 0 && flip()); // Space and Enter
+  el.addEventListener('pointerdown', press);
   el.addEventListener('click', click);
   const paint = () => {
     const on = labLit(key, bit);
@@ -158,5 +125,5 @@ export function latchable(el, key, bit = 0) {
   };
   rig.addEventListener('lab', paint);
   paint();
-  return () => (el.removeEventListener('click', click), rig.removeEventListener('lab', paint));
+  return () => (el.removeEventListener('pointerdown', press), el.removeEventListener('click', click), rig.removeEventListener('lab', paint));
 }

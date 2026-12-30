@@ -1,14 +1,13 @@
 /**
  * 4.6: the Gear page, a showroom of every amp, cabinet, pedal and rack unit (the user: "we want
  * to have a section that shows all of these off with ability to mess with them, turn knobs").
+ * 4.71: laid out like Tones (css/sound.css): the piece on the lit stage, its knobs beside it.
  *
- *   ┌ Gear · 209 pieces ─────────────── [find] [Guitar|Bass|All] ┐
- *   │ shelves │ the shelf as photos       │ THE PIECE, big          │
- *   │ Amps    │ ▢ ▢ ▢ ▢                   │ photo, knobs turn on it │
- *   │ Drive…  │ ▢ ▢ ▢ ▢                   │ control strip + help    │
- *   │         │                           │ ▶ Hear it  A/B  Live    │
- *   │         │                           │ + New tone with it      │
- *   └─────────┴───────────────────────────┴─────────────────────────┘
+ *   ┌ [find in 281 pieces] [All|Guitar|Bass] ┬ THE PIECE   ▶ Hear it · riff · on my guitar ┐
+ *   │ shelves │ the shelf as photos          │ ┌ on the stage, knobs   ┐ ┌ every knob     │
+ *   │ ▢ Amps  │ ▢ ▢ ▢                        │ │ turn on it            │ │ what they do   │
+ *   │ ▢ Drive │ ▢ ▢ ▢                        │ └───────────────────────┘ └                │
+ *   └─────────┴──────────────────────────────┴ New tone · Add to … ···· Compare · Reset ──┘
  *
  * Hear it plays a riff through a test rig (a clean amp and cabinet around the piece, or the amp
  * on its matched cabinet). Live puts the test rig on your guitar until you leave the page.
@@ -54,16 +53,14 @@ const S = {
 const shelvesEl = h('nav.sr-shelves', { 'aria-label': 'Shelves' });
 const gridEl = h('div.sr-grid', { role: 'list' });
 const showEl = h('section.sr-show', { 'aria-label': 'The piece' });
-const findEl = h('input.input.sr-find', { type: 'search', placeholder: 'Find gear: fuzz, plexi, octave, echo…', 'aria-label': 'Find gear' });
+const findEl = h('input.input.sr-find', { type: 'search', placeholder: 'Find gear: fuzz, plexi, echo…', 'aria-label': 'Find gear' });
 const whoEl = h('div.gseg.sr-who', { role: 'group', 'aria-label': 'Guitar or bass gear' });
-const countEl = h('span.sr-count');
 
 function build() {
   if (S.built) return;
   S.built = true;
   root.append(
-    h('header.sr-head', null, h('h1.page-title', { text: 'Gear' }), countEl, h('span.grow'), findEl, whoEl),
-    h('div.sr-body', null, h('div.sr-left', null, shelvesEl, gridEl), showEl)
+    h('div.sr-body', null, h('div.sr-left', null, h('header.sr-head', null, h('h1.page-title', { text: 'Gear' }), findEl, whoEl), shelvesEl, gridEl), showEl)
   );
   findEl.oninput = () => {
     S.q = findEl.value.trim().toLowerCase();
@@ -87,14 +84,19 @@ function testRig(it, knobs) {
   return { name: `${it.name} (test rig)`, kind, gear, autoCab, ir: null, capture: it.t === 'amp' ? 'off' : null };
 }
 
+// the piece pictured on a shelf's button (else one from the middle of it)
+const SHELF_FACE = {};
+
 const visible = (it) => S.who === 'all' || it.any || (S.who === 'bass') === !!it.bass;
 
 function drawShelves() {
   shelvesEl.innerHTML = '';
   for (const c of GEAR_CATS) {
-    const n = S.items.filter((it) => it.cat === c.id && visible(it)).length;
+    const on = S.items.filter((it) => it.cat === c.id && visible(it));
+    const n = on.length;
     if (!n) continue;
-    const b = h('button.sr-shelf', { type: 'button', 'aria-pressed': String(S.cat === c.id && !S.q), title: c.hint }, h('span', { text: c.label }), h('small', { text: String(n) }));
+    const face = on.find((it) => it.key === SHELF_FACE[c.id]) || on[Math.floor(n / 2)];
+    const b = h('button.sr-shelf', { type: 'button', 'aria-pressed': String(S.cat === c.id && !S.q), title: c.hint }, h('span.sr-shelfpic', { 'aria-hidden': 'true' }, gearThumb(face.key, face.slot)), h('span', { text: c.label }), h('small', { text: String(n) }));
     b.onclick = () => {
       S.cat = c.id;
       S.q = '';
@@ -273,8 +275,8 @@ function drawShow() {
   const addCur = cur ? h('button.btn.soft.sr-add', { type: 'button', html: `${icon('plus')}<span>Add to ${cur.name}</span>`, title: `Opens ${cur.name} with this added` }) : '';
   if (addCur) addCur.onclick = () => toRig(it, cur);
   // what you do with it sits up top, next to its name, so it's never scrolled away
-  titleRow.append(h('div.sr-actions', null, hearB, riffB, ab, liveB));
-  showEl.append(h('div.sr-actions.to', null, newT, addCur, h('span.grow'), reset));
+  titleRow.append(h('div.sr-actions', null, hearB, riffB, liveB));
+  showEl.append(h('div.sr-actions.to', null, newT, addCur, h('span.grow'), bLabel ? ab : '', reset));
   paintHear();
   const onDemo = () => (hearB.isConnected ? paintHear() : document.removeEventListener('sh-demo', onDemo));
   document.addEventListener('sh-demo', onDemo);
@@ -322,7 +324,7 @@ async function render() {
   build();
   const [db] = await Promise.all([loadGear(), loadAbout()]);
   S.items = gearItems(db);
-  countEl.textContent = `${S.items.length} pieces · turn any knob · hear it`;
+  findEl.placeholder = `Find in ${S.items.length} pieces: fuzz, plexi…`;
   if (!S.items.some((x) => x.key === S.pick)) S.pick = '';
   if (S.pick) S.cat = (S.items.find((x) => x.key === S.pick) || {}).cat || S.cat;
   drawWho();
