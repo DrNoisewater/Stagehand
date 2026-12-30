@@ -33,8 +33,6 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 
 ## Next session
 
-**Watch on real guitar, more realistic (asked 2026-12-30: “look a lot more realistic”, show mock-ups first):** four guitars filmed and shown (the fourth, “Free Bird”, because the user plays a PRS), chord shapes made to stand out after their first look; none in the app yet, waiting for the user's yes. The working code, pictures and what's left: `docs/realneck/README.md`.
-
 **Drums closer to 100 (asked 2026-12-24: 89 "isn't acceptable" for a music app; to be done in a new session).** Now, on songs the listener never learned from: 23 real ones 0.85, the 15 that aren't jazz 0.90; One 0.92 and Stairway 0.89 against players' charts. How it works: "Reading" under 4.65.0. Scripts and steps: `tools/drums/data/README.md`; nothing of the prepared music is kept, redoing it takes 2 to 3 hours in the background.
 - *Where it goes wrong:* which tom (0.73), ride or crash or hat, faint hi-hats under a kick or snare, soft snares. On songs it learned from it does much better than on new real ones, so **more real recordings** is the first thing to get.
 - *Try, in this order:* (1) ask the user for 10 to 20 `.psarc` songs with real drumming: with a player's chart laid on (`drumfit.js`) each is a real, marked rock song, exactly what's missing (keep One and Stairway for testing only); (2) three or four times as many STAR and E-GMD clips, BabySlakh (zenodo 4603870, CC BY); (3) finer hearing for the metals (64 to 80 bands instead of 40) and a bigger network, trained longer.
@@ -56,6 +54,17 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 
 ## Latest releases
 
+### 4.71.0 — Four real guitars to watch (2026-12-30; not tried on Windows)
+
+**Asked:** make Watch on real guitar “look a lot more realistic”, mock-ups first; then: highlight the chord shape better, open strings “make everything look strange”; “I personally use a prs guitar”, one with the birds; “an easy way to switch between the style you want while you're watching it”, out of the way but on the screen.
+**Changed** (`neckview.js`, `nv-` rules in `app.css`, pictures in `art/neck/`, how they're made: `tools/realneck/README.md`):
+- **Four guitars** (`LOOKS`): Free Bird (the start; our own birds, never PRS's own birds, headstock or name), Under the lights, Sunday morning, The photo shoot. Bass has its own boards of all four; boards are 24 frets long, shown as far as the song needs.
+- **Swapping:** four picks in the top bar, or G; remembered. The new guitar is made ready behind the old one and faded in (`openNeckView` keeps the view open, `makeView` is one guitar), so the song goes on.
+- **Chords:** one gold outline, the rest of the neck steps back; the next chord is dashed and the shape glides there just before the beat (`GLIDE`). Open strings ring as plain metal with a small ring at the nut (`inChord`).
+- **Real look:** strings blur as they swing, notes light the wood, soft string shadows, blur only past the hand. If the graphics card can't keep up the 3D picture gets a little smaller (`quality`), the dots stay sharp.
+**Checked:** `tools/realneck/swap.js` (swap mid-song, quick presses, closing mid-swap); pictures of guitar and bass on all four and a song at fret 24, in Chromium. Never at full speed on a real graphics card.
+**Ask the user:** is it smooth; is the swap quick; the colour of their PRS and whether it has 22 or 24 frets.
+
 ### 4.70.0 — Watch on real guitar teaches you the part (2026-12-29; not tried on Windows)
 
 **Asked:** the dots on the neck were hard to see and chords worse (“we definitely want to show chords in a better way”); three looks were drawn and filmed on the user's own Sweet Child chart, they picked B; “somebody [should] be able to look at this and be able to understand how to play the song better”; bent strings must not cross, “like how real guitar is played”.
@@ -67,21 +76,3 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 **Checked:** no two strings touch at any bend in Sweet Child (4063 moments); pictures at three window sizes, bass, charts without names, fingers or chords; play, seek, half speed, close and reopen, all in Chromium. Never run on Windows or at full speed on a real graphics card.
 **Not done / open:** how far a bend moves (`cm` in `SHAPES`) is set by eye. The card follows the chart's hand position, which can be a fret or more off for a moment in fast runs. Offered: a row of coming chords along the top (look C had it).
 **Ask the user:** is it smooth; does a full bend move far enough; can you follow a solo at half speed.
-
-### 4.69.0 — The headset hands over by itself, and gear that behaves like gear (2026-12-28; not tried on Windows, a real headset or a real guitar)
-
-**Asked:** the song went silent: it was playing into a headset that was off (“needs to be an automatic switch”); everything that touches the headset easy and joined up, smart switching of instruments; the strings toned down “just a little bit”; a riff on the highway without sound; Back from a riff to Jam, not Songs; tuning screens clipped, laggy and not alike; a thorough check of the sound engine; does the sound change while you turn a knob (“everything should work like real equipment”); do songs' own tones still sound like the song file.
-**Changed:**
-- **The music follows you** (`services/companion.js` `_hears`/`_who`/`_watch`, `headsound.js`, `audio-engine.js` `_route`): the song goes to a headset only while it is on a head and answering (a word in the last 3 s); else the PC plays it, within about a second, and it goes back when you do. One card for all of it (`headsetcard.js`, `css/headset.css`): from the Quest chip at the top, the highway's VR button and Settings. Pressing play or a part in the headset gets the PC out of Jam and onto the highway. The link failed on every tick when a song was on and its highway had never been opened: fixed.
-- **It follows your hands** (`smartpick.js`): a song stopped on the highway goes to the piano, drums or guitar you start playing; one press undoes it and switches it off (Settings › Instruments).
-- **Riffs:** Play has your recording in it (it left you out: over nothing, that was silence); Play along is only the drums. **Back** goes where the song was opened (`leaveSong` in `store.js`), full-screen Jam included, and lights the riff up.
-- **Tuners** (`tuner.js` `createMeter`): one tuner everywhere, the tuning check card too; no clipping, 30 looks a second, in tune is 2 cents.
-- **Demo riffs are live** (`livedemo.js`, `workers/demo-worker.js`, `worklets/demo-worklet.js`): the riff loops through the gear as it is set right now. It was a finished clip: knobs did nothing until you pressed play again.
-- **Strings:** `ST_CALM` in `strings3d.js` (0 = as loud as 4.68.1, now 0.45).
-- **Sound engine** (`native/`, exe and wasm rebuilt; measured against 4.58): no general loss of quality, delay unchanged (about 11 ms on Fastest, 35 or more when shared). Fixed: building a tone (20–140 ms) held up the line that feeds the song, so a tone change could leave a hole in it; commands have their own thread now (`job_thread` in `host.c`), and a tone is built once, not twice. MB Comp's highs were 2–7 dB down since 4.59: back. Glitchcraft's Shatter could pop. After a song in the headset, later songs went the slower way round for good (`rig.js`).
-- **Knobs turn like real ones** (`sh_engine_turn`, `_turn` in `rig.js`): only what the knob changes is changed in the tone that's playing: echoes and reverb ring on, an amp turned up is louder. Other gear, or a tone picked anew, is built and levelled as before.
-- **Recordings sound like you did** (`render.js`): the real cabinet, room, gate, loop side and the Drop are in riffs, takes and the editor.
-- “Let them share” (`mixer.js`) says it's slower and offers the way back; songs aren't read in the background while you play (`inUse` in `rigaudio.js`).
-**Checked:** 9 preset tones the same to the bit as in 4.58, 231 gear and tone files old against new (only MB Comp differs), 60 tone changes during a song: 11 holes before, none now (Linux build with a pretend sound card). `turn`, `livedemo` and `smartpick` (new), `rig`, `cabinets`, `captures`, `native-monitor`, `companion*`, `css-names`, `sound-route`, `strings`, `tuning`, `drop`, `riffs`, `parts`; in Chromium with a pretend headset (off the head, switched off without a word: the PC took the song both times), the Gear page's knobs, a riff from the full-screen Jam and back.
-**Not done / open:** the new `stagehand-audio.exe` has never run on Windows. A real amp with no known gain setting (every one-file pack) ignores the amp's Gain knob: `gainRef` in `captures.js` could fall back to the amp's own default, but tones on it would change (up to about ±6 dB of drive): ask first. Saving a tone louder by its knobs doesn't keep it louder (all tones are levelled when picked). Your own cabinet file isn't in recordings (a stand-in is). Riffs recorded with the Drop on before this stay at the wrong pitch. Offered: brighter reading of cabinet files (up to 2.4 dB above 9 kHz), better 44.1 → 48 kHz (−1.7 dB at 15 kHz). The full graphical upgrade the user wants is its own session.
-**Ask the user:** does the song follow the headset; do knobs feel real (Echo time, amp Gain, reverb over a ringing chord); does Settings › Buffer say about 11 ms; are the strings calm enough.

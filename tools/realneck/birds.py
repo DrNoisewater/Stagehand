@@ -94,7 +94,7 @@ def dove():      # wings up, landing
     return draw([tail(-.24,8,.38,34,.05)]+bank(both(sh=(.07,.12),el=(.20,.36),wr=(.40,.50),tip=(.52,.58),prim=(.44,.42),sec=(.34,.40),pa=(-66*D,60*D),sa=(-92*D,-70*D),np_=9,ns=7,pw=.045,sw=.055),0.86,1.0,0.16,-0.12),torso(.38,-.32,.12,.065,.045,turn=-0.32))
 def swift():     # a crescent
     return draw([tail(-.22,5,.24,10,.03,.5)]+bank(both(sh=(.05,.14),el=(.18,.30),wr=(.36,.34),tip=(.50,.24),prim=(.36,.60),sec=(.20,.20),pa=(-90*D,-48*D),sa=(-95*D,-92*D),np_=8,ns=6,pw=.032,sw=.04,curve=-.22),1.0,0.84,-0.16,0.28),torso(.32,-.28,.095,.07,.025,turn=0.2))
-FLOCK={3:(falcon,38),5:(hawk,22),7:(hummer,58),9:(tern,20),12:(eagle,34),15:(swallow,48),17:(dove,24),19:(owl,36),21:(swift,46)}   # which one at which fret, and how far it is tipped up
+FLOCK={3:(falcon,38),5:(hawk,22),7:(hummer,58),9:(tern,20),12:(eagle,34),15:(swallow,48),17:(dove,24),19:(owl,36),21:(swift,46),24:(falcon,30)}   # which one at which fret, and how far it is tipped up
 if __name__=='__main__':
     o=Image.new('L',(9*300,300))
     for i,(k,(f,a)) in enumerate(FLOCK.items()):

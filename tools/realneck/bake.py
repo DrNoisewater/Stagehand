@@ -6,7 +6,9 @@ from scipy.spatial import cKDTree
 from scipy.signal import fftconvolve
 Image.MAX_IMAGE_PIXELS=None
 R=np.random.default_rng(5)
-L=64.8; W0=4.3; W12=5.25; NF=22
+# usage: bake.py [guitar|bass] [rose maple ebony birds]; every board is made 24 frets long (the view shows as many as it needs)
+BASS='bass' in sys.argv; OUT='art/'+('bass-' if BASS else '')
+L,W0,W12,NS=(86.4,3.9,5.3,4) if BASS else (64.8,4.3,5.25,6); NF=24
 fx=lambda n: L*(1-2**(-n/12))
 wat=lambda x: W0+(W12-W0)*np.maximum(x,0)/(L/2)
 XE=fx(NF)+.7; WB=wat(XE)+.4
@@ -30,7 +32,7 @@ def pores(seed,n,lo,hi):
 def inlay_mask(kind):
     im=Image.new('L',(W*2,H*2),0); d=ImageDraw.Draw(im)
     P=lambda x,z:(x/XE*W*2,(z/WB+.5)*H*2)
-    for k in [3,5,7,9,12,15,17,19,21]:
+    for k in [3,5,7,9,12,15,17,19,21,24]:
         a,b=fx(k-1),fx(k); m=(a+b)/2; w=wat(m); g=b-a
         if kind=='trap':
             i=.17*g; t=w/2-.55
@@ -38,7 +40,7 @@ def inlay_mask(kind):
         elif kind=='block':
             i=.2*g; t=w/2-.75; d.rounded_rectangle([P(a+i,-t),P(b-i,t)],6,fill=255)
         else:
-            for z in ([-w*.24,w*.24] if k==12 else [0]):
+            for z in ([-w*.24,w*.24] if k%12==0 else [0]):
                 x0,y0=P(m,z); r=.31*PX*2; d.ellipse([x0-r,y0-r,x0+r,y0+r],fill=255)
     return np.asarray(im.resize((W,H),Image.LANCZOS)).astype('f4')/255
 def flock():
@@ -70,13 +72,13 @@ def shell(seed,cell,dark):
     return a,ph
 def finish(name,alb,rough,height,mask,ph):
     s=lambda a:(np.clip(a,0,1)**(1/2.2)*255+.5).astype('u1')
-    Image.fromarray(s(alb)).save(f'art/{name}-color.webp',quality=90,method=5)
+    Image.fromarray(s(alb)).save(f'{OUT}{name}-color.webp',quality=90,method=5)
     m=np.stack([np.clip(height,0,1),np.clip(rough,0,1),np.where(mask>.02,.15+.85*ph*1.0,0)*(mask>.4)],-1)
-    Image.fromarray((m*255+.5).astype('u1')).save(f'art/{name}-maps.webp',quality=92,method=5)
+    Image.fromarray((m*255+.5).astype('u1')).save(f'{OUT}{name}-maps.webp',quality=92,method=5)
 near=np.min([np.abs(XX-fx(k)) for k in range(0,NF+1)],0)
 fretbay=np.exp(-near/.32)
-sp=(wat(XX)-.72)/5; sidx=(sp*2.5-ZZ)/sp; betw=.5-np.abs(sidx-np.round(sidx))   # 0 between strings -> .5 on a string
-finger=np.exp(-((XX-18)/17)**2)                                               # where hands live most
+sp=(wat(XX)-.72)/(NS-1); sidx=(sp*(NS-1)/2-ZZ)/sp; betw=.5-np.abs(sidx-np.round(sidx))   # 0 between strings -> .5 on a string
+finger=np.exp(-((XX-18*L/64.8)/(17*L/64.8))**2)                                               # where hands live most
 def board(name,kind):
     cut=None
     if kind=='birds': mask,cut=flock()
@@ -128,5 +130,6 @@ def wood(name,rgb,x,a,con,size=(1024,512)):
     Image.fromarray((np.clip(np.array(rgb)*(g**con)[...,None],0,1)**(1/2.2)*255).astype('u1')).save(f'art/{name}.webp',quality=88)
 if __name__=='__main__':
     from concurrent.futures import ProcessPoolExecutor as P
-    with P(3) as p: list(p.map(board,*[sys.argv[1:] or ['rose','maple','ebony','birds']]*2))
-    wood('mahogany',(.17,.062,.030),1640,900,.8); wood('maplewood',(.60,.36,.155),2240,1000,.22)
+    want=[a for a in sys.argv[1:] if a not in ('guitar','bass')] or ['rose','maple','ebony','birds']
+    with P(2) as p: list(p.map(board,want,want))
+    if not BASS: wood('mahogany',(.17,.062,.030),1640,900,.8); wood('maplewood',(.60,.36,.155),2240,1000,.22)

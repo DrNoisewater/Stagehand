@@ -9,13 +9,14 @@
  * and a bent string carries its neighbours along. Jumps up the neck are announced ahead. The tab runs in
  * its own strip above the picture.
  *
- * The neck is painted here (rosewood, flame-maple sunburst, pearl, the room), nothing is downloaded;
- * the dots and words are drawn flat on top of it.
+ * There are four guitars (LOOKS), each with its own wood, inlays, light and floor; the picks in the top bar
+ * (or G) swap them while the song plays: the new one is made ready behind the old one, then fades in. The
+ * boards and floors are pictures in art/neck/ (made by tools/realneck/); the dots and words are drawn flat on top.
  *
  * It reads the same song clock as the highway (pause, seek and speed all follow) and only reads
  * the chart: nothing is scored here. Everything it makes is freed on close.
  *
- *   openNeckView({ engine, toggle, tab, title, sub, onClose }) → { close }
+ *   openNeckView({ engine, toggle, tab, title, sub, onClose }) → { close, pick, ready }
  *   neckOpen() → true while the view is up
  */
 import * as THREE from '../vendor/three/three.module.min.js';
@@ -39,7 +40,17 @@ const SHAPES = {
   bass: { L: 86.4, w0: 3.9, w12: 5.3, n: 4, frets: 20, joint: 15, cm: 0.62, body: 1.22, r: [0.1, 0.085, 0.067, 0.05], wound: 4 },
 };
 
+const ART = new URL('../art/neck/', import.meta.url).href;
+/** The guitars to choose from, in the order of their picks. The first is the one you start with. */
+export const LOOKS = [
+  { id: 'bird', name: 'Free Bird' },
+  { id: 'stage', name: 'Under the lights' },
+  { id: 'sun', name: 'Sunday morning' },
+  { id: 'studio', name: 'The photo shoot' },
+];
+
 let current = null;
+let quality = 1; // how big the 3D picture is drawn: goes down on a graphics card that can't keep up
 export const neckOpen = () => !!current;
 
 const loadPrefs = () => {
@@ -117,12 +128,68 @@ function stringNames(tab, kind) {
   });
 }
 
-export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClose } = {}) {
-  if (current || !tab) return current;
+/** Opens the view on the guitar picked last. It stays open while you go from one guitar to another. */
+export function openNeckView({ look, onClose, ...song } = {}) {
+  if (current || !song.tab) return current;
+  const known = (id) => LOOKS.some((l) => l.id === id);
+  const first = [look, loadPrefs().look].find(known) || LOOKS[0].id;
+  let view = null, coming = null; // the guitar on screen, and the one being made ready behind it
+  const close = () => {
+    if (!current) return;
+    document.removeEventListener('keydown', onKey, true);
+    if (coming) coming.close();
+    view.close();
+    current = coming = null;
+    if (onClose) onClose();
+  };
+  const pick = (id) => {
+    if (!current || !known(id) || id === (coming || view).look) return;
+    if (coming) coming.close();
+    coming = null;
+    savePrefs({ ...loadPrefs(), look: id });
+    view.mark(id);
+    if (id === view.look) return;
+    let v;
+    try {
+      v = makeView({ ...song, look: id, close, pick, behind: true });
+    } catch (e) {
+      console.warn('neck view', e);
+      return view.mark(view.look);
+    }
+    coming = v;
+    v.ready.then(() => {
+      if (coming !== v) return;
+      const old = view;
+      view = v;
+      coming = null;
+      v.show();
+      setTimeout(old.close, 260);
+    });
+  };
+  const onKey = (e) => {
+    if (e.target && e.target.closest && e.target.closest('input, select, textarea')) return;
+    if (document.querySelector('.menu[role="menu"]')) return;
+    if (e.key === 'Escape') close();
+    else if (e.code === 'Space') song.toggle();
+    else if (e.code === 'KeyG' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      if (!e.repeat) pick(LOOKS[(LOOKS.findIndex((l) => l.id === (coming || view).look) + 1) % LOOKS.length].id);
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  view = makeView({ ...song, look: first, close, pick });
+  document.addEventListener('keydown', onKey, true);
+  current = { close, pick, ready: view.ready };
+  return current;
+}
+
+/** One guitar: its page, its 3D scene and everything drawn on it. */
+function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick, behind = false }) {
   const kind = tab.type === 'bass' || tab.strings === 4 ? 'bass' : 'guitar';
   let dots = loadPrefs().dots === 'fret' ? 'fret' : 'finger'; // what the dots of a chord show
   const data = prepare(tab, kind);
   const texs = [];
+  let closed = false, compiling = null;
 
   // the page: a top bar, the tab strip, then the picture
   const back = h('button.hw-back', { type: 'button', title: 'Back (Esc)', html: `${icon('chevronLeft')}<span>Back</span>` });
@@ -130,12 +197,22 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
   const playBtn = h('button.hw-play', { type: 'button', title: 'Play / pause (Space)' });
   const timeEl = h('div.hw-time');
   const dotsBtn = h('button.hw-chip', { type: 'button', title: 'What the dots of a chord show: which finger, or which fret' });
-  const top = h('div.nv-top', null, back, titleBox, h('div.hw-transport', null, playBtn, timeEl), h('span.nv-grow'), dotsBtn);
+  const picks = h('div.nv-picks', { role: 'group', 'aria-label': 'Guitar' });
+  const picked = h('span.nv-picked', { 'aria-live': 'polite' });
+  picks.append(picked, ...LOOKS.map((l) => h('button.nv-pick', { type: 'button', title: `${l.name} (G for the next guitar)`, 'aria-label': l.name, 'data-look': l.id, html: `<img src="${ART}pick-${l.id}.webp" alt="" draggable="false">`, onclick: () => pick(l.id) })));
+  const mark = (id) => {
+    for (const b of picks.querySelectorAll('.nv-pick')) {
+      b.setAttribute('aria-pressed', String(b.dataset.look === id));
+      b.classList.toggle('wait', b.dataset.look === id && id !== look);
+    }
+  };
+  mark(look);
+  const top = h('div.nv-top', null, back, titleBox, h('div.hw-transport', null, playBtn, timeEl), h('span.nv-grow'), picks, dotsBtn);
   const tabC = h('canvas.nv-tab');
-  const stageEl = h('div.nv-stage');
+  const stageEl = h(behind ? 'div.nv-stage' : 'div.nv-stage.opening');
   const cvs = h('canvas.nv-gl');
   stageEl.append(cvs, h('div.nv-vignette'));
-  const root = h('div.nv-root', { role: 'dialog', 'aria-label': 'Watch on real guitar' }, top, tabC, stageEl);
+  const root = h(behind ? 'div.nv-root.behind' : 'div.nv-root', { role: 'dialog', 'aria-label': 'Watch on real guitar' }, top, tabC, stageEl);
   const paintDots = () => (dotsBtn.textContent = dots === 'finger' ? 'Chords: finger' : 'Chords: fret');
   paintDots();
   dotsBtn.onclick = () => {
@@ -159,66 +236,154 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
   const fx = (n) => I.L * (1 - Math.pow(2, -n / 12));
   const wAt = (x) => I.w0 + ((I.w12 - I.w0) * Math.max(x, 0)) / (I.L / 2);
   const xe = fx(I.frets) + 0.7; // where the fretboard ends
+  const FULL = fx(24) + 0.7; // the pictures of the boards are 24 frets long
   const strings = [];
+
+  // ---------- the look: which guitar, in which light ----------
+  const LOOK = {
+    stage: { spot: 0.34, board: 'rose', bind: 0xd9c08c, side: 0x15100c, neck: 'mahogany', body: 'burst', head: 0x0b0a0b, logo: '#d9b25c', metal: [0xd9d2c4, 0.17], hard: [0xd2cec6, 0.13], guard: null, floor: 'stage', floorK: 1.35, env: 'stage', envK: 1, sun: [-0.72, 0.62, -0.31], sunC: 0xffc88f, sunI: 3.4, soft: 0.10, exp: 1.05, shade: 0.42, dim: 0.5, neckC: 0xffffff },
+    sun: { spot: 0.3, board: 'maple', bind: null, side: 0x100e0c, neck: 'maplewood', body: 0x7fb0a4, head: 0xffffff, logo: '#2a1c10', metal: [0xdedbd4, 0.15], hard: [0xd6d8da, 0.1], guard: 0xf1ece0, floor: 'sun', floorK: 1.7, env: 'apartment', envK: 0.8, envC: 2.0, envR: 3.36, sun: [-0.62, 0.62, -0.48], sunC: 0xffd9a2, sunI: 5.0, soft: 0.035, exp: 0.92, shade: 0.34, dim: 0.42, neckC: 0xffffff },
+    bird: { spot: 0.34, board: 'birds', bind: 0x24120b, over: true, side: 0xe9e2cf, neck: 'mahogany', body: 'burst', flame: [[0.050, 0.46, 0.56], [0.022, 0.27, 0.40], [0.006, 0.085, 0.16], [0.002, 0.022, 0.045]], fl: 0.75, rim: 0xd9b27a, open: true, pair: true, head: 0x021218, logo: '#e6c27a', metal: [0xdcd8d0, 0.14], hard: [0xd6d6d4, 0.11], guard: null, floor: 'bird', floorK: 1.0, env: 'evening', envK: 1, sun: [-0.66, 0.62, -0.42], sunC: 0xffd09a, sunI: 3.6, soft: 0.09, exp: 1.05, shade: 0.4, dim: 0.5, neckC: 0xffffff },
+    studio: { spot: 0.34, board: 'ebony', bind: 0xe9e2cf, side: 0x111011, neck: 'mahogany', body: 'black', head: 0x070708, logo: '#e8c878', metal: [0xe2ddd2, 0.12], hard: [0xe2b765, 0.14], guard: null, floor: 'studio', floorK: 0.6, env: 'boxes', envK: 1, sun: [0.70, 0.64, -0.32], sunC: 0xf3f6ff, sunI: 2.6, soft: 0.16, exp: 1.05, shade: 0.45, dim: 0.5, neckC: 0x6b4a3c },
+  }[look];
+  const OWN = kind === 'bass' ? 'bass-' : ''; // a bass has its own, longer boards
 
   // ---------- renderer, camera, light ----------
   const renderer = new THREE.WebGLRenderer({ canvas: cvs, antialias: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(1.5, devicePixelRatio || 1));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = LOOK.exp;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(30, 1, 1, 400);
+  const camera = new THREE.PerspectiveCamera(30, 1, 1, 600);
   // multisampled, so strings and fret wire stay smooth
-  const msRT = new THREE.WebGLRenderTarget(512, 512, { samples: 8, type: THREE.HalfFloatType });
+  const msRT = new THREE.WebGLRenderTarget(512, 512, { samples: 4, type: THREE.HalfFloatType });
   const composer = new EffectComposer(renderer, msRT);
   composer.addPass(new RenderPass(scene, camera));
   renderer.shadowMap.autoUpdate = false; // shadows are only redrawn when the light or a string moves
+  // the lens: sharp where the hand is, softer the further along the neck
+  const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+  const lens = new ShaderPass({
+    uniforms: { tDiffuse: { value: null }, px: { value: new THREE.Vector2(1, 1) }, a: { value: new THREE.Vector3() }, b: { value: new THREE.Vector3() }, big: { value: 10 } },
+    vertexShader: VERT,
+    fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 px; uniform vec3 a, b; uniform float big; varying vec2 vUv;
+      float coc(vec2 p) { vec3 q = vec3(p, 1.0); float d = max(dot(a, q), dot(b, q)); return big * smoothstep(0.0, 1.0, d); }
+      void main() {
+        vec2 p = vUv / px; float r = coc(p);
+        vec4 c = texture2D(tDiffuse, vUv);
+        if (r > 0.6) {
+          float w = 1.0;
+          for (int i = 1; i < 40; i++) {
+            float f = float(i), t = r * sqrt(f / 39.0), an = f * 2.39996;
+            vec2 o = t * vec2(cos(an), sin(an));
+            float k = smoothstep(t - 1.5, t, coc(p + o) + 1.0);
+            c += min(texture2D(tDiffuse, (p + o) * px), vec4(12.0)) * k; w += k;
+          }
+          c /= w;
+        }
+        gl_FragColor = c;
+      }`,
+  });
+  composer.addPass(lens);
   composer.addPass(new OutputPass());
-  // a whisper of film grain, so flat dark areas don't look computer-made
+  // film: a little grain, darker corners, a touch more contrast in the colours
   const grain = new ShaderPass({
     uniforms: { tDiffuse: { value: null }, t: { value: 1 } },
-    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform sampler2D tDiffuse; uniform float t; varying vec2 vUv; void main() { vec4 c = texture2D(tDiffuse, vUv); float n = fract(sin(dot(vUv * 917.3 + t, vec2(12.9898, 78.233))) * 43758.5453); c.rgb += (n - 0.5) * 0.026; gl_FragColor = c; }',
+    vertexShader: VERT,
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float t; varying vec2 vUv;
+      void main() {
+        vec4 c = texture2D(tDiffuse, vUv);
+        vec2 q = vUv - vec2(0.46, 0.5); c.rgb *= 1.0 - 0.55 * smoothstep(0.16, 0.62, dot(q, q) * 1.5);
+        float n = fract(sin(dot(vUv * 917.3 + t, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+        float l = dot(c.rgb, vec3(0.3, 0.6, 0.1));
+        c.rgb = mix(vec3(l), c.rgb, 1.08) + n * mix(0.028, 0.012, l);
+        gl_FragColor = c;
+      }`,
   });
   composer.addPass(grain);
 
-  // studio reflections: one big soft box overhead, two tall strips at the sides, a dark floor
+  const waits = []; // the pictures still on their way
+  const loadTex = (name, srgb) => {
+    const t = new THREE.Texture();
+    waits.push(new THREE.ImageLoader().loadAsync(`${ART}${name}.webp`).then((im) => im.decode().then(() => im, () => im)).catch(() => {
+      // a picture that isn't there: plain dark wood, so the notes can still be followed
+      const c = document.createElement('canvas'), g = c.getContext('2d');
+      c.width = c.height = 4;
+      g.fillStyle = srgb ? '#3a2016' : 'rgb(150,120,0)';
+      g.fillRect(0, 0, 4, 4);
+      return c;
+    }).then((im) => { t.image = im; t.needsUpdate = true; }));
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    texs.push(t);
+    return t;
+  };
+  // what the metal and the lacquer see: a stage rig painted here, or a real room
   {
     const pm = new THREE.PMREMGenerator(renderer);
-    const env = new THREE.Scene();
-    env.add(new THREE.Mesh(new THREE.SphereGeometry(80, 32, 16), new THREE.MeshBasicMaterial({ color: 0x0b0a0a, side: THREE.BackSide })));
-    const panel = (c, k, p, s) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(...s), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k) }));
-      m.position.set(...p);
-      env.add(m);
-    };
-    panel(0xfff4e6, 3.2, [0, 50, 6], [46, 1, 26]);
-    panel(0xffd9b0, 1.6, [-48, 14, 16], [1, 30, 12]);
-    panel(0xc9d6ff, 1.1, [48, 16, -12], [1, 30, 12]);
-    panel(0xffffff, 0.9, [8, 18, 52], [30, 10, 1]);
-    panel(0x1a1614, 1, [0, -30, 0], [120, 1, 120]);
-    scene.environment = pm.fromScene(env, 0.035).texture;
-    scene.environmentIntensity = 0.85;
-    env.traverse((o) => {
-      if (o.geometry) o.geometry.dispose();
-      if (o.material) o.material.dispose();
-    });
-    pm.dispose();
+    if (['stage', 'boxes', 'evening'].includes(LOOK.env)) {
+      const env = new THREE.Scene();
+      env.add(new THREE.Mesh(new THREE.SphereGeometry(80, 32, 16), new THREE.MeshBasicMaterial({ color: 0x0c0a0b, side: THREE.BackSide })));
+      const panel = (c, k, p, s) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(...s), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k) }));
+        m.position.set(...p);
+        env.add(m);
+      };
+      if (LOOK.env === 'boxes') {
+        panel(0xffffff, 10, [-16, 32, -40], [44, 7, 1]); // one long soft box behind
+        panel(0xdfe8ff, 6, [47, 20, -22], [1, 30, 7]); // a strip to the right
+        panel(0xffe2c0, 2.4, [-47, 18, -12], [1, 26, 16]); // a warm one to the left
+        panel(0xe8efff, 0.38, [0, 46, 0], [90, 1, 50]);
+        panel(0x10131a, 1, [0, -30, 0], [120, 1, 120]);
+      } else if (LOOK.env === 'evening') {
+        panel(0xffdcae, 11, [-10, 33, -39], [62, 5, 1]); // a long lamp behind
+        panel(0xffb060, 6, [-46, 18, -20], [1, 22, 16]); // a warm one to the left
+        panel(0x7fb4ff, 2.4, [46, 24, -20], [1, 28, 18]); // the last blue of the window
+        panel(0xfff0dc, 0.55, [0, 46, -4], [80, 1, 40]);
+        panel(0x3a2415, 1, [0, -30, 0], [120, 1, 120]);
+      } else {
+      panel(0xffd9a8, 12, [-10, 33, -39], [70, 5, 1]); // the truss behind you
+      panel(0xffa24a, 7, [-46, 20, -24], [1, 26, 12]); // amber from the left
+      panel(0x7a5cff, 2.6, [46, 24, -26], [1, 26, 10]); // violet from the right
+      panel(0xfff0dc, 0.5, [0, 46, -8], [80, 1, 34]); // the house lights
+      panel(0x4a2a1c, 1, [0, -30, 0], [120, 1, 120]); // the rug below
+      for (let i = 0; i < 7; i++) panel(i % 3 ? 0xffc58a : 0x9f8cff, 45, [-39 + i * 13, 27, -44], [2, 2, 2]); // the cans
+      }
+      scene.environment = pm.fromScene(env, 0.012).texture;
+      env.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+      pm.dispose();
+    } else {
+      waits.push(fetch(`${ART}${LOOK.env}.bin`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(LOOK.env)))).then((b) => {
+        if (closed) return;
+        const px = new Uint16Array(b);
+        // a camera's contrast: the window burns, the walls fall away
+        if (LOOK.envC) for (let i = 0; i < px.length; i += 4) {
+          const c = [0, 1, 2].map((q) => Math.max(0, THREE.DataUtils.fromHalfFloat(px[i + q]) || 0)), k = Math.min(9, Math.pow((c[0] + c[1] + c[2]) / 3 / 0.95, LOOK.envC));
+          for (let q = 0; q < 3; q++) px[i + q] = THREE.DataUtils.toHalfFloat(Math.min(80, c[q] * k));
+        }
+        const t = new THREE.DataTexture(px, 512, 256, THREE.RGBAFormat, THREE.HalfFloatType);
+        t.mapping = THREE.EquirectangularReflectionMapping;
+        t.minFilter = t.magFilter = THREE.LinearFilter;
+        t.needsUpdate = true;
+        scene.environment = pm.fromEquirectangular(t).texture;
+        scene.environmentRotation.set(0, LOOK.envR, 0);
+        t.dispose();
+        pm.dispose();
+      }));
+    }
+    scene.environmentIntensity = LOOK.envK;
   }
-  const key = new THREE.DirectionalLight(0xfff1df, 2.4);
+  const LD = new THREE.Vector3(...LOOK.sun).normalize(); // towards the main light
+  const key = new THREE.DirectionalLight(LOOK.sunC, LOOK.sunI);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
   Object.assign(key.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 110 });
   key.shadow.bias = -0.0002;
   key.shadow.normalBias = 0.02;
   key.shadow.radius = 4;
-  const fill = new THREE.DirectionalLight(0xb8c6ff, 0.35);
-  const rim = new THREE.DirectionalLight(0xffc690, 0.9);
-  scene.add(key, key.target, fill, fill.target, rim, rim.target, new THREE.HemisphereLight(0xd8d4ff, 0x20140c, 0.25));
+  scene.add(key, key.target);
 
-  // ---------- textures (all painted here, nothing downloaded) ----------
   function canvasTex(w, hh, draw, srgb = true) {
     const c = document.createElement('canvas');
     c.width = w;
@@ -230,154 +395,214 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
     texs.push(t);
     return t;
   }
-  let seed = 11;
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const hash = (x, y) => {
-    let k = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) | 0;
-    k = Math.imul(k ^ (k >>> 13), 1274126177);
-    return ((k ^ (k >>> 16)) >>> 0) / 4294967295;
+
+  // ---------- what the shaders know about the strings and the notes ----------
+  const RAD = 30.5; // the board is part of a cylinder this big round (12 inches)
+  const crown = (z) => -(z * z) / (2 * RAD);
+  const NS = I.n, ND = 10;
+  const U = {
+    uS: { value: Array.from({ length: NS }, () => new THREE.Vector4()) }, // where it's held, the finger, how far it's bent
+    uP: { value: Array.from({ length: NS }, () => new THREE.Vector2(1, 0)) }, // pushed along by its neighbour
+    uV: { value: Array.from({ length: NS }, (_, i) => new THREE.Vector4(0, 0, 0, I.r[i] * 1.3)) }, // swing, light, dimmed, thickness
+    uC: { value: Array.from({ length: NS }, (_, i) => new THREE.Color(STRING_COLORS[i])) },
+    uW: { value: 0 },
+    uD: { value: Array.from({ length: ND }, () => new THREE.Vector4(0, 0, 1, 0)) },
+    uE: { value: Array.from({ length: ND }, () => new THREE.Color()) },
+    uSun: { value: LD },
+    uSoft: { value: LOOK.soft },
   };
-  const vnoise = (x, y) => {
-    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
-    const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
-    const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
-    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
-  };
-  const fbm = (x, y, o = 4) => {
-    let s = 0, a = 0.5, f = 1;
-    for (let i = 0; i < o; i++) {
-      s += a * vnoise(x * f, y * f);
-      f *= 2.03;
-      a *= 0.5;
+  const GL = `
+    #define NS ${NS}
+    #define ND ${ND}
+    uniform vec4 uS[NS]; uniform vec2 uP[NS]; uniform vec4 uV[NS]; uniform vec3 uC[NS]; uniform float uW;
+    const float LL = ${I.L.toFixed(3)};
+    float spAt(float x) { return (${I.w0.toFixed(3)} + ${((I.w12 - I.w0) / (I.L / 2)).toFixed(6)} * max(x, 0.0) - 0.72) / float(NS - 1); }
+    float kinkAt(float x, float xd) {
+      float xx = clamp(x, 0.0, LL), a = xx / xd, b = (LL - xx) / (LL - xd);
+      return max(0.0, -log(exp(-70.0 * a) + exp(-70.0 * b)) / 70.0) / (1.0 - log(2.0) / 70.0);
     }
-    return s;
-  };
-  const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-  const ramp = (stops, t) => {
-    t = Math.max(0, Math.min(1, t));
-    for (let i = 1; i < stops.length; i++) if (t <= stops[i][0]) return mix3(stops[i - 1][1], stops[i][1], (t - stops[i - 1][0]) / (stops[i][0] - stops[i - 1][0]));
-    return stops[stops.length - 1][1];
-  };
-  function pixels(g, w, hh, fn) {
-    const img = g.createImageData(w, hh);
-    const d = img.data;
-    for (let y = 0; y < hh; y++)
-      for (let x = 0; x < w; x++) {
-        const c = fn(x, y), i = (y * w + x) * 4;
-        d[i] = c[0];
-        d[i + 1] = c[1];
-        d[i + 2] = c[2];
-        d[i + 3] = 255;
+    float strZ(int i, float x) {
+      float sp = spAt(x), z = sp * float(NS - 1) * 0.5 - float(i) * sp;
+      if (abs(uS[i].z) > 1e-4) z += uS[i].z * kinkAt(x, uS[i].y);
+      if (abs(uP[i].y) > 1e-4) z += uP[i].y * kinkAt(x, uP[i].x);
+      return z;
+    }
+    float strY(int i, float x, float z) {
+      float s0 = 0.26, sL = 0.56, y;
+      if (uS[i].x > 0.0) y = x <= uS[i].x ? mix(s0, 0.125, x / uS[i].x) : mix(0.125, sL, clamp((x - uS[i].x) / (LL - uS[i].x), 0.0, 1.0));
+      else y = s0 + 0.3 * min(x, LL) / LL;
+      return y - z * z / ${(2 * RAD).toFixed(1)};
+    }
+    // how far along the string its colour runs: all the way for a single note, a short way in a chord
+    float run(int i, float x) { return uS[i].w > 0.0 ? 1.0 - smoothstep(0.0, uS[i].w, x - uS[i].x) : 1.0; }
+    // how wide string i swings at x: still at the finger and the bridge, widest between
+    float swing(int i, float x) {
+      float u = clamp((x - uS[i].x) / (LL - uS[i].x), 0.0, 1.0);
+      return uV[i].x * max(0.0, sin(3.14159 * u) + 0.22 * sin(9.4248 * u) * cos(uW * 1.7 + float(i)) + 0.12 * sin(15.708 * u) * cos(uW * 2.9));
+    }`;
+  // on the board, frets, nut and binding: soft string shadows, dirt-dark corners, and the light notes throw
+  const WORN = `
+    uniform vec4 uD[ND]; uniform vec3 uE[ND]; uniform vec3 uSun; uniform float uSoft; varying vec3 vN3;
+    float fretX(float k) { return LL * (1.0 - exp2(-k / 12.0)); }
+    void neckLight(vec3 p, float onBoard, out float sun, out float ao, out vec3 spill) {
+      sun = 1.0; ao = 1.0; spill = vec3(0.0);
+      for (int i = 0; i < NS; i++) {
+        float z0 = strZ(i, p.x), h = strY(i, p.x, z0) - p.y, r = uV[i].w;
+        if (h > -0.05) {
+          h = max(h, 0.0);
+          vec2 q = p.xz + uSun.xz * (h / uSun.y);
+          float d = abs(q.y - strZ(i, q.x)), s = h * uSoft + 0.010 + swing(i, q.x) * 0.8;
+          sun *= 1.0 - 0.94 * min(1.0, r / s) * (1.0 - smoothstep(abs(r - s), r + s, d));
+          float e = length(vec2(p.z - z0, h));
+          ao *= 1.0 - 0.62 * r / max(e, r);
+        }
+        float g = uV[i].y * smoothstep(-0.2, 0.6, p.x - uS[i].x) * run(i, p.x);
+        float e2 = (p.z - z0) * (p.z - z0) + h * h;
+        spill += uC[i] * g * 0.05 / (e2 + 0.045);
       }
-    g.putImageData(img, 0, 0);
-  }
-  // rosewood: long wavy grain with darker streaks, fine lines and open pores (also used as its bump)
-  const ROSE = [[0, [24, 12, 8]], [0.35, [42, 22, 13]], [0.62, [64, 35, 20]], [0.85, [88, 50, 29]], [1, [104, 62, 36]]];
-  const woodTex = canvasTex(2048, 256, (g, w, hh) => {
-    pixels(g, w, hh, (x, y) => {
-      const yy = y + 34 * fbm(x * 0.0016, y * 0.012, 3);
-      const band = fbm(x * 0.0035, yy * 0.07, 4);
-      const fine = vnoise(x * 0.02, yy * 0.75);
-      const streak = Math.pow(fbm(x * 0.0012 + 7, yy * 0.03, 3), 2.2);
-      return ramp(ROSE, band * 0.95 + fine * 0.22 - streak * 0.55 + 0.05);
-    });
-    for (let i = 0; i < 5200; i++) {
-      g.fillStyle = `rgba(6,2,1,${0.25 + rnd() * 0.45})`;
-      g.fillRect(rnd() * w, rnd() * hh, 2 + rnd() * 10, 0.7 + rnd() * 0.8);
-    }
+      for (int i = 0; i < ND; i++) {
+        vec2 o = p.xz - uD[i].xy; float d2 = dot(o, o) / (uD[i].z * uD[i].z);
+        spill += uE[i] * uD[i].w * (exp(-d2 * 0.42) * 0.9 + 0.35 / (1.0 + d2 * 1.6));
+      }
+      if (onBoard > 0.5) {
+        float n = -12.0 * log2(max(1e-3, 1.0 - max(p.x, 0.0) / LL)), k0 = floor(n);
+        for (int j = 0; j < 2; j++) {
+          float k = k0 + float(j);
+          if (k > ${I.frets.toFixed(1)}) continue;
+          float dx = p.x - fretX(k), w = k < 0.5 ? 0.02 : 0.115, hh = k < 0.5 ? 0.34 : 0.105, a = abs(dx) - w;
+          ao *= 1.0 - 0.72 * exp(-max(a, 0.0) / (hh * 0.55));
+          float side = -dx * sign(uSun.x), len = hh * abs(uSun.x) / uSun.y;
+          if (side > 0.0) sun *= smoothstep(-0.02 - uSoft * 0.1, 0.02 + uSoft * 0.1, side - w - len);
+        }
+      }
+    }`;
+  const swap = (s, a, b) => { if (!s.includes(a)) throw new Error(`shader: ${a}`); return s.replace(a, b); };
+  const patch = (mat, id, vert, frag) => {
+    mat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, U, mat.userData.u || {});
+      sh.vertexShader = swap(swap(sh.vertexShader, '#include <common>', `#include <common>\n${vert[0]}`), '#include <begin_vertex>', `#include <begin_vertex>\n${vert[1]}`);
+      sh.fragmentShader = swap(sh.fragmentShader, '#include <common>', `#include <common>\n${GL}\n${frag.head || ''}`);
+      for (const [a, b] of frag.put) sh.fragmentShader = swap(sh.fragmentShader, a, `${a}\n${b}`);
+    };
+    mat.customProgramCacheKey = () => id;
+    return mat;
+  };
+  const NVERT = ['varying vec3 vN3;', 'vN3 = (modelMatrix * vec4(transformed, 1.0)).xyz;'];
+  const lit = (mat, id, onBoard, metal = 0, more = []) => patch(mat, id, NVERT, {
+    head: WORN,
+    put: [...more, ['#include <aomap_fragment>', `{
+      float su, ao; vec3 sp; neckLight(vN3, ${onBoard.toFixed(1)}, su, ao, sp);
+      reflectedLight.directDiffuse *= su; reflectedLight.directSpecular *= su;
+      reflectedLight.indirectDiffuse *= ao; reflectedLight.indirectSpecular *= mix(ao, 1.0, 0.25) * mix(1.0, su, 0.35);
+      reflectedLight.directDiffuse += sp * (${metal ? 'vec3(0.20)' : 'diffuseColor.rgb * 1.5 + 0.012'});
+    }`]],
   });
-  woodTex.wrapS = woodTex.wrapT = THREE.RepeatWrapping;
-  const woodBase = document.createElement('canvas');
-  woodBase.width = woodTex.image.width;
-  woodBase.height = woodTex.image.height;
-  woodBase.getContext('2d').drawImage(woodTex.image, 0, 0);
-  const woodBump = new THREE.CanvasTexture(woodBase);
-  woodBump.wrapS = woodBump.wrapT = THREE.RepeatWrapping;
-  texs.push(woodBump);
-  // carved flame-maple top under a sunburst finish (amber centre to near-black edge)
-  const BURST = kind === 'bass'
-    ? [[0, [214, 150, 70]], [0.42, [176, 92, 34]], [0.7, [96, 36, 14]], [0.88, [36, 10, 5]], [1, [12, 4, 3]]]
-    : [[0, [236, 172, 78]], [0.4, [206, 118, 40]], [0.68, [120, 44, 14]], [0.87, [42, 12, 5]], [1, [14, 4, 3]]];
-  const burstTex = canvasTex(1024, 1024, (g, w, hh) => {
-    pixels(g, w, hh, (x, y) => {
-      const nx = x / w, ny = y / hh, r = Math.hypot((nx - 0.55) * 1.05, (ny - 0.5) * 1.25) / 0.62;
-      const my = Math.abs(ny - 0.5);
-      const flame = Math.sin(nx * 150 + fbm(nx * 4, my * 14, 3) * 9 + my * 10);
-      const fig = 0.88 + 0.12 * flame * (0.6 + 0.4 * fbm(nx * 6, my * 3, 2));
-      const c = ramp(BURST, r + (fbm(nx * 3, ny * 3, 2) - 0.5) * 0.08);
-      return [c[0] * fig, c[1] * fig, c[2] * fig];
-    });
-  });
-  // mother of pearl: milky with faint pink, green and blue clouds
-  const pearlTex = canvasTex(256, 256, (g, w, hh) => {
-    pixels(g, w, hh, (x, y) => {
-      const a = fbm(x * 0.03, y * 0.03, 3), b = fbm(x * 0.05 + 9, y * 0.02, 3);
-      return [150 + a * 36, 146 + b * 40, 140 + (1 - a) * 42];
-    });
-  });
-  // the winding on wound strings: fine slanted ridges, as a bump
-  const windTex = canvasTex(64, 64, (g, w, hh) => {
-    g.fillStyle = '#808080';
-    g.fillRect(0, 0, w, hh);
-    for (let i = -2; i < 10; i++) {
-      const x = i * 8;
-      const gr = g.createLinearGradient(x, 0, x + 8, 0);
-      gr.addColorStop(0, '#fff');
-      gr.addColorStop(0.5, '#2a2a2a');
-      gr.addColorStop(1, '#fff');
-      g.fillStyle = gr;
-      g.beginPath();
-      g.moveTo(x, 0);
-      g.lineTo(x + 8, 0);
-      g.lineTo(x + 24, hh);
-      g.lineTo(x + 16, hh);
-      g.fill();
-    }
-  }, false);
-  windTex.wrapS = windTex.wrapT = THREE.RepeatWrapping;
-  // the backdrop: a dark room, one warm pool of light behind the neck, a few soft out-of-focus lights
-  const bgTex = canvasTex(1280, 720, (g, w, hh) => {
-    g.fillStyle = '#060508';
-    g.fillRect(0, 0, w, hh);
-    const pool = g.createRadialGradient(w * 0.58, hh * 0.42, 10, w * 0.58, hh * 0.45, w * 0.62);
-    pool.addColorStop(0, 'rgba(70,48,34,.95)');
-    pool.addColorStop(0.45, 'rgba(30,20,18,.8)');
-    pool.addColorStop(1, 'rgba(6,5,8,0)');
-    g.fillStyle = pool;
-    g.fillRect(0, 0, w, hh);
-    g.globalCompositeOperation = 'lighter';
-    g.filter = 'blur(6px)';
-    const tints = ['255,190,120', '255,170,90', '150,170,255', '255,140,110'];
-    for (let i = 0; i < 26; i++) {
-      const x = rnd() * w, y = hh * (0.05 + rnd() * 0.5), r = 10 + rnd() * 34, c = tints[i % 4];
-      const gr = g.createRadialGradient(x, y, r * 0.7, x, y, r);
-      gr.addColorStop(0, `rgba(${c},${0.05 + rnd() * 0.09})`);
-      gr.addColorStop(1, `rgba(${c},0)`);
-      g.fillStyle = gr;
-      g.beginPath();
-      g.arc(x, y, r, 0, 7);
-      g.fill();
-    }
-    g.filter = 'none';
-    g.globalCompositeOperation = 'source-over';
-  });
-  scene.background = bgTex;
 
   // ---------- materials ----------
+  const boardMap = loadTex(`${OWN}${LOOK.board}-color`, true), boardMaps = loadTex(`${OWN}${LOOK.board}-maps`, false);
+  const neckMap = loadTex(LOOK.neck, true);
+  neckMap.wrapS = neckMap.wrapT = THREE.MirroredRepeatWrapping;
+  const metal = (c, r, o = {}) => new THREE.MeshPhysicalMaterial({ color: c, metalness: 1, roughness: r, ...o });
+  const lacquer = (o) => new THREE.MeshPhysicalMaterial({ roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.05, ...o });
   const M = {
-    board: new THREE.MeshStandardMaterial({ map: woodTex, bumpMap: woodBump, bumpScale: 0.9, roughness: 0.62, envMapIntensity: 0.35 }),
-    neck: new THREE.MeshPhysicalMaterial({ color: kind === 'bass' ? 0x2a1a12 : 0x4a2412, roughness: 0.42, clearcoat: 0.6, clearcoatRoughness: 0.35, envMapIntensity: 0.7 }),
-    bind: new THREE.MeshPhysicalMaterial({ color: 0xc9b994, roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.35, envMapIntensity: 0.35 }),
-    bone: new THREE.MeshStandardMaterial({ color: 0xeadfc8, roughness: 0.55, envMapIntensity: 0.4 }),
-    fret: new THREE.MeshStandardMaterial({ color: 0xd8d6d0, metalness: 1, roughness: 0.26, envMapIntensity: 1 }),
-    pearl: new THREE.MeshPhysicalMaterial({ map: pearlTex, roughness: 0.3, iridescence: 0.7, iridescenceIOR: 1.35, iridescenceThicknessRange: [220, 520], envMapIntensity: 0.22 }),
-    chrome: new THREE.MeshStandardMaterial({ color: 0xc9ccd2, metalness: 1, roughness: 0.16, envMapIntensity: 1 }),
-    nickel: new THREE.MeshStandardMaterial({ color: 0xb9b6ae, metalness: 1, roughness: 0.3, envMapIntensity: 0.9 }),
-    plain: new THREE.MeshStandardMaterial({ color: 0xe4e6ea, metalness: 1, roughness: 0.22, envMapIntensity: 0.9 }),
-    wound: new THREE.MeshStandardMaterial({ color: 0xc6c0b0, metalness: 1, roughness: 0.38, bumpMap: windTex, bumpScale: 1.2, envMapIntensity: 0.85 }),
-    plastic: new THREE.MeshStandardMaterial({ color: 0x121213, roughness: 0.55, envMapIntensity: 0.4 }),
-    body: new THREE.MeshPhysicalMaterial({ map: burstTex, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 0.55 }),
+    board: lit(new THREE.MeshPhysicalMaterial({ map: boardMap, roughnessMap: boardMaps, bumpMap: boardMaps, bumpScale: LOOK.board === 'maple' ? 0.8 : (LOOK.board === 'rose' || LOOK.board === 'birds') ? 0.9 : 1.1, roughness: 1, clearcoat: LOOK.board === 'maple' ? 0.55 : 0, clearcoatRoughness: 0.12 }), 'nv-board', 1, 0, [
+      // shell inlays: the colour in each fold turns as the view moves
+      ['#include <map_fragment>', `float shell = texture2D(roughnessMap, vMapUv).b;
+        if (shell > 0.05) {
+          vec3 V = normalize(cameraPosition - vN3); float ph = shell * 1.2 + dot(V.xz, vec2(1.6, 0.9)) + vN3.x * 0.02;
+          vec3 fire = 0.5 + 0.5 * cos(6.2832 * (vec3(0.0, 0.33, 0.62) + ph * 1.3));
+          diffuseColor.rgb *= 0.74 + 0.5 * mix(vec3(dot(fire, vec3(0.33))), fire, ${LOOK.board === 'rose' ? '0.25' : '0.5'});${LOOK.board === 'birds' ? ' diffuseColor.rgb *= 1.35;' : ''}
+        }`],
+    ]),
+    neck: lacquer({ map: neckMap, color: LOOK.neckC, clearcoat: 0.7, clearcoatRoughness: 0.18 }),
+    bind: lit(lacquer({ color: LOOK.bind || 0xffffff, map: LOOK.bind ? null : neckMap, roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.14 }), LOOK.bind ? 'nv-bind' : 'nv-bindw', 0),
+    bone: lit(lacquer({ color: 0xe8dcc0, roughness: 0.42, clearcoat: 0.45, clearcoatRoughness: 0.2 }), 'nv-bone', 0),
+    fret: lit(metal(...LOOK.metal), 'nv-fret', 0, 1),
+    mark: new THREE.MeshPhysicalMaterial({ color: LOOK.side, roughness: 0.3 }),
+    chrome: metal(LOOK.hard[0], LOOK.hard[1]),
+    nickel: metal(LOOK.hard[0], LOOK.hard[1] + 0.12),
+    plastic: new THREE.MeshPhysicalMaterial({ color: LOOK.guard ? 0xefe9da : 0x0e0d0e, roughness: 0.38, clearcoat: 0.3 }),
+    guard: LOOK.guard ? lacquer({ color: LOOK.guard, roughness: 0.4, clearcoat: 0.8 }) : null,
+    head: LOOK.head === 0xffffff ? lacquer({ map: neckMap }) : lacquer({ color: LOOK.head, roughness: 0.3 }),
+    body: null,
   };
+  {
+    if (LOOK.pair) { M.head.clearcoat = 0.3; M.head.roughness = 0.5; M.mark.emissive.set(LOOK.side).multiplyScalar(0.4); }
+    // flame maple under a burst, black, or a plain colour; the flame turns as the view moves
+    const burst = LOOK.body === 'burst', black = LOOK.body === 'black';
+    const FLAME = LOOK.flame || [[0.62, 0.30, 0.055], [0.40, 0.115, 0.018], [0.085, 0.012, 0.004], [0.006, 0.003, 0.002]], V3 = (i) => `vec3(${FLAME[i].map((v) => v.toFixed(4)).join()})`;
+    if (LOOK.rim) M.rim = lacquer({ color: LOOK.rim, roughness: 0.4 });
+    M.body = patch(lacquer({ color: burst ? 0xffffff : black ? 0x050506 : LOOK.body, roughness: burst ? 0.38 : 0.45, clearcoatRoughness: 0.03 }), burst ? 'nv-burst' : 'nv-solid', NVERT, {
+      head: `varying vec3 vN3;
+        float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + vec2(1, 1)), f.x), f.y); }`,
+      put: burst ? [['#include <map_fragment>', `
+        vec2 p = vN3.xz - vec2(${(I.L * (1 - Math.pow(2, -I.joint / 12)) + 24 * I.body).toFixed(2)}, 0.0);
+        float r = length(p * vec2(0.046, 0.062)) + (vn(p * 0.12) - 0.5) * 0.08;
+        float side = sign(p.y) , m = abs(p.y);
+        float wv = p.x * 2.4 + side * m * 0.55 + 3.4 * vn(vec2(p.x * 0.22, m * 0.35)) + 1.2 * vn(vec2(p.x * 0.9, m * 1.4));
+        vec3 V = normalize(cameraPosition - vN3);
+        float fl = sin(wv + V.x * 5.0 * side) * (0.55 + 0.45 * vn(p * 0.4 + 7.0));
+        float gr = vn(vec2(p.x * 0.7, p.y * 13.0)) - 0.5;
+        vec3 c = mix(${V3(0)}, ${V3(1)}, smoothstep(0.15, 0.55, r));
+        c = mix(c, ${V3(2)}, smoothstep(0.5, 0.82, r)); c = mix(c, ${V3(3)}, smoothstep(0.8, 1.0, r));
+        diffuseColor.rgb = c * (1.0 + ${(LOOK.fl || 0.34).toFixed(2)} * fl + 0.14 * gr);`]] : [],
+    });
+  }
+  // strings: the winding is a thread you can see, steel is one bright line; they light up when they sound
+  const strMats = [];
+  for (let s = 0; s < I.n; s++) {
+    const wound = s < I.wound, pitch = wound ? [0.060, 0.052, 0.045, 0.042][s] || 0.05 : 1;
+    const m = metal(wound ? 0xc9c0ae : 0xe6e8ec, wound ? 0.26 : 0.13, { transparent: true });
+    strMats.push(patch(m, `nv-str${s}`, ['varying vec3 vN3; varying vec2 vT;', 'vN3 = transformed; vT = uv;'], {
+      head: 'varying vec3 vN3; varying vec2 vT;',
+      put: [
+        ['#include <normal_fragment_maps>', `
+          ${wound ? `float tw = vT.x * ${((I.L + 5) / pitch).toFixed(3)} + vT.y, wq = fract(tw) * 2.0 - 1.0, fd = 1.0 - smoothstep(0.22, 0.55, fwidth(tw));
+          vec3 al = normalize((viewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
+          normal = normalize(normal + al * wq * 0.95 * fd);
+          roughnessFactor = mix(0.42, roughnessFactor, fd);
+          diffuseColor.rgb *= mix(0.72, 0.48 + 0.52 * sqrt(1.0 - wq * wq), fd);` : ''}
+          float sw = swing(${s}, vN3.x) / uV[${s}].w;
+          diffuseColor.a *= 1.0 - smoothstep(0.25, 1.0, sw);`],
+        ['#include <aomap_fragment>', `
+          float dimmed = 1.0 - 0.72 * uV[${s}].z; reflectedLight.directSpecular *= dimmed; reflectedLight.indirectSpecular *= dimmed;
+          float under = 0.55 + 0.45 * smoothstep(-0.9, 0.5, (vec4(normal, 0.0) * viewMatrix).y); reflectedLight.indirectSpecular *= under;
+          totalEmissiveRadiance += uC[${s}] * uV[${s}].y * smoothstep(-0.1, 0.4, vN3.x - uS[${s}].x) * run(${s}, vN3.x) * 0.85;`],
+      ],
+    }));
+  }
+  // a ringing string is a blur: how much of the time it is at each place across its swing
+  const blurMat = (s) => new THREE.ShaderMaterial({
+    uniforms: { ...U, uBase: { value: new THREE.Color(s < I.wound ? 0xb8ad98 : 0xd8dce4).multiplyScalar(0.55 * LOOK.exp) } },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: `${GL}
+      attribute float side; varying float vD; varying float vA; varying float vX;
+      void main() {
+        vec3 p = position; vA = swing(${s}, p.x); vX = p.x;
+        vD = side * (vA + uV[${s}].w); p.z += vD; p.y += uV[${s}].w * 0.4;
+        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: `${GL}
+      uniform vec3 uBase; varying float vD; varying float vA; varying float vX;
+      float at(float t) { return asin(clamp(t / vA, -1.0, 1.0)) / 3.14159; }
+      void main() {
+        if (vX < uS[${s}].x || vA < 0.004) discard;
+        float r = uV[${s}].w, c = at(vD + r) - at(vD - r), on = smoothstep(0.25, 1.0, vA / r);
+        vec3 col = uBase * (1.0 - 0.7 * uV[${s}].z) + uC[${s}] * uV[${s}].y * run(${s}, vX) * 1.25;
+        gl_FragColor = vec4(col, clamp(c * 1.25, 0.0, 1.0) * on);
+      }`,
+  });
+
+  // the floor, far below and out of focus
+  const floorTex = loadTex(`floor-${LOOK.floor}`, true);
+  {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(320, 200), new THREE.MeshBasicMaterial({ map: floorTex, toneMapped: false, color: new THREE.Color(LOOK.floorK, LOOK.floorK, LOOK.floorK) }));
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(8, -105, -40);
+    scene.add(m);
+  }
+  scene.background = new THREE.Color(0x020102);
 
   // ---------- geometry helpers ----------
   // neck space: x runs from the nut (0) to the bridge saddles (L), y is up (fretboard top at 0),
@@ -397,7 +622,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
   };
   // a flat piece cut from a shape (in x and z), top face at y = top
   function slab(shape, depth, mat, top, bevel = 0) {
-    const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 5, curveSegments: 64 });
+    const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 8, curveSegments: 64 });
     g.rotateX(-Math.PI / 2);
     g.translate(0, top - depth - bevel, 0);
     return mesh(g, mat);
@@ -419,7 +644,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
   function rbox(sx, sy, szz, mat, x, y, z, r = 0.2) {
     r = Math.min(r, sx / 2 - 0.01, szz / 2 - 0.01, sy / 2 - 0.01);
     const b = r * 0.6;
-    const g = new THREE.ExtrudeGeometry(rrect(sx - 2 * b, szz - 2 * b, Math.max(0.01, r - b)), { depth: Math.max(0.01, sy - 2 * b), bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 4, curveSegments: 8 });
+    const g = new THREE.ExtrudeGeometry(rrect(sx - 2 * b, szz - 2 * b, Math.max(0.01, r - b)), { depth: Math.max(0.01, sy - 2 * b), bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 5, curveSegments: 10 });
     g.rotateX(-Math.PI / 2);
     g.computeBoundingBox();
     g.translate(0, -(g.boundingBox.max.y + g.boundingBox.min.y) / 2, 0);
@@ -427,35 +652,33 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
     m.position.set(x, y, z);
     return m;
   }
-  function cyl(r, len, mat, x, y, z, axis, seg = 24) {
-    const g = new THREE.CylinderGeometry(r, r, len, seg);
+  function cyl(r, len, mat, x, y, z, axis, seg = 32, r2 = r) {
+    const g = new THREE.CylinderGeometry(r2, r, len, seg);
     if (axis === 'z') g.rotateX(Math.PI / 2);
     if (axis === 'x') g.rotateZ(Math.PI / 2);
     const m = mesh(g, mat);
     m.position.set(x, y, z);
     return m;
   }
-  // the back of the neck: a rounded C shape swept along its length, a little deeper toward the body
-  function neckBack(x0, x1) {
-    const SEG = 60, COLS = 28, pos = [], idx = [];
-    for (let i = 0; i <= SEG; i++) {
-      const x = x0 + ((x1 - x0) * i) / SEG, hw = wAt(Math.max(0, Math.min(x, xe))) / 2 + 0.2;
-      const D = 1.75 + 0.45 * Math.min(1, Math.max(0, x) / (I.L * 0.55));
-      for (let j = 0; j <= COLS; j++) {
-        const th = (Math.PI * j) / COLS;
-        pos.push(x, -0.5 - D * Math.pow(Math.sin(th), 0.72), hw * Math.cos(th));
-      }
+  // a skin over a grid of points: at(u, v) gives [x, y, z], uv(u, v) where the picture goes
+  function skin(NU, NV, at, mat, uv = null, flip = false, cast = true) {
+    const pos = [], uvs = [], idx = [];
+    for (let i = 0; i <= NU; i++) for (let j = 0; j <= NV; j++) {
+      const p = at(i / NU, j / NV);
+      pos.push(...p);
+      uvs.push(...(uv ? uv(p, i / NU, j / NV) : [i / NU, j / NV]));
     }
-    for (let i = 0; i < SEG; i++)
-      for (let j = 0; j < COLS; j++) {
-        const a = i * (COLS + 1) + j, b = a + COLS + 1;
-        idx.push(a, a + 1, b, a + 1, b + 1, b);
-      }
+    for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) {
+      const a = i * (NV + 1) + j, b = a + NV + 1;
+      if (flip) idx.push(a, b, a + 1, a + 1, b, b + 1);
+      else idx.push(a, a + 1, b, a + 1, b + 1, b);
+    }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     g.setIndex(idx);
     g.computeVertexNormals();
-    return mesh(g, M.neck);
+    return mesh(g, mat, cast);
   }
 
   // string geometry: low string at +z, toward the player
@@ -468,7 +691,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
   const dotX = (fr) => (fr <= 0.001 ? -0.75 : fx(fr) - 0.4 * (fx(fr) - fx(fr - 1)));
   const dirOf = (s) => (s >= I.n / 2 ? 1 : -1); // treble strings bend toward the low strings, low strings away
   // a string's tube: points along it, a ring of points round each; reshaped in place by shapeTube
-  const TUBE_SEG = 240, TUBE_RAD = 10;
+  const TUBE_SEG = 240, TUBE_RAD = 14;
   const RING_SIN = Float32Array.from({ length: TUBE_RAD + 1 }, (_, j) => Math.sin((j / TUBE_RAD) * Math.PI * 2));
   const RING_COS = Float32Array.from({ length: TUBE_RAD + 1 }, (_, j) => -Math.cos((j / TUBE_RAD) * Math.PI * 2));
   const tubePts = new Float32Array((TUBE_SEG + 1) * 3), _tp = new THREE.Vector3();
@@ -516,95 +739,115 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
       return this.f(this.a + (this.b - this.a) * t, o);
     }
   }
-  // soft shade where the fret wire meets the wood, at the nut, and along both edges of the board
-  function shadeBoard() {
-    const c = woodTex.image, g = c.getContext('2d'), W = c.width, H = c.height, wb = wAt(xe) + 0.4;
-    g.drawImage(woodBase, 0, 0);
-    const row = (z) => H * (0.5 + z / wb);
-    g.save();
-    g.filter = 'blur(5px)';
-    g.strokeStyle = 'rgba(0,0,0,.5)';
-    g.lineWidth = 12;
-    for (const sg of [1, -1]) {
-      g.beginPath();
-      g.moveTo(0, row((sg * I.w0) / 2));
-      g.lineTo(W, row((sg * wAt(xe)) / 2));
-      g.stroke();
-    }
-    g.restore();
-    const band = (px, r, a) => {
-      const gr = g.createLinearGradient(px - r, 0, px + r, 0);
-      gr.addColorStop(0, 'rgba(0,0,0,0)');
-      gr.addColorStop(0.5, `rgba(0,0,0,${a})`);
-      gr.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = gr;
-      g.fillRect(px - r, 0, 2 * r, H);
-    };
-    band(0, 16, 0.6);
-    for (let k = 1; k <= I.frets; k++) band((fx(k) / xe) * W, 9, 0.42);
-    woodTex.needsUpdate = true;
-  }
-
   const group = new THREE.Group();
   scene.add(group);
+  const ribbons = [];
   function build() {
-    const w0 = I.w0, we = wAt(xe), L = I.L, n = I.n;
-    for (const t of [woodTex, woodBump]) {
-      t.repeat.set(1 / xe, 1 / (we + 0.4));
-      t.offset.set(0, 0.5);
+    const w0 = I.w0, we = wAt(xe), L = I.L, n = I.n, HALF = Math.PI / 2;
+    const wb = we + 0.4, bw = 0.12; // the binding's width
+    // the board: a slice of a cylinder, its picture laid flat over it
+    skin(160, 24, (u, v) => { const x = xe * u, z = (v - 0.5) * wAt(x); return [x, crown(z), z]; }, M.board, (p) => [p[0] / FULL, 0.5 - p[2] / (wAt(FULL) + 0.4)]);
+    // its edges: rounded over, bound in cream or the neck's own wood
+    const EDGE = [[0, 0], [0.45, 0], [0.75, -0.012], [0.93, -0.045], [1, -0.1], [1, -0.3], [1, -0.56]];
+    for (const sg of [1, -1]) skin(80, EDGE.length - 1, (u, v) => {
+      const e = EDGE[Math.round(v * (EDGE.length - 1))], x = -0.02 + (xe + 0.02) * u, z = wAt(x) / 2;
+      return [x, crown(z) + e[1], sg * (z + bw * e[0])];
+    }, M.bind, (p) => [p[0] / 40, 0.5 + p[1] * 0.35 + p[2] * 0.08], sg < 0);
+    // the back of the neck: a rounded C, a little deeper toward the body
+    const x0 = -3.4, x1 = xe + 6;
+    skin(80, 40, (u, v) => {
+      const x = x0 + (x1 - x0) * (u * u * 0.35 + u * 0.65), back = Math.max(0, Math.min(1, -x / 3)), hw = wAt(Math.max(0, Math.min(x, xe))) / 2 + bw - 0.05 * back, D = (1.65 + 0.45 * Math.min(1, Math.max(0, x) / (L * 0.55))) * (1 - 0.42 * back * back * (3 - 2 * back)), th = Math.PI * v;
+      return [x, -0.5 - 0.14 * Math.min(1, back * 6) - D * Math.pow(Math.sin(th), 0.62), hw * Math.sign(Math.cos(th)) * Math.pow(Math.abs(Math.cos(th)), 0.9)];
+    }, M.neck, (p, u, v) => [p[0] / 40, v * 0.8]);
+    // side dots on the edge the player looks at
+    for (const k of [3, 5, 7, 9, 12, 15, 17, 19, 21, 24].filter((q) => q <= I.frets)) {
+      const x = (fx(k - 1) + fx(k)) / 2;
+      for (const dx of k % 12 === 0 ? [-0.3, 0.3] : [0]) cyl(0.1, 0.01, M.mark, x + dx, crown(wAt(x) / 2) - 0.24, wAt(x) / 2 + bw + 0.001, 'z', 24).receiveShadow = false;
     }
-    shadeBoard();
-    // fretboard with a thin cream binding along both edges, and the rounded neck under it
-    slab(shapeOf([[0, -w0 / 2], [xe, -we / 2], [xe, we / 2], [0, w0 / 2]]), 0.5, M.board, 0);
-    for (const sg of [1, -1]) slab(shapeOf([[0, sg * w0 / 2], [xe, sg * we / 2], [xe, sg * (we / 2 + 0.1)], [0, sg * (w0 / 2 + 0.1)]]), 0.5, M.bind, 0.004);
-    neckBack(-1.2, xe + 6);
-    // side dots on the binding the player looks at, and pearl dot inlays on the board
-    const marks = [3, 5, 7, 9, 12, 15, 17, 19, 21, 24].filter((k) => k <= I.frets);
-    for (const k of marks) {
-      const x = (fx(k - 1) + fx(k)) / 2, w = wAt(x), dbl = k % 12 === 0;
-      for (const dz of dbl ? [-w * 0.22, w * 0.22] : [0]) {
-        const g = new THREE.CylinderGeometry(0.3, 0.3, 0.02, 40);
-        const m = mesh(g, M.pearl, false);
-        m.position.set(x, 0.003, dz);
-      }
-      for (const dx of dbl ? [-0.28, 0.28] : [0]) {
-        const g = new THREE.CylinderGeometry(0.09, 0.09, 0.02, 20);
-        g.rotateX(Math.PI / 2);
-        const m = mesh(g, M.pearl, false);
-        m.position.set(x + dx, -0.2, w / 2 + 0.105);
-      }
-    }
-    // fret wire: a crowned bead half sunk into the board, ends dressed round
+    // fret wire: a crown over the board's curve, its ends filed at a slant
     for (let k = 1; k <= I.frets; k++) {
-      const x = fx(k), len = wAt(x) - 0.12;
-      const g = new THREE.CapsuleGeometry(0.075, len, 8, 16);
-      g.rotateX(Math.PI / 2);
-      g.scale(0.9, 1, 1);
-      const m = mesh(g, M.fret);
-      m.position.set(x, 0.01, 0);
+      const X = fx(k), hw = wAt(X) / 2 - 0.02 + (LOOK.bind && !LOOK.over ? 0 : bw * 0.7), W2 = 0.125, HH = 0.112;
+      skin(12, 64, (u, v) => {
+        const z = (v * 2 - 1) * hw, end = Math.min(1, (hw - Math.abs(z)) / 0.09), th = Math.PI * u, e = Math.sin(HALF * Math.max(0.0, end));
+        return [X - Math.cos(th) * W2 * (0.75 + 0.25 * e), crown(z) - 0.012 + HH * Math.pow(Math.sin(th), 0.85) * (0.12 + 0.88 * e), z];
+      }, M.fret, null, false);
     }
-    // bone nut with its string slots behind it
-    rbox(0.5, 0.62, w0 + 0.32, M.bone, -0.25, 0.06, 0, 0.12);
-    // headstock: gloss black, tuners in a row along the player's side
-    const hs = n === 6 ? 19 : 22, gap = n === 6 ? 2.45 : 3.7;
-    slab(shapeOf([[0, -w0 / 2], [-1.5, -w0 / 2 - 0.35], [-hs + 2, -w0 / 2 - 0.9], [-hs, -w0 / 2 - 0.2], [-hs, w0 / 2 + 2.4], [-hs + 3, w0 / 2 + 3.4], [-3, w0 / 2 + 2.6], [-1.5, w0 / 2 + 0.5], [0, w0 / 2]]), 1.3, M.neck, -0.5, 0.18);
-    const posts = [];
+    // the bone nut, rounded over, with the strings sitting down in it
+    skin(20, 40, (u, v) => {
+      const z = (v - 0.5) * (w0 + bw * 2), P = [[0.012, -0.5], [0.012, 0.18], [0, 0.262], [-0.06, 0.292], [-0.2, 0.28], [-0.34, 0.235], [-0.42, 0.13], [-0.43, -0.7]];
+      const f = u * (P.length - 1), i = Math.min(P.length - 2, Math.floor(f)), t = f - i, end = Math.min(1, (0.5 - Math.abs(v - 0.5)) / 0.02);
+      return [P[i][0] + (P[i + 1][0] - P[i][0]) * t, P[i][1] + (P[i + 1][1] - P[i][1]) * t + crown(z) - (1 - end) * 0.05, z];
+    }, M.bone, null, true);
+
+    // the headstock: the strings run straight to their posts, six (or four) in a line
+    const six = n === 6, gap = six ? 2.5 : 3.6, first = six ? 4.1 : 5.4, HT = -0.62;
+    const pair = six && !!LOOK.pair, out = (s) => (pair && s > 2 ? -1 : 1);
+    const post = (s) => pair ? [-(4.6 + (s > 2 ? 5 - s : s) * 3.5), sz(s, 0) + out(s) * 0.12] : [-(first + s * gap), sz(s, 0) * 1.0 + (six ? 0.02 : 0.05) * s];
+    const lastX = -(first + (n - 1) * gap);
+    const hd = new THREE.Shape(), Pt = (x, z) => [x, -z];
+    const zA = post(0)[1] + 1.25, zB = post(n - 1)[1] + 1.25;
+    hd.moveTo(...Pt(0, -w0 / 2 + 0.7));
+    hd.lineTo(...Pt(-0.9, -w0 / 2 + 0.6));
+    hd.bezierCurveTo(...Pt(-1.5, -w0 / 2 - 0.1), ...Pt(-2.1, -w0 / 2 - 0.35), ...Pt(-3.1, -w0 / 2 - 1.55));
+    hd.bezierCurveTo(...Pt(-4.6, -w0 / 2 - 2.9), ...Pt(-7.2, -w0 / 2 - 2.6), ...Pt(-9.4, -w0 / 2 - 1.95));
+    hd.bezierCurveTo(...Pt(-12, -w0 / 2 - 1.3), ...Pt(lastX + 1.2, -w0 / 2 - 1.5), ...Pt(lastX - 0.6, -w0 / 2 - 2.0));
+    hd.bezierCurveTo(...Pt(lastX - 3.2, -w0 / 2 - 2.6), ...Pt(lastX - 4.6, zB - 2.4), ...Pt(lastX - 2.6, zB - 0.3));
+    hd.bezierCurveTo(...Pt(lastX - 2.0, zB + 0.25), ...Pt(lastX - 1.2, zB + 0.2), ...Pt(lastX, zB));
+    hd.lineTo(...Pt(-first, zA));
+    hd.bezierCurveTo(...Pt(-first + 1.6, zA + 0.3), ...Pt(-2.0, w0 / 2 + 0.75), ...Pt(-1.6, w0 / 2 + 0.25));
+    hd.bezierCurveTo(...Pt(-1.4, w0 / 2), ...Pt(-1.2, w0 / 2 - 0.4), ...Pt(-0.9, w0 / 2 - 0.6));
+    hd.lineTo(...Pt(0, w0 / 2 - 0.7));
+    if (pair) {
+      // ours: a waist, two shoulders and a wave at the tip
+      const h = new THREE.Shape(), w = w0 / 2;
+      h.moveTo(...Pt(0, -w + 0.7)); h.lineTo(...Pt(-0.9, -w + 0.6));
+      h.bezierCurveTo(...Pt(-1.5, -w - 0.1), ...Pt(-1.9, -w - 0.2), ...Pt(-2.5, -w - 0.8));
+      h.bezierCurveTo(...Pt(-3.2, -w - 1.5), ...Pt(-4.2, -w - 1.45), ...Pt(-5.4, -w - 1.3));
+      h.bezierCurveTo(...Pt(-8.4, -w - 0.85), ...Pt(-11, -w - 0.6), ...Pt(-13.2, -w - 1.0));
+      h.bezierCurveTo(...Pt(-14.8, -w - 1.2), ...Pt(-15.8, -w - 0.4), ...Pt(-15.2, -w + 0.7));
+      h.bezierCurveTo(...Pt(-14.4, 0), ...Pt(-14.2, 0.9), ...Pt(-14.9, w - 0.3));
+      h.bezierCurveTo(...Pt(-15.4, w + 0.7), ...Pt(-14.4, w + 1.1), ...Pt(-13.0, w + 0.9));
+      h.bezierCurveTo(...Pt(-11, w + 0.6), ...Pt(-8.4, w + 0.85), ...Pt(-5.4, w + 1.3));
+      h.bezierCurveTo(...Pt(-4.2, w + 1.45), ...Pt(-3.2, w + 1.5), ...Pt(-2.5, w + 0.8));
+      h.bezierCurveTo(...Pt(-1.9, w + 0.2), ...Pt(-1.5, w + 0.1), ...Pt(-0.9, w - 0.6));
+      h.lineTo(...Pt(0, w - 0.7));
+      hd.curves = h.curves; hd.currentPoint.copy(h.currentPoint);
+      rbox(3.0, 0.1, 1.5, M.plastic, -2.7, HT + 0.05, 0, 0.05);
+    }
+    const headM = slab(hd, 0.95, M.head, HT, 0.12);
+    skin(8, 2, (u, v) => [-0.3 - 2.4 * u, HT - 0.008 - 0.02 * u, (v - 0.5) * (w0 + bw * 2 - 0.06 * u)], M.head, null, true);
+    if (M.head.map) { const u = headM.geometry.attributes.uv, p = headM.geometry.attributes.position; for (let i = 0; i < u.count; i++) u.setXY(i, p.getX(i) / 40, 0.3 + p.getZ(i) * 0.06); }
+    // the name on it
+    const name = canvasTex(1024, 256, (g, w, hh) => { g.font = 'italic 900 170px Archivo, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = LOOK.logo; g.fillText('Stagehand', w / 2, hh / 2, w - 40); });
+    const tag = new THREE.Mesh(new THREE.PlaneGeometry(8.4, 2.1), new THREE.MeshPhysicalMaterial({ map: name, transparent: true, metalness: LOOK.guard ? 0 : 0.85, roughness: 0.3, polygonOffset: true, polygonOffsetFactor: -2 }));
+    tag.rotation.set(-HALF, 0, 0.09);
+    tag.position.set(-9.2, HT + 0.004, -w0 / 2 - 0.35);
+    if (pair) { tag.scale.setScalar(0.78); tag.rotation.z = 0.12; tag.position.set(-8.6, HT + 0.004, 0); }
+    tag.receiveShadow = true;
+    group.add(tag);
     for (let s = 0; s < n; s++) {
-      const px = -4.2 - s * gap, pz = w0 / 2 + 1.4;
-      cyl(0.42, 0.12, M.chrome, px, -0.44, pz, 'y'); // washer
-      cyl(n === 6 ? 0.2 : 0.3, 1.15, M.chrome, px, 0.08, pz, 'y'); // post
-      cyl(0.13, 2.6, M.chrome, px, -1.4, pz + 1.3, 'z'); // shaft out the side
-      rbox(0.7, 0.28, 1.0, M.chrome, px, -1.4, pz + 2.9, 0.13); // key
-      posts.push([px, pz]);
+      const [px, pz] = post(s), k = six ? 1 : 1.45, sr = I.r[s] * 1.35, mat = strMats[s];
+      cyl(0.5 * k, 0.1, M.chrome, px, HT + 0.05, pz, 'y', 6 * 8, 0.44 * k);
+      cyl(0.36 * k, 0.12, M.chrome, px, HT + 0.15, pz, 'y', 40, 0.3 * k);
+      cyl(0.2 * k, 0.95, M.chrome, px, HT + 0.5, pz, 'y', 32);
+      cyl(0.23 * k, 0.06, M.chrome, px, HT + 0.98, pz, 'y', 32, 0.17 * k);
+      cyl(0.09 * k, 0.012, M.plastic, px, HT + 1.012, pz, 'y', 24);
+      const kz = pair ? out(s) * (w0 / 2 + 1.55) : pz + 3.0;
+      cyl(0.15 * k, pair ? Math.abs(kz - pz) : 2.1, M.chrome, px, HT - 0.75, pair ? (pz + kz) / 2 : pz + 1.5, 'z', 20);
+      const key_ = rbox(1.15 * k, 0.42, 1.25 * k, M.chrome, px, HT - 0.75, kz, 0.2);
+      key_.rotation.x = 0.15 * (s % 3) - 0.1;
+      // the string over the nut, down to its post, and three turns round it
+      const turns = s < I.wound ? 2.6 : 4.2, pr = 0.2 * k + sr, yb = HT + 0.72, y0 = yb - turns * sr * 2.1, pts = [new THREE.Vector3(-0.02, sh(0) + crown(sz(s, 0)), sz(s, 0)), new THREE.Vector3(-0.34, sh(0) + crown(sz(s, 0)) - 0.03, sz(s, 0))];
+      const tz = pz + pr * out(s); // it goes on at the player's side of the post
+      for (let i = 1; i < 6; i++) pts.push(new THREE.Vector3(-0.34 + (px + 0.34) * (i / 6), sh(0) - 0.03 + (yb - sh(0)) * (i / 6), sz(s, 0) + (tz - sz(s, 0)) * (i / 6)));
+      for (let i = 0; i <= turns * 14; i++) { const a = HALF - (i / 14) * Math.PI * 2 * -1; pts.push(new THREE.Vector3(px + Math.cos(a) * pr, yb - (i / (turns * 14)) * (yb - y0), pz + Math.sin(a) * pr * out(s))); }
+      const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), 260, sr, 8);
+      const m = mesh(g, s < I.wound ? M.nickel : M.chrome);
+      m.receiveShadow = false;
+      void mat;
     }
-    // strings past the nut, wound onto their posts
-    for (let s = 0; s < n; s++) {
-      const [px, pz] = posts[s], r = I.r[s] * 1.4, mat = s < I.wound ? M.wound : M.plain;
-      const a = new THREE.Vector3(0, sh(0), sz(s, 0)), b = new THREE.Vector3(px + 0.1, 0.55, pz - (n === 6 ? 0.2 : 0.3));
-      mesh(new THREE.TubeGeometry(new THREE.LineCurve3(a, b), 8, r, 8), mat);
-      cyl((n === 6 ? 0.2 : 0.3) + r * 1.5, 0.28, mat, px, 0.5, pz, 'y');
-    }
-    // the body: carved sunburst top with cream binding, glued in at the heel
+
+    // the body: carved top, glued in at the heel
     const j = fx(I.joint), kk = I.body, P = (x, y) => [j + x * kk, -y * kk];
     const bs = new THREE.Shape();
     bs.moveTo(...P(0, 3.4));
@@ -616,33 +859,53 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
     bs.bezierCurveTo(...P(3, -13.6), ...P(1.2, -10), ...P(2.6, -6));
     bs.bezierCurveTo(...P(3.4, -4), ...P(1.2, -3.4), ...P(0, -3.4));
     const cx = j + 21 * kk, bp = bs.getPoints(64).map((p) => new THREE.Vector2(cx + (p.x - cx) * 1.018, p.y * 1.018));
-    slab(new THREE.Shape(bp), 4.3, M.bind, -1.6, 0);
+    if (LOOK.bind) slab(new THREE.Shape(bp), 4.3, M.rim || M.bind, -1.6, 0);
     slab(bs, 4.4, M.body, -1.42, 0.62);
-    burstTex.repeat.set(1 / (47 * kk), 1 / (36 * kk));
-    burstTex.offset.set(-(j - 4 * kk) / (47 * kk), 0.5);
-    // two humbuckers in cream surrounds, black bobbins and nickel pole pieces
-    const ps = n === 6 ? [xe + 3.2, L - 5.2] : [L - 17, L - 9];
+    if (M.guard) {
+      const gd = new THREE.Shape();
+      gd.moveTo(...P(xe - j - 1.5, 3.0));
+      gd.bezierCurveTo(...P(1.5, 6), ...P(1, 11.5), ...P(7, 12.6));
+      gd.bezierCurveTo(...P(14, 13.6), ...P(18, 10), ...P(26, 9.6));
+      gd.bezierCurveTo(...P(29, 8), ...P(27, 3), ...P(26, 0));
+      gd.bezierCurveTo(...P(25, -5), ...P(20, -7), ...P(14, -9));
+      gd.bezierCurveTo(...P(9, -10.5), ...P(3, -9), ...P(4, -5));
+      gd.lineTo(...P(xe - j - 1.5, -3.0));
+      slab(gd, 0.16, M.guard, -1.24, 0.03);
+    }
+    // the pickups: two in their covers, or three slim ones
+    const ps = M.guard ? [xe + 2.4, xe + 7.2, L - 4.4] : n === 6 ? [xe + 3.2, L - 5.2] : [L - 17, L - 9];
     for (const px of ps) {
       const sp = spAt(px), zl = sp * (n - 1) + 2.4;
-      rbox(5.2, 0.5, zl + 1.4, M.plastic, px, -1.05, 0, 0.5);
-      rbox(4.1, 0.5, zl, M.nickel, px, -0.62, 0, 0.3);
-      for (let s = 0; s < n; s++) cyl(0.18, 0.1, M.chrome, px - 1.0, -0.33, sz(s, px), 'y', 20);
+      if (M.guard) rbox(1.9, 0.75, zl + 0.6, M.plastic, px, -0.9, 0, 0.9);
+      else { rbox(5.2, 0.5, zl + 1.4, M.plastic, px, -1.05, 0, 0.5); if (LOOK.open) for (const d of [-1, 1]) rbox(1.92, 0.5, zl, M.plastic, px + d * 1.0, -0.62, 0, 0.7); else rbox(4.1, 0.5, zl, M.chrome, px, -0.62, 0, 0.3); }
+      for (let s = 0; s < n; s++) cyl(M.guard ? 0.24 : 0.2, 0.1, M.nickel, px - (M.guard ? 0 : 1.0), M.guard ? -0.5 : -0.33, sz(s, px), 'y', 24, M.guard ? 0.22 : 0.17);
+      if (LOOK.open) for (let s = 0; s < n; s++) cyl(0.2, 0.06, M.nickel, px + 1.0, -0.355, sz(s, px), 'y', 24, 0.19);
     }
-    // tune-o-matic bridge with saddles, and a stop tailpiece behind it
     const zb = spAt(L) * (n - 1) + 2.4;
     rbox(1.05, 0.7, zb, M.chrome, L + 0.35, -0.68, 0, 0.2);
     for (let s = 0; s < n; s++) rbox(0.78, 0.46, spAt(L) * 0.8, M.chrome, L, -0.1, sz(s, L), 0.12);
     for (const zz of [-1, 1]) cyl(0.3, 1.25, M.chrome, L + 0.35, -0.62, zz * (zb / 2 + 0.4), 'y');
     rbox(1.5, 1.0, zb + 1.2, M.chrome, L + 5.2, -0.9, 0, 0.42);
     for (const zz of [-1, 1]) cyl(0.42, 0.9, M.chrome, L + 5.2, -1.1, zz * (zb / 2 + 0.85), 'y');
-    windTex.repeat.set((L + 5) / (I.r[0] * 1.1) / 8, 1);
-    // the strings are made once and reshaped in place each picture (they bend and ring);
-    // making a new tube per ringing string every picture made chords stutter
+
+    // the strings are made once and reshaped in place each picture (they bend and ring)
     for (let s = 0; s < n; s++) {
-      const m = new THREE.Mesh(new THREE.TubeGeometry(new SCurve(stringFn(s, null), 0, L + 5), TUBE_SEG, I.r[s] * 1.4, TUBE_RAD), s < I.wound ? M.wound : M.plain);
+      const m = new THREE.Mesh(new THREE.TubeGeometry(new SCurve(stringFn(s, null), 0, L + 5), TUBE_SEG, I.r[s] * 1.3, TUBE_RAD), strMats[s]);
       m.castShadow = true;
       m.frustumCulled = false; // (it moves; its first bounds would go stale)
+      m.renderOrder = 2;
       group.add(m);
+      // the blur of a ringing one: a flat ribbon along it
+      const g = new THREE.BufferGeometry(), N = TUBE_SEG + 1, side = new Float32Array(N * 2), idx = [];
+      for (let i = 0; i < N; i++) { side[i * 2] = -1; side[i * 2 + 1] = 1; if (i < N - 1) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); }
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 6), 3));
+      g.setAttribute('side', new THREE.BufferAttribute(side, 1));
+      g.setIndex(idx);
+      const r = new THREE.Mesh(g, blurMat(s));
+      r.frustumCulled = false;
+      r.renderOrder = 3;
+      group.add(r);
+      ribbons.push(r);
       strings.push({ m, key: '-' });
     }
   }
@@ -699,7 +962,8 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
         z += st.push.z * q;
         if (!(st.fr > 0)) y -= Math.max(0, y - 0.15) * q * clamp(Math.abs(st.push.z) / 0.25, 0, 1);
       }
-      if (x > L) y = sh(L) - (x - L) * 0.12;
+      y += crown(z);
+      if (x > L) y -= (x - L) * 0.12 + (st && st.fr > 0 ? 0 : 0);
       return o.set(x, y, z);
     };
   }
@@ -831,7 +1095,6 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
 
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), v3 = new THREE.Vector3();
   // the key light moves with the camera in steps of one shadow pixel, so shadows never shimmer
-  const LD = new THREE.Vector3(18, 34, 16).normalize();
   const LR = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), LD).normalize();
   const LU = new THREE.Vector3().crossVectors(LD, LR);
   const TEX = 30 / 2048;
@@ -1020,8 +1283,8 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
     return d || 0;
   }
 
-  let glKey = '', shadeKey = '', camFor = '', strKey = '', shadowX = 1e9, drawn = '';
-  const shade = document.createElement('canvas'), gold = document.createElement('canvas');
+  let glKey = '', shadeKey = '', spotKey = '', camFor = '', strKey = '', shadowX = 1e9, drawn = '';
+  const shade = document.createElement('canvas'), pool = document.createElement('canvas');
   const stale = () => (drawn = mainKey = nextKey = '');
   // one picture, at song time T. The overlay is laid out as if the stage were about 1440 by 635 and then
   // scaled to the window, so nothing is cut off in a small one or tiny in a big one.
@@ -1029,18 +1292,18 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
     const cw = stageEl.clientWidth, ch = stageEl.clientHeight;
     if (!cw || !ch) return;
     const ratio = Math.min(1.5, devicePixelRatio || 1), zoom = clamp(Math.min(cw / 1440, ch / 635), 0.7, 2);
-    const stamp = `${T}|${cw}x${ch}|${ratio}`;
+    const stamp = `${T}|${cw}x${ch}|${ratio}|${quality}`;
     if (stamp === drawn) return; // paused and nothing has changed
     drawn = stamp;
     const now = T * K, W = cw / zoom, H = ch / zoom;
     dpr = ratio * zoom;
-    const size = `${cw}x${ch}@${ratio}`;
+    const size = `${cw}x${ch}@${ratio}*${quality}`;
     if (ov.dataset.size !== size) {
       ov.dataset.size = size;
       ov.width = Math.round(cw * ratio); ov.height = Math.round(ch * ratio);
-      renderer.setPixelRatio(ratio);
+      renderer.setPixelRatio(ratio * quality);
       renderer.setSize(cw, ch, false);
-      composer.setPixelRatio(ratio);
+      composer.setPixelRatio(ratio * quality);
       composer.setSize(cw, ch);
       glKey = shadeKey = camFor = mainKey = nextKey = '';
       if (cardEl) cardEl.remove();
@@ -1087,14 +1350,53 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
       if (T < n.end && !pressed[n.s]) pressed[n.s] = { fr: nFret(n.raw, now), off: dirOf(n.s) * nBend(n.raw, now) * I.cm };
     }
     pressed = carry(pressed);
-    let sKey = '';
+    let sKey = '', vKey = '';
+    // how much a string rings: struck at its note, dying away, stopped when it is let go
+    const RING = I.n === 6 ? [0.2, 0.185, 0.165, 0.14, 0.12, 0.1] : [0.24, 0.22, 0.19, 0.16], LAST = I.n === 6 ? [1.7, 1.5, 1.3, 1.1, 0.95, 0.85] : [2, 1.8, 1.6, 1.4];
+    // in a chord the fingers are the news: an open string rings as plain metal, coloured only by the nut
+    const inChord = (s) => !!cur && cur.frets[s] >= 0 && !sound.some((o) => o.n.s === s);
+    const ring = (s) => {
+      let t0 = -1, k = 0, al = 1;
+      if (cur && cur.frets[s] >= 0) { t0 = cur.t; k = cur.frets[s] ? 0.6 : 0.4; al = curA; }
+      for (const o of sound) if (o.n.s === s) { t0 = o.n.t; k = o.n.raw.tech ? 0.6 : 1; al = o.al; }
+      if (t0 < 0 || T < t0) return { swing: 0, light: 0 };
+      const age = T - t0, strike = clamp01(age / 0.02);
+      return { swing: strike * k * al * al * RING[s] * Math.exp(-age / LAST[s]), light: al * strike * (0.42 + 0.58 * Math.exp(-age / 0.55)) };
+    };
+    U.uW.value = T * 7;
     for (let s = 0; s < I.n; s++) {
       const st = pressed[s];
       const k = st ? `${st.fr.toFixed(3)}|${st.off.toFixed(3)}|${st.push ? st.push.z.toFixed(3) + st.push.x.toFixed(2) : ''}` : '';
       const S = strings[s];
-      if (k !== S.key) { S.key = k; shapeTube(S.m.geometry, stringFn(s, st), 0, I.L + 5, I.r[s] * 1.4); }
+      if (k !== S.key) {
+        S.key = k;
+        shapeTube(S.m.geometry, stringFn(s, st), 0, I.L + 5, I.r[s] * 1.3);
+        const a = ribbons[s].geometry.attributes.position;
+        for (let i = 0; i <= TUBE_SEG; i++) for (let q = 0; q < 2; q++) a.setXYZ(i * 2 + q, tubePts[i * 3], tubePts[i * 3 + 1], tubePts[i * 3 + 2]);
+        a.needsUpdate = true;
+      }
       sKey += k + ';';
+      const on = st && st.fr > 0;
+      U.uS.value[s].set(on ? fx(st.fr) : 0, on ? dotX(st.fr) : 1, on ? st.off : 0, inChord(s) ? (cur.frets[s] > 0 ? 3.4 : 1.7) : 0);
+      U.uP.value[s].set(st && st.push ? st.push.x : 1, st && st.push ? st.push.z : 0);
+      const v = ring(s);
+      U.uV.value[s].set(v.swing, v.light, live && cur.frets[s] < 0 ? 1 : 0, I.r[s] * 1.3);
+      vKey += `${U.uS.value[s].w}|${v.swing.toFixed(4)}|${v.light.toFixed(3)}|${U.uV.value[s].z};`;
     }
+
+    let dk = 0;
+    const lamp = (f, s, k, r, col) => {
+      if (dk >= ND || f < 0 || k <= 0) return;
+      const x = f > 0 ? fx(f) - Math.max(0.3 * (fx(f) - fx(f - 1)), 0.55) : 0.15, st = pressed[s];
+      U.uD.value[dk].set(x, sz(s, x) + (st && st.fr > 0 ? st.off * kink(x, dotX(st.fr)) : 0), r, k);
+      U.uE.value[dk++].set(col);
+    };
+    if (cur) cur.frets.forEach((f, s) => lamp(f, s, curA * (f ? 1 : 0.25) * (0.42 + 0.5 * Math.exp(-Math.max(0, T - cur.t) / 0.25)), 0.62, STRING_COLORS[s]));
+    for (const { n, al } of sound) lamp(nFret(n.raw, now), n.s, al * (0.6 + 0.7 * Math.exp(-Math.max(0, T - n.t) / 0.25)), 0.85, STRING_COLORS[n.s]);
+    if (ghost) ghost.frets.forEach((f, s) => f > 0 && !(live && cur.frets[s] === f) && lamp(f, s, 0.28 * clamp01(1 - (ghost.t - T) / FILL), 0.6, STRING_COLORS[s]));
+    for (const n of coming) lamp(n.f, n.s, 0.3 * clamp01(1 - (n.t - T) / FILL), 0.7, STRING_COLORS[n.s]);
+    for (let i = dk; i < ND; i++) U.uD.value[i].w = 0;
+    vKey += U.uD.value.map((v) => `${v.x.toFixed(2)},${v.z.toFixed(2)},${v.w.toFixed(3)}`).join();
 
     const rect = [40, 45, W - 350, H - 40]; // the card has the right edge
     const cKey = `${x0.toFixed(3)},${x1.toFixed(3)}`;
@@ -1127,11 +1429,20 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
       }
       const cx = (x0 + x1) / 2;
       placeKey(cx + 2);
-      fill.position.set(cx - 20, 14, 24); fill.target.position.set(cx, 0, 0);
-      rim.position.set(cx - 14, 10, -26); rim.target.position.set(cx, 0, 0);
     }
-    if (cKey + sKey !== glKey) {
-      glKey = cKey + sKey;
+    if (cKey + sKey + vKey !== glKey) {
+      glKey = cKey + sKey + vKey;
+      // the lens is sharp between these two lines across the neck, and soft beyond them
+      const edge = (x, sg) => {
+        const p = proj(_c.set(x, 0, wAt(x) / 2)), q = proj(_c.set(x, 0, -wAt(x) / 2)), k = renderer.getPixelRatio() * (cw / W), Hp = ch * renderer.getPixelRatio();
+        const ax = p[0] * k, ay = Hp - p[1] * k, bx = q[0] * k, by = Hp - q[1] * k, l = Math.hypot(bx - ax, by - ay), nx = (by - ay) / l, ny = -(bx - ax) / l, d = 330 * k;
+        return [(sg * nx) / d, (sg * ny) / d, (-sg * (nx * ax + ny * ay)) / d];
+      };
+      const pr = renderer.getPixelRatio();
+      lens.uniforms.px.value.set(1 / (cw * pr), 1 / (ch * pr));
+      lens.uniforms.big.value = 11 * pr * (cw / W);
+      lens.uniforms.a.value.set(...edge(Math.max(x0, -0.4) - 0.5, -1));
+      lens.uniforms.b.value.set(...edge(x1 + 1.5, 1));
       // the shadows only need redoing when the light or a string moves
       if (sKey !== strKey || Math.abs((x0 + x1) / 2 - shadowX) > 0.2) {
         strKey = sKey;
@@ -1167,11 +1478,11 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
       shadeKey = cKey;
       shade.width = Math.round(W / 4); shade.height = Math.round(H / 4);
       const g = shade.getContext('2d');
-      g.fillStyle = 'rgba(3,2,5,.66)';
+      g.fillStyle = `rgba(3,2,4,${LOOK.shade})`;
       g.fillRect(0, 0, shade.width, shade.height);
       g.globalCompositeOperation = 'destination-out';
-      g.filter = 'blur(7px)';
-      const z = (x) => wAt(Math.max(0, x)) / 2 + 1.5;
+      g.filter = 'blur(16px)';
+      const z = (x) => wAt(Math.max(0, x)) / 2 + 9;
       const l = x0 - 0.3, r = x1 + 0.2;
       g.beginPath();
       for (const [x, sg] of [[l, -1], [r, -1], [r, 1], [l, 1]]) { const p = P(x, 0, sg * z(x)); g.lineTo(p[0] / 4, p[1] / 4); }
@@ -1180,45 +1491,106 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
     }
     og.drawImage(shade, 0, 0, W, H);
     const seg = (a, b, col, wd) => { og.strokeStyle = col; og.lineWidth = wd; og.lineCap = 'round'; og.beginPath(); og.moveTo(...a); og.lineTo(...b); og.stroke(); };
-    // strings: sounding ones take their colour, ones left out of the chord go dim
+    // sounding strings light up in the picture itself; here only the haze round them
+    og.save();
+    og.globalCompositeOperation = 'screen';
+    og.lineCap = 'round';
     for (let s = 0; s < I.n; s++) {
-      const st = pressed[s];
-      if (live && cur.frets[s] < 0) {
-        og.strokeStyle = 'rgba(5,3,6,.6)'; og.lineWidth = Math.max(3, gap * 0.095); og.lineCap = 'round';
+      const l = U.uV.value[s].y, st = pressed[s];
+      if (l < 0.02) continue;
+      const from = U.uS.value[s].x, run = U.uS.value[s].w, to = run ? from + run : x1 + 6;
+      if (inChord(s) && cur.frets[s] === 0) continue;
+      let tint = STRING_COLORS[s];
+      if (run) { tint = og.createLinearGradient(...at(s, from, st), ...at(s, to, st)); tint.addColorStop(0, STRING_COLORS[s]); tint.addColorStop(1, STRING_COLORS[s] + '00'); }
+      for (const [wd, a] of [[0.34, 0.10], [0.17, 0.16]]) {
+        og.strokeStyle = tint; og.globalAlpha = a * l; og.lineWidth = gap * wd;
         og.beginPath();
-        for (let i = 0; i <= 30; i++) og.lineTo(...at(s, ((x1 + 8) * i) / 30, st));
-        og.stroke();
-      }
-      else if (st && (sound.some((o) => o.n.s === s) || (live && cur.frets[s] >= 0))) {
-        og.strokeStyle = STRING_COLORS[s] + 'b0'; og.lineWidth = Math.max(2, gap * 0.07); og.lineCap = 'round';
-        const from = st.fr > 0 ? fx(st.fr) : 0;
-        og.beginPath();
-        for (let i = 0; i <= 30; i++) og.lineTo(...at(s, from + ((x1 + 6 - from) * i) / 30, st));
+        for (let i = 0; i <= 30; i++) og.lineTo(...at(s, from + ((to - from) * i) / 30, st));
         og.stroke();
       }
     }
+    og.restore();
 
-    // the gold hand shape
+    // the hand shape: a pool of light on the wood under the fingers, everything round it stepped back
     const pop = (age) => (age >= 0 && age < POP ? 1 + 0.15 * (1 - age / POP) : 1);
-    if (cur) {
-      const bs = barres(cur), inBar = new Set(bs.flatMap((b) => b.strings));
-      const nodes = [];
-      cur.frets.forEach((f, s) => { if (f > 0 && !inBar.has(s)) nodes.push({ s, p: riding(s, f) }); });
-      gold.width = Math.round(cw / 2); gold.height = Math.round(ch / 2);
-      const g = gold.getContext('2d');
-      g.scale(gold.width / W, gold.height / H);
-      g.strokeStyle = g.fillStyle = GOLD;
-      g.lineCap = g.lineJoin = 'round';
-      g.lineWidth = R * 2.5;
-      for (let i = 1; i < nodes.length; i++) { g.beginPath(); g.moveTo(...nodes[i - 1].p); g.lineTo(...nodes[i].p); g.stroke(); }
-      for (const n of nodes) { g.beginPath(); g.arc(...n.p, R * 1.25, 0, 7); g.fill(); }
-      for (const b of bs) {
-        if (!nodes.length) continue;
-        g.beginPath(); g.moveTo(...nodes[0].p); g.lineTo(...where(Math.max(b.lo, Math.min(b.hi, nodes[0].s)), b.f)); g.stroke();
+    const GLIDE = 0.15;
+    // where each finger is, a barre at both its ends
+    const hand = (c, ride) => {
+      const bs = barres(c), inBar = new Set(bs.flatMap((b) => b.strings)), o = [];
+      for (const b of bs) o.push({ k: `${b.finger}a`, p: where(b.lo, b.f) }, { k: `${b.finger}b`, p: where(b.hi, b.f) });
+      c.frets.forEach((f, s) => { if (f > 0 && !inBar.has(s)) o.push({ k: `${c.fingers[s]}a`, p: ride ? riding(s, f) : where(s, f) }); });
+      return o;
+    };
+    const mid2 = (l) => [l.reduce((a, o) => a + o.p[0], 0) / l.length, l.reduce((a, o) => a + o.p[1], 0) / l.length];
+    // one outline round everything the hand holds
+    const around = (pts) => {
+      const l = pts.slice().sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+      if (l.length < 3) return l;
+      const half = (v) => { const o = []; for (const p of v) { while (o.length > 1 && (o[o.length - 1][0] - o[o.length - 2][0]) * (p[1] - o[o.length - 2][1]) - (o[o.length - 1][1] - o[o.length - 2][1]) * (p[0] - o[o.length - 2][0]) <= 0) o.pop(); o.push(p); } o.pop(); return o; };
+      return [...half(l), ...half(l.slice().reverse())];
+    };
+    // the outline itself, r away from the fingers
+    const edge = (l, r) => {
+      const path = new Path2D(), n = l.length;
+      if (n === 1) { path.arc(l[0][0], l[0][1], r, 0, 7); return path; }
+      for (let i = 0; i < n; i++) {
+        const a = l[(i + n - 1) % n], b = l[i], c = l[(i + 1) % n];
+        const t1 = Math.atan2(b[1] - a[1], b[0] - a[0]) - Math.PI / 2;
+        let t2 = Math.atan2(c[1] - b[1], c[0] - b[0]) - Math.PI / 2;
+        while (t2 < t1 - 1e-6) t2 += Math.PI * 2;
+        path.arc(b[0], b[1], r, t1, t2);
       }
-      og.globalAlpha = curA * (strum < 0.16 ? 0.42 + 0.2 * (1 - strum / 0.16) : 0.42);
-      og.drawImage(gold, 0, 0, W, H);
-      og.globalAlpha = 1;
+      path.closePath();
+      return path;
+    };
+    const nextHand = ghost ? hand(ghost) : [];
+    if (cur) {
+      let now2 = hand(cur, true);
+      // just before the next chord the shape is already on its way there, as a hand is
+      const g = live && nextHand.length && now2.length ? clamp01(1 - (ghost.t - T) / GLIDE) : 0;
+      if (g > 0) {
+        const e = g * g * (3 - 2 * g), ma = mid2(now2), mb = mid2(nextHand), was = new Map(now2.map((o) => [o.k, o.p])), will = new Map(nextHand.map((o) => [o.k, o.p]));
+        now2 = [...new Set([...was.keys(), ...will.keys()])].map((k) => { const a = was.get(k) || ma, b = will.get(k) || mb; return { k, p: [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e] }; });
+      }
+      if (now2.length) {
+        const l = around(now2.map((o) => o.p)), key = `${W}x${H}|${R.toFixed(1)}|${l.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`)}`;
+        if (key !== spotKey) {
+          spotKey = key;
+          pool.width = Math.round(W / 4); pool.height = Math.round(H / 4);
+          const c = pool.getContext('2d');
+          c.fillStyle = `rgba(3,2,4,${LOOK.spot})`; c.fillRect(0, 0, pool.width, pool.height);
+          c.globalCompositeOperation = 'destination-out';
+          c.filter = `blur(${Math.max(3, R / 7).toFixed(1)}px)`;
+          c.scale(0.25, 0.25);
+          c.fill(edge(l, R * 1.75));
+        }
+        og.save();
+        og.globalAlpha = curA;
+        og.drawImage(pool, 0, 0, W, H);
+        const shape = edge(l, R * 1.42 * (strum < POP ? 1 + 0.1 * (1 - strum / POP) : 1)), hit = Math.exp(-Math.max(0, strum) / 0.16);
+        og.globalCompositeOperation = 'screen';
+        og.globalAlpha = curA * (0.2 + 0.3 * hit);
+        og.fillStyle = GOLD; og.fill(shape);
+        og.globalCompositeOperation = 'source-over';
+        og.globalAlpha = curA;
+        og.lineJoin = 'round';
+        og.strokeStyle = 'rgba(13,9,12,.8)'; og.lineWidth = Math.max(9, R * 0.36); og.stroke(shape);
+        og.shadowColor = GOLD; og.shadowBlur = (10 + 16 * hit) * dpr;
+        og.strokeStyle = GOLD; og.lineWidth = Math.max(5, R * 0.2); og.stroke(shape);
+        og.shadowColor = 'transparent';
+        og.strokeStyle = 'rgba(255,240,205,.85)'; og.lineWidth = Math.max(1.2, R * 0.045); og.stroke(shape);
+        og.restore();
+      }
+    }
+    // where the hand goes next: the same outline, dashed
+    if (nextHand.length && !(live && ghost.t - T < GLIDE)) {
+      const path = edge(around(nextHand.map((o) => o.p)), R * 1.42);
+      og.save();
+      og.globalAlpha = clamp01((FILL - (ghost.t - T)) / 0.15) * 0.9;
+      og.strokeStyle = 'rgba(13,9,12,.7)'; og.lineWidth = Math.max(6, R * 0.22); og.stroke(path);
+      og.setLineDash([R * 0.42, R * 0.34]); og.lineCap = 'round';
+      og.strokeStyle = GOLD; og.lineWidth = Math.max(3, R * 0.11); og.stroke(path);
+      og.restore();
     }
 
     const num = (t, p, r, col) => { og.fillStyle = col; og.font = F(r * (String(t).length > 1 ? 1.25 : 1.35)); og.textAlign = 'center'; og.textBaseline = 'middle'; og.fillText(String(t), p[0], p[1] + r * 0.07); };
@@ -1230,7 +1602,11 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
       og.shadowColor = 'rgba(0,0,0,.75)'; og.shadowBlur = 10 * dpr; og.shadowOffsetY = 4 * dpr;
       og.fillStyle = STRING_COLORS[s]; circle(p, r); og.fill();
       og.shadowColor = 'transparent';
+      const sheen = og.createLinearGradient(p[0] - r * 0.5, p[1] - r, p[0] + r * 0.3, p[1] + r);
+      sheen.addColorStop(0, 'rgba(255,255,255,.42)'); sheen.addColorStop(0.42, 'rgba(255,255,255,.05)'); sheen.addColorStop(0.6, 'rgba(0,0,0,0)'); sheen.addColorStop(1, 'rgba(0,0,0,.26)');
+      og.fillStyle = sheen; circle(p, r); og.fill();
       og.lineWidth = Math.max(2, r * 0.1); og.strokeStyle = '#0d090c'; circle(p, r); og.stroke();
+      og.lineWidth = Math.max(1, r * 0.05); og.strokeStyle = 'rgba(255,255,255,.5)'; og.beginPath(); og.arc(p[0], p[1], r * 0.89, Math.PI * 1.08, Math.PI * 1.75); og.stroke();
       if (t !== '') num(t, p, r, ink(s));
       og.restore();
       taken.push([p[0] - r, p[1] - r, p[0] + r, p[1] + r]);
@@ -1277,7 +1653,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
       const p = where(s, 0);
       og.save();
       og.globalAlpha = al;
-      og.fillStyle = sounding ? STRING_COLORS[s] + '70' : 'rgba(12,9,13,.6)'; circle(p, r); og.fill();
+      og.fillStyle = 'rgba(12,9,13,.6)'; circle(p, r); og.fill();
       if (q > 0) { og.fillStyle = STRING_COLORS[s] + '90'; circle(p, r * q); og.fill(); }
       og.lineWidth = r * 0.34; og.strokeStyle = '#0d090c'; circle(p, r * 0.88); og.stroke();
       og.lineWidth = r * 0.22; og.strokeStyle = STRING_COLORS[s]; circle(p, r * 0.88); og.stroke();
@@ -1285,11 +1661,11 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
       taken.push([p[0] - r, p[1] - r, p[0] + r, p[1] + r]);
     };
     const mute = (s, al) => {
-      const p = where(s, 0), k = R * 0.42;
+      const p = where(s, 0), k = R * 0.24;
       og.save(); og.globalAlpha = al;
-      og.fillStyle = 'rgba(14,11,15,.92)'; circle(p, R * 0.72); og.fill();
-      seg([p[0] - k, p[1] - k], [p[0] + k, p[1] + k], '#aaa5ad', R * 0.2);
-      seg([p[0] + k, p[1] - k], [p[0] - k, p[1] + k], '#aaa5ad', R * 0.2);
+      og.fillStyle = 'rgba(14,11,15,.92)'; circle(p, R * 0.42); og.fill();
+      seg([p[0] - k, p[1] - k], [p[0] + k, p[1] + k], '#aaa5ad', R * 0.12);
+      seg([p[0] + k, p[1] - k], [p[0] - k, p[1] + k], '#aaa5ad', R * 0.12);
       og.restore();
     };
     const labels = [];
@@ -1320,7 +1696,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
       ghost.frets.forEach((f, s) => {
         if (live && cur.frets[s] === f) return;
         if (f > 0) filling(s, where(s, f), R * (0.86 + 0.14 * q), chordNum(ghost, s), q, al);
-        else if (f === 0) openRing(s, false, R * 0.94, al, q);
+        else if (f === 0) openRing(s, false, R * 0.58, al, q);
       });
     }
     if (cur) {
@@ -1336,7 +1712,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
       }
       cur.frets.forEach((f, s) => {
         if (f < 0) mute(s, curA);
-        else if (f === 0) { openRing(s, true, R * 0.94 * pop(strum), curA); flash(where(s, 0), R, strum, curA); }
+        else if (f === 0) { openRing(s, true, R * 0.58 * pop(strum), curA); }
         else if (!inBar.has(s)) { const p = riding(s, f); solid(s, p, R * pop(strum), chordNum(cur, s), curA); flash(p, R, strum, curA); }
       });
     }
@@ -1456,7 +1832,9 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
       og.font = F(on ? 36 : 21, on ? 900 : 700);
       og.textAlign = 'center'; og.textBaseline = 'middle';
       og.shadowColor = '#000'; og.shadowBlur = 8 * dpr;
-      og.fillStyle = col || (on ? '#fff' : 'rgba(214,206,194,.38)');
+      og.fillStyle = col || (on ? '#fff' : 'rgba(240,234,224,.72)');
+      og.lineJoin = 'round'; og.lineWidth = on ? 7 : 4; og.strokeStyle = 'rgba(10,7,9,.82)'; og.strokeText(String(k), p[0], p[1]);
+      og.shadowBlur = 0;
       og.fillText(String(k), p[0], p[1]);
       if (on) taken.push([p[0] - 24, p[1] - 20, p[0] + 24, p[1] + 20]);
       og.shadowBlur = 0; og.shadowColor = 'transparent';
@@ -1656,12 +2034,23 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
   let lastTimeText = '';
   let lastPlaying = null;
   let raf = 0;
-  let closed = false;
+  let slowN = 0, slowT = 0, slowWas = 0, best = false;
   const step = (ts) => {
     if (closed) return;
     raf = requestAnimationFrame(step);
     const realDt = Math.min(0.25, (ts - lastNow) / 1000);
     lastNow = ts;
+    // too much for the graphics card: a slightly softer picture rather than a jerky one (the dots stay sharp)
+    if (engine.playing && !best && realDt < 0.2 && ++slowN > 0) {
+      slowT += realDt;
+      if (slowN >= 45) {
+        const avg = slowT / slowN;
+        slowN = slowT = 0;
+        if (slowWas && avg > slowWas * 0.93) { best = true; quality = Math.min(1, quality + 0.17); } // smaller didn't help: it isn't the picture's size
+        else if (avg > 0.0235 && quality > 0.55) { slowWas = avg; quality = Math.max(0.5, quality - 0.17); slowN = -15; }
+        else slowWas = 0;
+      }
+    }
     const raw = engine.position || 0;
     if (!engine.playing || !Number.isFinite(vclock) || Math.abs(raw - vclock) > 0.2) {
       vclock = raw;
@@ -1678,50 +2067,63 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', onClos
     }
   };
 
-  const onKey = (e) => {
-    if (e.target && e.target.closest && e.target.closest('input, select, textarea')) return;
-    if (document.querySelector('.menu[role="menu"]')) return;
-    if (e.key === 'Escape') close();
-    else if (e.code === 'Space') toggle();
-    else return;
-    e.preventDefault();
-    e.stopPropagation();
-  };
-  document.addEventListener('keydown', onKey, true);
   back.onclick = () => close();
   playBtn.onclick = () => toggle();
 
   // closing frees everything made here
-  function close() {
+  function free() {
     if (closed) return;
     closed = true;
     cancelAnimationFrame(raf);
-    document.removeEventListener('keydown', onKey, true);
+    root.remove();
+    Promise.resolve(compiling).then(freeAll); // (not while the graphics card is still being told about it)
+  }
+  function freeAll() {
     scene.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
       const m = o.material;
       if (m) for (const x of Array.isArray(m) ? m : [m]) x.dispose();
     });
-    for (const m of Object.values(M)) m.dispose();
+    for (const m of Object.values(M)) if (m) m.dispose(); // (only one guitar has a pickguard)
     for (const t of texs) t.dispose();
+    for (const m of strMats) m.dispose();
+    lens.dispose();
     if (scene.environment) scene.environment.dispose();
     grain.dispose();
     composer.dispose();
     msRT.dispose();
     renderer.dispose();
-    for (const c of [ov, shade, gold, tabC, main, next]) if (c) c.width = c.height = 0;
+    for (const c of [ov, shade, pool, tabC, main, next]) if (c) c.width = c.height = 0;
     try {
       renderer.forceContextLoss();
     } catch (_) {}
-    root.remove();
-    current = null;
-    if (onClose) onClose();
   }
 
   build();
   setupLook();
   document.fonts.load(F(20)).then(stale, () => {}); // drawn again once the lettering is in
-  raf = requestAnimationFrame(step);
-  current = { close };
-  return current;
+  // the first picture waits for the wood and the light, and for the graphics card to be ready with them
+  const ready = Promise.allSettled(waits).then(async () => {
+    if (closed) return;
+    renderer.setRenderTarget(msRT);
+    compiling = renderer.compileAsync(scene, camera).catch(() => {});
+    renderer.setRenderTarget(null);
+    await Promise.race([compiling, new Promise((ok) => setTimeout(ok, 4000))]);
+    if (closed) return;
+    renderer.shadowMap.needsUpdate = true;
+    lastNow = performance.now();
+    vclock = engine.position || 0;
+    frame(vclock);
+    raf = requestAnimationFrame(step);
+    stageEl.classList.remove('opening');
+  });
+  const show = () => {
+    dots = loadPrefs().dots === 'fret' ? 'fret' : 'finger';
+    paintDots();
+    stale();
+    root.classList.remove('behind');
+    picked.textContent = LOOKS.find((l) => l.id === look).name;
+    picked.classList.add('on');
+  };
+  return { look, close: free, mark, show, ready };
 }
