@@ -47,11 +47,25 @@ const PLAY = {
 const LONGTAIL = { Pedal_Phoenix: 9, Pedal_Sustaint: 7, Pedal_Reliquary: 8, Pedal_Seance: 10, Pedal_Duat: 8, Pedal_Ouroboros: 8, Pedal_Bifrost: 7, Pedal_Inanna: 6, Pedal_EventHorizon: 7, Pedal_Annwn: 7 };
 
 // --- the engine
+// (as toSpec writes them: 'as' is the engine's own name for a knob, 'full' what the end of its travel
+// switches on, 'less' a level that comes down as another knob goes up, 'set' what the pedal has no knob for)
+const klines = (key, knobs = {}) => {
+  let s = '';
+  const at = ([n, , , , d]) => (n in knobs ? knobs[n] : d);
+  for (const k of G[key].k) {
+    const [n, , lo, hi, , o] = k;
+    if (o && o.live) continue;
+    const v = at(k) - (o && o.less ? o.less[1] * at(G[key].k.find((q) => q[0] === o.less[0])) : 0);
+    s += `k\t${(o && o.as) || n}\t${v}\t${lo}\t${hi}\n`;
+    for (const [of, what] of G[key].full || []) if (of === n) s += `k\t${what}\t${v >= hi - 0.5 ? 1 : 0}\t0\t1\n`;
+  }
+  for (const [what, v] of G[key].set || []) s += `k\t${what}\t${v}\t0\t100\n`;
+  return s;
+};
 const spec = (key, knobs = {}, kind = 'guitar') => {
   let s = `kind\t${kind}\ngear\tpre\t${key || 'Pedal_NotThere'}\n`;
   if (!key) return s;
-  for (const [n, , lo, hi, d, o] of G[key].k) if (!(o && o.live)) s += `k\t${n}\t${n in knobs ? knobs[n] : d}\t${lo}\t${hi}\n`;
-  return s;
+  return s + klines(key, knobs);
 };
 /** at(t, block) is called before each block (t in seconds) to press switches; returns the output */
 const render = (key, knobs, input, { kind = 'guitar', sr = 48000, block = 128, at, live = {}, mic, extra = '', show } = {}) => {
@@ -310,7 +324,8 @@ for (const key of LAB) {
         const s = render(key, {}, quiet(3, sr), { kind, sr, at: (t) => { press(key, t > 0.5 && t < 2, t); x.param(SHP.lever, t > 0.5 && t < 2 ? 1 : 0); if (key in KIND) lval(key, t > 0.5 && t < 2 ? 1 : 0); } });
         ok(peak(s) < 1e-5, `${name} ${kind}: silence stays silent (${peak(s).toExponential(1)})`);
         // after the playing stops it goes quiet (tails die away)
-        const tail = render(key, {}, cat(inp, quiet(LONGTAIL[key] || 4, sr)), { kind, sr, at: (t) => PLAY[key] && t < inp.length / sr && press(key, 0, t) });
+        // (Endless rings on at ∞, which is its job: it is checked just below that)
+        const tail = render(key, key === 'Pedal_Sustaint' ? { Sustain: 90 } : {}, cat(inp, quiet(LONGTAIL[key] || 4, sr)), { kind, sr, at: (t) => PLAY[key] && t < inp.length / sr && press(key, 0, t) });
         ok(rms(tail, tail.length - sr * 0.5, tail.length) < 1e-4, `${name} ${kind}: quiet again after the playing stops (${db(rms(tail, tail.length - sr * 0.5)).toFixed(0)} dB)`);
         // Mix 0: the input untouched
         const m0 = render(key, { Mix: 0 }, inp, { kind, sr });
@@ -327,8 +342,8 @@ for (const key of LAB) {
     // (Carousel: flipped to FAST at 1 s, so Rise has a speed change to time)
     const opts = { sr, at: (t) => { press(key, t > 0.6 && t < 3.0, t); if (key === 'Pedal_Carousel') lval(key, t > 1 ? 1 : 0); } };
     // the controls that only work in a mode: test them in it
-    const loose = { 'Pedal_Charmer Min/Maj': -40, 'Pedal_Apoptosis Air': -40, 'Pedal_Sustaint Bloom': -40 }; // checked on their own below (Air: the highs of a guitar are small)
-    const base = { Pedal_Slug: { Tail: { 'Single/Flow': 0 } }, Pedal_Blorp: { Orbit: { 'Talk/Auto': 1 } }, Pedal_Charmer: { 'Min/Maj': { Drone: 100 }, Shift: { Drone: 100 } }, Pedal_Gobble: { Rate: { 'Auto/Hold': 0 } }, Pedal_Invader: { Sync: { Speed: 3 } }, Pedal_Sustaint: { Bloom: { Vigil: 0.2, Grace: 100 } } }[key]?.[n] || {};
+    const loose = { 'Pedal_Charmer Min/Maj': -40, 'Pedal_Apoptosis Air': -40 }; // checked on their own below (Air: the highs of a guitar are small)
+    const base = { Pedal_Slug: { Tail: { 'Single/Flow': 0 } }, Pedal_Blorp: { Orbit: { 'Talk/Auto': 1 } }, Pedal_Charmer: { 'Min/Maj': { Drone: 100 }, Shift: { Drone: 100 } }, Pedal_Gobble: { Rate: { 'Auto/Hold': 0 } }, Pedal_Invader: { Sync: { Speed: 3 } } }[key]?.[n] || {};
     const a = render(key, { ...base, [n]: lo }, inp, opts), b = render(key, { ...base, [n]: hi }, inp, opts);
     let d = 0;
     for (let i = 0; i < a.length; i++) d += (a[i] - b[i]) ** 2;
@@ -948,25 +963,27 @@ if (want('Selene')) {
   ok(rms(sw, ...seg(1.0, 1.05)) < rms(sw, ...seg(1.5, 1.55)) * 0.7 || rms(sw, ...seg(1.5, 1.55)) > 2 * rms(y, ...seg(1.5, 1.55)), 'Selene: Swing moves every other pulse');
 }
 if (want('Sustaint')) {
+  // 4.72: Endless (it took the Reliquary's place): two knobs, and ∞ at the end of Sustain
   const pluck = cat(saw(220, 3, sr, 0.15).map((v, i) => v * Math.exp((-1 * i) / sr)), quiet(0.5, sr));
-  const plain = render(null, {}, pluck), held = render('Pedal_Sustaint', { Grace: 100, Bloom: 0, Halo: 0 }, pluck);
-  const dp = db(rms(plain, ...seg(2.5, 2.9))) - db(rms(plain, ...seg(0.2, 0.4))), dh = db(rms(held, ...seg(2.5, 2.9))) - db(rms(held, ...seg(0.2, 0.4)));
-  ok(dh > dp + 12, `Reliquary: Grace holds a dying note up (it falls ${(-dp).toFixed(0)} dB alone, ${(-dh).toFixed(0)} dB through it)`);
-  const et = render('Pedal_Sustaint', { Grace: 0, Bloom: 0, Halo: 0 }, cat(saw(220, 0.8, sr, 0.1), quiet(3, sr)), at((t) => word('Pedal_Sustaint', t > 0.5 ? B(0) : 0)));
-  ok(rms(et, ...seg(3, 3.7)) > 0.01, `Reliquary: Eternal keeps the note ringing after you stop (${db(rms(et, ...seg(3, 3.7))).toFixed(0)} dB)`);
-  const mir = render('Pedal_Sustaint', { Grace: 0, Bloom: 0, Halo: 0, 'Faith/Miracle': 1 }, cat(saw(220, 0.8, sr, 0.1), quiet(3, sr)));
-  const fai = render('Pedal_Sustaint', { Grace: 0, Bloom: 0, Halo: 0, 'Faith/Miracle': 0 }, cat(saw(220, 0.8, sr, 0.1), quiet(3, sr)));
-  ok(rms(mir, ...seg(2.5, 3.5)) > 0.005 && rms(fai, ...seg(2.5, 3.5)) < 1e-4, 'Reliquary: on Miracle the last note rings on; on Faith it stops');
-  // 4.59: the held note is your note, as loud as it was, smooth, and it never sinks (40 s here)
+  const fall = (y) => db(rms(y, ...seg(2.5, 2.9))) - db(rms(y, ...seg(0.2, 0.4)));
+  const dp = fall(render(null, {}, pluck)), low = fall(render('Pedal_Sustaint', { Sustain: 30 }, pluck)), dh = fall(render('Pedal_Sustaint', { Sustain: 95 }, pluck));
+  ok(dh > dp + 12 && low > dp && dh > low, `Endless: Sustain holds a dying note up (it falls ${(-dp).toFixed(0)} dB alone, ${(-low).toFixed(0)} dB at 30, ${(-dh).toFixed(0)} dB at 95)`);
+  const stop = cat(saw(220, 0.8, sr, 0.1), quiet(3, sr));
+  const inf = render('Pedal_Sustaint', {}, stop), most = render('Pedal_Sustaint', { Sustain: 95 }, stop);
+  ok(rms(inf, ...seg(2.5, 3.5)) > 0.005 && rms(most, ...seg(2.5, 3.5)) < 1e-4, 'Endless: at ∞ your last note rings on; below it, it stops when you do');
+  // the held note is your note, as loud as it was, smooth, and it never sinks (40 s here)
   const note = (dur) => { const y = new Float32Array(Math.round(dur * sr)); pluck2(y, 220, 0.12); return y; };
   const pluck2 = (y, hz, a) => { for (let i = 0; i < y.length; i++) for (let k = 1; k <= 8; k++) y[i] += ((a / k) * Math.exp((-i / sr) * (0.8 + 0.35 * k)) * Math.sin((2 * Math.PI * k * hz * i) / sr + k)); };
-  for (const [how, knobs, bits, dur] of [['Eternal', {}, 1, 1.5], ['Miracle', { 'Faith/Miracle': 1 }, 0, 1.5], ['Miracle, a note left to die by itself', { 'Faith/Miracle': 1 }, 0, 12]]) {
-    const y = render('Pedal_Sustaint', { Bloom: 0, Halo: 0, ...knobs }, cat(note(dur), quiet(40, sr)), at((t) => word('Pedal_Sustaint', t > 1 && bits ? B(0) : 0)));
+  for (const [how, dur] of [['a muted note', 1.5], ['a note left to die by itself', 12]]) {
+    const y = render('Pedal_Sustaint', {}, cat(note(dur), quiet(40, sr)));
     const was = db(rms(y, ...seg(0.8, 1))), soon = db(rms(y, ...seg(dur + 1, dur + 2))), late = db(rms(y, ...seg(dur + 38, dur + 39))), fl = flutter(y, 220, dur + 2, dur + 8, sr);
-    ok(Math.abs(soon - was) < 4 && Math.abs(late - soon) < 0.5 && fl < 1.5, `Reliquary: ${how} holds the note (${(soon - was).toFixed(1)} dB against the note itself, ${(late - soon).toFixed(1)} dB after 37 s more, flutter ${fl.toFixed(1)} dB)`);
+    ok(Math.abs(soon - was) < 4 && Math.abs(late - soon) < 0.5 && fl < 1.5, `Endless: ∞ holds ${how} (${(soon - was).toFixed(1)} dB against the note itself, ${(late - soon).toFixed(1)} dB after 37 s more, flutter ${fl.toFixed(1)} dB)`);
   }
-  const bl = render('Pedal_Sustaint', { Grace: 60, Bloom: 100, Halo: 0, Vigil: 0.5 }, saw(110, 3, sr, 0.1));
-  ok(centroid(bl, ...seg(2.3, 2.9), sr) > 1.2 * centroid(bl, ...seg(0.1, 0.4), sr), 'Reliquary: a long note blooms into bright feedback after the vigil');
+  // the next note takes over: the first one is gone
+  const two = render('Pedal_Sustaint', {}, cat(note(1.5), quiet(2, sr), (() => { const y = new Float32Array(Math.round(1.5 * sr)); pluck2(y, 330, 0.12); return y; })(), quiet(3, sr)));
+  ok(tone(two, ...seg(2.5, 3.4), sr, 220) > 0.4 && tone(two, ...seg(6, 7.5), sr, 330) > 0.4 && tone(two, ...seg(6, 7.5), sr, 220) < 0.1, 'Endless: play another note and that one takes over');
+  const lv = db(rms(render('Pedal_Sustaint', { Level: 6 }, pluck))) - db(rms(render('Pedal_Sustaint', { Level: -6 }, pluck)));
+  ok(Math.abs(lv - 12) < 0.5, `Endless: Level is the volume (${lv.toFixed(1)} dB from -6 to +6)`);
 }
 
 // ------------------------------ 4.36: Mouthpiece, Chop Shop, Howlback, Carousel, Junction --
@@ -982,7 +999,7 @@ if (want('Sustaint')) {
   const rises = (y, frac = 0.5) => { const e = env(y), top = Math.max(...e), r = []; for (let i = 1; i < e.length; i++) if (e[i - 1] < top * frac && e[i] >= top * frac) r.push(i * 0.0005); return r; };
   const gl = (key, knobs = {}, path = 0) => {
     let s = `gear\tpre\t${key}\n`;
-    for (const [n, , lo, hi, d, o] of G[key].k) if (!(o && o.live)) s += `k\t${n}\t${n in knobs ? knobs[n] : d}\t${lo}\t${hi}\n`;
+    s += klines(key, knobs);
     return s + (path ? `path\t${path}\n` : '');
   };
   const sine = (hz, secs, a = 0.1) => Float32Array.from({ length: Math.round(secs * sr) }, (_, i) => a * Math.sin((2 * Math.PI * hz * i) / sr));

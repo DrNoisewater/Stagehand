@@ -45,16 +45,16 @@ the app is hidden, the tone changes or the guitar goes away.
 | Caterwaul | Meow, Purr, Hiss, Tail fader, Up/Down, ON | Each new note slides up (or down) by Meow semitones and back within Tail, through a nasal mouth gliding m-ee-ah-ow. Purr: a 25-a-second flutter. Hiss: noise that follows your playing only. |
 | Gremlin | Bite, Glide, Sub/Root/Fifth sliders, ON | Synth fuzz from the note you play (one at a time): an octave below, the note, a fifth above. Chords and muted strings give it nothing to follow: it fades and your own sound stays. |
 | Invader | BASS/LEAD/LASER/STEP buttons, Filter, Speed, Sync, ON, HOLD | Single-note synth. Speed is the filter sweep (Bass, Lead), the zap length (Laser) or steps a second (Step: 0, +7, +12, +7). Sync snaps Speed to the song's beat (or the drums'). Hold keeps the note. |
-| Confetti | Pitch, Echo, Chaos slider, ON, BURST | Echoes shifted in pitch on every repeat. Chaos: more repeats (feedback 0.15–0.75) and a little drift. Burst (held) eases the feedback up to 0.88; the loop is filtered and rounded off every time round so it cannot run away. Follows the FX knob like the other echoes. |
-| Blender | Mode (Chop/Reverse/Scatter), Size, Mix, ON, JAM | Slices Size long: Chop plays each twice, Reverse backwards, Scatter from anywhere in the last 1.5 s, slightly sharp or flat. Jam (held) stops listening and keeps chopping what it has. |
-| Fossil | Fade, Level, Hold/Latch, CAPTURE | Capture freezes the last 0.6 s into a drone played by overlapping pieces from random places (no loop, no buzz), on top of your normal playing. Hold: while held. Latch: press, press again to let go. Nothing is saved. |
+| Confetti | Pitch, Echo, Chaos slider, ON, BURST | Echoes shifted in pitch on every repeat. Chaos: more repeats (feedback 0.15–0.75) and a little drift. Burst (on) eases the feedback up to 0.88; the loop is filtered and rounded off every time round so it cannot run away. Follows the FX knob like the other echoes. |
+| Blender | Mode (Chop/Reverse/Scatter), Size, Mix, ON, JAM | Slices Size long: Chop plays each twice, Reverse backwards, Scatter from anywhere in the last 1.5 s, slightly sharp or flat. Jam (on) stops listening and keeps chopping what it has. |
+| Fossil | Fade, Level, Hold/Latch, CAPTURE | Capture freezes the last 0.6 s into a drone played by overlapping pieces from random places (no loop, no buzz), on top of your normal playing. Press to hold it, press again to let go. Nothing is saved. |
 | Charmer | Key, Buzz, Drone, Min/Maj, ON (Shift beside it) | Sitar-like: a bright bridge buzz, a short metallic ring, and five drone strings tuned to Key (root, third, fifth, octave, octave and fifth) that ring only when your notes excite them. |
 | Haunt | Low/Mid/High drawbars, Spin, Slow/Fast, ON | An organ-like blend (octave below, your note, octave above) through a spinning speaker. Slow/Fast is played live: it takes about 0.6 s to spin up or down. Mono before the rack, so the swirl is a throb and warble, not left and right. |
 
 ## The thirty that followed (4.20.0)
 
-Footswitch kinds: **held** (plays while down), **press** (acts once on the press), **lit** (stays on
-until pressed again). Every one has Trim beside the picture; Mix too where it means "how much effect"
+Footswitch kinds: **held** (one press on, the next off, since 4.72: nobody has a real footswitch here), **press**
+(acts once on the press), **lit** (stays on until pressed again). Every one has Trim beside the picture; Mix too where it means "how much effect"
 (pedals with their own balance control use that instead).
 
 | Pedal | On the picture | What it does |

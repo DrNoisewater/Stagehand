@@ -7,6 +7,7 @@
  */
 import { h, icon } from './ui.js';
 import { rig } from './rig.js';
+import { placeFor } from './rigorder.js';
 import { pedalArt, ampArt } from './gearart.js';
 import { PEDALS, pedalFor, newPedal, pedalKnob, movePedal } from './tonerecipes.js';
 import { aboutCard, linkSheet } from './gearabout.js';
@@ -157,11 +158,12 @@ export function pedalBoard({ kind, board, ampKey, onChange, loops = {}, onLoops 
           b.onclick = () => {
             adding = false;
             const np = newPedal(kind, p.key);
-            // before the amp: at the end of the pedals in front; after it: at the end
-            if (np.where === 'pre') {
-              const last = board.reduce((n, x, j) => (x.where !== 'post' ? j + 1 : n), 0);
-              set([...board.slice(0, last), np, ...board.slice(last)]);
-            } else set([...board, np]);
+            // it goes where it works best among the others (rigorder.js); the ones already there keep their order
+            const slot = (x) => (x.where === 'post' ? 'post' : 'pre');
+            const gear = board.map((x, order) => ({ slot: slot(x), key: x.key, order })), at = placeFor(gear, np.key, slot(np));
+            const row = gear.filter((x) => x.slot === slot(np)), next = row.find((x) => x.order > at);
+            const i = next ? next.order : row.length ? row[row.length - 1].order + 1 : slot(np) === 'pre' ? 0 : board.length;
+            set([...board.slice(0, i), np, ...board.slice(i)]);
           };
           row.append(b);
         }

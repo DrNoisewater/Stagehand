@@ -29,7 +29,9 @@ import { demoButton, stopDemo, demoPlaying, riffPicker } from './rigui.js';
 import { realAmpStrip } from './realamps.js';
 import { loadCaptures } from './captures.js';
 import { aboutCard, linkSheet, sheetFold, fullSizeButton } from './gearabout.js';
-import { gearItems, GEAR_CATS, gearPanel, micPanel, rigBoard, gearThumb, knobHelp, defaultSlot, CAB_RE, labSections } from './gearbench.js';
+import { gearItems, GEAR_CATS, gearPanel, micPanel, gearThumb, knobHelp, defaultSlot, CAB_RE, labSections } from './gearbench.js';
+import { rigBoard, placeLine } from './rigboard.js';
+import { MAX_ON_BOARD, homeSlot, kindOf, placeBack, placeFor, putInOrder, whyHere } from './rigorder.js';
 import { FAMOUS, GENRES, famousTone, searchFamous } from './famous-tones.js';
 import { playBuild, playSave } from './rigbuild.js';
 import { loopChip, loopFace } from './loopui.js';
@@ -37,7 +39,7 @@ import { LOOP_KEY, hasLoopSwitchGear } from './loopswitch.js';
 import { JUNCTION_KEY, hasJunctionGear } from './junction.js';
 import { pathChip } from './junctionui.js';
 
-const MAX = { pre: 6, post: 6, rack: 4 };
+const MAX = MAX_ON_BOARD;
 let open = null;
 
 /**
@@ -191,6 +193,9 @@ export async function openRig({ tone = null, kind = null, add = null, onSaved = 
       change(() => {
         g0[at] = { slot, key: keyFor(it, old), knobs: it.t === 'cab' ? keepMic(old) : {}, order: old.order };
         if (it.t === 'cab') R.t.autoCab = false;
+        // another kind of pedal goes where that kind belongs, not where the old one stood
+        const home = homeSlot(it.key);
+        if ((slot === 'pre' || slot === 'post') && kindOf(it.key) !== kindOf(old.key) && (home === slot || count(home) < MAX[home])) R.t.gear = placeBack(R.t, at).gear;
       });
       R.replace = null;
       R.sel = R.t.gear.findIndex((g) => g.key === keyFor(it, old));
@@ -212,7 +217,10 @@ export async function openRig({ tone = null, kind = null, add = null, onSaved = 
     let slot = it.slot;
     if (slot !== 'rack' && count(slot) >= MAX[slot]) slot = slot === 'pre' ? 'post' : 'pre';
     if (count(slot) >= MAX[slot]) return toast({ title: 'The board is full there', message: `Up to ${MAX.pre} pedals before the amp, ${MAX.post} in its loop and ${MAX.rack} rack units. Remove one first.`, kind: 'info' });
-    change(() => g0.push({ slot, key: it.key, knobs: {}, order: lastOrder(slot) + 1 })); // at the end of its group
+    // 4.72: it goes where that kind of gear works best among what's there (a wah before the drive, a reverb last)
+    change(() => g0.push({ slot, key: it.key, knobs: {}, order: placeFor(g0, it.key, slot) }));
+    const why = slot === it.slot && whyHere(it.key);
+    if (why) toast({ title: `${it.name} is in its place`, message: why, kind: 'info', timeout: 4200 });
     R.sel = R.t.gear.map((g, i) => [g, i]).filter(([g]) => g.key === it.key && g.slot === slot).pop()[1];
     drawAll();
     boardWrap.querySelector(`.rb-piece[data-i="${R.sel}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
@@ -292,6 +300,14 @@ export async function openRig({ tone = null, kind = null, add = null, onSaved = 
     delete g.at; // it stands square in its new place
     R.sel = R.t.gear.indexOf(g);
     drawAll();
+  }
+  /** Every piece to where it usually works best (offered on the board when something stands oddly). */
+  function tidy() {
+    const picked = R.t.gear[R.sel];
+    change(() => (R.t.gear = putInOrder(R.t)));
+    R.sel = Math.max(0, R.t.gear.findIndex((g) => picked && g.key === picked.key && !!g.bypass === !!picked.bypass));
+    drawAll();
+    toast({ title: 'All in order', kind: 'ok', timeout: 5000, actions: [{ label: 'Undo', onClick: undo }] });
   }
   function toggle(i) {
     const g = R.t.gear[i];
@@ -409,13 +425,8 @@ export async function openRig({ tone = null, kind = null, add = null, onSaved = 
       },
       onBypass: (i) => toggle(i),
       onMove: (i, steps) => moveBy(i, steps),
-      // a nudge is part of the tone (saved with it, undone like anything else) but changes no sound
-      onNudge: (i, at) => {
-        const g = R.t.gear[i];
-        if (!g) return;
-        change(() => (at ? (g.at = at) : delete g.at), { structure: false, sound: false });
-        R.touched = true;
-      },
+      max: MAX,
+      onTidy: tidy,
     });
     const f = document.activeElement && document.activeElement.closest && document.activeElement.closest('.rb-piece');
     const refocus = f && boardWrap.contains(f) ? [f.dataset.i, document.activeElement.classList.contains('rb-switch') ? '.rb-switch' : '.rb-art'] : null;
@@ -468,6 +479,13 @@ export async function openRig({ tone = null, kind = null, add = null, onSaved = 
       head.append(rm);
     }
     inspect.append(head);
+    const word = placeLine(R.t, g, () => {
+      const to = placeBack(R.t, R.sel);
+      change(() => (R.t.gear = to.gear));
+      R.sel = to.i;
+      drawAll();
+    });
+    if (word) inspect.append(word);
     const body = h('div.rr-ibody');
     if (g.slot === 'cab') {
       const fam = items.find((it) => it.t === 'cab' && it.keys && Object.values(it.keys).includes(g.key));

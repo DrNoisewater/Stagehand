@@ -1,0 +1,18 @@
+The guitars and basses on the rig board are pictures of free 3D models, all Creative Commons Attribution 4.0
+(https://creativecommons.org/licenses/by/4.0/). Changed for Stagehand: lit, straightened, put on a stand and
+photographed (tools/gear/rig-props); some string ends trimmed, some basses in another colour.
+
+sunburst: "Guitar_Gibson" by Radzik, https://sketchfab.com/3d-models/8cb0c8768aab4208aad79cc992ea4807
+black: "Old electric guitar" by GreenG, https://sketchfab.com/3d-models/80989fc28011462f81dc42f00558c295
+red: "Guitar" by sininyoursoul, https://sketchfab.com/3d-models/fbfb1afedd524bde9c6824c6b94ed709
+walnut: "Guitar , Gibson ES-335 Studio" by Frank Heuver, https://sketchfab.com/3d-models/5d5e8d3259bd46a6ae1a63c8d9497727
+hollow: "Guitar Gretsch" by alekseyraysh, https://sketchfab.com/3d-models/602a07ce1db24ed5aa0d833c269cc917
+cream: "Gibson Firebird" by Jerez Felipe, https://sketchfab.com/3d-models/d74748f4347840ac9a76d8db438d9ea2
+darkred: "Elec for Faceband" by seungmeelee, https://sketchfab.com/3d-models/85fc0625905c4fd4941dd08cbc37f747
+green: "Electric guitar" by MeximusMetalis, https://sketchfab.com/3d-models/b11676c2a21d4d8081fa800d75dfd149
+pointy: "BC Rich Warlock" by pibraclab, https://sketchfab.com/3d-models/1d52c72ef97c4a3a90a99075bd7904e1
+acoustic: "Black Guitar "Befucci"" by KonstantinAg, https://sketchfab.com/3d-models/4044fb4864184c0fa360bf327a84ee4d
+bass-white, bass-seafoam, bass-black: "Percussion bass guitar" by Kanade_Tatibana, https://sketchfab.com/3d-models/d1f04fc920b8425a9a78b057b532dd89
+bass-red, bass-blue: "Bass guitar" by MeximusMetalis, https://sketchfab.com/3d-models/494141ea32bc4ddea488dffa0f5910c3
+
+monitor and mic were made for Stagehand.
