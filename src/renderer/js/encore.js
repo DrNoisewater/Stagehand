@@ -799,10 +799,11 @@ export const FEATURES = [
   { id: '4.69-knobs', at: '.nav-section[data-page="gear"]', acts: ['conduct'], open: 'gear', text: 'Press <em>Hear it</em>, then turn a <em>knob</em>. The riff goes round and you hear every bit of it. Yes, it goes to ten. We all know what you wanted.' },
   { id: '4.69-hands', at: '.nav-section[data-page="songs"]', acts: ['nod'], open: 'songs', text: 'Song stopped? Just <em>start playing</em> your piano, your drums or your guitar. The song follows your hands. Drummers never had to ask twice.' },
   { id: '4.69-tuner', at: '.nav-section[data-page="play"]', acts: ['present'], open: 'play', text: 'One <em>tuner</em>, the same everywhere, and quick. Tune first. Your neighbors have waited long enough.' },
-  { id: '4.71-order', at: '.nav-section[data-page="tones"]', acts: ['present'], open: 'tones', text: 'Put a pedal on your rig and it finds <em>its own place</em>, plugged in and all. Want it somewhere else? Drag it. I’ve seen worse. I’ve toured with worse.' },
-  { id: '4.71-guitar', at: '.nav-section[data-page="tones"]', acts: ['nod'], open: 'tones', text: 'Your guitar stands at the start of your rig now. <em>Click it</em> and pick the one that looks like yours. Or the one you tell people you have.' },
-  { id: '4.71-endless', at: '.nav-section[data-page="gear"]', acts: ['conduct'], open: 'gear', text: 'New in <em>The Lab</em>: <em>Endless</em>. One note, for as long as you like. Go and make a sandwich. It’ll be there.' },
+  { id: '4.72-order', at: '.nav-section[data-page="tones"]', acts: ['present'], open: 'tones', text: 'Put a pedal on your rig and it finds <em>its own place</em>, plugged in and all. Want it somewhere else? Drag it. I’ve seen worse. I’ve toured with worse.' },
+  { id: '4.72-guitar', at: '.nav-section[data-page="tones"]', acts: ['nod'], open: 'tones', text: 'Your guitar stands at the start of your rig now. <em>Click it</em> and pick the one that looks like yours. Or the one you tell people you have.' },
+  { id: '4.72-endless', at: '.nav-section[data-page="gear"]', acts: ['conduct'], open: 'gear', text: 'New in <em>The Lab</em>: <em>Endless</em>. One note, for as long as you like. Go and make a sandwich. It’ll be there.' },
   { id: '4.70-neck', at: '.nav-section[data-page="songs"]', acts: ['present'], open: 'songs', text: 'Open a song, press the arrow by <em>Watch</em>, pick <em>Watch on real guitar</em>. It shows where your fingers go, when, and how far to bend. It won’t do the faces. That part’s on you.' },
+  { id: '4.71-guitars', at: '.nav-section[data-page="songs"]', acts: ['present'], open: 'songs', text: '<em>Watch on real guitar</em> has four guitars now. Tap a <em>pick</em> at the top to swap, mid-song. One has birds up the neck. Yes, you may shout for that song.' },
 ];
 const FSEEN = 'stagehand.encoreFeatures';
 function seenSet() {

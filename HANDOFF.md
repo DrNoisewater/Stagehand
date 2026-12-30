@@ -54,7 +54,7 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 
 ## Latest releases
 
-### 4.71.0 — Tones and Gear laid out anew, a rig that plugs itself in, real racks (2026-12-30; not tried on Windows)
+### 4.72.0 — Tones and Gear laid out anew, a rig that plugs itself in, real racks (2026-12-30; not tried on Windows)
 
 **Asked:** Gear and Tones nicer and better thought out; the Reliquary pedal gone for “a simpler, normal pedal looking infinite” sustain with wear; footswitches that click on and off (“we don't have a way to actually use a foot pedal”); the cords tidier and everything snapping together; “I would really like it to know where these are supposed to go. And you can override it”; a guitar that looks like one, and picking your own; the rack units realistic like the rest.
 **Changed:**
@@ -68,14 +68,13 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 **Not done / open:** `gear-audit`, `famous-audit`, `switch-audit`, `multifx-audit`, `tones-look-audit`, `themes-audit` and `wacky-audit` (rewritten for the footswitches) in `test/e2e` weren't run after the new layout. Old `.ts-*`, `.te-*` rules in the skins are unused.
 **Ask the user:** does the order feel right for their own tones; does Endless hold long enough; is their guitar among the ten.
 
-### 4.70.0 — Watch on real guitar teaches you the part (2026-12-29; not tried on Windows)
+### 4.71.0 — Four real guitars to watch (2026-12-30; not tried on Windows)
 
-**Asked:** the dots on the neck were hard to see and chords worse (“we definitely want to show chords in a better way”); three looks were drawn and filmed on the user's own Sweet Child chart, they picked B; “somebody [should] be able to look at this and be able to understand how to play the song better”; bent strings must not cross, “like how real guitar is played”.
-**Changed** (`neckview.js` rewritten from the notes up, `nv-` rules in `app.css`):
-- **When:** a coming dot fills from the middle and is solid on the beat; a ring round a held note runs down. **Where:** the view is worked out for the whole song when it opens (`simulate`), so it holds still while the hand does and glides ahead of a shift; a long jump is announced (“17th fret”). **How:** pull-off, hammer-on, slide, bend and vibrato are named where they happen.
-- **Chords:** one gold hand shape (a barre is one bar), a paper card with name and chord box, the next chord under it, “Same shape, up 1 fret”. Between chords the card shows where the index finger sits and the coming notes.
-- **Bends:** `carry` pushes the neighbouring strings along, bunched under the finger (`BUNCH`); strings run straight from finger to nut and bridge (`kink`); vibrato goes one way and never past the note; bends inside chords move too.
-- Numbers: frets on single notes (as in the tab above), fingers on chords; the top button turns those into frets. The lens blur and glow passes are gone.
-**Checked:** no two strings touch at any bend in Sweet Child (4063 moments); pictures at three window sizes, bass, charts without names, fingers or chords; play, seek, half speed, close and reopen, all in Chromium. Never run on Windows or at full speed on a real graphics card.
-**Not done / open:** how far a bend moves (`cm` in `SHAPES`) is set by eye. The card follows the chart's hand position, which can be a fret or more off for a moment in fast runs. Offered: a row of coming chords along the top (look C had it).
-**Ask the user:** is it smooth; does a full bend move far enough; can you follow a solo at half speed.
+**Asked:** make Watch on real guitar “look a lot more realistic”, mock-ups first; then: highlight the chord shape better, open strings “make everything look strange”; “I personally use a prs guitar”, one with the birds; “an easy way to switch between the style you want while you're watching it”, out of the way but on the screen.
+**Changed** (`neckview.js`, `nv-` rules in `app.css`, pictures in `art/neck/`, how they're made: `tools/realneck/README.md`):
+- **Four guitars** (`LOOKS`): Free Bird (the start; our own birds, never PRS's own birds, headstock or name), Under the lights, Sunday morning, The photo shoot. Bass has its own boards of all four; boards are 24 frets long, shown as far as the song needs.
+- **Swapping:** four picks in the top bar, or G; remembered. The new guitar is made ready behind the old one and faded in (`openNeckView` keeps the view open, `makeView` is one guitar), so the song goes on.
+- **Chords:** one gold outline, the rest of the neck steps back; the next chord is dashed and the shape glides there just before the beat (`GLIDE`). Open strings ring as plain metal with a small ring at the nut (`inChord`).
+- **Real look:** strings blur as they swing, notes light the wood, soft string shadows, blur only past the hand. If the graphics card can't keep up the 3D picture gets a little smaller (`quality`), the dots stay sharp.
+**Checked:** `tools/realneck/swap.js` (swap mid-song, quick presses, closing mid-swap); pictures of guitar and bass on all four and a song at fret 24, in Chromium. Never at full speed on a real graphics card.
+**Ask the user:** is it smooth; is the swap quick; the colour of their PRS and whether it has 22 or 24 frets.

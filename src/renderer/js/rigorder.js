@@ -1,5 +1,5 @@
 /**
- * 4.71: where every piece of gear belongs, so nobody has to know the "right" way to wire a rig.
+ * 4.72: where every piece of gear belongs, so nobody has to know the "right" way to wire a rig.
  *
  * The usual order, and why: things that listen to your bare guitar come first (a gate, octaves,
  * filters, a compressor), then what makes it dirty, then the amp. Chorus, echoes and reverb go after

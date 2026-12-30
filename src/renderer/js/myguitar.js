@@ -1,5 +1,5 @@
 /**
- * The guitar and the bass that stand at the start of your rig (4.71): pick the one that looks most like yours.
+ * The guitar and the bass that stand at the start of your rig (4.72): pick the one that looks most like yours.
  * It is only a picture, kept for the whole app on this PC; it changes nothing you hear.
  *
  *   myInstrument('guitar' | 'bass')        the one you picked: { id, name, file, ar, jack }

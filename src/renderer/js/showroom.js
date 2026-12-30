@@ -1,7 +1,7 @@
 /**
  * 4.6: the Gear page, a showroom of every amp, cabinet, pedal and rack unit (the user: "we want
  * to have a section that shows all of these off with ability to mess with them, turn knobs").
- * 4.71: laid out like Tones (css/sound.css): the piece on the lit stage, its knobs beside it.
+ * 4.72: laid out like Tones (css/sound.css): the piece on the lit stage, its knobs beside it.
  *
  *   ┌ [find in 281 pieces] [All|Guitar|Bass] ┬ THE PIECE   ▶ Hear it · riff · on my guitar ┐
  *   │ shelves │ the shelf as photos          │ ┌ on the stage, knobs   ┐ ┌ every knob     │

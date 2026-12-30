@@ -53,7 +53,7 @@ the app is hidden, the tone changes or the guitar goes away.
 
 ## The thirty that followed (4.20.0)
 
-Footswitch kinds: **held** (one press on, the next off, since 4.71: nobody has a real footswitch here), **press**
+Footswitch kinds: **held** (one press on, the next off, since 4.72: nobody has a real footswitch here), **press**
 (acts once on the press), **lit** (stays on until pressed again). Every one has Trim beside the picture; Mix too where it means "how much effect"
 (pedals with their own balance control use that instead).
 

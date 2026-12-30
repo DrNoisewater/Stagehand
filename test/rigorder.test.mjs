@@ -1,4 +1,4 @@
-/** 4.71: gear goes to the right place by itself, and the app's own tones are never called wrong.
+/** 4.72: gear goes to the right place by itself, and the app's own tones are never called wrong.
  *   node test/rigorder.test.mjs */
 import fs from 'node:fs';
 import path from 'node:path';

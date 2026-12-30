@@ -1,5 +1,5 @@
 /**
- * The rig laid out the way a real one is, seen from where you stand (4.71, before that in gearbench.js).
+ * The rig laid out the way a real one is, seen from where you stand (4.72, before that in gearbench.js).
  *
  * Your guitar is on the right and the sound runs right to left, because a pedal's input is on its right:
  *   guitar → pedals on their board → the amp on its cabinet (out to the amp's loop and back) →

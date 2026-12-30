@@ -65,7 +65,7 @@ if (typeof window !== 'undefined') {
 
 /**
  * Makes `el` one of a pedal's footswitches. Every one clicks on and clicks off: nobody has a foot on
- * the mouse, and both hands are on the guitar (4.71; you could choose to hold them down before). A
+ * the mouse, and both hands are on the guitar (4.72; you could choose to hold them down before). A
  * 'tap' is the exception, as it is a single moment (the tempo, Clear, Answer): it acts on the press.
  * Space and Enter work too. Returns a function that takes it all off again.
  */

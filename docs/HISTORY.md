@@ -4,6 +4,18 @@ Everything that used to be in HANDOFF.md below its two newest releases, newest f
 **Search this file for what you need (e.g. "4.19" or a file name); never read it whole: it is very long.**
 The older reference parts near the bottom (Layout, Testing, Packaging from 1.x–3.x) are out of date; CLAUDE.md and the code win.
 
+# 4.70.0 — Watch on real guitar teaches you the part (2026-12-29; not tried on Windows)
+
+**Asked:** the dots on the neck were hard to see and chords worse (“we definitely want to show chords in a better way”); three looks were drawn and filmed on the user's own Sweet Child chart, they picked B; “somebody [should] be able to look at this and be able to understand how to play the song better”; bent strings must not cross, “like how real guitar is played”.
+**Changed** (`neckview.js` rewritten from the notes up, `nv-` rules in `app.css`):
+- **When:** a coming dot fills from the middle and is solid on the beat; a ring round a held note runs down. **Where:** the view is worked out for the whole song when it opens (`simulate`), so it holds still while the hand does and glides ahead of a shift; a long jump is announced (“17th fret”). **How:** pull-off, hammer-on, slide, bend and vibrato are named where they happen.
+- **Chords:** one gold hand shape (a barre is one bar), a paper card with name and chord box, the next chord under it, “Same shape, up 1 fret”. Between chords the card shows where the index finger sits and the coming notes.
+- **Bends:** `carry` pushes the neighbouring strings along, bunched under the finger (`BUNCH`); strings run straight from finger to nut and bridge (`kink`); vibrato goes one way and never past the note; bends inside chords move too.
+- Numbers: frets on single notes (as in the tab above), fingers on chords; the top button turns those into frets. The lens blur and glow passes are gone.
+**Checked:** no two strings touch at any bend in Sweet Child (4063 moments); pictures at three window sizes, bass, charts without names, fingers or chords; play, seek, half speed, close and reopen, all in Chromium. Never run on Windows or at full speed on a real graphics card.
+**Not done / open:** how far a bend moves (`cm` in `SHAPES`) is set by eye. The card follows the chart's hand position, which can be a fret or more off for a moment in fast runs. Offered: a row of coming chords along the top (look C had it).
+**Ask the user:** is it smooth; does a full bend move far enough; can you follow a solo at half speed.
+
 # 4.69.0 — The headset hands over by itself, and gear that behaves like gear (2026-12-28; not tried on Windows, a real headset or a real guitar)
 
 **Asked:** the song went silent: it was playing into a headset that was off (“needs to be an automatic switch”); everything that touches the headset easy and joined up, smart switching of instruments; the strings toned down “just a little bit”; a riff on the highway without sound; Back from a riff to Jam, not Songs; tuning screens clipped, laggy and not alike; a thorough check of the sound engine; does the sound change while you turn a knob (“everything should work like real equipment”); do songs' own tones still sound like the song file.

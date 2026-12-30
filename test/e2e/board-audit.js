@@ -1,4 +1,4 @@
-/** The rig board (4.71: signal order, everything snaps to its place, new gear finds its own, your guitar), sliders on the EQ photos,
+/** The rig board (4.72: signal order, everything snaps to its place, new gear finds its own, your guitar), sliders on the EQ photos,
  * and the knob audit (every photo knob sits inside its picture and turns from its real pointer angle).
  *   SH_AUDIT=test/e2e/board-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <out> */
 const path = require('path');

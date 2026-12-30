@@ -1,7 +1,7 @@
 import { decorativeImage } from './menu-art.js';
 import { did } from './rewards.js';
 /**
- * Tones. 4.71: one screen, nothing to scroll past:
+ * Tones. 4.72: one screen, nothing to scroll past:
  *
  *   ┌ YOUR KEYS  1 2 3 4 5 6 7 8 9 0 ─────────── Shift row · noise gate · Create tone ┐
  *   ├ Yours | In my songs | Presets ┬ CRUNCH ✎            ▶ Demo · riff · on my guitar ┤

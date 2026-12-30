@@ -1,4 +1,4 @@
-/* 4.71: Tones and Gear as one workplace (tonespage.js, showroom.js): what you choose from on the left, the real
+/* 4.72: Tones and Gear as one workplace (tonespage.js, showroom.js): what you choose from on the left, the real
    thing on a lit stage in the middle, its knobs beside it, and what to do with it along the bottom.
    Colours the skins know (.tk-card, .tone-item, .sr-card, .gb-strip-wrap, .seg …) keep their names, so every skin still
    paints them. Loaded before the skins on purpose. */

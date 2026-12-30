@@ -1271,7 +1271,7 @@ export class Rig extends EventTarget {
       const backend = this.backend;
       // 4.20: a new or changed tone starts with every footswitch let go; its live switches (Haunt) follow it
       // (4.26: a footswitch clicked on stays on while the same tone is edited; a different tone starts clear)
-      // (4.71: and so does a lever, where it was put)
+      // (4.72: and so does a lever, where it was put)
       const same = (tone.id || tone.name || '') === this._labWho;
       if (this.lab.labLever && !(same && (play.gear || []).some((g) => g && !g.bypass && g.key === 'Pedal_Boing'))) this.live('labLever', 0);
       if (this.lab.labHold) {

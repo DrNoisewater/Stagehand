@@ -21,7 +21,7 @@ export function fmtKnob(k, v) {
   // 4.20: switches show their position's name; knobs with a unit show it
   if (k.labels) return k.labels[Math.max(0, Math.min(k.labels.length - 1, Math.round(v - k.min)))];
   if (k.off !== undefined && v <= k.off + 1e-9) return 'off';
-  if (k.top && v >= k.max - 0.5) return k.top; // 4.71: what's printed at the end of its travel (∞)
+  if (k.top && v >= k.max - 0.5) return k.top; // 4.72: what's printed at the end of its travel (∞)
   const span = k.max - k.min;
   if (k.unit) {
     const a = Math.abs(v);

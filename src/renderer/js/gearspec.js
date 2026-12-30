@@ -67,15 +67,15 @@ export function toSpec(tone, side = 'A') {
         const [name, key, min, max, , opt] = k;
         if (opt && opt.live) continue; // 4.20: played live (labLatch), never rebuilds the tone
         let v = at(k);
-        // 4.71: a level that comes down as another knob goes up, so turning that one doesn't get louder (Endless)
+        // 4.72: a level that comes down as another knob goes up, so turning that one doesn't get louder (Endless)
         if (opt && opt.less) v = Number(v) - opt.less[1] * Number(at(info.k.find((o) => o[0] === opt.less[0])));
-        // 4.71: every footswitch clicks on and off, so Fossil's Latch would need three clicks: Hold does both
+        // 4.72: every footswitch clicks on and off, so Fossil's Latch would need three clicks: Hold does both
         if (key === 'Pedal_Fossil_Mode') v = 0;
         lines.push(`k\t${clean((opt && opt.as) || name)}\t${Number(v)}\t${min}\t${max}`);
-        // 4.71: a knob with something at the end of its travel (Endless: ∞ rings on by itself)
+        // 4.72: a knob with something at the end of its travel (Endless: ∞ rings on by itself)
         for (const [of, what] of info.full || []) if (of === name) lines.push(`k\t${what}\t${Number(v) >= max - 0.5 ? 1 : 0}\t0\t1`);
       }
-      // 4.71: what the engine can set and the pedal has no knob for
+      // 4.72: what the engine can set and the pedal has no knob for
       for (const [what, v] of info.set || []) lines.push(`k\t${what}\t${v}\t0\t100`);
       // 4.6: the movable mic in front of a cabinet (Mic Position / Distance / Angle, Room Mic)
       if (g.slot === 'cab')

@@ -963,7 +963,7 @@ if (want('Selene')) {
   ok(rms(sw, ...seg(1.0, 1.05)) < rms(sw, ...seg(1.5, 1.55)) * 0.7 || rms(sw, ...seg(1.5, 1.55)) > 2 * rms(y, ...seg(1.5, 1.55)), 'Selene: Swing moves every other pulse');
 }
 if (want('Sustaint')) {
-  // 4.71: Endless (it took the Reliquary's place): two knobs, and ∞ at the end of Sustain
+  // 4.72: Endless (it took the Reliquary's place): two knobs, and ∞ at the end of Sustain
   const pluck = cat(saw(220, 3, sr, 0.15).map((v, i) => v * Math.exp((-1 * i) / sr)), quiet(0.5, sr));
   const fall = (y) => db(rms(y, ...seg(2.5, 2.9))) - db(rms(y, ...seg(0.2, 0.4)));
   const dp = fall(render(null, {}, pluck)), low = fall(render('Pedal_Sustaint', { Sustain: 30 }, pluck)), dh = fall(render('Pedal_Sustaint', { Sustain: 95 }, pluck));

@@ -217,7 +217,7 @@ export async function openRig({ tone = null, kind = null, add = null, onSaved = 
     let slot = it.slot;
     if (slot !== 'rack' && count(slot) >= MAX[slot]) slot = slot === 'pre' ? 'post' : 'pre';
     if (count(slot) >= MAX[slot]) return toast({ title: 'The board is full there', message: `Up to ${MAX.pre} pedals before the amp, ${MAX.post} in its loop and ${MAX.rack} rack units. Remove one first.`, kind: 'info' });
-    // 4.71: it goes where that kind of gear works best among what's there (a wah before the drive, a reverb last)
+    // 4.72: it goes where that kind of gear works best among what's there (a wah before the drive, a reverb last)
     change(() => g0.push({ slot, key: it.key, knobs: {}, order: placeFor(g0, it.key, slot) }));
     const why = slot === it.slot && whyHere(it.key);
     if (why) toast({ title: `${it.name} is in its place`, message: why, kind: 'info', timeout: 4200 });
