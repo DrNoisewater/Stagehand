@@ -190,7 +190,7 @@ const PEDAL = [
   [/Pedal_Raijin\b/, '#8a1a14'],
   [/Pedal_Saturn\b/, '#1a2050'],
   [/Pedal_Selene\b/, '#1e2f5a'],
-  [/Pedal_Sustaint\b/, '#d8c088'],
+  [/Pedal_Sustaint\b/, '#467684'],
   [/Pedal_Seance\b/, '#5a3a5a'],
   [/Pedal_Severed\b/, '#a9c2b0'],
   [/Pedal_Shango\b/, '#a8402a'],

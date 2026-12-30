@@ -1,16 +1,22 @@
 import { decorativeImage } from './menu-art.js';
 import { did } from './rewards.js';
-import {cabinetFor} from './cabinets.js';
 /**
- * Tones (4.1.9): your keys at the top, then your tones, then a place to find one
- * (every tone in your songs, and the presets).
+ * Tones. 4.72: one screen, nothing to scroll past:
  *
- * - Clicking a key or a tone picks it and lets you hear it. It never changes a key:
- *   putting a tone on a key is its own step, and says what it replaces (with Undo).
+ *   ┌ YOUR KEYS  1 2 3 4 5 6 7 8 9 0 ─────────── Shift row · noise gate · Create tone ┐
+ *   ├ Yours | In my songs | Presets ┬ CRUNCH ✎            ▶ Demo · riff · on my guitar ┤
+ *   │ search, sound                 │ ┌ the rig, with its cables ┐ ┌ the piece you      │
+ *   │ the list                      │ │ click a piece            │ │ picked: its knobs  │
+ *   │ [the MX-50]                   │ └──────────────────────────┘ └ what they do       │
+ *   └───────────────────────────────┴ Put on a key · Open the rig ····· Revert · Save ──┘
+ *
+ * - Clicking a key or a tone picks it and lets you hear it. It never changes a key: Put on a key
+ *   lights the keys up and the next one you press or click takes the tone (Undo puts it back).
  * - Knob changes are heard live but are not saved until you press Save; Revert (or
  *   leaving the page) goes back to the saved tone.
  * - Song tones: one row per distinct tone, described by what it is (clean, crunch,
  *   high gain, lead) and its gear, grouped by song or artist, with filters.
+ * - The MX-50 has a place of its own (the card under the list), so it never covers your tone.
  *
  * User: "a lot of times I click a slot trying to select it, and write over it…"
  * "Lots of knobs: does it go back to default if a change isn't saved?"
@@ -18,24 +24,25 @@ import {cabinetFor} from './cabinets.js';
  */
 import { api } from './api.js';
 import { state, on, setPage } from './store.js';
-import { h, icon, toast, showMenu, confirmDialog, modal } from './ui.js';
+import { h, icon, esc, toast, showMenu, confirmDialog } from './ui.js';
 import { rig, TONES } from './rig.js';
 import { loadGear } from './gearspec.js';
 import { NAME_MAX, nameProblem } from './tonename.js';
-import { readingBar, tonelib, byId, useTone, saveTone, saveNewTone, removeTone, assignSlot, SLOT_GELS, SLOT_COUNT, TYPE_GELS, TYPE_NAMES, knobsOf, orderedGear, shortGearName, gelOf, chainText, songToneLibrary, bySlot, activeSlot, slotKey, slotKeyWords } from './tonelib.js';
+import { readingBar, tonelib, byId, useTone, saveTone, saveNewTone, removeTone, assignSlot, SLOT_GELS, SLOT_COUNT, TYPE_GELS, orderedGear, shortGearName, gelOf, songToneLibrary, bySlot, activeSlot, slotKey, slotKeyWords } from './tonelib.js';
 import { shiftToggle } from './slotgrid.js';
 import { multifxPanel } from './multifx.js';
 import { aboutCard, linkSheet, sheetFold } from './gearabout.js';
-import { chainEl, gearLineup, gearFaceplate, gearSummary, demoButton, riffPicker, stopDemo, gearKnob, labStrip } from './rigui.js';
-import { realAmpStrip, realBadge, getAllRealAmps, batch } from './realamps.js';
+import { demoButton, demoPlaying, riffPicker, stopDemo } from './rigui.js';
+import { gearItems, gearStrip, micPanel } from './gearbench.js';
+import { rigBoard, placeLine } from './rigboard.js';
+import { putInOrder, placeBack, MAX_ON_BOARD } from './rigorder.js';
+import { realBadge, getAllRealAmps, batch } from './realamps.js';
 import { caps, ampOf, packForCurated, resolveCapture } from './captures.js';
-import { slotChange, slotChangeText, isChanged } from './toneslots.js';
+import { slotChange, slotChangeText, slotForDigit, isChanged } from './toneslots.js';
 import { groupSongTones, describeTone, CHARACTERS } from './tonesongs.js';
 import { gateControl } from './pedalboard.js';
-import { loopChip, loopFace } from './loopui.js';
-import { LOOP_KEY, LOOP_NAME, hasLoopSwitchGear } from './loopswitch.js';
-import { JUNCTION_KEY, hasJunctionGear } from './junction.js';
-import { pathChip } from './junctionui.js';
+import { loopFace } from './loopui.js';
+import { LOOP_KEY } from './loopswitch.js';
 
 const root = document.getElementById('page-tones');
 const load = (k, d) => {
@@ -51,53 +58,60 @@ const keep = (k, v) => {
   } catch (_) {}
 };
 const T = {
-  find: load('stagehand.tonesFind', 'songs') === 'presets' ? 'presets' : 'songs',
+  find: ['songs', 'presets'].includes(load('stagehand.tonesFrom', 'mine')) ? load('stagehand.tonesFrom', 'mine') : 'mine', // the list on the left
   by: load('stagehand.tonesBy', 'song') === 'artist' ? 'artist' : 'song',
   kind: 'all',
   char: 'all',
-  advanced: false,
   sel: null,
   draft: null, // what you're hearing and editing
   saved: null, // the same tone as it was picked (Revert goes back to it)
   block: null,
   filter: '',
-  allMine: false,
+  mx: false, // the MX-50 is on the right, in the rig's place
+  arm: false, // Put on a key was pressed: the next key takes the tone
   libLoading: false,
   liveT: 0,
   liveTimer: null,
   live: false, // the rig is playing the draft
   here: false,
 };
+const deck = h('section.tn-deck', { 'aria-label': 'Your keys' });
 const listCol = h('section.tones-list', { 'aria-label': 'Tone list' });
 const editCol = h('section.tones-edit', { 'aria-label': 'Tone editor' });
-// 4.36: the MX-50 multi-effects unit sits at the top of the editor
-const floor = multifxPanel();
-root.append(listCol, editCol);
+const floor = multifxPanel(); // 4.36: the MX-50 multi-effects unit
+root.append(deck, listCol, editCol);
 
-let DB = {};
-loadGear().then((d) => (DB = d || {}));
+let GEAR = []; // every piece (for a cabinet's mics)
+loadGear().then((d) => (GEAR = gearItems(d || {})));
 
 const dirty = () => !!(T.draft && T.saved && isChanged(T.saved, T.draft));
 
 // ------------------------------------------------------------- your keys --
-/** Keys 1–10 as cards, then (opened by a slim line, or open when used) Shift + 1–0.  A click picks the tone on that key (you hear it); it never changes the key. */
-function keyCards() {
-  const wrap = h('div.tk-wrap');
+/**
+ * The strip along the top: keys 1–0, then (when opened or used) Shift + 1–0. A click picks the tone on
+ * that key and you hear it; only while Put on a key is on does a click (or the key itself) give it the tone.
+ */
+function renderDeck() {
+  deck.innerHTML = '';
+  const arm = T.arm && T.draft;
+  deck.classList.toggle('arming', !!arm);
   const box = h('div.tk-keys', { role: 'group', 'aria-label': 'Your keys' });
   const playing = activeSlot();
   const k1 = h(`button.tk-card.k1${playing === 1 ? '.playing' : ''}`, { type: 'button', style: { '--gel': SLOT_GELS[0] }, title: 'Key 1 follows the song: it switches to the song’s own tones as it plays' });
   k1.append(h('b.tk-n', { text: '1' }), h('span.tk-name', { text: 'Song’s tones' }), h('span.tk-sub', { text: 'Follows the song' }));
+  if (arm) k1.disabled = true;
   k1.onclick = () => toast({ title: 'Key 1 follows the song', message: 'While a song plays, key 1 switches to the song’s own tones by itself. Keys 2–0 and Shift + key hold your tones.', kind: 'info', timeout: 4000 });
   box.append(k1);
   const makeCard = (n, box) => {
     const t = bySlot(n);
     const sel = t && T.draft && T.draft.mine && T.draft.id === t.id;
-    const card = h(`button.tk-card${t ? '' : '.vacant'}${sel ? '.on' : ''}${playing === n ? '.playing' : ''}`, { type: 'button', 'data-key': String(n), style: { '--gel': t ? gelOf(t) : SLOT_GELS[n - 1] }, title: t ? `Key ${slotKeyWords(n)}: ${t.name}. Click to hear it.` : T.draft ? `Key ${slotKeyWords(n)} is empty. Click to put ${T.draft.name} here.` : `Key ${slotKeyWords(n)} is empty` });
+    const card = h(`button.tk-card${t ? '' : '.vacant'}${sel ? '.on' : ''}${playing === n ? '.playing' : ''}`, { type: 'button', 'data-key': String(n), style: { '--gel': t ? gelOf(t) : SLOT_GELS[n - 1] }, title: arm ? `Put ${T.draft.name} on key ${slotKeyWords(n)}${t ? ` (${t.name} is there now)` : ''}` : t ? `Key ${slotKeyWords(n)}: ${t.name}. Click to hear it.` : T.draft ? `Key ${slotKeyWords(n)} is empty. Click to put ${T.draft.name} here.` : `Key ${slotKeyWords(n)} is empty` });
     card.append(h('b.tk-n', { text: slotKey(n) }), h('span.tk-name', { text: t ? t.name : 'Empty' }), h('span.tk-sub', { text: t ? describeTone(t).label : T.draft ? 'Put it here' : '' }));
     card.onclick = () => {
+      if (arm) return armedPut(n);
       if (t) return select(mineItem(t));
       if (T.draft) return putOnKey(n);
-      toast({ title: `Key ${slotKeyWords(n)} is empty`, message: 'Pick a tone below, then put it on a key.', kind: 'info', timeout: 2500 });
+      toast({ title: `Key ${slotKeyWords(n)} is empty`, message: 'Pick a tone, then press Put on a key.', kind: 'info', timeout: 2500 });
     };
     card.ondragover = (e) => {
       e.preventDefault();
@@ -114,18 +128,52 @@ function keyCards() {
     box.append(card);
   };
   for (let n = 2; n <= 10; n++) makeCard(n, box);
-  wrap.append(box);
-  const shift = shiftToggle(renderList);
-  wrap.append(shift.bar);
-  if (shift.show) {
-    const box2 = h('div.tk-keys', { role: 'group', 'aria-label': 'Your keys with Shift' });
+  const shift = shiftToggle(renderDeck);
+  const create = h('button.btn.primary.tw-create', { type: 'button', html: `${icon('plus')}<span>Create tone</span>`, title: 'Make a new tone step by step, hearing each choice as you play' });
+  create.onclick = () => import('./tonewizard.js').then((w) => w.openToneWizard());
+  let note;
+  if (arm) {
+    const stop = h('button.btn.small.soft.tn-armx', { type: 'button', text: 'Cancel' });
+    stop.onclick = () => armKeys(false);
+    note = h('span.tk-note.arm', { role: 'status' }, h('span', { html: `Press a key for <b>${esc(T.draft.name)}</b>, or click one` }), stop);
+  } else note = h('span.tk-note', { text: 'Press one while you play to switch' });
+  deck.append(h('div.tk-head', null, h('h2.tk-h', { text: 'Your keys' }), note, h('span.grow'), shift.show && !shift.bar.onclick ? '' : shift.bar, gateControl({ compact: true }), create), box);
+  if (shift.show || arm) {
+    const box2 = h('div.tk-keys.shift', { role: 'group', 'aria-label': 'Your keys with Shift' });
     for (let n = 11; n <= SLOT_COUNT; n++) makeCard(n, box2);
-    wrap.append(box2);
+    deck.append(box2);
   }
-  return wrap;
 }
 
-
+/** Put on a key: the keys light up and wait for the one to use (Escape or Cancel stops it). */
+function armKeys(on) {
+  T.arm = !!on && !!T.draft;
+  renderDeck();
+  const b = editCol.querySelector('.te-key');
+  if (b) b.setAttribute('aria-pressed', String(T.arm));
+}
+async function armedPut(n) {
+  T.arm = false;
+  await putOnKey(n);
+  armKeys(false);
+}
+window.addEventListener(
+  'keydown',
+  (e) => {
+    if (!T.arm || state.page !== 'tones' || document.querySelector('.modal-back, .modal')) return;
+    if (e.key === 'Escape') armKeys(false);
+    else {
+      const d = /^(?:Digit|Numpad)([0-9])$/.exec(e.code);
+      if (!d || e.ctrlKey || e.altKey || e.metaKey) return;
+      const n = slotForDigit(d[1], e.shiftKey);
+      if (n === 1) toast({ title: 'Key 1 follows the song', message: 'Pick any other key.', kind: 'info', timeout: 2500 });
+      else armedPut(n);
+    }
+    e.preventDefault();
+    e.stopImmediatePropagation(); // (the key would switch to the tone on it)
+  },
+  true
+);
 
 /**
  * Puts the tone you picked on key n. A song tone or preset is saved to your tones first.
@@ -189,7 +237,7 @@ async function putOnKey(n) {
 }
 
 function flash(n) {
-  const el = listCol.querySelector(`.tk-card[data-key="${n}"]`);
+  const el = deck.querySelector(`.tk-card[data-key="${n}"]`);
   if (!el) return;
   el.classList.add('flash');
   setTimeout(() => el.classList.remove('flash'), 900);
@@ -207,23 +255,6 @@ async function offKey(tone) {
   }
 }
 
-/** The "Put on a key" menu: every key, with what's on it now. */
-function keyMenu(e) {
-  const d = T.draft;
-  if (!d) return;
-  const items = [{ heading: true, label: 'Put it on a key' }];
-  const keyItem = (n) => {
-    const t = bySlot(n);
-    const here = d.mine && t && t.id === d.id;
-    return { label: `Key ${slotKeyWords(n)}`, hint: here ? 'this tone' : t ? t.name : 'empty', icon: here ? 'check' : t ? 'restore' : 'plus', disabled: here, onClick: () => putOnKey(n) };
-  };
-  for (let n = 2; n <= 10; n++) items.push(keyItem(n));
-  items.push({ label: 'Shift + key', icon: 'plus', submenu: Array.from({ length: 10 }, (_, i) => keyItem(11 + i)) });
-  if (d.mine && d.slot) items.push('-', { label: `Take it off key ${slotKeyWords(d.slot)}`, icon: 'x', onClick: () => offKey(byId(d.id)) });
-  const r = e.currentTarget.getBoundingClientRect();
-  showMenu(r.left, r.bottom + 4, items);
-}
-
 // keys: ↑/↓ move through the list (hearing each on your guitar)
 document.addEventListener(
   'keydown',
@@ -233,7 +264,7 @@ document.addEventListener(
     const typing = a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable) && a.type !== 'range';
     if (typing || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || e.altKey || e.ctrlKey) return;
     // a knob, a menu or the editor has its own use for the arrows
-    if (a && a.closest && a.closest('.tones-edit, .modal, .menu, [role="slider"]')) return;
+    if (a && a.closest && a.closest('.tones-edit, .tn-deck, .modal, .menu, [role="slider"]')) return;
     const items = T.items || [];
     if (!items.length || document.querySelector('.modal-back, .modal')) return;
     e.preventDefault();
@@ -255,6 +286,15 @@ const mineItem = (t) => ({ key: `mine:${t.id}`, tone: t, name: t.name, sub: desc
 
 function mineItems() {
   return uniqueKeys([...tonelib.list].sort((a, b) => (a.slot || 99) - (b.slot || 99) || a.name.localeCompare(b.name)).map(mineItem));
+}
+
+/** Yours, narrowed by the search and the sound chips. */
+function mineShown() {
+  const q = T.filter.trim().toLowerCase();
+  return mineItems().filter((it) => {
+    const d = describeTone(it.tone);
+    return (T.kind === 'all' || d.kind === T.kind) && (T.char === 'all' || d.character === T.char) && (!q || `${it.name} ${d.text}`.toLowerCase().includes(q));
+  });
 }
 
 function presetItems() {
@@ -305,91 +345,51 @@ function seg(label, options, value, onPick, cls = '') {
   return s;
 }
 
+const KINDS = [['all', 'Guitar & bass'], ['guitar', 'Guitar'], ['bass', 'Bass']];
+
+/** Goes to one of the three lists: yours, your songs', the presets. */
+function showFrom(id) {
+  T.find = id;
+  keep('stagehand.tonesFrom', id);
+  if (id === 'songs') loadLibrary();
+  renderList();
+  listCol.querySelector('.tn-scroll').scrollTop = 0;
+}
+
 function renderList() {
-  const scroll = listCol.scrollTop;
+  const old = listCol.querySelector('.tn-scroll');
+  const scroll = old ? old.scrollTop : 0;
   listCol.innerHTML = '';
-  const create = h('button.btn.primary.tw-create', { type: 'button', html: `${icon('plus')}<span>Create tone</span>`, title: 'Make a new tone step by step, hearing each choice as you play' });
-  // 4.36: two ways to a sound: build it piece by piece, or pick a preset on the MX-50
-  create.onclick = () => {
-    const build = h('button.btn.primary', { type: 'button', text: 'Build your own', title: 'Make a tone step by step, hearing each choice as you play' });
-    const mx = h('button.btn', { type: 'button', text: 'Use the MX-50', title: 'Presets for any style: pick one and play, then change it or keep it' });
-    const m = modal({
-      title: 'Create a tone',
-      body: h('div.tones-hint', { text: 'Build your own from pedals, an amp and a cabinet, or start from a ready-made sound on the MX-50: about 50 styles to pick from, and 50 places to keep your own.' }),
-      footer: [build, mx],
-    });
-    build.onclick = () => {
-      m.close();
-      import('./tonewizard.js').then((w) => w.openToneWizard());
-    };
-    mx.onclick = () => {
-      m.close();
-      floor.show({ big: true, ready: true });
-    };
-  };
-  const mxBtn = h('button.btn.tw-mx', { type: 'button', html: `<span>MX-50</span>`, title: 'The MX-50 multi-effects unit: presets for any style, pick one and play' });
-  mxBtn.onclick = () => floor.show({ big: true, ready: true });
-  const mine = mineItems();
-  const onKeys = mine.filter((it) => it.slot).length;
-  const count = mine.length ? `${mine.length} ${mine.length === 1 ? 'tone' : 'tones'} of your own · ${onKeys} on keys` : 'No tones of your own yet';
-  // 4.25: a page head like Songs and Gear (a big title in capitals, a small count line)
-  listCol.append(h('div.tones-titlebar.tones-head', null, h('div.tones-title', null, h('h1.page-title', { text: 'Tones' }), h('div.sub', { text: count })), h('div.tw-actions', null, mxBtn, create)));
-
-  // your keys
-  listCol.append(h('div.tk-head', null, h('h2.tk-h', { text: 'Your keys' }), h('span.tk-note', { text: 'Press a key while you play to switch' })), keyCards(), gateControl({ compact: true }));
-
-  // your tones
-  const sec = h('div.tones-sec.mine');
-  sec.append(h('h2.tk-h', { text: `Your tones${mine.length ? ` · ${mine.length}` : ''}` }));
-  const shown = T.allMine ? mine : mine.slice(0, 8);
-  if (!mine.length) sec.append(h('div.tones-hint', { text: 'None saved yet. Pick one below or press Create tone.' }));
-  else sec.append(colHead());
-  const box1 = h('div.tones-items.mine-items');
-  for (const it of shown) box1.append(row(it));
-  sec.append(box1);
-  if (mine.length > 8) {
-    const more = h('button.btn.small.ghost', { type: 'button', text: T.allMine ? 'Show fewer' : `Show all ${mine.length}` });
-    more.onclick = () => ((T.allMine = !T.allMine), renderList());
-    sec.append(more);
-  }
-  listCol.append(sec);
-
-  // find a tone
-  const find = h('div.tones-sec.find');
-  find.append(h('h2.tk-h', { text: 'Find a tone' }));
-  const tabs = h('div.gseg.tones-tabs', { role: 'tablist', style: { '--gel': 'var(--gel-bass)' } });
-  for (const [id, label] of [['songs', 'In my songs'], ['presets', 'Presets']]) {
-    const b = h('button', { type: 'button', role: 'tab', 'aria-pressed': String(T.find === id), text: label });
-    b.onclick = () => {
-      T.find = id;
-      keep('stagehand.tonesFind', id);
-      if (id === 'songs') loadLibrary();
-      renderList();
-    };
+  const count = tonelib.list.length;
+  const tabs = h('div.gseg.tones-tabs', { role: 'tablist', 'aria-label': 'Where to look', style: { '--gel': 'var(--gel-bass)' } });
+  for (const [id, label] of [['mine', count ? `Yours · ${count}` : 'Yours'], ['songs', 'In my songs'], ['presets', 'Presets']]) {
+    const b = h('button', { type: 'button', role: 'tab', 'aria-selected': String(T.find === id), 'aria-pressed': String(T.find === id), text: label });
+    b.onclick = () => showFrom(id);
     tabs.append(b);
   }
-  const q = h('input.input.tones-find', { type: 'search', placeholder: T.find === 'songs' ? 'Artist, song, amp or sound (e.g. metallica lead)' : 'Find a preset', 'aria-label': 'Find a tone', value: T.filter });
+  const words = { mine: 'Find one of your tones', songs: 'Artist, song, amp or sound', presets: 'Find a preset' }[T.find];
+  const q = h('input.input.tones-find', { type: 'search', placeholder: words, 'aria-label': words, value: T.filter });
+  const box = h(`div.tones-items.${T.find === 'mine' ? 'mine-items' : 'find-items'}`);
   q.oninput = () => {
     T.filter = q.value;
     renderItems(box);
   };
-  const filters = h('div.tones-filters');
-  filters.append(
-    seg('Guitar or bass', [['all', 'All'], ['guitar', 'Guitar'], ['bass', 'Bass']], T.kind, (v) => ((T.kind = v), renderList())),
-    seg('Sound', [['all', 'Any sound'], ...CHARACTERS], T.char, (v) => ((T.char = v), renderList()))
+  const kind = h(`button.btn.soft.tn-kind${T.kind === 'all' ? '' : '.on'}`, { type: 'button', title: 'Show guitar tones, bass tones or both', html: `<span>${esc(KINDS.find((k) => k[0] === T.kind)[1])}</span>${icon('chevron')}` });
+  kind.onclick = () => {
+    const r = kind.getBoundingClientRect();
+    showMenu(r.right, r.bottom + 4, KINDS.map(([id, label]) => ({ label, icon: T.kind === id ? 'check' : null, onClick: () => ((T.kind = id), renderList()) })), { align: 'right' });
+  };
+  // the MX-50 under the list: a sound of its own, on the right in the rig's place when it's picked
+  const mx = h(`button.tn-mx${T.mx ? '.on' : ''}`, { type: 'button', 'aria-pressed': String(T.mx), title: 'The MX-50 multi-effects unit: presets for any style, pick one and play' }, h('span.tn-mxpic', { 'aria-hidden': 'true' }), h('span.tn-mxt', null, h('b', { text: 'MX-50' }), h('span', { text: 'Multi-effects: a preset for any style' })), h('span.tn-mxgo', { html: icon('chevronRight'), 'aria-hidden': 'true' }));
+  mx.onclick = () => showMx(!T.mx);
+  listCol.append(
+    h('h1.page-title.tn-h1', { text: 'Tones' }), // (the banner says it; this one is for screen readers)
+    h('div.tn-find', null, tabs, h('div.tn-row', null, q, kind), h('div.tones-filters', null, seg('Sound', [['all', 'Any'], ...CHARACTERS], T.char, (v) => ((T.char = v), renderList())))),
+    h('div.tn-scroll', null, box),
+    mx
   );
-  if (T.find === 'songs') filters.append(seg('Group', [['song', 'By song'], ['artist', 'By artist']], T.by, (v) => ((T.by = v), keep('stagehand.tonesBy', v), renderList())));
-  find.append(tabs, q, filters);
-  const box = h('div.tones-items.find-items');
-  find.append(box);
-  listCol.append(find);
   renderItems(box);
-  listCol.scrollTop = scroll;
-}
-
-/** Column labels over a tone list, like the song list's. */
-function colHead() {
-  return h('div.tones-cols', { 'aria-hidden': 'true' }, h('span', { text: 'Key' }), h('span.grow', { text: 'Tone' }), h('span', { text: 'Hear' }));
+  listCol.querySelector('.tn-scroll').scrollTop = scroll;
 }
 
 function row(it) {
@@ -426,19 +426,26 @@ function row(it) {
   return r;
 }
 
+/** Nothing found (or nothing there yet), with the next place to look. */
+function nothing(text, label, go) {
+  const b = h('button.btn.small.soft', { type: 'button', text: label });
+  b.onclick = go;
+  return h('div.tn-none', null, h('p', { text }), b);
+}
+
 function renderItems(box) {
   box.innerHTML = '';
-  const mine = mineItems();
-  if (T.find === 'presets') {
-    const list = presetItems();
-    T.items = [...mine, ...list];
-    if (!list.length) box.append(h('div.tones-hint', { text: 'Nothing matches.' }));
-    else box.append(colHead());
+  if (T.find !== 'songs') {
+    const mine = T.find === 'mine';
+    const list = (T.items = mine ? mineShown() : presetItems());
     for (const it of list) box.append(row(it));
+    if (list.length) return;
+    if (mine && !tonelib.list.length) box.append(nothing('None of your own yet. Every legend starts with somebody else’s sound.', 'Look at the presets', () => showFrom('presets')));
+    else box.append(nothing('Nothing here by that name.', 'Look in my songs', () => showFrom('songs')));
     return;
   }
   if (!tonelib.library) {
-    T.items = mine;
+    T.items = [];
     const bar = readingBar();
     box.append(bar.el);
     T.readBar = bar;
@@ -467,8 +474,8 @@ function renderItems(box) {
   }
   const r = songGroups();
   const filtered = T.filter.trim() || T.kind !== 'all' || T.char !== 'all';
-  box.append(h('div.tones-count', { text: r.distinct ? (filtered ? `${r.count.toLocaleString()} of ${r.distinct.toLocaleString()} different tones` : `${r.distinct.toLocaleString()} different tones in your songs${r.total > r.distinct ? ` (${(r.total - r.distinct).toLocaleString()} repeats left out)` : ''}`) : 'No tones found in your songs.' }));
-  if (r.count) box.append(colHead());
+  const say = h('div.tones-count', { text: r.distinct ? (filtered ? `${r.count.toLocaleString()} of ${r.distinct.toLocaleString()} different tones` : `${r.distinct.toLocaleString()} different tones in your songs${r.total > r.distinct ? ` (${(r.total - r.distinct).toLocaleString()} repeats left out)` : ''}`) : 'No tones found in your songs.' });
+  box.append(h('div.tn-tally', null, say, seg('Group', [['song', 'By song'], ['artist', 'By artist']], T.by, (v) => ((T.by = v), keep('stagehand.tonesBy', v), renderList()))));
   const rows = [];
   for (const g of r.groups) {
     box.append(h('div.tones-group', null, h('span', { text: g.title }), g.sub ? h('small', { text: g.sub }) : ''));
@@ -477,9 +484,9 @@ function renderItems(box) {
       box.append(row(it));
     }
   }
-  if (r.distinct && !r.count) box.append(h('div.tones-hint', { text: 'Nothing matches. Try fewer words, or Any sound.' }));
+  if (r.distinct && !r.count) box.append(h('div.tones-hint', { text: 'Nothing matches. Try fewer words, or Any for the sound.' }));
   if (r.hidden) box.append(h('div.tones-hint', { text: `${r.hidden.toLocaleString()} more: type an artist, a song or an amp to narrow it down.` }));
-  T.items = [...mine, ...rows];
+  T.items = rows;
 }
 
 async function loadLibrary() {
@@ -507,11 +514,15 @@ async function okToDrop() {
 
 /** Picks a tone: you hear it (audition) and can edit it. Never changes a key. */
 async function select(it, { audition = true } = {}) {
+  const wasMx = T.mx;
+  T.mx = false;
   if (T.sel === it.key && T.draft && !dirty()) {
     if (audition) hear(T.draft);
+    if (wasMx) render();
     return true;
   }
-  if (!(await okToDrop())) return false;
+  if (!(await okToDrop())) return (T.mx = wasMx), false;
+  T.arm = false;
   T.sel = it.key;
   T.draft = { ...clone(it.tone), id: it.mine ? it.tone.id : null, name: it.tone.name, slot: it.mine ? it.tone.slot : null, from: it.tone.from || null, mine: !!it.mine, gel: it.gel };
   T.saved = clone(T.draft);
@@ -549,17 +560,19 @@ function changed({ live = true } = {}) {
 }
 
 function markDirty() {
+  const d = T.draft;
   const on = dirty();
-  const u = editCol.querySelector('.te-dirty');
-  if (u) u.hidden = !on;
-  const s = editCol.querySelector('.te-save');
-  if (s && T.draft) {
-    s.textContent = T.draft.mine ? (on ? 'Save changes' : 'Saved') : 'Save tone';
-    s.disabled = T.draft.mine && !on;
-    s.classList.toggle('glow-primary', !T.draft.mine || on);
-  }
-  const r = editCol.querySelector('.te-revert');
-  if (r) r.hidden = !on;
+  const show = (sel, yes) => {
+    const el = editCol.querySelector(sel);
+    if (el) el.hidden = !yes;
+    return el;
+  };
+  show('.te-dirty', on);
+  show('.te-bar .te-from', !on);
+  show('.te-revert', on);
+  const s = show('.te-save', !!d && (!d.mine || on)); // nothing to save: no button
+  if (s && d) s.textContent = d.mine ? 'Save changes' : 'Save to my tones';
+  paintUse();
 }
 
 /** Back to the saved tone, and hear it. */
@@ -595,7 +608,7 @@ async function save() {
     T.saved = clone(T.draft);
     useTone(saved.id);
     T.live = false;
-    toast({ title: d.mine ? `Saved ${saved.name}` : `${saved.name} is in your tones`, message: saved.slot ? `On key ${slotKeyWords(saved.slot)}` : 'Use Put on a key to play it with a key.', kind: 'ok', timeout: 2500 });
+    toast({ title: d.mine ? `Saved ${saved.name}` : `${saved.name} is in your tones`, message: saved.slot ? `On key ${slotKeyWords(saved.slot)}` : 'Put it on a key and it’s one press away while you play.', kind: 'ok', timeout: 2500 });
     render();
   } catch (err) {
     toast({ title: 'Couldn’t save the tone', message: err.message, kind: 'err' });
@@ -621,339 +634,295 @@ async function del(tone) {
 }
 
 // --------------------------------------------------------------- editor --
-function gearChoices(slotType, kind) {
-  const bass = kind === 'bass';
-  const out = [];
-  for (const [key, g] of Object.entries(DB)) {
-    const t = g.t;
-    const isBass = key.startsWith('Bass_');
-    if (slotType === 'amp' && t !== 'amp') continue;
-    if ((slotType === 'pre' || slotType === 'post') && t !== 'pedal') continue;
-    if (slotType === 'rack' && t !== 'rack') continue;
-    if (slotType === 'cab') continue;
-    out.push({ key, name: g.n, cat: g.c, bass: g.a ? bass : isBass }); // a: for guitar and bass alike
-  }
-  if (slotType === 'pre') out.push({ key: LOOP_KEY, name: LOOP_NAME, cat: 'Utility', bass }); // 4.35: Stagehand's own A/B box
-  out.sort((a, b) => (a.bass === bass ? 0 : 1) - (b.bass === bass ? 0 : 1) || a.cat.localeCompare(b.cat) || a.name.localeCompare(b.name));
-  return out;
+const SLOT_WORDS = { pre: 'Pedal, before the amp', post: 'Pedal, in the amp’s loop', amp: 'Amp', cab: 'Cabinet', rack: 'Rack unit' };
+let board = null; // the rig on the right, with its cables (gearbench.js)
+let boardWrap = null;
+let side = null; // the column beside it: the piece you picked
+let pieceOff = null;
+
+// the MX-50's own place: built once and only shown or hidden (a knob on it may be mid-turn)
+const mxBack = h('button.btn.soft.tn-mxback', { type: 'button' });
+mxBack.onclick = () => showMx(false);
+const mxPane = h('div.tn-mxpane', { hidden: true }, h('div.te-head', null, h('div.te-title', null, h('small.te-kicker', { text: 'Multi-effects · 50 presets, 50 of your own' }), h('h2.tn-mxname', { text: 'MX-50' })), mxBack), h('div.tn-mxhost', null, floor));
+editCol.append(mxPane);
+
+/** Shows the MX-50 in the rig's place, or goes back to the tone you had picked. */
+function showMx(on) {
+  T.mx = !!on;
+  T.arm = false;
+  if (on) stopDemo();
+  render();
 }
 
-/** Cabinets: { base: { name, bass, keys: { 'mic|pos': key } } } */
-function cabs() {
-  const out = {};
-  for (const [key, g] of Object.entries(DB)) {
-    if (g.t !== 'cab') continue;
-    const m = /^(.*)_(57|Condenser|Ribbon|Tube)_(Cone|Edge|OffAxis)$/.exec(key);
-    const base = m ? m[1] : key;
-    const o = (out[base] = out[base] || { name: g.n, bass: key.startsWith('Bass_'), keys: {} });
-    o.keys[m ? `${m[2]}|${m[3]}` : 'any|any'] = key;
-  }
-  return out;
+function clearEditor() {
+  if (board) board.dispose();
+  if (pieceOff) pieceOff();
+  board = boardWrap = side = pieceOff = null;
+  for (const c of [...editCol.childNodes]) if (c !== mxPane) c.remove();
 }
-const MIC = [['57', 'Dynamic (SM57)'], ['Condenser', 'Condenser'], ['Ribbon', 'Ribbon'], ['Tube', 'Tube']];
-const POS = [['Cone', 'Cone (brighter)'], ['Edge', 'Edge (warmer)'], ['OffAxis', 'Off axis (smoother)']];
 
-function addMenu(e) {
+/** Is what you see here what your guitar plays right now? */
+function onGuitar() {
   const d = T.draft;
-  const items = [{ heading: true, label: 'Add to the chain' }];
-  const add = (slot) => {
-    const list = gearChoices(slot, d.kind);
-    const pick = list[0];
-    if (!pick) return;
-    d.gear.push({ slot, key: pick.key, knobs: {}, order: d.gear.length });
-    d.gear = orderedGear(d);
-    T.block = d.gear.findIndex((g) => g.key === pick.key && g.slot === slot);
-    changed();
-    renderEditor();
-  };
-  items.push({ label: 'Pedal before the amp', icon: 'plus', onClick: () => add('pre') });
-  if (!d.gear.some((g) => g.slot === 'amp')) items.push({ label: 'Amp', icon: 'amp', onClick: () => add('amp') });
-  items.push({ label: 'Pedal after the amp', icon: 'plus', onClick: () => add('post') });
-  items.push({ label: 'Rack effect', icon: 'plus', onClick: () => add('rack') });
-  if (!d.gear.some((g) => g.slot === 'cab')) {
-    items.push({
-      label: 'Cabinet',
-      icon: 'plus',
-      onClick: () => {
-        const c = Object.values(cabs()).find((x) => x.bass === (d.kind === 'bass'));
-        if (!c) return;
-        d.gear.push({ slot: 'cab', key: Object.values(c.keys)[0], knobs: {} });
-        d.gear = orderedGear(d);
-        changed();
-        renderEditor();
-      },
-    });
-  }
-  const r = e.currentTarget.getBoundingClientRect();
-  showMenu(r.left, r.bottom + 4, items);
+  if (!d) return false;
+  if (!T.live && d.mine && d.id) return rig.mode === 'preset' && rig.toneId === d.id;
+  return rig.mode === 'live' && !!rig.liveTone && rig.liveTone.name === d.name && !rig.liveTone.mfx;
+}
+
+function paintUse() {
+  const b = editCol.querySelector('.te-use');
+  if (!b) return;
+  const is = onGuitar();
+  const lit = is && rig.on;
+  b.classList.toggle('on', lit);
+  b.setAttribute('aria-pressed', String(is));
+  b.lastElementChild.textContent = lit ? 'On your guitar' : is ? 'Plug in to play it' : 'Play it on my guitar';
 }
 
 function renderEditor() {
-  for (const c of [...editCol.childNodes]) if (c !== floor) c.remove(); // the Floorboard stays put (a knob may be mid-turn)
-  if (floor.parentNode !== editCol) editCol.prepend(floor);
+  clearEditor();
+  mxPane.hidden = !T.mx;
   const d = T.draft;
+  if (T.mx) {
+    mxBack.innerHTML = `${icon('chevronLeft')}<span>${d ? `Back to ${esc(d.name)}` : 'Back'}</span>`;
+    floor.set(true);
+    return;
+  }
   if (!d) {
-    root.classList.remove('simple');
     editCol.append(h('div.tones-empty', null, decorativeImage('empty-tones'), h('h2', { text: 'Pick a tone' }), h('p', { text: 'Click a key, one of your tones or one from your songs to hear it on your guitar. Picking a tone never changes your keys.' })));
     return;
   }
-  const gel = gelOf(d);
-  editCol.style.setProperty('--gel', gel);
-  // 4.25: the name is the big title, like a piece's name on the Gear page; click it to rename
+  editCol.style.setProperty('--gel', gelOf(d));
+
+  // the name is the big title, like a piece's name on the Gear page; click it to rename
   const name = h('input.input.te-name', { value: d.name, 'aria-label': 'Tone name', maxlength: String(NAME_MAX), spellcheck: 'false', title: 'Click to rename' });
   name.oninput = () => {
     d.name = name.value;
     changed({ live: false });
   };
-  const on = dirty();
-  const saveBtn = h(`button.btn.te-save${!d.mine || on ? '.glow-primary' : ''}`, { type: 'button', text: d.mine ? (on ? 'Save changes' : 'Saved') : 'Save tone', disabled: d.mine && !on ? true : null });
-  saveBtn.onclick = () => save();
-  const revertBtn = h('button.btn.soft.te-revert', { type: 'button', html: `${icon('restore')}<span>Revert</span>`, title: 'Go back to the saved tone', hidden: !on });
+  // the small line over the name: guitar or bass, a real amp, where it is
+  const real = realBadge(d);
+  const where = d.mine ? (d.slot ? `Key ${slotKeyWords(d.slot)}` : 'Not on a key') : d.from && d.from.song ? 'From a song' : d.from && d.from.preset ? 'Preset' : '';
+  const kicker = h('small.te-kicker', null, d.kind === 'bass' ? 'Bass' : 'Guitar', real ? [' · ', h('span.te-real', { text: 'Real amp', title: real.title })] : '', where ? ` · ${where}` : '');
+  const demo = demoButton(() => T.draft || d, 'tones:editor', { label: 'Demo riff', cls: 'big', loop: true });
+  demo.classList.add('te-demo');
+  const use = h('button.btn.soft.sr-live.te-use', { type: 'button', title: 'Your guitar plays through this tone' }, h('span.rr-led'), h('span'));
+  use.onclick = () => (dirty() ? pushLive() : hear(d), paintUse());
+
+  // the rig, and the piece you picked beside it
+  boardWrap = h('div.rr-board.tn-board');
+  side = h('div.tn-side.sr-side');
+
+  // what you do with it: along the bottom
+  const keyBtn = h('button.btn.soft.te-key', { type: 'button', 'aria-pressed': String(T.arm), html: `${icon('plus')}<span>${d.mine && d.slot ? 'Move to another key' : 'Put on a key'}</span>`, title: 'Then press or click the key it should go on: 2 to 0, or Shift and a key' });
+  keyBtn.onclick = () => armKeys(!T.arm);
+  const edit = h('button.btn.soft.te-edit', { type: 'button', html: `${icon('edit')}<span>Open the rig</span>`, title: 'The big room: swap the amp, add pedals and take them off, from the whole gear wall' });
+  edit.onclick = () => openEditRig();
+  const say = h('span.te-from', { text: d.mine ? (d.from && d.from.song ? `First saved from ${d.from.song}` : '') : d.from && d.from.song ? 'Saving makes your own copy. The song keeps its tone.' : 'Saving makes your own copy.' });
+  const revertBtn = h('button.btn.soft.te-revert', { type: 'button', html: `${icon('restore')}<span>Revert</span>`, title: 'Go back to the saved tone' });
   revertBtn.onclick = () => revert();
-  const keyBtn = h('button.btn.soft.te-key', { type: 'button', html: `${icon('plus')}<span>${d.mine && d.slot ? `On key ${slotKeyWords(d.slot)}` : 'Put on a key'}</span>`, title: 'Put this tone on one of the keys 2–0 or Shift + key' });
-  keyBtn.onclick = (e) => keyMenu(e);
+  const saveBtn = h('button.btn.te-save.glow-primary', { type: 'button' });
+  saveBtn.onclick = () => save();
   const more = h('button.icon-btn', { type: 'button', title: 'More', 'aria-label': 'More', html: icon('more') });
   more.onclick = () => {
     const items = [];
-    if (d.mine) {
-      items.push({ label: 'Save as a copy', icon: 'copy', onClick: () => copyIt(d) });
-      items.push({ label: 'Delete', icon: 'trash', onClick: () => del(byId(d.id)) });
-    }
-    items.push({ label: 'Use it on Play', icon: 'guitar', onClick: () => setPage('play') });
+    if (d.mine && d.slot) items.push({ label: `Take it off key ${slotKeyWords(d.slot)}`, icon: 'x', onClick: () => offKey(byId(d.id)) });
+    if (d.mine) items.push({ label: 'Save as a copy', icon: 'copy', onClick: () => copyIt(d) });
+    items.push({ label: 'Jam with it', icon: 'guitar', onClick: () => setPage('play') });
+    if (d.mine) items.push('-', { label: 'Delete', icon: 'trash', onClick: () => del(byId(d.id)) });
     const r = more.getBoundingClientRect();
-    showMenu(r.right, r.bottom + 4, items, { align: 'right' });
+    showMenu(r.right, r.top - 4, items, { align: 'right' });
   };
-  const desc = describeTone(d);
-  const edit = h('button.btn.soft.te-edit', { type: 'button', html: `${icon('edit')}<span>Edit tone</span>` });
-  edit.onclick = () => setAdvanced(true);
-  const use = h('button.btn.soft.te-use', { type: 'button', html: `${icon('guitar')}<span>Play with it now</span>` });
-  use.onclick = () => (dirty() ? pushLive() : hear(d));
-  const demo = demoButton(() => T.draft || d, 'tones:editor', { label: 'Demo riff', cls: 'big', loop: true });
-  demo.classList.add('te-demo');
-  // the small line over the name: guitar or bass, a real amp, where it is
-  const real = realBadge(d);
-  const where = d.mine ? (d.slot ? `Key ${slotKeyWords(d.slot)}` : 'Your tone') : d.from && d.from.song ? 'From a song' : d.from && d.from.preset ? 'Preset' : '';
-  const kicker = h('small.te-kicker', null, d.kind === 'bass' ? 'Bass' : 'Guitar', real ? [' · ', h('span.te-real', { text: 'Real', title: real.title })] : '', where ? ` · ${where}` : '');
-  editCol.append(
-    h('div.te-head', null, h('div.te-title', null, kicker, h('label.te-namebox', null, name, h('span.te-pen', { html: icon('edit'), 'aria-hidden': 'true' }))), demo, riffPicker(() => T.draft || d, 'tones:editor'), use),
-    h('div.te-bar', null, edit, keyBtn, h('span.grow'), revertBtn, saveBtn, more),
-    h('div.te-from', null, h('span.te-dirty', { hidden: !on, text: 'Changed, not saved: you hear your changes. Save keeps them; Revert or leaving the page goes back. · ' }), h('span', { text: `${desc.text}. ` }), d.mine ? `Your tone${d.from && d.from.song ? `, first saved from ${d.from.song}` : ''}.` : d.from && d.from.song ? `From ${d.from.song}. Saving makes your own copy, so the song keeps its tone.` : d.from && d.from.preset ? 'A Stagehand preset. Saving makes your own copy.' : '')
+
+  mxPane.before(
+    h('div.te-head', null, h('div.te-title', null, kicker, h('label.te-namebox', null, name, h('span.te-pen', { html: icon('edit'), 'aria-hidden': 'true' }))), h('div.te-acts', null, demo, riffPicker(() => T.draft || d, 'tones:editor'), use)),
+    h('div.tn-stage', null, boardWrap, side),
+    h('div.te-bar', null, keyBtn, edit, say, h('span.te-dirty', { role: 'status', text: 'Changed, not saved' }), h('span.grow'), revertBtn, saveBtn, more)
   );
-  root.classList.toggle('simple', !T.advanced);
-  if (!T.advanced) return renderSimple(d);
-  renderAdvanced(d);
-}
-
-function renderAdvanced(d) {
-  const done = h('button.btn.small.soft.te-simple', { type: 'button', html: `${icon('chevronLeft')}<span>Done editing</span>` });
-  done.onclick = () => setAdvanced(false);
-  editCol.append(done);
-  if (!d.gear.length) {
-    editCol.append(h('p', { text: 'This tone has no gear yet. Add an amp to start.' }));
-  }
   if (T.block === null || T.block >= d.gear.length) T.block = Math.max(0, d.gear.findIndex((g) => g.slot === 'amp'));
-  const { el } = chainEl(d, { selected: T.block, onPick: (i) => ((T.block = i), renderEditor()), onAdd: (e) => addMenu(e), sub: gearSummary });
-  editCol.append(el);
-  const g = d.gear[T.block];
-  const row = h('div.te-cards');
-  if (g && g.slot !== 'cab') {
-    const bg = TYPE_GELS[g.slot] || '#ff4d8d';
-    const card = h('div.card.tint.te-block', { style: { '--gel': bg } });
-    const swap = h('select.input', { 'aria-label': 'Swap for another' });
-    swap.append(h('option', { value: '', text: 'Swap for…' }));
-    let cat = null;
-    let og = null;
-    for (const c of gearChoices(g.slot, d.kind)) {
-      if (c.cat !== cat) {
-        cat = c.cat;
-        og = h('optgroup', { label: `${c.cat}${c.bass ? ' (bass)' : ''}` });
-        swap.append(og);
+  drawBoard();
+  drawPiece();
+  markDirty();
+  paintUse();
+}
+
+/** The rig itself: click a piece for its knobs, drag it past its neighbour to swap them. */
+function drawBoard() {
+  const d = T.draft;
+  if (!boardWrap || !d) return;
+  if (board) board.dispose();
+  board = rigBoard(d, {
+    selected: T.block,
+    kind: d.kind === 'bass' ? 'bass' : 'guitar',
+    onPick: (i) => {
+      T.block = i;
+      for (const p of boardWrap.querySelectorAll('.rb-piece')) {
+        const on = p.dataset.i === String(i);
+        p.classList.toggle('sel', on);
+        p.querySelector('.rb-art').setAttribute('aria-pressed', String(on));
       }
-      og.append(h('option', { value: c.key, text: c.name, selected: c.key === g.key ? true : null }));
-    }
-    swap.value = '';
-    swap.onchange = () => {
-      if (!swap.value) return;
-      g.key = swap.value;
-      g.knobs = {};
+      drawPiece();
+    },
+    onBypass: (i) => {
+      T.block = i;
+      stomp();
+    },
+    onMove: (i, steps) => movePiece(i, steps),
+    max: MAX_ON_BOARD,
+    onTidy: () => {
+      const picked = d.gear[T.block], before = d.gear;
+      d.gear = putInOrder(d);
+      T.block = Math.max(0, d.gear.findIndex((g) => picked && g.key === picked.key));
       changed();
-      renderEditor();
-    };
-    const byp = h('button.btn.small.soft', { type: 'button', text: g.bypass ? 'Turn on' : 'Bypass', 'aria-pressed': String(!!g.bypass) });
-    byp.onclick = () => {
-      g.bypass = !g.bypass;
+      drawBoard();
+      drawPiece();
+      const back = () => {
+        if (T.draft !== d) return;
+        d.gear = before;
+        T.block = Math.max(0, before.indexOf(picked));
+        changed();
+        drawBoard();
+        drawPiece();
+      };
+      toast({ title: 'All in order', kind: 'ok', timeout: 5000, actions: [{ label: 'Undo', onClick: back }] });
+    },
+  });
+  boardWrap.replaceChildren(board);
+}
+
+/** The picked pedal or rack unit, on or off. */
+function stomp() {
+  const g = T.draft && T.draft.gear[T.block];
+  if (!g) return;
+  g.bypass = !g.bypass;
+  changed();
+  drawBoard();
+  drawPiece();
+}
+
+/** Moves a pedal along the chain (past the amp it goes into the amp's loop, or out of it); rack units among themselves. */
+function movePiece(i, steps) {
+  const d = T.draft;
+  const g = d.gear[i];
+  if (!g) return;
+  const rack = g.slot === 'rack';
+  const lane = d.gear.filter((x) => (rack ? x.slot === 'rack' : x.slot === 'pre' || x.slot === 'amp' || x.slot === 'post'));
+  const from = lane.indexOf(g);
+  const to = Math.max(0, Math.min(lane.length - 1, from + steps));
+  if (from < 0 || to === from) return drawBoard();
+  lane.splice(from, 1);
+  lane.splice(to, 0, g);
+  const amp = lane.findIndex((x) => x.slot === 'amp');
+  lane.forEach((x, n) => {
+    if (!rack && amp >= 0 && x.slot !== 'amp') x.slot = n < amp ? 'pre' : 'post';
+    x.order = n;
+  });
+  delete g.at; // it stands square in its new place
+  d.gear = orderedGear(d);
+  T.block = d.gear.indexOf(g);
+  changed();
+  drawBoard();
+  drawPiece();
+}
+
+/** The column beside the rig: the picked piece's knobs, and what every one of them does. */
+function drawPiece() {
+  if (pieceOff) pieceOff();
+  pieceOff = null;
+  const d = T.draft;
+  if (!side || !d) return;
+  side.innerHTML = '';
+  const g = d.gear[T.block];
+  if (!g) return void side.append(h('p.gb-none', { text: 'Nothing on the board yet. Open the rig and pick an amp.' }));
+  const cab = g.slot === 'cab' && GEAR.find((it) => it.t === 'cab' && it.keys && Object.values(it.keys).includes(g.key));
+  const name = cab ? cab.name : shortGearName(g.key);
+  const head = h('div.tn-phead', null, h('div', null, h('small.te-kicker', { text: SLOT_WORDS[g.slot] || 'Pedal' }), h('h3', { text: name })));
+  if (g.slot !== 'amp' && g.slot !== 'cab') {
+    const b = h(`button.btn.small.rr-onoff${g.bypass ? '' : '.on'}`, { type: 'button', 'aria-pressed': String(!g.bypass), title: 'Stomp it on or off', html: `<span class="rr-led"></span><span>${g.bypass ? 'Off' : 'On'}</span>` });
+    b.onclick = stomp;
+    head.append(b);
+  }
+  side.append(head);
+  const word = g.slot !== 'amp' && g.slot !== 'cab' && placeLine(d, g, () => {
+    const to = placeBack(d, T.block);
+    d.gear = to.gear;
+    T.block = to.i;
+    changed();
+    drawBoard();
+    drawPiece();
+  });
+  if (word) side.append(word);
+  if (g.slot === 'cab') return cabPiece(d, g, cab);
+  if (g.key === LOOP_KEY) return void side.append(loopFace(), h('p.gb-reason', { text: 'Two loops, one footswitch. Which piece is in which loop is set in the rig.' }));
+  const strip = gearStrip(g, {
+    gel: TYPE_GELS[g.slot] || '#ff4d8d',
+    onKnob: (key, v) => {
+      g.knobs = { ...(g.knobs || {}), [key]: v };
       changed();
-      renderEditor();
-    };
-    const rm = h('button.icon-btn', { type: 'button', title: 'Remove from the chain', 'aria-label': 'Remove', html: icon('trash') });
-    rm.onclick = () => {
-      d.gear.splice(T.block, 1);
-      T.block = null;
-      changed();
-      renderEditor();
-    };
-    card.append(h('div.card-head', null, h('span.dot', { style: { background: bg, boxShadow: `0 0 6px ${bg}` } }), h('h2', { text: `${shortGearName(g.key)} · ${(TYPE_NAMES[g.slot] || 'Pedal').toLowerCase()}` }), h('span.grow'), swap, byp, rm));
-    // the real amp (a NAM capture) or Stagehand's model
-    if (g.slot === 'amp' && !g.bypass)
-      card.append(
-        realAmpStrip(d, () => {
+    },
+  });
+  const sheet = aboutCard({ key: g.key, t: g.slot, name }, g.key);
+  const unlink = linkSheet(side, sheet);
+  pieceOff = () => (unlink(), strip.dispose());
+  side.append(h('div.gb-strip-wrap', null, strip.el), sheetFold(sheet));
+}
+
+/** The cabinet: a recording matched to the amp, a mic you place yourself, or a cabinet file of your own. */
+function cabPiece(d, g, family) {
+  const whole = !!resolveCapture(d)?.fullRig;
+  const how = d.ir ? 'file' : d.autoCab !== false ? 'auto' : 'mic';
+  const go = (fn) => {
+    fn();
+    changed();
+    drawPiece();
+  };
+  const pickFile = async () => {
+    const p = await api.dialog.pickFile({ title: 'Pick a cabinet file (an impulse response, WAV)', filters: [{ name: 'Cabinet file', extensions: ['wav'] }] });
+    if (!p || T.draft !== d) return;
+    go(() => (d.ir = p));
+    if (rig.kind !== 'native') toast({ title: 'Saved with the tone', message: 'Your own cabinet files work with the fastest sound engine (Settings › Sound).', kind: 'info' });
+  };
+  const ways = seg('Cabinet sound', [['auto', 'Recorded'], ['mic', 'Mic it'], ['file', 'My file']], whole ? 'auto' : how, (v) => {
+    if (v === 'file') return pickFile();
+    if (v !== how) go(() => ((d.ir = null), (d.autoCab = v === 'auto')));
+  }, '.tn-cabways');
+  for (const b of ways.children) b.disabled = whole;
+  side.append(ways);
+  if (whole) side.append(h('p.tn-say', { text: 'This amp was recorded together with its cabinet, so there’s nothing to mic.' }));
+  else if (how === 'auto') side.append(h('p.tn-say', { text: 'A recording of a real cabinet, matched to your amp.' }));
+  else if (how === 'file') side.append(h('p.tn-say', null, 'Playing through ', h('b', { text: String(d.ir).split(/[\\/]/).pop() })));
+  else
+    side.append(
+      micPanel(g, family || null, {
+        on: (p) => {
+          if (p.key) g.key = p.key;
+          if (p.knobs) g.knobs = p.knobs;
           changed();
-          renderEditor();
-        })
-      );
-    // 4.35: with a Loop switcher in the tone, say which loop this is in
-    if (hasLoopSwitchGear(d) && g.key !== LOOP_KEY) card.append(draftLoopChip(d, g));
-    // 4.36: with a Junction in the tone, say which of its paths this is on
-    if (hasJunctionGear(d) && g.key !== JUNCTION_KEY) card.append(draftPathChip(g));
-    const knobs = h('div.knobs3');
-    if (g.key === LOOP_KEY) knobs.append(loopFace());
-    else for (const k of knobsOf(g)) {
-      knobs.append(
-        gearKnob(k, {
-          gel: bg,
-          onInput: (v) => {
-            g.knobs = { ...(g.knobs || {}), [k.key]: v };
-            changed();
-          },
-        })
-      );
-    }
-    knobs.append(...labStrip(g)); // 4.20: The Lab's footswitches, held to play
-    if (!knobs.childNodes.length) knobs.append(h('span', { text: 'No knobs on this one.', style: { color: 'var(--ink-3)' } }));
-    const faceplate = g.key === LOOP_KEY ? null : gearFaceplate(g.key, knobs, { bypass: { on: () => !g.bypass, toggle: () => byp.onclick() } }); // (the Loop switcher's picture is in its face)
-    if (faceplate) card.append(faceplate);
-    card.append(knobs);
-    // 4.22: what it does and what every control does, under the knobs
-    if (g.key === LOOP_KEY) card.append(h('p.np-fine', { text: 'Two loops, one footswitch. Put pedals, an amp or a cabinet in loop A or loop B; anything left on Both always plays.' }));
-    else {
-    const sheet = aboutCard({ key: g.key, t: g.slot, name: shortGearName(g.key) }, g.key);
-    linkSheet(card, sheet);
-    card.append(sheetFold(sheet)); // 4.24: folds to one line
-    }
-    row.append(card);
-  }
-  row.append(cabCard(d));
-  editCol.append(row);
+          if (p.key) (drawBoard(), drawPiece());
+        },
+      })
+    );
 }
 
-function draftLoopChip(d, g) {
-  return loopChip({
-    value: g.loop,
-    name: shortGearName(g.key),
-    onPick: (v) => {
-      if (v) g.loop = v;
-      else delete g.loop;
-      changed();
-      renderEditor();
-    },
-  });
-}
-
-function draftPathChip(g) {
-  return pathChip({
-    value: g.path,
-    name: shortGearName(g.key),
-    onPick: (v) => {
-      if (v) g.path = v;
-      else delete g.path;
-      changed();
-      renderEditor();
-    },
-  });
-}
-
-function cabCard(d) {
-  const card = h('div.card.tint.te-cab', { style: { '--gel': 'var(--gel-bass)' } });
-  card.append(h('div.card-head', null, h('h2', { text: 'Cabinet' })));
-  const ci = d.gear.findIndex((g) => g.slot === 'cab');
-  if (hasLoopSwitchGear(d) && ci >= 0) card.append(draftLoopChip(d, d.gear[ci]));
-  if (hasJunctionGear(d) && ci >= 0) card.append(draftPathChip(d.gear[ci]));
-  const all = cabs();
-  if (ci < 0) {
-    const add = h('button.btn.soft', { type: 'button', text: '+ Add a cabinet' });
-    add.onclick = () => {
-      const c = Object.values(all).find((x) => x.bass === (d.kind === 'bass'));
-      if (!c) return;
-      d.gear.push({ slot: 'cab', key: Object.values(c.keys)[0], knobs: {} });
-      d.gear = orderedGear(d);
-      changed();
-      renderEditor();
-    };
-    card.append(h('p.np-fine', { text: 'No cabinet: you hear the amp straight.' }), add);
-    return card;
-  }
-  const g = d.gear[ci];
-  const m = /^(.*)_(57|Condenser|Ribbon|Tube)_(Cone|Edge|OffAxis)$/.exec(g.key);
-  const base = m ? m[1] : g.key;
-  const mic = m ? m[2] : '57';
-  const pos = m ? m[3] : 'Cone';
-  const setKey = (b, mi, po) => {
-    const c = all[b];
-    if (!c) return;
-    g.key = c.keys[`${mi}|${po}`] || c.keys[`${mi}|Cone`] || c.keys[`57|${po}`] || Object.values(c.keys)[0];
-    changed();
-    renderEditor();
-  };
-  const spk = h('div.speaker', { 'aria-hidden': 'true' }, h('span.mic', { style: { left: pos === 'Cone' ? '50%' : '74%', top: pos === 'OffAxis' ? '30%' : '50%' } }));
-  const cabSel = h('select.input', { 'aria-label': 'Speaker cab' });
-  for (const [b, c] of Object.entries(all).sort((a, b2) => (a[1].bass === (d.kind === 'bass') ? 0 : 1) - (b2[1].bass === (d.kind === 'bass') ? 0 : 1) || a[1].name.localeCompare(b2[1].name))) cabSel.append(h('option', { value: b, text: `${c.name}${c.bass ? ' (bass)' : ''}`, selected: b === base ? true : null }));
-  cabSel.onchange = () => setKey(cabSel.value, mic, pos);
-  const micSel = h('select.input', { 'aria-label': 'Mic' });
-  for (const [v, label] of MIC) if (all[base] && Object.keys(all[base].keys).some((k) => k.startsWith(`${v}|`))) micSel.append(h('option', { value: v, text: label, selected: v === mic ? true : null }));
-  micSel.onchange = () => setKey(base, micSel.value, pos);
-  const posSeg = h('div.gseg', { role: 'group', 'aria-label': 'Mic position', style: { '--gel': 'var(--gel-bass)' } });
-  for (const [v, label] of POS) {
-    const b = h('button', { type: 'button', text: label.split(' ')[0] === 'Off' ? 'Off axis' : label.split(' ')[0], title: label, 'aria-pressed': String(v === pos) });
-    b.onclick = () => setKey(base, mic, v);
-    posSeg.append(b);
-  }
-  const fullRig=!!resolveCapture(d)?.fullRig;
-  const automatic=d.autoCab!==false;
-  const mode=h('button.btn.soft.small',{text:automatic?'Use modeled cabinet controls':'Use automatic captured cabinet',disabled:fullRig||!!d.ir});
-  mode.onclick=()=>{d.autoCab=!automatic;changed();renderEditor();};
-  cabSel.disabled=micSel.disabled=fullRig||!!d.ir||automatic;
-  for(const b of posSeg.querySelectorAll('button'))b.disabled=cabSel.disabled;
-  const advanced=h('details',null,h('summary',{text:'Advanced cabinet options'}));
-  advanced.append(mode);
-  const cabId=cabinetFor(d,resolveCapture(d));
-  const names={'1x12_open':'1×12 open-back','2x12_closed':'2×12 closed-back','4x12_straight':'4×12 straight','4x12_slant':'4×12 slant','bass-410':'EBS 4×10','bass-115':'Ampeg B15 1×15','bass-215':'Sunn 2×15','bass-810':'Ampeg SVT 8×10','bass-orange':'Orange 2×12'};
-  card.append(h('p.cab-status',{text:fullRig?'Cabinet included in this amp capture':d.ir?'Custom cabinet active':automatic?`Automatic cabinet · ${names[cabId]||cabId}`:'Modeled cabinet active'}));
-  card.append(h('p.np-fine',{text:'Included with Download amp + cab. Stagehand loads it for you—no separate files to choose.'}));
-  const ir = h('button.btn.soft.small' , { type: 'button', text: d.ir ? 'Use automatic cab' : 'Use my own cab file (IR)…' });
-  ir.disabled=fullRig;
-  ir.onclick = async () => {
-    if (d.ir) {
-      d.ir = null;d.autoCab=true;
-      changed();
-      return renderEditor();
-    }
-    const p = await api.dialog.pickFile({ title: 'Pick a cab impulse response (WAV)', filters: [{ name: 'Impulse response', extensions: ['wav'] }] });
-    if (!p) return;
-    d.ir = p;
-    changed();
-    renderEditor();
-    if (rig.kind !== 'native') toast({ title: 'Saved with the tone', message: 'Your own cab files work with the fastest sound engine (Settings › Sound).', kind: 'info' });
-  };
-  advanced.append(spk, h('label.te-field', null, h('span', { text: 'Speaker cab' }), cabSel), h('label.te-field', null, h('span', { text: 'Mic' }), micSel), h('div.te-field', null, h('span', { text: 'Position' }), posSeg));
-  if (d.ir) card.append(h('div.np-fine', { text: `Your cab file: ${d.ir.split(/[\\/]/).pop()}` }));
-  // where to get cab files: TONE3000 (formerly ToneHunt), free community captures and IRs
-  const get = h('button.btn.ghost.small', { type: 'button', html: `<span>Get cab files</span> ${icon('external')}`, title: 'Opens TONE3000 in your browser: free cab IRs (download a .wav, then use it here)' });
-  get.onclick = () => api.shell.openExternal('https://www.tone3000.com/categories/tags/guitar').catch(() => {});
-  advanced.append(h('div.te-ir-row', null, ir));
-  card.append(advanced);
-  return card;
+// the cables light up as you play (or as the demo riff does)
+let pulse = 0;
+let loud = 0;
+function pulseOn(on) {
+  clearInterval(pulse);
+  if (!on) return;
+  pulse = setInterval(() => {
+    if (!board || document.hidden) return;
+    let l = rig.on ? rig.levels().input : 0;
+    if (demoPlaying() === 'tones:editor') l = Math.max(l, 0.12 + 0.06 * Math.sin(performance.now() / 160));
+    const to = Math.min(1, Math.sqrt(l) * 2.2);
+    loud = to > loud ? to : loud * 0.86;
+    board.setLevel(loud);
+  }, 50);
 }
 
 // --------------------------------------------------------------- render --
-function setAdvanced(on) {
-  // 4.6: editing opens the rig (the board with cables, the piece, the gear wall)
-  T.advanced = false;
-  keep('stagehand.toneEdit', '0');
-  if (on) return openEditRig();
-  renderEditor();
-}
-
-async function openEditRig(pickKey = null) {
+/** The big room: the same rig with the whole gear wall, to swap, add and take off pieces. */
+async function openEditRig() {
   const d = T.draft;
   if (!d) return;
   const { openRig } = await import('./rigroom.js');
@@ -968,45 +937,11 @@ async function openEditRig(pickKey = null) {
       render();
     },
   });
-  void pickKey;
-}
-
-/**
- * The simple view: what the tone is, play it, put it on a key. The amp, cabinet,
- * pedal and knob details are one click away under Edit tone.
- */
-function renderSimple(d) {
-  const chain = chainText(d);
-  const keys = h('div.ts-keys', { role: 'group', 'aria-label': 'Put it on a key' });
-  const keyButton = (n) => {
-    const t = bySlot(n);
-    const here = d.mine && d.id && t && t.id === d.id;
-    const b = h(`button.ts-key${here ? '.here' : ''}${t ? '' : '.vacant'}`, { type: 'button', style: { '--gel': t ? gelOf(t) : SLOT_GELS[n - 1] }, title: here ? `${d.name} is on key ${slotKeyWords(n)}` : t ? `Put ${d.name} on key ${slotKeyWords(n)} (asks first: ${t.name} is there)` : `Put ${d.name} on key ${slotKeyWords(n)}` });
-    b.append(h('b', { text: slotKey(n) }), h('span', { text: here ? 'This tone' : t ? t.name : 'Empty' }));
-    b.onclick = () => !here && putOnKey(n);
-    return b;
-  };
-  for (let n = 2; n <= 10; n++) keys.append(keyButton(n));
-  const shift = shiftToggle(() => renderEditor());
-  const shiftKeys = shift.show ? h('div.ts-keys', { role: 'group', 'aria-label': 'Put it on a key with Shift' }) : null;
-  if (shiftKeys) for (let n = 11; n <= SLOT_COUNT; n++) shiftKeys.append(keyButton(n));
-  const box = h(
-    'div.ts-simple',
-    null,
-    h('div.ts-what', null, h('span.ts-label', { text: 'Chain' }), h('span.ts-chain', { text: chain || 'No gear yet' })),
-    h('h3.ts-h', { text: 'Put it on a key' }),
-    h('p.ts-note', { text: 'Press its key while you play (on the highway or in Jam) to switch: 0 is the tenth, and Shift with a key reaches ten more. Key 1 always follows the song’s own tones. If a key already holds a tone, you’re asked first, and you can undo it.' }),
-    keys,
-    shift.bar,
-    shiftKeys || '',
-    // the gear itself, under the keys (click a piece to edit it)
-    (d.gear && d.gear.length) ? gearLineup(d, { onPick: (_i, g) => { T.block = d.gear.indexOf(g); setAdvanced(true); } }) : ''
-  );
-  editCol.append(box);
 }
 
 function render() {
   if (state.page !== 'tones') return;
+  renderDeck();
   renderList();
   renderEditor();
 }
@@ -1056,20 +991,25 @@ function leave() {
 on('page', () => {
   if (state.page === 'tones') {
     T.here = true;
-    if (!T.draft) {
-      const t = byId(rig.toneId);
-      if (rig.mode === 'preset' && t) select(mineItem(t), { audition: false });
-      else render();
-    } else render();
+    pulseOn(true);
+    // what you're playing, or else the first of yours (picked to look at, not switched to)
+    const t = !T.draft && ((rig.mode === 'preset' && byId(rig.toneId)) || (mineItems()[0] || {}).tone);
+    if (t) select(mineItem(t), { audition: false });
+    else render();
   } else if (T.here) {
     T.here = false;
+    T.arm = false;
+    pulseOn(false);
     leave();
   }
 });
 on('tones', () => {
   if (state.page !== 'tones') return;
+  renderDeck();
   renderList();
+  paintUse();
 });
+rig.addEventListener('change', () => state.page === 'tones' && paintUse());
 on('tones-library', () => state.page === 'tones' && T.find === 'songs' && renderList());
 
 on('tones-progress', (p) => {

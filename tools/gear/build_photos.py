@@ -100,7 +100,7 @@ for f in sorted(os.listdir(os.path.join(ART, 'full'))):
         # beside them, footswitches and their lights, the touch pad, push buttons and a lever
         # (4.59: 'tops', the picture of the knobs' pointers: knob_sprites.py)
         # (4.36: 'lights', a row of lights the pedal shows: Chop Shop's steps, Howlback's meter)
-        for extra in ('stops', 'hsliders', 'switches', 'marks', 'stomps', 'leds', 'pad', 'buttons', 'lever', 'toggles', 'fills', 'hfills', 'unpick', 'lights', 'tops', 'slots', 'bends'):
+        for extra in ('stops', 'hsliders', 'switches', 'marks', 'stomps', 'leds', 'redLed', 'pad', 'buttons', 'lever', 'toggles', 'fills', 'hfills', 'unpick', 'lights', 'tops', 'slots', 'bends'):
             if au.get(extra):
                 e[extra] = au[extra]
     if e.get('how') not in ('hand', 'audit'):

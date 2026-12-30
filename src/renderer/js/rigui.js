@@ -8,7 +8,7 @@ import { h, esc, icon, toast, modal, showMenu } from './ui.js';
 import { rig } from './rig.js';
 import { engine } from './stage.js';
 import { TYPE_GELS, TYPE_NAMES, orderedGear, knobsOf, momentsOf, shortGearName } from './tonelib.js';
-import { holdable, labLit, labLever, labLeverAt, footMode, setFootMode } from './lablive.js';
+import { holdable, labLit, labLever, labLeverAt } from './lablive.js';
 import { LOOP_KEY } from './loopswitch.js';
 import { labLights } from './labshow.js';
 import { talkbox } from './talkbox.js';
@@ -21,6 +21,7 @@ export function fmtKnob(k, v) {
   // 4.20: switches show their position's name; knobs with a unit show it
   if (k.labels) return k.labels[Math.max(0, Math.min(k.labels.length - 1, Math.round(v - k.min)))];
   if (k.off !== undefined && v <= k.off + 1e-9) return 'off';
+  if (k.top && v >= k.max - 0.5) return k.top; // 4.72: what's printed at the end of its travel (∞)
   const span = k.max - k.min;
   if (k.unit) {
     const a = Math.abs(v);
@@ -147,7 +148,7 @@ export function stepFor(min, max) {
   return max - min <= 4 ? 1 : undefined;
 }
 
-// 4.71.1: a slider's own cap, cut out of the photo (tools/gear/slider_sprites.py): `at` is its place
+// 4.72.1: a slider's own cap, cut out of the photo (tools/gear/slider_sprites.py): `at` is its place
 // on the picture of caps, which is `sheet` wide and high
 const capPiece = (src, [x, y, w, hh], [sw, sh]) => ({
   backgroundImage: `url("${src}")`,
@@ -321,33 +322,23 @@ function photoHSlider(piece, [y, left, right, , w, hh], original, name) {
   return { el, dispose: () => original.removeEventListener('knobinput', sync) };
 }
 
-/** 4.20: a pedal's footswitches and levers (The Lab), for the control strip: hold to play. They
- * never go into the tone. Returns [] for gear without any. */
+/** 4.20: a pedal's footswitches and levers (The Lab), for the control strip: click on,
+ * click off. They never go into the tone. Returns [] for gear without any. */
 export function labStrip(g) {
   const out = [];
   for (const m of momentsOf(g)) {
     const b = h('button.btn.small.rhold', { type: 'button', 'data-moment': m.name.toLowerCase(), 'data-type': m.type, 'data-bit': String(m.bit), 'aria-pressed': 'false' });
     b.innerHTML = `<span class="rh-led"></span><span>${esc(m.name)}</span>`;
     if (m.type === 'lever') {
-      const words = () => (footMode() === 'toggle' ? `${m.name}: click to pull it all the way, click again to let it go. On the picture, pull it as far as you like.` : `${m.name}: hold to pull it all the way (it springs back when you let go). On the picture, pull it as far as you like.`);
-      b.title = words();
-      let down = false;
-      const set = (on) => { if (down !== on) (down = on), labLever(on ? 1 : 0, g.key); };
-      const press = () => (footMode() === 'toggle' ? labLever(labLeverAt(g.key) > 0.001 ? 0 : 1, g.key) : set(true));
-      const rel = () => footMode() !== 'toggle' && set(false);
-      b.addEventListener('pointerdown', (e) => { if (e.button) return; e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (_) {} press(); });
-      for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture', 'blur']) b.addEventListener(ev, rel);
-      b.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) (e.preventDefault(), press()); });
-      b.addEventListener('keyup', (e) => (e.key === ' ' || e.key === 'Enter') && rel());
-      const paint = () => { const on = labLeverAt(g.key) > 0.001; if (!on) down = false; b.classList.toggle('held', on); b.classList.toggle('latched', on && footMode() === 'toggle'); b.setAttribute('aria-pressed', String(on)); b.title = words(); };
+      b.title = `${m.name}: click to pull it all the way, click again to let it go. On the picture, pull it as far as you like.`;
+      b.onclick = () => labLever(labLeverAt(g.key) > 0.001 ? 0 : 1, g.key);
+      const paint = () => { const on = labLeverAt(g.key) > 0.001; b.classList.toggle('held', on); b.classList.toggle('latched', on); b.setAttribute('aria-pressed', String(on)); };
+      paint();
       rig.addEventListener('lab', paint);
       b._dispose = () => rig.removeEventListener('lab', paint);
     } else {
-      const say = () => { b.title = `${m.name}: ${labHelp(g.key, m)}`; };
-      say();
-      rig.addEventListener('lab', say);
-      const stop = holdable(b, g.key, m.bit, m.type);
-      b._dispose = () => (stop(), rig.removeEventListener('lab', say));
+      b.title = `${m.name}: ${labHelp(g.key, m)}`;
+      b._dispose = holdable(b, g.key, m.bit, m.type);
     }
     out.push(b);
   }
@@ -360,36 +351,23 @@ export function labStrip(g) {
     info._dispose = () => talkbox.removeEventListener('change', say);
     out.push(info);
   }
-  // 4.26: footswitches click on and off; players who'd rather hold one down can say so here
-  if (out.some((b) => b.getAttribute('data-type') === 'hold' || b.getAttribute('data-type') === 'lever')) {
-    const mode = h('button.btn.small.rmode', { type: 'button' });
-    const paint = () => {
-      const hold = footMode() === 'hold';
-      mode.textContent = hold ? 'Footswitches: hold' : 'Footswitches: click';
-      mode.setAttribute('aria-pressed', String(hold));
-      mode.title = hold ? 'Footswitches only work while you hold them. Click to make them click on and off.' : 'Footswitches click on and click off. Click to make them work only while held.';
-    };
-    mode.onclick = () => (setFootMode(footMode() === 'hold' ? 'toggle' : 'hold'), paint());
-    paint();
-    out.push(mode);
-  }
   return out;
 }
 
 const LAB_HOLD_HELP = {
-  Pedal_Quack: 'hold it and the mouth jumps wide open with extra bite',
-  Pedal_Boing: 'hold it and your notes spring to the Interval over Rise; let go and they drop back over Fall',
-  Pedal_Invader: 'hold it and the synth keeps its note while you play over it',
-  Pedal_Confetti: 'hold it and the echoes pile up into a wash; let go and they settle',
-  Pedal_Blender: 'hold it and it keeps chopping what it already has while you play over it',
-  Pedal_Fossil: 'press it to freeze what you just played into a drone (Hold: while held; Latch: press again to let go)',
+  Pedal_Quack: 'switch it on and the mouth jumps wide open with extra bite',
+  Pedal_Boing: 'switch it on and your notes spring to the Interval over Rise; switch it off and they drop back over Fall',
+  Pedal_Invader: 'switch it on and the synth keeps its note while you play over it',
+  Pedal_Confetti: 'switch it on and the echoes pile up into a wash; switch it off and they settle',
+  Pedal_Blender: 'switch it on and it keeps chopping what it already has while you play over it',
+  Pedal_Fossil: 'click it to freeze what you just played into a drone; click again to let it go',
 };
 // 4.20: the thirty that followed, footswitch by footswitch
 const LAB_MOMENT_HELP = {
-  'Pedal_Annwn|cross': 'hold it and the cloud hangs on: the recording stops changing',
+  'Pedal_Annwn|cross': 'switch it on and the cloud hangs on: the recording stops changing',
   'Pedal_Apoptosis|release': 'press it to turn the last moment of your playing into a drone that dies away band by band',
-  'Pedal_Bifrost|cross': 'hold it to swing the rift over to the other side',
-  'Pedal_BluePrince|draft': 'hold it to walk into the next room',
+  'Pedal_Bifrost|cross': 'switch it on to swing the rift over to the other side',
+  'Pedal_BluePrince|draft': 'switch it on to walk into the next room',
   'Pedal_Claude|hear': 'light it and play: the next phrase is learned',
   'Pedal_Claude|shape': 'light it and each new phrase takes the learned shape once',
   'Pedal_Claude|repeat': 'light it and the learned shape goes round and round',
@@ -397,45 +375,44 @@ const LAB_MOMENT_HELP = {
   'Pedal_Claude|recall': 'press it to start the shape again now',
   'Pedal_DejaVu|enter': 'press it to catch the last few beats you played',
   'Pedal_DejaVu|repeat': 'light it and the caught beats play round and round',
-  'Pedal_Duat|descend': 'hold it to hear only the layer Passage points to',
-  'Pedal_EventHorizon|collapse': 'hold it and everything falls in at once',
-  'Pedal_Fenrir|break': 'hold it and the wolf howls, rising in pitch',
-  'Pedal_Inanna|return': 'hold it and every band comes back at full',
+  'Pedal_Duat|descend': 'switch it on to hear only the layer Passage points to',
+  'Pedal_EventHorizon|collapse': 'switch it on and everything falls in at once',
+  'Pedal_Fenrir|break': 'switch it on and the wolf howls, rising in pitch',
+  'Pedal_Inanna|return': 'switch it on and every band comes back at full',
   'Pedal_Janus|threshold': 'light it and the past and the future swap sides',
   'Pedal_Kitsune|trick': 'press it to turn the lit tails round by one',
   'Pedal_Kukulkan|rise': 'light it to start the climb; press again to stop',
-  'Pedal_Long|ascend': 'hold it and the whole sound rises an octave',
-  'Pedal_Maui|haul': 'hold it and your playing slows down; let go and it catches up',
-  'Pedal_Mimic|listen': 'hold it while you play to teach it a phrase',
+  'Pedal_Long|ascend': 'switch it on and the whole sound rises an octave',
+  'Pedal_Maui|haul': 'switch it on and your playing slows down; switch it off and it catches up',
+  'Pedal_Mimic|listen': 'switch it on, play it a phrase, then switch it off',
   'Pedal_Mimic|speak': 'light it and your playing takes on what it learned',
   'Pedal_Mimic|catch': 'press it to learn the last two seconds at once',
   'Pedal_Mimic|clear': 'press it to forget what it learned',
   'Pedal_Nataraja|dance': 'light it to start the dance; press again to stop',
   'Pedal_Nataraja|reset': 'press it to go back to step one',
-  'Pedal_Olympus|strike': 'hold it and every pick hits harder into the fuzz',
+  'Pedal_Olympus|strike': 'switch it on and every pick hits harder into the fuzz',
   'Pedal_Olympus|hold': 'light it and the reverb tail freezes; press again to let it go',
-  'Pedal_Ouroboros|swallow': 'hold it and the echo goes round almost for ever',
-  'Pedal_Parasite|feed': 'hold it and the creature grows four times as fast',
+  'Pedal_Ouroboros|swallow': 'switch it on and the echo goes round almost for ever',
+  'Pedal_Parasite|feed': 'switch it on and the creature grows four times as fast',
   'Pedal_Seance|listen': 'light it and it remembers what you play, answering when you stop',
   'Pedal_Seance|summon': 'press it for an answer now',
   'Pedal_Severed|swap': 'light it to swap to the other sound; press again to go back',
-  'Pedal_Shango|call': 'hold it and play: your call is caught',
+  'Pedal_Shango|call': 'switch it on and play, then switch it off: your call is caught',
   'Pedal_Shango|answer': 'press it and the call is answered',
-  'Pedal_Tezcatl|vanish': 'hold it and only the mirror is heard',
-  'Pedal_Veles|underworld': 'light it and the voices become a drone beneath you; press again to let go',
-  'Pedal_Wukong|uproar': 'hold it and every clone joins in at once',
+  'Pedal_Tezcatl|vanish': 'switch it on and only the mirror is heard',
+  'Pedal_Veles|underworld': 'light it and the voices become a drone beneath you; press again to let it go',
+  'Pedal_Wukong|uproar': 'switch it on and every clone joins in at once',
   // 4.22: the levers, and the ten from 4.21, said plainly (they only said "hold to use" before)
-  'Pedal_Boing|bend': 'pull it to bend your notes toward the Interval by hand, as far as you pull; let go and it springs back',
-  'Pedal_Maui|drag': 'pull it to slow your playing down by hand, as far as you pull; let go and it catches up',
+  'Pedal_Boing|bend': 'pull it to bend your notes toward the Interval by hand, as far as you pull; it stays there until you click it',
+  'Pedal_Maui|drag': 'pull it to slow your playing down by hand, as far as you pull; it stays there until you click it, then your playing catches up',
   'Pedal_Anansi|weave': 'light it to start the arpeggio; press again to stop (with it off you hear your own sound)',
   'Pedal_Anansi|hold': 'light it and the web keeps spinning on your last note after you stop playing',
-  'Pedal_Hermes|scan': 'hold it and the needle sweeps across the stations by itself',
-  'Pedal_Icarus|dive': 'hold it and the sweep falls all the way down and rings hard; let go and it climbs back',
-  'Pedal_Mothball|stop': 'hold it and the tape winds down to a halt; let go and it spins back up',
-  'Pedal_Phoenix|rebirth': 'hold it and the reverb climbs an octave each time round',
-  'Pedal_Raijin|roll': 'hold it and the snare rolls in time while your note rings',
-  'Pedal_Saturn|eclipse': 'hold it and the ring locks onto your own note, so it rings in tune',
-  'Pedal_Sustaint|eternal': 'hold it and the note you are playing rings forever',
+  'Pedal_Hermes|scan': 'switch it on and the needle sweeps across the stations by itself',
+  'Pedal_Icarus|dive': 'switch it on and the sweep falls all the way down and rings hard; switch it off and it climbs back',
+  'Pedal_Mothball|stop': 'switch it on and the tape winds down to a halt; switch it off and it spins back up',
+  'Pedal_Phoenix|rebirth': 'switch it on and the reverb climbs an octave each time round',
+  'Pedal_Raijin|roll': 'switch it on and the snare rolls in time while your note rings',
+  'Pedal_Saturn|eclipse': 'switch it on and the ring locks onto your own note, so it rings in tune',
   // 4.36
   'Pedal_ChopShop|tap': 'tap it on the beat to set the speed (it starts the pattern on your tap); hold it for a second to go back to the song',
   'Pedal_Howlback|hold': 'light it and the feedback starts now and keeps going on its own, even after you stop; press again to let it go',
@@ -444,13 +421,7 @@ const LAB_MOMENT_HELP = {
   'Util_Junction|c': 'click to mute path C or bring it back (the light is lit while C plays)',
 };
 export function labHelp(key, m) {
-  const old = LAB_MOMENT_HELP[`${key}|${m.name.toLowerCase()}`] || LAB_HOLD_HELP[key];
-  // 4.26: the footswitches that were held now click on and off, so the words say that
-  const click = m.type === 'hold' && footMode() === 'toggle';
-  if (old) return click ? old.replace(/\bhold it\b/g, 'switch it on').replace(/\blet go\b/g, 'switch it off') : old;
-  if (m.type === 'latch') return `click to turn ${m.name} on or off`;
-  if (m.type === 'tap') return `press to use ${m.name}`;
-  return click ? `click to turn ${m.name} on or off` : `hold to use ${m.name}`;
+  return LAB_MOMENT_HELP[`${key}|${m.name.toLowerCase()}`] || LAB_HOLD_HELP[key] || (m.type === 'tap' ? `press to use ${m.name}` : `click to turn ${m.name} on or off`);
 }
 
 /** An enlarged gear face with real linked controls placed over its knobs.
@@ -468,7 +439,7 @@ export function gearFaceplate(key, controls, { enlarged = false, bypass = null }
   const photo = h('img', {src:`art/gear/${item.file}`,alt:`${item.name} gear face`,draggable:false});
   photo.onerror = () => { wrap.hidden = true; };
   face.append(photo);
-  // 4.71.1: a gear with sliders gets their slots painted empty over the photo (its own sliders and their
+  // 4.72.1: a gear with sliders gets their slots painted empty over the photo (its own sliders and their
   // shadows are gone), so the caps that move are the only ones there
   const slots = item.slots, slotArt = `art/gear/sliders/${item.file.replace(/^full\/|\.\w+$/g, '')}`;
   if (slots) {
@@ -810,7 +781,7 @@ export function gearFaceplate(key, controls, { enlarged = false, bypass = null }
   const holdOf = (n) => [...controls.querySelectorAll('.rhold')].find((b) => b.getAttribute('data-moment') === n);
   const leds = {};
   for (const [n, [x, y]] of Object.entries(item.leds || {})) {
-    leds[n] = h(`span.gear-led${PRINTED_LIT.has(key) ? '.printed' : ''}`, { 'aria-hidden': 'true', style: { left: `${x}%`, top: `${y}%` } });
+    leds[n] = h(`span.gear-led${PRINTED_LIT.has(key) ? '.printed' : ''}${item.redLed ? '.red' : ''}`, { 'aria-hidden': 'true', style: { left: `${x}%`, top: `${y}%` } });
     face.append(leds[n]);
   }
   for (const [n, pos] of Object.entries(item.stomps || {})) {
@@ -873,40 +844,44 @@ export function gearFaceplate(key, controls, { enlarged = false, bypass = null }
     face.append(...ls.cells);
     cleanup.push(ls.dispose);
   }
-  // a spring-loaded lever (Boing's Bend): pull it down as far as you like; it springs back
+  // a lever (Boing's Bend, Maui's Drag): pull it as far as you like and it stays; click it to let it go
   for (const [n, [x, top, bottom, w]] of Object.entries(item.lever || {})) {
     const hb = holdOf(n);
     if (!hb) continue;
     const lname = hb.textContent.trim();
     const pull = (v) => labLever(v, key);
-    const lv = h('div.gear-lever', { tabindex: '0', role: 'slider', 'aria-label': `${lname} lever: pull down, it springs back`, 'aria-valuemin': '0', 'aria-valuemax': '100', title: `${lname}: pull the lever down as far as you like; it springs back when you let go (or hold the Down arrow)`, style: { left: `${x - w / 2}%`, top: `${top}%`, width: `${w}%`, height: `${bottom - top}%` } });
+    const lv = h('div.gear-lever', { tabindex: '0', role: 'slider', 'aria-label': `${lname} lever`, 'aria-valuemin': '0', 'aria-valuemax': '100', title: `${lname}: pull the lever down as far as you like and it stays there. Click it to let it go (or use the arrow keys).`, style: { left: `${x - w / 2}%`, top: `${top}%`, width: `${w}%`, height: `${bottom - top}%` } });
     const fill = h('span.gl-fill', { 'aria-hidden': 'true' });
     lv.append(fill);
-    let pulling = false;
     const paint = () => { const v = labLeverAt(key); fill.style.height = `${v * 100}%`; lv.setAttribute('aria-valuenow', String(Math.round(v * 100))); lv.classList.toggle('held', v > 0.001); };
     lv.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       e.preventDefault();
       lv.focus({ preventScroll: true });
       lv.setPointerCapture(e.pointerId);
-      pulling = true;
-      const r = lv.getBoundingClientRect();
-      const at = (ev) => pull((ev.clientY - r.top) / r.height);
-      at(e);
-      const move = (ev) => pulling && at(ev);
+      const r = lv.getBoundingClientRect(), y0 = e.clientY, was = labLeverAt(key);
+      const at = (ev) => Math.max(0, Math.min(1, (ev.clientY - r.top) / r.height));
+      let moved = false;
+      if (was <= 0.001) pull(at(e));
+      const move = (ev) => {
+        if (!moved && Math.abs(ev.clientY - y0) < 4) return;
+        moved = true;
+        const v = at(ev);
+        pull(v < 0.04 ? 0 : v);
+      };
       const up = () => {
-        pulling = false;
-        for (const [ev, fn] of [['pointermove', move], ['pointerup', up], ['pointercancel', up], ['lostpointercapture', up]]) lv.removeEventListener(ev, fn);
-        pull(0);
+        for (const [ev, fn] of [['pointermove', move], ['pointerup', up], ['pointercancel', up]]) lv.removeEventListener(ev, fn);
+        if (!moved && was > 0.001) pull(0);
       };
       lv.addEventListener('pointermove', move);
       lv.addEventListener('pointerup', up);
       lv.addEventListener('pointercancel', up);
-      lv.addEventListener('lostpointercapture', up);
     });
-    lv.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' && !e.repeat) (e.preventDefault(), pull(1)); });
-    lv.addEventListener('keyup', (e) => e.key === 'ArrowDown' && pull(0));
-    lv.addEventListener('blur', () => pull(0));
+    lv.addEventListener('keydown', (e) => {
+      const d = { ArrowDown: 0.1, ArrowUp: -0.1 }[e.key];
+      if (d) (e.preventDefault(), pull(Math.round((labLeverAt(key) + d) * 100) / 100));
+      else if (e.key === ' ' || e.key === 'Enter') (e.preventDefault(), pull(labLeverAt(key) > 0.001 ? 0 : 1));
+    });
     rig.addEventListener('lab', paint);
     cleanup.push(() => rig.removeEventListener('lab', paint));
     paint();
@@ -932,7 +907,7 @@ export function gearFaceplate(key, controls, { enlarged = false, bypass = null }
     apply(by.getAttribute('aria-valuenow'));
   }
   const helpText = !count ? 'Set this one with the knobs below' : slides === count ? 'Grab a slider and move it · Shift for fine · double-click to reset' : slides ? 'Grab a knob or a slider and drag · Shift for fine · double-click to reset' : 'Grab a knob and drag: up or right for more, down or left for less · Shift for fine · double-click to reset';
-  wrap.append(face,h('small.gear-face-help',{text: item.stomps || item.switches ? 'Every knob, slider, switch and footswitch on the picture works · hold a footswitch to use it · double-click a control to reset it' : helpText}));
+  wrap.append(face,h('small.gear-face-help',{text: item.stomps || item.switches ? 'Every knob, slider, switch and footswitch on the picture works · footswitches click on and off · double-click a control to reset it' : helpText}));
   if (!enlarged) {
     const zoom = h('button.btn.small.soft.gear-enlarge',{type:'button',text:'Get up close',title:'Open this gear big, with the same live knobs'});
     zoom.onclick=()=>{const large=gearFaceplate(key,controls,{enlarged:true,bypass});modal({title:item.name,wide:true,body:large,onClose:()=>large.dispose()});};
@@ -940,29 +915,6 @@ export function gearFaceplate(key, controls, { enlarged = false, bypass = null }
   }
   wrap.dispose=()=>cleanup.forEach(fn=>fn());
   return wrap;
-}
-
-/** Rock Opera: the tone's gear set up on a stage. Pedals on the floor, the amp head
- * stacked on its cabinet, rack units off to the side. Click a piece to open it. */
-export function gearLineup(tone, { onPick } = {}) {
-  const box = h('div.gear-lineup', { role: 'list', 'aria-label': 'The gear in this tone' });
-  const gear = orderedGear(tone);
-  const piece = (g, i, extra = '') => {
-    const b = h(`button.lineup-piece.${g.slot}${extra}${g.bypass ? '.bypass' : ''}`, { type: 'button', role: 'listitem', title: `${shortGearName(g.key)}${g.bypass ? ' (off)' : ''}` });
-    b.append(h('span.lp-art', { html: gearArt(g), 'aria-hidden': 'true' }), h('span.lp-name', { text: shortGearName(g.key) }));
-    b.onclick = () => onPick && onPick(i, g);
-    return b;
-  };
-  const pre = h('div.lineup-floor.pre'), post = h('div.lineup-floor.post'), racks = h('div.lineup-rack');
-  const stack = h('div.lineup-stack');
-  gear.forEach((g, i) => {
-    if (g.slot === 'amp') stack.prepend(piece(g, i));
-    else if (g.slot === 'cab') stack.append(piece(g, i));
-    else if (g.slot === 'rack') racks.append(piece(g, i));
-    else (g.slot === 'pre' ? pre : post).append(piece(g, i, '.pedal'));
-  });
-  for (const part of [pre, stack, post, racks]) if (part.children.length) box.append(part);
-  return box;
 }
 
 /** The signal chain: gear blocks joined by glowing cables. */

@@ -54,7 +54,7 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 
 ## Latest releases
 
-### 4.71.1 — A tidier Songs page, and sliders with one slider (2026-12-30; not tried on Windows)
+### 4.72.1 — A tidier Songs page, and sliders with one slider (2026-12-30; not tried on Windows)
 
 **Asked:** “see if we can make it look better or clean it up a bit” (the Songs page; “it doesn't look awful”, better organized and laid out); on pedals “make it look like our slider is the only one that ever existed”.
 **Changed:**
@@ -65,13 +65,16 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 **Not done / open:** a few slots show a slightly darker stretch where the old shadow was, only seen zoomed in.
 **Ask the user:** is anything missing from the song list; does any slider still look doubled.
 
-### 4.71.0 — Four real guitars to watch (2026-12-30; not tried on Windows)
+### 4.72.0 — Tones and Gear laid out anew, a rig that plugs itself in, real racks (2026-12-30; not tried on Windows)
 
-**Asked:** make Watch on real guitar “look a lot more realistic”, mock-ups first; then: highlight the chord shape better, open strings “make everything look strange”; “I personally use a prs guitar”, one with the birds; “an easy way to switch between the style you want while you're watching it”, out of the way but on the screen.
-**Changed** (`neckview.js`, `nv-` rules in `app.css`, pictures in `art/neck/`, how they're made: `tools/realneck/README.md`):
-- **Four guitars** (`LOOKS`): Free Bird (the start; our own birds, never PRS's own birds, headstock or name), Under the lights, Sunday morning, The photo shoot. Bass has its own boards of all four; boards are 24 frets long, shown as far as the song needs.
-- **Swapping:** four picks in the top bar, or G; remembered. The new guitar is made ready behind the old one and faded in (`openNeckView` keeps the view open, `makeView` is one guitar), so the song goes on.
-- **Chords:** one gold outline, the rest of the neck steps back; the next chord is dashed and the shape glides there just before the beat (`GLIDE`). Open strings ring as plain metal with a small ring at the nut (`inChord`).
-- **Real look:** strings blur as they swing, notes light the wood, soft string shadows, blur only past the hand. If the graphics card can't keep up the 3D picture gets a little smaller (`quality`), the dots stay sharp.
-**Checked:** `tools/realneck/swap.js` (swap mid-song, quick presses, closing mid-swap); pictures of guitar and bass on all four and a song at fret 24, in Chromium. Never at full speed on a real graphics card.
-**Ask the user:** is it smooth; is the swap quick; the colour of their PRS and whether it has 22 or 24 frets.
+**Asked:** Gear and Tones nicer and better thought out; the Reliquary pedal gone for “a simpler, normal pedal looking infinite” sustain with wear; footswitches that click on and off (“we don't have a way to actually use a foot pedal”); the cords tidier and everything snapping together; “I would really like it to know where these are supposed to go. And you can override it”; a guitar that looks like one, and picking your own; the rack units realistic like the rest.
+**Changed:**
+- **Pages:** `css/sound.css` (new, before the skins), `tonespage.js`, `showroom.js`, `gearStrip` in `gearbench.js`.
+- **The board** (`rigboard.js`, new, out of `gearbench.js`): numbered groups in signal order, pedalboards and a rack case, plugs that meet, drag with a landing slot; everything snaps, `at` (nudging) is gone. Your guitar or bass at the start is a button (`myguitar.js`; pictures in `art/rig`, free 3D models, credits beside them, tools in `tools/gear/rig-props`).
+- **Where gear goes** (`rigorder.js`, new): new and swapped gear finds its place (rig room, tone wizard, MX-50); every piece says why it stands there (`placeWord`); an odd one is only pointed out, one press fixes it, × keeps it your way (kept in `stagehand.rigMyWay`). Nothing on a board moves by itself. Boards with a Loop switcher or Junction, and spring reverb before the amp, are left alone.
+- **Endless** took Reliquary's place (key still `Pedal_Sustaint`; Sustain and Level). Old tones keep their hold but lose Bloom, Halo and the Miracle.
+- **Footswitches** only click on and off (`lablive.js`; the Hold mode choice is gone; the Drop's own MOMENTARY stays).
+- **13 rack units** had drawings: now photographed 3D models with turning knobs (`tools/gear/racks`: `rack.py`, `save-racks.py`).
+**Checked:** `rigorder.test.mjs` (new: 672 pieces, 60 shuffled boards, 59 famous tones), `wacky-pedals.cjs Sustaint`, `famous-tones`, `rig`, `gear-about`, `gear-controls`, `gearart`, `tonerecipes`, `css-names` and a few more; `board-audit.js`, the Tones part of `ui3-chromium.js` (`SH_TONES_ONLY=1`) and pictures in Chromium, light looks too. The sound engine isn't touched.
+**Not done / open:** `gear-audit`, `famous-audit`, `switch-audit`, `multifx-audit`, `tones-look-audit`, `themes-audit` and `wacky-audit` (rewritten for the footswitches) in `test/e2e` weren't run after the new layout. Old `.ts-*`, `.te-*` rules in the skins are unused.
+**Ask the user:** does the order feel right for their own tones; does Endless hold long enough; is their guitar among the ten.
