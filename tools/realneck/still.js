@@ -8,7 +8,7 @@ const { chromium } = require('playwright'), serve = require('./serve.js');
   p.on('pageerror', (e) => console.log('ERR', e.stack.slice(0, 800)));
   await p.goto(`http://localhost:${port}/@s/view.html?look=${look}&chart=${process.env.CHART || 'tour'}&t=${ts[0]}`);
   await p.waitForFunction('window.ready', null, { timeout: 60000 });
-  await p.addStyleTag({ content: '*{transition:none!important;animation:none!important}' });
+  await p.addStyleTag({ content: '*,*::after{transition:none!important;animation:none!important}' });
   for (const t of ts) {
     await p.evaluate((t) => { eng.position = t; return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))); }, +t);
     await p.screenshot({ path: `${out}-${t}.png`, timeout: 60000 });
