@@ -157,7 +157,7 @@ export function openNeckView({ look, onClose, ...song } = {}) {
       return view.mark(view.look);
     }
     coming = v;
-    v.ready.then(() => {
+    v.ready.catch((e) => console.warn('neck view', e)).then(() => {
       if (coming !== v) return;
       const old = view;
       view = v;
@@ -1945,7 +1945,7 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
       const zoom = dpr / Math.min(1.5, devicePixelRatio || 1);
       cardEl = h('div', { style: `position:absolute;right:${16 * zoom}px;top:${14 * zoom}px;width:300px;height:${H - 28}px;transform:scale(${zoom});transform-origin:100% 0;pointer-events:none` });
       stageEl.append(cardEl);
-      const big = Math.round(Math.min(370, H - 230));
+      const big = Math.round(Math.max(230, Math.min(370, H - 230)));
       // drawn at the screen's own sharpness, laid out in the overlay's units
       const paper = (w, hh, style) => {
         const c = h('canvas', { style: `${style};width:${w}px;height:${hh}px` });
@@ -2113,9 +2113,9 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
     renderer.shadowMap.needsUpdate = true;
     lastNow = performance.now();
     vclock = engine.position || 0;
-    frame(vclock);
-    raf = requestAnimationFrame(step);
+    raf = requestAnimationFrame(step); // (first: a picture that fails must not stop the ones after it)
     stageEl.classList.remove('opening');
+    frame(vclock);
   });
   const show = () => {
     dots = loadPrefs().dots === 'fret' ? 'fret' : 'finger';
