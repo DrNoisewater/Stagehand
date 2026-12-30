@@ -3957,6 +3957,23 @@ ol.how-steps li b {
 .nv-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #060508; }
 .nv-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .nv-vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(120% 95% at 55% 45%, transparent 55%, rgba(0,0,0,.55) 100%), linear-gradient(rgba(0,0,0,.35), transparent 14%); }
+.nv-root { transition: opacity .24s; }
+.nv-root.behind { opacity: 0; pointer-events: none; }
+.nv-stage::after { content: ''; position: absolute; inset: 0; background: #060508; opacity: 0; transition: opacity .35s; pointer-events: none; }
+.nv-stage.opening::after { opacity: 1; }
+.nv-picks { position: relative; display: flex; gap: 2px; margin-right: 8px; }
+.nv-pick { width: 40px; height: 44px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; opacity: .5; transition: opacity .15s, transform .15s; }
+.nv-pick img { width: 30px; height: 33px; display: block; pointer-events: none; }
+.nv-pick:hover { opacity: 1; transform: translateY(-2px); }
+.nv-pick:focus-visible { opacity: 1; outline: 2px solid var(--tungsten); outline-offset: -2px; border-radius: 8px; }
+.nv-pick[aria-pressed='true'] { opacity: 1; }
+.nv-pick[aria-pressed='true'] img { filter: drop-shadow(0 0 1px #ffd98a) drop-shadow(0 0 1px #ffd98a) drop-shadow(0 0 6px rgba(255, 190, 80, .6)); }
+.nv-pick.wait img { animation: nv-strum .5s ease-in-out infinite alternate; }
+@keyframes nv-strum { from { transform: rotate(-9deg); } to { transform: rotate(9deg); } }
+.nv-picked { position: absolute; padding: 6px 10px; border-radius: 6px; background: #070a12; right: calc(100% + 10px); top: 50%; white-space: nowrap; font-weight: 700; font-size: 14px; opacity: 0; transform: translateY(-50%); pointer-events: none; }
+.nv-picked.on { animation: nv-name 2.4s both; }
+@keyframes nv-name { 0%, 100% { opacity: 0; } 12%, 75% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .nv-pick.wait img { animation: none; } .nv-pick:hover { transform: none; } }
 .hw-dock {
   position: absolute;
   top: 96px;

@@ -800,8 +800,9 @@ export const FEATURES = [
   { id: '4.69-hands', at: '.nav-section[data-page="songs"]', acts: ['nod'], open: 'songs', text: 'Song stopped? Just <em>start playing</em> your piano, your drums or your guitar. The song follows your hands. Drummers never had to ask twice.' },
   { id: '4.69-tuner', at: '.nav-section[data-page="play"]', acts: ['present'], open: 'play', text: 'One <em>tuner</em>, the same everywhere, and quick. Tune first. Your neighbors have waited long enough.' },
   { id: '4.70-neck', at: '.nav-section[data-page="songs"]', acts: ['present'], open: 'songs', text: 'Open a song, press the arrow by <em>Watch</em>, pick <em>Watch on real guitar</em>. It shows where your fingers go, when, and how far to bend. It won’t do the faces. That part’s on you.' },
-  { id: '4.71-songs', at: '.nav-section[data-page="songs"]', acts: ['present'], open: 'songs', text: 'I tidied the <em>Songs</em> page. Whole titles, less clutter, same loud neighbors. Hit <em>Filter</em> to see only what you can play. Or what you can’t. I admire that.' },
-  { id: '4.71-sliders', at: '.nav-section[data-page="gear"]', acts: ['nod'], open: 'gear', text: 'Every <em>slider</em> on every pedal has exactly one slider now. We checked. Twice, which is how many there used to be.' },
+  { id: '4.71-guitars', at: '.nav-section[data-page="songs"]', acts: ['present'], open: 'songs', text: '<em>Watch on real guitar</em> has four guitars now. Tap a <em>pick</em> at the top to swap, mid-song. One has birds up the neck. Yes, you may shout for that song.' },
+  { id: '4.71.1-songs', at: '.nav-section[data-page="songs"]', acts: ['present'], open: 'songs', text: 'I tidied the <em>Songs</em> page. Whole titles, less clutter, same loud neighbors. Hit <em>Filter</em> to see only what you can play. Or what you can’t. I admire that.' },
+  { id: '4.71.1-sliders', at: '.nav-section[data-page="gear"]', acts: ['nod'], open: 'gear', text: 'Every <em>slider</em> on every pedal has exactly one slider now. We checked. Twice, which is how many there used to be.' },
 ];
 const FSEEN = 'stagehand.encoreFeatures';
 function seenSet() {

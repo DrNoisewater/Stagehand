@@ -172,13 +172,13 @@ control on and off), `fills`/`hfills` (a saved lever or ribbon that glows to its
 `'still'` (a mushroom, a wheel, a censer: a ring of light instead of a turning face), a `'round'` pad,
 stomps with `'button'` (buttons printed on the pedal that act like footswitches), `buttons` with a
 `null` place and `unpick` (Tezcatl: press the lit arrow again to stop)); a slider is
-`[x, top, bottom, y in the photo, cap width, cap height]`; 4.71.0 adds `slots` (where the emptied slots
+`[x, top, bottom, y in the photo, cap width, cap height]`; 4.71.1 adds `slots` (where the emptied slots
 and the cut-out caps go) and `bends` (a slot that isn't straight);
 `python3 tools/gear/build_photos.py` writes
 `gear-photos.js`. The pictures are `art/gear/full/Pedal_*.avif` and `thumb/Pedal_*.webp`, cropped to
 the pedal.
 
-Sliders (4.71.0): the picture in `full/` keeps its painted slider, because it's also shown where nothing
+Sliders (4.71.1): the picture in `full/` keeps its painted slider, because it's also shown where nothing
 moves. On the live pedal `art/gear/sliders/<key>.avif` (the slots painted empty) is laid over it, and the
 cap that slides is the pedal's own, from `<key>-caps.webp`. Both are made by `tools/gear/slider_sprites.py`
 (its header says how, and how to add a pedal with sliders).

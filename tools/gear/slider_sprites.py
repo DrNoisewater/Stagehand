@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""4.71: the sliders on the pedal pictures, made movable for real.
+"""4.71.1: the sliders on the pedal pictures, made movable for real.
 
 The pedal pictures have their sliders painted on. For the live pedal this makes, per pedal with sliders:
   art/gear/sliders/<key>.avif       the same pedal with its slots empty: only the changed parts, see-through elsewhere

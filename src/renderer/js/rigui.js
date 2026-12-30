@@ -147,7 +147,7 @@ export function stepFor(min, max) {
   return max - min <= 4 ? 1 : undefined;
 }
 
-// 4.71: a slider's own cap, cut out of the photo (tools/gear/slider_sprites.py): `at` is its place
+// 4.71.1: a slider's own cap, cut out of the photo (tools/gear/slider_sprites.py): `at` is its place
 // on the picture of caps, which is `sheet` wide and high
 const capPiece = (src, [x, y, w, hh], [sw, sh]) => ({
   backgroundImage: `url("${src}")`,
@@ -468,7 +468,7 @@ export function gearFaceplate(key, controls, { enlarged = false, bypass = null }
   const photo = h('img', {src:`art/gear/${item.file}`,alt:`${item.name} gear face`,draggable:false});
   photo.onerror = () => { wrap.hidden = true; };
   face.append(photo);
-  // 4.71: a gear with sliders gets their slots painted empty over the photo (its own sliders and their
+  // 4.71.1: a gear with sliders gets their slots painted empty over the photo (its own sliders and their
   // shadows are gone), so the caps that move are the only ones there
   const slots = item.slots, slotArt = `art/gear/sliders/${item.file.replace(/^full\/|\.\w+$/g, '')}`;
   if (slots) {

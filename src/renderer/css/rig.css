@@ -307,7 +307,7 @@ html[data-decoration='reduced'] .rb-piece.sel .rb-foot::before { display:none; }
   .mic-stage, .rr-cab, .sr-cab { grid-template-columns:minmax(0,1fr); }
 }
 
-/* sliders on the photos: the photo's own cap, cut out, sliding in its slot. 4.71: the slots are painted
+/* sliders on the photos: the photo's own cap, cut out, sliding in its slot. 4.71.1: the slots are painted
    empty over the photo first (.photo-slots), so there is only ever one cap */
 .gear-face .photo-slots { position:absolute; display:block; background-size:100% 100%; background-repeat:no-repeat; pointer-events:none; }
 .gear-face .gear-slider { position:absolute; display:block; padding:0; border:0; background:none; cursor:ns-resize; touch-action:none; z-index:1; }
