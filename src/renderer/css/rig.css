@@ -388,6 +388,7 @@ html[data-decoration='reduced'] .rr-ititle h3::after { display:none; }
 .gear-face .gear-led { position:absolute; width:3.2%; aspect-ratio:1; transform:translate(-50%,-50%); border-radius:50%; pointer-events:none; opacity:0; transition:opacity .08s;
   background:radial-gradient(closest-side,#fffbe8,#ffe7a0cc 35%,#ffb84d55 65%,transparent); mix-blend-mode:screen; box-shadow:0 0 12px 4px #ffcf6a55; z-index:1; }
 .gear-face .gear-led.lit { opacity:1; }
+.gear-face .gear-led.red { width:2.4%; background:radial-gradient(closest-side,#ffd9cf,#ff5a42f0 30%,#ff2a1a77 62%,transparent); box-shadow:0 0 10px 3px #ff3a2455; }
 /* 4.36: lights printed lit on the picture are darkened while off */
 .gear-face .gear-led.printed:not(.lit) { opacity:1; background:radial-gradient(closest-side,#120a06f2,#120a06c0 55%,transparent); mix-blend-mode:multiply; box-shadow:none; }
 /* 4.36: a row of lights the pedal shows (Chop Shop's steps, Howlback's meter): dark when off */

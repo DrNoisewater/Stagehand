@@ -11,11 +11,11 @@
 
 /* -------------------------------------------------- knobs like real ones
    black plastic with a cream line, on a dark scale (they were blue) */
-#app .rknob .ring, body .modal .rknob .ring { background:conic-gradient(from 225deg,var(--gel) 0deg,var(--gel) var(--deg,0deg),#322b23 var(--deg,0deg),#322b23 270deg,transparent 270deg); }
-#app .rknob .cap, body .modal .rknob .cap { background:radial-gradient(circle at 50% 28%,#4a443d,#1f1b18 58%,#13100e 100%); box-shadow:0 4px 9px #000a,inset 0 1px 0 #ffffff24,inset 0 0 0 1px #0008; }
-#app .rknob .ptr::before, body .modal .rknob .ptr::before { background:#f4ead2; box-shadow:none; height:15px; }
+#app .rknob:not(.gear-hotspot) .ring, body .modal .rknob:not(.gear-hotspot) .ring { background:conic-gradient(from 225deg,var(--gel) 0deg,var(--gel) var(--deg,0deg),#322b23 var(--deg,0deg),#322b23 270deg,transparent 270deg); }
+#app .rknob:not(.gear-hotspot) .cap, body .modal .rknob:not(.gear-hotspot) .cap { background:radial-gradient(circle at 50% 28%,#4a443d,#1f1b18 58%,#13100e 100%); box-shadow:0 4px 9px #000a,inset 0 1px 0 #ffffff24,inset 0 0 0 1px #0008; }
+#app .rknob:not(.gear-hotspot) .ptr::before, body .modal .rknob:not(.gear-hotspot) .ptr::before { background:#f4ead2; box-shadow:none; height:15px; }
 /* a switch or selector is a knob too: not the little on/off pill it shares a name with */
-.rknob.switch { width:78px; height:auto; border-radius:0; background:none; }
+.rknob.switch:not(.gear-hotspot) { width:78px; height:auto; border-radius:0; background:none; }
 .gb-knob .rknob.switch { width:100%; }
 
 /* --------------------------------------------------------------- the stage
@@ -216,3 +216,9 @@
   #app .tn-deck.arming .tk-card:not(.k1) { animation:none; }
   #app .sr-card .sr-card-art img { transition:none; }
 }
+
+/* the light looks: dark ink where this file writes in cream */
+html:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app .tn-deck { background:var(--L-panel-2); border-color:var(--L-edge); }
+html:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app :is(.tn-phead h3,.tn-mxname,.tn-deck .tk-note.arm) { color:var(--L-ink); }
+html:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app :is(.tn-deck .tk-head *:not(button):not(button *),.tn-deck .tk-more,.rb-word) { color:var(--L-ink-2); }
+html:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app :is(.tn-deck.arming .tk-card.vacant .tk-name,.tn-kind.on,.te-dirty,.te-key[aria-pressed='true']) { color:var(--L-acc); }

@@ -12,7 +12,7 @@ for f in sorted(glob.glob(sys.argv[1] + '/Rack_*.png')):
     t = im.copy(); t.thumbnail((560, 560), Image.LANCZOS); t.save(f'{ART}/thumb/{key}.webp', 'WEBP', quality=86, method=6)
     trims[key] = [0.0, 0.0, 1.0, 1.0, w, h]
     pointers[key] = {n: {'x': round(k['x'], 3), 'y': round(k['y'], 3), 'r': round(k['r'], 3), 'a': 0.0, 'lo': .15, 'hi': .985, 'T': round(k['T'] * 1.12, 3), 'sign': k.get('sign', 1)} for n, k in j['knobs'].items()}
-    audit[key] = {'knobs': {}, 'stomps': {'on': [round(v, 3) for v in j['on']]}, 'leds': {'on': [round(v, 3) for v in j['led']]}, **({'stops': j['stops']} if j['stops'] else {})}
+    audit[key] = {'knobs': {}, 'stomps': {'on': [round(v, 3) for v in j['on']]}, 'leds': {'on': [round(v, 3) for v in j['led']]}, 'redLed': 1, **({'stops': j['stops']} if j['stops'] else {})}
 for n, d, ind in (('trims', trims, 0), ('pointers', pointers, 1), ('audit', audit, 0)):
     end = '\n' if open(f'{T}/{n}.json').read().endswith('\n') else ''; open(f'{T}/{n}.json', 'w').write(json.dumps(d, indent=ind) + end)
 print(' '.join(keys))

@@ -572,8 +572,8 @@ class FakePortMain extends EventEmitter {
     await page.locator('.nav-section:has-text("Tones")').click();
     await page.waitForTimeout(1000);
     check((await page.locator('.tk-keys .tk-card').count()) === 10, 'Tones shows your keys 1–0 at the top (the Shift row folds away while empty)');
-    check((await page.locator('.tones-sec.mine').count()) === 1 && (await page.locator('.tones-sec.find').count()) === 1, 'then your tones, then Find a tone');
-    check((await page.locator('.tones-list .gate-ctl .seg button').count()) === 3, 'the noise gate switch (Auto / Strong / Off) is on Tones');
+    check((await page.locator('.tones-tabs button').count()) === 3 && (await page.locator('.mine-items .tone-item').count()) > 0, 'then your tones, with In my songs and Presets beside them');
+    check((await page.locator('.tn-deck .gate-ctl .seg button').count()) === 3, 'the noise gate switch (Auto / Strong / Off) is on Tones');
     // clicking a key that holds a tone only picks it
     let s0 = await slotsNow();
     const filled = page.locator('.tk-card:not(.vacant):not(.k1)');
@@ -596,8 +596,12 @@ class FakePortMain extends EventEmitter {
     check(before !== after, `↓ moves to the next tone (${before} → ${after})`);
     check((await slotsNow()) === s0, 'moving through the list changes no key');
     // putting it on a key that holds a tone asks first; Cancel leaves it; Undo puts it back
-    const taken = page.locator('.tones-edit .ts-key:not(.vacant):not(.here)');
+    // a preset is saved to your tones first, so it asks what to call it
+    const name = async () => { await page.waitForTimeout(500); if (await page.locator('.modal input').count()) await page.locator('.modal .btn.primary').last().click(); };
+    const arm = () => page.locator('.tones-edit .te-key').click(); // then press the key it should go on
+    const taken = page.locator('.tn-deck .tk-card:not(.vacant):not(.k1):not(.on)');
     if (await taken.count()) {
+      await arm();
       await taken.first().click();
       await page.waitForTimeout(400);
       check((await page.locator('.modal:has-text("It replaces")').count()) === 1, `putting ${after} on a key that holds a tone asks first, and says what it replaces`);
@@ -605,33 +609,39 @@ class FakePortMain extends EventEmitter {
       await page.locator('.modal button:has-text("Cancel")').click();
       await page.waitForTimeout(400);
       check((await slotsNow()) === s0, 'Cancel leaves the key as it was');
+      await arm();
       await taken.first().click();
       await page.waitForTimeout(400);
       await page.locator('.modal button:has-text("Put on key")').click();
+      await name();
       await page.waitForTimeout(1000);
       const s1 = await slotsNow();
       check(s1 !== s0 && (await page.locator('.toast button:has-text("Undo")').count()) >= 1, 'Put on key puts it there, with Undo');
-      await page.locator('.toast button:has-text("Undo")').last().click();
+      await page.locator('.toast button:has-text("Undo")').last().click({ timeout: 5000 });
       await page.waitForTimeout(1200);
       const s2 = JSON.parse(await slotsNow()).filter(([id]) => JSON.parse(s0).some(([x]) => x === id));
       check(JSON.stringify(s2) === s0 && JSON.parse(await slotsNow()).length === JSON.parse(s0).length, 'Undo puts every key back (and the copy it made is gone)');
     }
     // an empty key: no question, but Undo
-    const empty = page.locator('.tones-edit .ts-key.vacant');
+    const empty = page.locator('.tn-deck .tk-card.vacant');
     if (await empty.count()) {
       s0 = await slotsNow();
+      await arm();
       await empty.first().click();
+      await name();
       await page.waitForTimeout(1000);
       check((await page.locator('.modal').count()) === 0 && (await slotsNow()) !== s0, 'an empty key takes the tone straight away');
-      await page.locator('.toast button:has-text("Undo")').last().click();
+      await page.locator('.toast button:has-text("Undo")').last().click({ timeout: 5000 });
       await page.waitForTimeout(1200);
     }
     // edits: heard live, marked unsaved, Revert goes back; leaving goes back too
+    await page.locator('.tones-tabs button').first().click();
+    await page.waitForTimeout(400);
     const mineRow = page.locator('.mine-items .tone-item .ti-main').first();
     if (await mineRow.count()) {
       await mineRow.click();
       await page.waitForTimeout(600);
-      await page.locator('.tones-edit button:has-text("Edit tone")').click();
+      await page.locator('.tones-edit button:has-text("Open the rig")').click();
       await page.waitForTimeout(1200);
       const id = await page.evaluate(() => window.__rig.toneId);
       const knob = page.locator('.rr-inspect .gb-strip .rknob').first();
@@ -653,17 +663,18 @@ class FakePortMain extends EventEmitter {
     const rows = await page.locator('.find-items .tone-item').count();
     const sub = (await page.locator('.find-items .tone-item .ti-main span').first().textContent().catch(() => '')) || '';
     check(rows > 0 && /^(Clean|Crunch|High gain|Lead|Clean bass|Driven bass|Bass lead)( · |$)/.test(sub), `song tones are described by their sound and gear (“${sub}”)`);
-    check(/different tones/.test((await page.locator('.tones-count').textContent().catch(() => '')) || ''), 'and counted once each');
+    check(/different tones/.test((await page.locator('.tn-tally').textContent().catch(() => '')) || ''), 'and counted once each');
     await shot('53-tones-songs');
-    await page.locator('.tones-filters .seg button:has-text("Bass")').click();
+    const kind = async (word) => { await page.locator('.tn-kind').click(); await page.locator('.menu button, .menu [role="menuitem"]').filter({ hasText: word }).first().click(); };
+    await kind(/^Bass/);
     await page.waitForTimeout(400);
     const bassSubs = await page.locator('.find-items .tone-item .ti-main span').allTextContents();
     check(bassSubs.every((t) => /bass/i.test(t)), `the Bass filter shows bass tones only (${bassSubs.length})`);
-    await page.locator('.tones-filters .seg button:has-text("All")').first().click();
-    await page.locator('.tones-filters .seg button:has-text("By artist")').click();
+    await kind(/^Guitar & bass/);
+    await page.locator('.tn-tally .seg button:has-text("By artist")').click();
     await page.waitForTimeout(400);
     check((await page.locator('.find-items .tones-group small').first().textContent().catch(() => '')).match(/song/), 'grouped by artist, with how many songs');
-    await page.locator('.tones-filters .seg button:has-text("By song")').click();
+    await page.locator('.tn-tally .seg button:has-text("By song")').click();
     await page.locator('.tones-find').fill('zzzz nothing');
     await page.waitForTimeout(300);
     check((await page.locator('.find-items .tone-item').count()) === 0, 'a search with no match shows nothing');
@@ -716,7 +727,7 @@ class FakePortMain extends EventEmitter {
     });
     await page.waitForTimeout(3000);
     // the first visit offers the timing check: not now
-    if (await page.locator('button:has-text("Not now")').count()) await page.locator('button:has-text("Not now")').first().click();
+    if (await page.locator('button:visible:has-text("Not now")').count()) await page.locator('button:visible:has-text("Not now")').first().click();
     await page.waitForTimeout(400);
     await page.locator('button.hw-chip[title="Tone for your guitar"]').click();
     await page.waitForTimeout(500);

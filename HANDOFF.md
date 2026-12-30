@@ -64,7 +64,7 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 - **Endless** took Reliquary's place (key still `Pedal_Sustaint`; Sustain and Level). Old tones keep their hold but lose Bloom, Halo and the Miracle.
 - **Footswitches** only click on and off (`lablive.js`; the Hold mode choice is gone; the Drop's own MOMENTARY stays).
 - **13 rack units** had drawings: now photographed 3D models with turning knobs (`tools/gear/racks`: `rack.py`, `save-racks.py`).
-**Checked:** `rigorder.test.mjs` (new: 672 pieces, 60 shuffled boards, 59 famous tones), `wacky-pedals.cjs Sustaint`, `famous-tones`, `rig`, `gear-about`, `gear-controls`, `gearart`, `tonerecipes`, `css-names` and a few more; `board-audit.js` and pictures in Chromium. The sound engine isn't touched.
+**Checked:** `rigorder.test.mjs` (new: 672 pieces, 60 shuffled boards, 59 famous tones), `wacky-pedals.cjs Sustaint`, `famous-tones`, `rig`, `gear-about`, `gear-controls`, `gearart`, `tonerecipes`, `css-names` and a few more; `board-audit.js`, the Tones part of `ui3-chromium.js` (`SH_TONES_ONLY=1`) and pictures in Chromium, light looks too. The sound engine isn't touched.
 **Not done / open:** `gear-audit`, `famous-audit`, `switch-audit`, `multifx-audit`, `tones-look-audit`, `themes-audit` and `wacky-audit` (rewritten for the footswitches) in `test/e2e` weren't run after the new layout. Old `.ts-*`, `.te-*` rules in the skins are unused.
 **Ask the user:** does the order feel right for their own tones; does Endless hold long enough; is their guitar among the ten.
 

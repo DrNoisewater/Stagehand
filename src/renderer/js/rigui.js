@@ -780,7 +780,7 @@ export function gearFaceplate(key, controls, { enlarged = false, bypass = null }
   const holdOf = (n) => [...controls.querySelectorAll('.rhold')].find((b) => b.getAttribute('data-moment') === n);
   const leds = {};
   for (const [n, [x, y]] of Object.entries(item.leds || {})) {
-    leds[n] = h(`span.gear-led${PRINTED_LIT.has(key) ? '.printed' : ''}`, { 'aria-hidden': 'true', style: { left: `${x}%`, top: `${y}%` } });
+    leds[n] = h(`span.gear-led${PRINTED_LIT.has(key) ? '.printed' : ''}${item.redLed ? '.red' : ''}`, { 'aria-hidden': 'true', style: { left: `${x}%`, top: `${y}%` } });
     face.append(leds[n]);
   }
   for (const [n, pos] of Object.entries(item.stomps || {})) {
