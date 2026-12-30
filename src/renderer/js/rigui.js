@@ -148,40 +148,38 @@ export function stepFor(min, max) {
   return max - min <= 4 ? 1 : undefined;
 }
 
-// 4.20: where no clear piece of slot is left on the photo (the cap covers it), the patch is painted:
-// the panel's colour with the slot drawn through it. f = { fill, slot, sw: slot width % of the patch }
-const drawnSlot = (f, vertical) => {
-  const a = 50 - (f.sw || 30) / 2, b = 50 + (f.sw || 30) / 2;
-  return { background: `linear-gradient(${vertical ? 90 : 180}deg, ${f.fill} ${a - 4}%, ${f.slot} ${a}%, ${f.slot} ${b}%, ${f.fill} ${b + 4}%)` };
-};
-
-// a piece of the photo, w% x h% big and centred on (x%, y%), as an element's background
-const photoPiece = (src, x, y, w, h) => ({
+// 4.72.1: a slider's own cap, cut out of the photo (tools/gear/slider_sprites.py): `at` is its place
+// on the picture of caps, which is `sheet` wide and high
+const capPiece = (src, [x, y, w, hh], [sw, sh]) => ({
   backgroundImage: `url("${src}")`,
-  backgroundSize: `${(10000 / w).toFixed(2)}% ${(10000 / h).toFixed(2)}%`,
-  backgroundPosition: `${(((x - w / 2) / (100 - w)) * 100).toFixed(3)}% ${(((y - h / 2) / (100 - h)) * 100).toFixed(3)}%`,
+  backgroundSize: `${((sw / w) * 100).toFixed(3)}% ${((sh / hh) * 100).toFixed(3)}%`,
+  backgroundPosition: `${(sw > w ? (x / (sw - w)) * 100 : 0).toFixed(3)}% ${(sh > hh ? (y / (sh - hh)) * 100 : 0).toFixed(3)}%`,
 });
 
-/** A slider on a gear photo, tied to the strip control `original` (same value, same undo). */
-function photoSlider(src, [x, top, bot, cy, w, hh, py], original, name) {
+/** A slider on a gear photo, tied to the strip control `original` (same value, same undo).
+ * piece: the cap's picture. bend: how far the slot swings sideways from top to bottom, in cap
+ * widths (Who Are You's wavy slot). */
+function photoSlider(piece, [x, top, bot, , w, hh], original, name, bend) {
   const min = Number(original.getAttribute('aria-valuemin')), max = Number(original.getAttribute('aria-valuemax'));
   const meta = original._meta || {};
   const lg = meta.log && min > 0; // 4.20: log controls (times) move along their slot as they turn
   const toT = (x2) => (lg ? Math.log(x2 / min) / Math.log(max / min) : (x2 - min) / (max - min || 1));
   const fromT = (t) => (lg ? min * Math.pow(max / min, t) : min + t * (max - min));
   let v = Number(original.getAttribute('aria-valuenow'));
-  const drawn = py && typeof py === 'object';
-  const patch = h(`span.photo-patch${drawn ? '.drawn' : ''}`, { 'aria-hidden': 'true', style: { left: `${x - w / 2}%`, top: `${cy - hh / 2}%`, width: `${w}%`, height: `${hh}%`, ...(drawn ? drawnSlot(py, true) : photoPiece(src, x, py, w, hh)) } });
   const lane = bot - top + hh; // the cap's whole travel, top edge to bottom edge
   const el = h('button.gear-slider', { type: 'button', role: 'slider', 'aria-orientation': 'vertical', 'aria-label': name, 'aria-valuemin': String(min), 'aria-valuemax': String(max),
     title: `${name}: drag up or down (Shift for fine), double-click to reset`, style: { left: `${x - w / 2}%`, top: `${top - hh / 2}%`, width: `${w}%`, height: `${lane}%` } });
-  const cap = h('span.photo-slide', { style: { height: `${(hh / lane) * 100}%`, ...photoPiece(src, x, cy, w, hh) } });
+  const cap = h('span.photo-slide', { style: { height: `${(hh / lane) * 100}%`, ...piece } });
   const tip = h('span.gsl-tip');
   el.append(cap, tip);
   el.disabled = original.disabled;
   const show = () => {
     const t = toT(v);
     cap.style.top = `${(1 - t) * (1 - hh / lane) * 100}%`;
+    if (bend) {
+      const at = (1 - t) * (bend.length - 1), i = Math.min(bend.length - 2, Math.floor(at));
+      cap.style.left = `${((bend[i] + (bend[i + 1] - bend[i]) * (at - i)) * 100).toFixed(1)}%`;
+    }
     const txt = meta.fmt ? meta.fmt(v) : (max - min >= 20 ? Math.round(v) : Math.round(v * 10) / 10);
     tip.textContent = `${name} ${v > 0 && min < 0 && !meta.fmt ? '+' : ''}${txt}`;
     el.setAttribute('aria-valuenow', String(v));
@@ -242,26 +240,22 @@ function photoSlider(src, [x, top, bot, cy, w, hh, py], original, name) {
   const sync = (e) => { v = Number(e.detail); show(); };
   original.addEventListener('knobinput', sync);
   show();
-  return { el, patch, dispose: () => original.removeEventListener('knobinput', sync) };
+  return { el, dispose: () => original.removeEventListener('knobinput', sync) };
 }
 
 /** 4.20: a horizontal fader on a gear photo (Slug's Rise and Tail, Caterwaul's Tail), tied to the
- * strip control `original`. The cap is cut from the photo and slides along its slot; a clear piece
- * of the same slot covers the photo's own cap. */
-function photoHSlider(src, [y, left, right, cx, w, hh, px], original, name) {
+ * strip control `original`. */
+function photoHSlider(piece, [y, left, right, , w, hh], original, name) {
   const min = Number(original.getAttribute('aria-valuemin')), max = Number(original.getAttribute('aria-valuemax'));
   const meta = original._meta || {};
   const lg = meta.log && min > 0;
   const toT = (x) => (lg ? Math.log(x / min) / Math.log(max / min) : (x - min) / (max - min || 1));
   const fromT = (t) => (lg ? min * Math.pow(max / min, t) : min + t * (max - min));
   let v = Number(original.getAttribute('aria-valuenow'));
-  const drawn = px && typeof px === 'object';
-  const pw = drawn ? w * 1.08 : w * 1.5, ph = drawn ? hh * 1.1 : hh * 1.6; // a little larger than the cap, with soft ends (rig.css)
-  const patch = h(`span.photo-patch.horiz${drawn ? '.drawn' : ''}`, { 'aria-hidden': 'true', style: { left: `${cx - pw / 2}%`, top: `${y - ph / 2}%`, width: `${pw}%`, height: `${ph}%`, ...(drawn ? drawnSlot(px, false) : photoPiece(src, px, y, pw, ph)) } });
   const lane = right - left + w;
   const el = h('button.gear-slider.horiz', { type: 'button', role: 'slider', 'aria-orientation': 'horizontal', 'aria-label': name, 'aria-valuemin': String(min), 'aria-valuemax': String(max),
     title: `${name}: drag left or right (Shift for fine), double-click to reset`, style: { left: `${left - w / 2}%`, top: `${y - hh / 2}%`, width: `${lane}%`, height: `${hh}%` } });
-  const cap = h('span.photo-slide', { style: { width: `${(w / lane) * 100}%`, ...photoPiece(src, cx, y, w, hh) } });
+  const cap = h('span.photo-slide', { style: { width: `${(w / lane) * 100}%`, ...piece } });
   const tip = h('span.gsl-tip');
   el.append(cap, tip);
   el.disabled = original.disabled;
@@ -325,7 +319,7 @@ function photoHSlider(src, [y, left, right, cx, w, hh, px], original, name) {
   const sync = (e) => { v = Number(e.detail); show(); };
   original.addEventListener('knobinput', sync);
   show();
-  return { el, patch, dispose: () => original.removeEventListener('knobinput', sync) };
+  return { el, dispose: () => original.removeEventListener('knobinput', sync) };
 }
 
 /** 4.20: a pedal's footswitches and levers (The Lab), for the control strip: click on,
@@ -445,6 +439,14 @@ export function gearFaceplate(key, controls, { enlarged = false, bypass = null }
   const photo = h('img', {src:`art/gear/${item.file}`,alt:`${item.name} gear face`,draggable:false});
   photo.onerror = () => { wrap.hidden = true; };
   face.append(photo);
+  // 4.72.1: a gear with sliders gets their slots painted empty over the photo (its own sliders and their
+  // shadows are gone), so the caps that move are the only ones there
+  const slots = item.slots, slotArt = `art/gear/sliders/${item.file.replace(/^full\/|\.\w+$/g, '')}`;
+  if (slots) {
+    const [x, y, w, hh] = slots.box;
+    face.append(h('span.photo-slots', { 'aria-hidden': 'true', style: { left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${hh}%`, backgroundImage: `url("${slotArt}.avif")` } }));
+  }
+  const capOf = (n) => (slots && slots.caps[n] ? capPiece(`${slotArt}-caps.webp`, slots.caps[n], slots.sheet) : {});
   wrap.classList.toggle('enlarged', !!enlarged);
   const src = `art/gear/${item.file}`;
   const ratio = item.height / item.width;
@@ -519,26 +521,25 @@ export function gearFaceplate(key, controls, { enlarged = false, bypass = null }
     overlay.addEventListener('dblclick',()=>original.dispatchEvent(new MouseEvent('dblclick')));
     face.append(overlay); count++;
   }
-  // 4.10: sliders (the graphic EQs). The cap is cut from the photo and slides in its slot; a clear
-  // piece of the same slot is painted over the place where the photo shows the cap.
+  // 4.10: sliders (the graphic EQs)
   let slides = 0;
   for (const original of controls.querySelectorAll('.rknob')) {
     const name = original.getAttribute('aria-label');
     const sp = item.sliders?.[name.toLowerCase()];
     if (!sp) continue;
-    const sl = photoSlider(src, sp, original, name);
+    const sl = photoSlider(capOf(name.toLowerCase()), sp, original, name, item.bends?.[name.toLowerCase()]);
     sl.el.setAttribute('data-ctl', name.toLowerCase());
     cleanup.push(sl.dispose);
-    face.append(sl.patch, sl.el); slides++; count++;
+    face.append(sl.el); slides++; count++;
   }
   // 4.20 (The Lab): horizontal faders
   for (const [n, hp] of Object.entries(item.hsliders || {})) {
     const original = originals[n];
     if (!original) continue;
-    const sl = photoHSlider(src, hp, original, original.getAttribute('aria-label'));
+    const sl = photoHSlider(capOf(n), hp, original, original.getAttribute('aria-label'));
     sl.el.setAttribute('data-ctl', n);
     cleanup.push(sl.dispose);
-    face.append(sl.patch, sl.el); slides++; count++;
+    face.append(sl.el); slides++; count++;
   }
   // toggle switches: click (or Space, Enter, arrows) to flip; the printed word for where it is lights up
   for (const [n, [x, y, w, hh]] of Object.entries(item.switches || {})) {

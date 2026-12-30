@@ -54,6 +54,17 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 
 ## Latest releases
 
+### 4.72.1 — A tidier Songs page, and sliders with one slider (2026-12-30; not tried on Windows)
+
+**Asked:** “see if we can make it look better or clean it up a bit” (the Songs page; “it doesn't look awful”, better organized and laid out); on pedals “make it look like our slider is the only one that ever existed”.
+**Changed:**
+- **Songs** (`library.js`, new `css/songs.css`): two-line rows (title, then artist · album · year), seven columns instead of eleven, the four sorts side by side over the song; one Filter button for the parts; a slimmer banner; parts a song lacks are a faint dot; no “Never played” in rows (an empty Your best says it). Narrow windows drop columns one at a time.
+- **Side panel** (`inspector.js`): nothing picked shows the song played last, “Pick up where you left off”.
+- **Sliders** (32 pedals; `photoSlider`, `photoHSlider`, `capPiece` in `rigui.js`): the slots are painted empty in `art/gear/sliders/<key>.avif`, laid over the photo; what slides is the pedal's own cap, cut out (`<key>-caps.webp`). Made by `tools/gear/slider_sprites.py` from `sliders.json`. The full photos are unchanged. Who Are You's cap follows its wavy slot (`bends`).
+**Checked:** every slider pedal looked at in Chromium at both ends and between; `gear-controls` test; Songs at five window sizes and in three looks. `songs-audit` stops at a hidden “Not now” button after 15 good checks, and did so before this change too, so its last two never ran.
+**Not done / open:** a few slots show a slightly darker stretch where the old shadow was, only seen zoomed in.
+**Ask the user:** is anything missing from the song list; does any slider still look doubled.
+
 ### 4.72.0 — Tones and Gear laid out anew, a rig that plugs itself in, real racks (2026-12-30; not tried on Windows)
 
 **Asked:** Gear and Tones nicer and better thought out; the Reliquary pedal gone for “a simpler, normal pedal looking infinite” sustain with wear; footswitches that click on and off (“we don't have a way to actually use a foot pedal”); the cords tidier and everything snapping together; “I would really like it to know where these are supposed to go. And you can override it”; a guitar that looks like one, and picking your own; the rack units realistic like the rest.
@@ -67,14 +78,3 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 **Checked:** `rigorder.test.mjs` (new: 672 pieces, 60 shuffled boards, 59 famous tones), `wacky-pedals.cjs Sustaint`, `famous-tones`, `rig`, `gear-about`, `gear-controls`, `gearart`, `tonerecipes`, `css-names` and a few more; `board-audit.js`, the Tones part of `ui3-chromium.js` (`SH_TONES_ONLY=1`) and pictures in Chromium, light looks too. The sound engine isn't touched.
 **Not done / open:** `gear-audit`, `famous-audit`, `switch-audit`, `multifx-audit`, `tones-look-audit`, `themes-audit` and `wacky-audit` (rewritten for the footswitches) in `test/e2e` weren't run after the new layout. Old `.ts-*`, `.te-*` rules in the skins are unused.
 **Ask the user:** does the order feel right for their own tones; does Endless hold long enough; is their guitar among the ten.
-
-### 4.71.0 — Four real guitars to watch (2026-12-30; not tried on Windows)
-
-**Asked:** make Watch on real guitar “look a lot more realistic”, mock-ups first; then: highlight the chord shape better, open strings “make everything look strange”; “I personally use a prs guitar”, one with the birds; “an easy way to switch between the style you want while you're watching it”, out of the way but on the screen.
-**Changed** (`neckview.js`, `nv-` rules in `app.css`, pictures in `art/neck/`, how they're made: `tools/realneck/README.md`):
-- **Four guitars** (`LOOKS`): Free Bird (the start; our own birds, never PRS's own birds, headstock or name), Under the lights, Sunday morning, The photo shoot. Bass has its own boards of all four; boards are 24 frets long, shown as far as the song needs.
-- **Swapping:** four picks in the top bar, or G; remembered. The new guitar is made ready behind the old one and faded in (`openNeckView` keeps the view open, `makeView` is one guitar), so the song goes on.
-- **Chords:** one gold outline, the rest of the neck steps back; the next chord is dashed and the shape glides there just before the beat (`GLIDE`). Open strings ring as plain metal with a small ring at the nut (`inChord`).
-- **Real look:** strings blur as they swing, notes light the wood, soft string shadows, blur only past the hand. If the graphics card can't keep up the 3D picture gets a little smaller (`quality`), the dots stay sharp.
-**Checked:** `tools/realneck/swap.js` (swap mid-song, quick presses, closing mid-swap); pictures of guitar and bass on all four and a song at fret 24, in Chromium. Never at full speed on a real graphics card.
-**Ask the user:** is it smooth; is the swap quick; the colour of their PRS and whether it has 22 or 24 frets.

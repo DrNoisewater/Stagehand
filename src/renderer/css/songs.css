@@ -1,0 +1,113 @@
+/* The Songs page's layout: the list, its toolbar, the tiles' text, and the slimmer banner.
+   Loaded just before the looks (themes*.css), so it sets places and sizes and inherits their colours. */
+
+/* ---------------------------------------------------------------- banner: slimmer here, so more songs fit */
+html[data-look] #app.page-songs .workspace { grid-template-rows: 120px minmax(0, 1fr); }
+html[data-look] #app.page-songs .identity-banner { padding-top: 6px; padding-bottom: 8px; }
+html[data-look] #app.page-songs .identity-title { font-size: 50px; margin: 0 0 2px; }
+html[data-look] #app.page-songs .identity-kicker { margin-bottom: 2px; font-size: 10px; }
+html[data-look] #app.page-songs .identity-line { font-size: 11.5px; }
+html[data-look='opera'] #app.page-songs .identity-copy { padding: 12px 26px 10px 24px; }
+html[data-look='opera'] #app.page-songs .identity-banner[data-paper='setlist'] .identity-copy { padding: 17px 34px 14px 30px; }
+html[data-look='opera'] #app.page-songs .identity-banner[data-paper='notebook'] .identity-copy { padding: 14px 135px 16px 58px; }
+html[data-look='opera'] #app.page-songs .opera-sticker { margin-top: 8px; padding: 6px 12px; font-size: 11px; }
+html[data-look='opera'] #app.page-songs .opera-sticker-img { max-height: 96px; max-width: 170px; }
+html[data-look='opera'] #app.page-songs .opera-fx .wall { max-height: 84px; }
+/* the picture still breaks out upwards, but stays clear of the Go to button */
+html[data-look] #app.page-songs .identity-art-wrap .identity-art { top: auto; bottom: 0; height: 100%; max-height: 136px; }
+@media (max-width: 800px) {
+  html[data-look] #app.page-songs .workspace { grid-template-rows: 112px minmax(200px, 1fr) minmax(170px, .65fr); }
+}
+
+/* a small window: the sticker would sit on the top-bar buttons */
+@media (max-width: 1150px) {
+  html[data-look='opera'] #app.page-songs :is(.opera-sticker, .opera-sticker-img) { display: none; }
+}
+
+/* --------------------------------------------------------------- toolbar */
+#library .lib-head { align-items: center; flex-wrap: wrap; gap: 10px 16px; padding-top: 12px; padding-bottom: 10px; }
+#library .lib-title { flex: 1 1 130px; }
+#library .lib-tools { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+#library .lib-tools .pick { margin-right: 4px; }
+#library .lib-tools > .chip, #library .lib-filter { display: inline-flex; align-items: center; gap: 7px; height: 32px; white-space: nowrap; }
+#library .lib-tools > .chip svg, #library .lib-filter svg { width: 14px; height: 14px; flex: none; }
+#library .part-filter { display: flex; align-items: center; }
+#library .part-filter.on .lib-filter { color: inherit; border-color: var(--tungsten); background: color-mix(in srgb, var(--tungsten) 24%, transparent); border-radius: 16px 0 0 16px; font-weight: 700; }
+#library .lib-filter-x { display: grid; place-items: center; width: 30px; height: 32px; padding: 0; border: 1px solid var(--tungsten); border-left: 0; border-radius: 0 16px 16px 0; background: color-mix(in srgb, var(--tungsten) 24%, transparent); color: inherit; }
+#library .lib-filter-x[hidden] { display: none; }
+#library .lib-filter-x:hover { background: color-mix(in srgb, var(--tungsten) 45%, transparent); }
+#library .lib-filter-x svg { width: 12px; height: 12px; }
+#library .lib-seg button { width: 34px; padding: 0; justify-content: center; }
+#library .lib-seg button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* ------------------------------------------------------------------ list */
+#library .cols { grid-template-columns: 48px minmax(0, 1fr) 108px 188px 96px 46px 138px; column-gap: 12px; padding: 0 14px 0 12px; }
+#library .cols > * { min-width: 0; }
+#library .table-head > div { display: flex; align-items: center; gap: 18px; min-width: 0; overflow: hidden; }
+#library .table-head > .th-end { padding-left: 54px; } /* over the stars */
+#library .row .thumb { width: 46px; height: 46px; }
+#library .row .c-song { display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+#app #library .row .t { font-size: 16.5px; line-height: 1.3; min-width: 0; }
+#library .row .s2 { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12.5px; line-height: 1.35; opacity: .78; }
+#library .row .s2 > .go { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+#library .row .s2 > .s-artist { flex: 0 1 auto; }
+#library .row .s2 > .s-album { flex: 0 3 auto; }
+#library .row .s2 > .s-year { flex: none; font-variant-numeric: tabular-nums; }
+#library .row .s2 > i { flex: none; font-style: normal; opacity: .6; }
+#library .row:hover .s2, #library .row.sel .s2 { opacity: 1; }
+#library .row .c-end { display: flex; align-items: center; gap: 8px; }
+#library .c-stems { flex: none; width: 46px; display: flex; align-items: center; min-height: 18px; }
+#library .stem-gels.none { display: block; width: 100%; height: 18px; }
+#library .row:not(:hover):not(.sel) .stars.unrated { visibility: hidden; }
+#library .stars { flex: none; }
+
+/* parts a song doesn't have: a faint dot in the same place, still pressable (it offers a better version) */
+#app #library .row .pm.none { border-color: transparent; background: transparent; opacity: 1; }
+#app #library .row .pm.none > * { visibility: hidden; }
+#app #library .row .pm.none::after { left: 50%; right: auto; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: currentColor; transform: none; opacity: .28; }
+#app #library .row .pm.none:hover, #app #library .row .pm.none:focus-visible { border-color: currentColor; }
+#app #library .row .pm.none:hover::after { opacity: .7; }
+
+/* narrower: length goes first, then stems and rating, then tuning, then your best */
+@container (max-width: 920px) {
+  #library .cols { grid-template-columns: 48px minmax(0, 1fr) 100px 188px 96px 138px; column-gap: 10px; }
+  #library .cols > .c-len, #library .cols > .th-len { display: none; }
+}
+@container (max-width: 850px) {
+  #library .cols { grid-template-columns: 48px minmax(0, 1fr) 100px 188px 96px; }
+  #library .cols > .c-end, #library .cols > .th-end { display: none; }
+}
+@container (max-width: 860px) {
+  .pick-l { display: none; }
+}
+@container (max-width: 760px) {
+  #library .table-head .th-song { gap: 12px; }
+}
+@container (max-width: 700px) {
+  #library .cols { grid-template-columns: 48px minmax(0, 1fr) 188px 92px; }
+  #library .cols > .c-tuning, #library .cols > .th-tuning { display: none; }
+}
+@container (max-width: 640px) {
+  #library .cols { grid-template-columns: 48px minmax(0, 1fr) 188px; }
+  #library .cols > .go-best, #library .cols > .th-best { display: none; }
+}
+/* the narrowest: the part buttons fold into one Play button */
+.pm-row .pm-more { display: none; }
+@container (max-width: 590px) {
+  #library .cols { grid-template-columns: 46px minmax(0, 1fr) 76px; }
+  #library .pm-row .pm { display: none; }
+  #library .pm-row .pm-more { display: inline-grid; }
+}
+
+/* ----------------------------------------------------------------- tiles */
+#library .tile .ta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#library .tile .tbadges { flex-wrap: nowrap; overflow: hidden; }
+
+/* -------------------------------------------- the panel with nothing picked */
+.insp-last { margin: 0 0 10px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.insp-none { padding-top: 28px; line-height: 1.55; color: var(--ink-3); }
+.insp-none-line { margin-bottom: 8px; font-size: 17px; font-weight: 750; font-stretch: 80%; color: var(--ink); }
+
+/* a narrow window: the panel's buttons shrink to fit instead of running off the edge */
+#inspector .insp-pick { grid-template-columns: minmax(0, 1fr); }
+#inspector .insp-pick .btn, #inspector .insp-actions .btn { min-width: 0; padding-left: 8px; padding-right: 8px; white-space: nowrap; overflow: hidden; }

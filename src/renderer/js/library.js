@@ -7,25 +7,22 @@ import { modesHtml, runMode, runPicked, modesMenu, pickButtons } from './playmod
 import { isOfficial, state, on, emit, visibleSongs, viewTitle, persistUi, bump, setSelection, setView, accBand, hasPart, lastSearch, clearSearch, viewHas } from './store.js';
 import { previewSong } from './preview.js';
 import { singerJob } from './singer-upgrade.js';
-import { h, icon, esc, fmtDuration, debounce, perFrame } from './ui.js';
+import { h, icon, esc, fmtDuration, debounce, perFrame, showMenu } from './ui.js';
 import * as actions from './actions.js';
 import { addFolder } from './sidebar.js';
 
-const ROW_H = 54; // 3.8: bigger, easier to read
+const ROW_H = 60; // two lines: the title, then artist · album · year (--row-h in css/songs.css)
 const root = document.getElementById('library');
 
+// The list's columns. The Song column holds four ways to sort, side by side.
 const COLS = [
-  { key: null, label: '' },
-  { key: 'title', label: 'Title' },
-  { key: 'artist', label: 'Artist' },
-  { key: 'album', label: 'Album' },
-  { key: 'year', label: 'Year' },
-  { key: 'tuning', label: 'Tuning' },
-  { key: 'parts', label: 'Play' },
-  { key: 'best', label: 'Your best' },
-  { key: 'length', label: 'Length' },
-  { key: null, label: '', title: 'Stems' },
-  { key: 'rating', label: 'Rating' },
+  { label: '' },
+  { cls: 'th-song', sorts: [['title', 'Title'], ['artist', 'Artist'], ['album', 'Album'], ['year', 'Year']] },
+  { cls: 'th-tuning', sorts: [['tuning', 'Tuning']] },
+  { cls: 'th-play', sorts: [['parts', 'Play']] },
+  { cls: 'th-best', sorts: [['best', 'Your best']] },
+  { cls: 'th-len', sorts: [['length', 'Length']] },
+  { cls: 'th-end', sorts: [['rating', 'Rating']] },
 ];
 
 const PARTS = [
@@ -41,31 +38,49 @@ const titleEl = h('div.lib-title', null, h('h1'), h('div.sub'));
 const qline = h('div.lib-q', { hidden: true }); // 4.1.6: what the search is doing, and a way out
 titleEl.append(qline);
 const tools = h('div.lib-tools');
-const partFilter = h('div.part-filter', { role: 'group', 'aria-label': 'Show songs with these parts' });
-for (const [key, , label] of PARTS) {
-  const chip = h('button.chip', { type: 'button', 'aria-pressed': String(state.parts.has(key)), text: label });
-  chip.onclick = () => {
-    if (state.parts.has(key)) state.parts.delete(key);
-    else state.parts.add(key);
-    syncPartChips();
-    persistUi();
-    bump();
-    render();
-  };
-  partFilter.append(chip);
+// "Filter": show only songs with these parts. It lights up, says which, and has its own clear.
+const partFilter = h('div.part-filter');
+const filterBtn = h('button.chip.lib-filter', { type: 'button', 'aria-haspopup': 'menu', title: 'Show only songs with certain parts' });
+const filterClear = h('button.lib-filter-x', { type: 'button', title: 'Clear the filter', 'aria-label': 'Clear the filter', html: icon('x'), hidden: true });
+partFilter.append(filterBtn, filterClear);
+function togglePart(key) {
+  if (state.parts.has(key)) state.parts.delete(key);
+  else state.parts.add(key);
+  syncPartChips();
+  persistUi();
+  bump();
+  render();
 }
+filterBtn.onclick = (e) => {
+  e.stopPropagation();
+  const r = filterBtn.getBoundingClientRect();
+  showMenu(r.left, r.bottom + 4, [
+    { heading: true, label: 'Show only songs with' },
+    ...PARTS.map(([key, , label]) => ({ label, keep: true, hint: () => (state.parts.has(key) ? '✓' : ''), onClick: () => togglePart(key) })),
+  ]);
+};
+filterClear.onclick = () => {
+  clearParts();
+  render();
+  filterBtn.focus();
+};
 function syncPartChips() {
-  partFilter.querySelectorAll('.chip').forEach((c, i) => c.setAttribute('aria-pressed', String(state.parts.has(PARTS[i][0]))));
+  const on = PARTS.filter(([k]) => state.parts.has(k)).map(([, , l]) => l);
+  partFilter.classList.toggle('on', !!on.length);
+  filterBtn.innerHTML = `${icon('sliders')}<span>${on.length ? on.join(' + ') : 'Filter'}</span>`;
+  filterBtn.setAttribute('aria-label', on.length ? `Filter: only songs with ${on.join(' and ')}` : 'Filter');
+  filterClear.hidden = !on.length;
 }
+syncPartChips();
 function clearParts() {
   state.parts.clear();
   syncPartChips();
   persistUi();
   bump();
 }
-const layoutSeg = h('div.gseg', { role: 'group', 'aria-label': 'Layout' });
-const listBtn = h('button', { type: 'button', title: 'List', html: `${icon('list')}<span>List</span>` });
-const gridBtn = h('button', { type: 'button', title: 'Album tiles', html: `${icon('grid')}<span>Tiles</span>` });
+const layoutSeg = h('div.gseg.lib-seg', { role: 'group', 'aria-label': 'Layout' });
+const listBtn = h('button', { type: 'button', title: 'List', 'aria-label': 'List', html: `${icon('list')}<span>List</span>` });
+const gridBtn = h('button', { type: 'button', title: 'Album tiles', 'aria-label': 'Album tiles', html: `${icon('grid')}<span>Tiles</span>` });
 listBtn.onclick = () => setLayout('list');
 gridBtn.onclick = () => setLayout('grid');
 layoutSeg.append(listBtn, gridBtn);
@@ -101,7 +116,7 @@ async function showRiffs(open) {
 }
 riffsBtn.onclick = () => showRiffs(riffShelf.hidden);
 if (riffsOpen()) showRiffs(true);
-tools.append(riffsBtn, pickBox, partFilter, layoutSeg, moreBtn);
+tools.append(pickBox, partFilter, riffsBtn, layoutSeg, moreBtn);
 head.append(titleEl, tools);
 
 const table = h('div.table');
@@ -114,27 +129,24 @@ const emptyEl = h('div.empty', { hidden: true });
 table.append(thead, scroller, emptyEl);
 root.append(head, riffShelf, table);
 
+function sortButton(key, label) {
+  const active = state.sort.key === key;
+  const b = h('button', { type: 'button', 'aria-sort': active ? (state.sort.dir > 0 ? 'ascending' : 'descending') : null });
+  b.innerHTML = `<span>${esc(label)}</span>${active ? icon(state.sort.dir > 0 ? 'sortUp' : 'sortDown') : ''}`;
+  b.onclick = () => {
+    if (state.sort.key === key) state.sort.dir *= -1;
+    else state.sort = { key, dir: key === 'rating' || key === 'year' ? -1 : 1 };
+    state.userSorted = true;
+    persistUi();
+    bump();
+    buildHead();
+    render();
+  };
+  return b;
+}
 function buildHead() {
   thead.innerHTML = '';
-  COLS.forEach((c) => {
-    if (!c.key) {
-      thead.append(h('div', { title: c.title || '' }));
-      return;
-    }
-    const active = state.sort.key === c.key;
-    const b = h('button', { type: 'button', 'aria-sort': active ? (state.sort.dir > 0 ? 'ascending' : 'descending') : null });
-    b.innerHTML = `<span>${esc(c.label)}</span>${active ? icon(state.sort.dir > 0 ? 'sortUp' : 'sortDown') : ''}`;
-    b.onclick = () => {
-      if (state.sort.key === c.key) state.sort.dir *= -1;
-      else state.sort = { key: c.key, dir: c.key === 'rating' || c.key === 'year' ? -1 : 1 };
-      state.userSorted = true;
-      persistUi();
-      bump();
-      buildHead();
-      render();
-    };
-    thead.append(b);
-  });
+  for (const c of COLS) thead.append(c.sorts ? h(`div.${c.cls}`, null, ...c.sorts.map(([k, l]) => sortButton(k, l))) : h('div'));
 }
 
 /** 4.11: also from Settings › Look and screen › Pick your look */
@@ -174,7 +186,9 @@ function stemHtml(s) {
   // 4.19: which split a song has: the ordinary one, or the one with the cleaner singer (a gold mark beside the lights)
   const better = status === 'ready' && s.betterStems;
   const job = singerJob(s.id);
-  const title = better ? 'Stems ready, with the cleaner singer' : job ? 'Stems ready · the singer is being made cleaner' : status === 'ready' ? 'Stems ready (the quick split)' : status === 'running' ? 'Separating stems' : status === 'queued' ? 'Waiting to separate' : 'No stems yet';
+  // (a song that isn't split shows nothing; hovering the spot still says so)
+  if (status !== 'ready' && status !== 'running' && status !== 'queued') return '<span class="stem-gels none" title="No stems yet"></span>';
+  const title = better ? 'Stems ready, with the cleaner singer' : job ? 'Stems ready · the singer is being made cleaner' : status === 'ready' ? 'Stems ready (the quick split)' : status === 'running' ? 'Separating stems' : 'Waiting to separate';
   return `<span class="stem-gels ${cls}${better ? ' better' : ''}${job ? ' cleaning' : ''}" title="${title}"><i></i><i></i><i></i><i></i><i></i>${better || job ? '<b>✦</b>' : ''}</span>`;
 }
 
@@ -185,7 +199,7 @@ function bestOf(s) {
 }
 function bestHtml(s) {
   const v = bestOf(s);
-  if (v === null) return '<span class="best none">–</span>';
+  if (v === null) return '';
   const pct = Math.round(v * 100);
   return `<span class="best${pct >= 85 ? ' top' : ''}" title="Your best: ${pct}%"><span class="bb"><i style="width:${pct}%"></i></span><span>${pct}%</span></span>`;
 }
@@ -202,7 +216,7 @@ function initialsOf(s) {
 
 function starsHtml(s) {
   const r = (s.user && s.user.rating) || 0;
-  let out = '<span class="stars" role="radiogroup" aria-label="Rating">';
+  let out = `<span class="stars${r ? '' : ' unrated'}" role="radiogroup" aria-label="Rating">`;
   for (let i = 1; i <= 5; i++) out += `<button type="button" class="${i <= r ? 'on' : ''}" data-star="${i}" aria-label="${i} star${i > 1 ? 's' : ''}">${icon('star', 'fill')}</button>`;
   return out + '</span>';
 }
@@ -212,18 +226,10 @@ function tuningText(s) {
   return s.tuningCents ? `${s.tuning} (${s.tuningCents})` : s.tuning;
 }
 
-/** 3.7: your best accuracy (full speed), as a small badge to the upper right of the title. */
 /** A row's badges in one strip: a badge that doesn't fit wholly drops out of sight, never half cut (4.15.1). */
 function rowBadges(s) {
-  const b = `${bestBadge(s)}${noAudioBadge(s)}${badgesHtml(s, { short: true })}`;
+  const b = `${noAudioBadge(s)}${badgesHtml(s, { short: true })}`;
   return b ? `<span class="tbs">${b}</span>` : '';
-}
-
-function bestBadge(s) {
-  const b = bestOf(s);
-  if (b === null) return '';
-  const pct = Math.round(b * 100);
-  return `<sup class="acc${pct >= 100 ? ' full' : pct >= 90 ? ' high' : ''}" title="Your best accuracy: ${pct}%">${pct}%</sup>`;
 }
 
 /** 4.0.3: official (paid) DLC gets its own tag; a custom song with no audio says so. */
@@ -240,21 +246,26 @@ function micHtml(s, where = 'row') {
   return `<button type="button" class="kk-mic${where === 'tile' ? ' on-tile' : ''}" data-sing title="Sing it (Karaoke)" aria-label="Sing ${esc(s.title)} (Karaoke)">${icon('mic')}</button>`;
 }
 
+/** Line two of a song: artist · album · year, each one a way to the songs that share it. */
+function subHtml(s) {
+  return [
+    s.artist ? `<span class="go s-artist" data-go="artist" title="All songs by ${esc(s.artist)}">${esc(s.artist)}</span>` : '',
+    s.album ? `<span class="go s-album" data-go="album" title="Everything from ${esc(s.album)}">${esc(s.album)}</span>` : '',
+    s.year ? `<span class="go s-year" data-go="year" title="Songs from ${s.year}">${s.year}</span>` : '',
+  ].filter(Boolean).join('<i>·</i>');
+}
+
 function buildRow(s) {
   const el = h('div.row.cols', { role: 'row', draggable: 'true' });
   el.dataset.id = s.id;
   el.innerHTML = `
     <div><div class="thumb">${thumbHtml(s, 64)}</div></div>
-    <div class="t" title="${esc(s.title)}"><span class="tt-text">${esc(s.title)}</span>${rowBadges(s)}</div>
-    <div>${s.artist ? `<span class="go" data-go="artist" title="All songs by ${esc(s.artist)}">${esc(s.artist)}</span>` : ''}</div>
-    <div>${s.album ? `<span class="go" data-go="album" title="Everything from ${esc(s.album)}">${esc(s.album)}</span>` : ''}</div>
-    <div class="num">${s.year ? `<span class="go" data-go="year" title="Songs from ${s.year}">${s.year}</span>` : ''}</div>
-    <div>${s.tuning ? `<span class="go" data-go="tuning" title="All songs in ${esc(s.tuning)}">${esc(tuningText(s))}</span>` : ''}</div>
+    <div class="c-song"><div class="t" title="${esc(s.title)}"><span class="tt-text">${esc(s.title)}</span>${rowBadges(s)}</div><div class="s2">${subHtml(s)}</div></div>
+    <div class="c-tuning">${s.tuning ? `<span class="go" data-go="tuning" title="All songs in ${esc(s.tuning)}">${esc(tuningText(s))}</span>` : ''}</div>
     <div class="modes">${modesHtml(s)}</div>
     <div class="go-best" data-go="acc" title="Songs at this level">${bestHtml(s)}</div>
-    <div class="num">${fmtDuration(s.length)}</div>
-    <div>${stemHtml(s)}</div>
-    <div>${starsHtml(s)}</div>`;
+    <div class="num c-len">${fmtDuration(s.length)}</div>
+    <div class="c-end"><span class="c-stems">${stemHtml(s)}</span>${starsHtml(s)}</div>`;
   reuse(el); // 4.5: the same picture moves over from the old row (no reload, no blink)
   const img = el.querySelector('img');
   if (img) img.onerror = () => img.replaceWith(htmlToNode(icon('music')));
@@ -274,7 +285,7 @@ function buildTile(s) {
     .map(([key, letter, label]) => `<button type="button" class="pb pb-${key}" data-mode="${key}" title="Play ${label}" aria-label="Play ${esc(s.title)}: ${label}">${letter}</button>`)
     .join('');
   el.innerHTML = `<div class="halo"></div><div class="cover gelled"><span class="ini">${esc(initialsOf(s))}</span>${s.art ? `<img src="${esc(api.artUrl(s, 256))}" alt="" loading="lazy" decoding="async" draggable="false">` : ''}<span class="badges">${badges}</span>${ring}${micHtml(s, 'tile')}<button type="button" class="play" title="Play" data-play>${icon('play')}</button></div>
-    <div class="tt" title="${esc(s.title)}"><span class="tt-text">${esc(s.title)}</span>${bestBadge(s)}${noAudioBadge(s)}</div>${badgesHtml(s) ? `<div class="tbadges">${badgesHtml(s)}</div>` : ''}<div class="ta">${esc(s.artist)}${s.tuning ? ` · ${esc(s.tuning)}` : ''}</div>`;
+    <div class="tt" title="${esc(s.title)}"><span class="tt-text">${esc(s.title)}</span>${noAudioBadge(s)}</div><div class="ta">${esc(s.artist)}${s.tuning ? ` · ${esc(s.tuning)}` : ''}</div>${badgesHtml(s) ? `<div class="tbadges">${badgesHtml(s)}</div>` : ''}`;
   reuse(el);
   const img = el.querySelector('img');
   if (img) {
@@ -813,7 +824,7 @@ on('stems', debounce(() => {
   // stem markers live inside rows; refresh just those cells
   for (const [id, el] of rowEls) {
     const s = state.songs.get(id);
-    const cell = el.children[8];
+    const cell = el.querySelector('.c-stems');
     if (!s || !cell) continue;
     const html = stemHtml(s);
     if (cell.dataset.stem !== html) {

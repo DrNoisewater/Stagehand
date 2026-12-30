@@ -65,7 +65,10 @@ export function songBadges(s) {
   return out.slice(0, 2);
 }
 
-/** short: a row has little room, so the capo reads "Capo 2" there (the full words are in its tooltip, tiles and details). */
+/**
+ * short: a row has little room, so the capo reads "Capo 2" there (the full words are in its tooltip, tiles and details),
+ * and "Never played" stays off: the empty "Your best" beside it says so already.
+ */
 export function badgesHtml(s, { short = false } = {}) {
-  return songBadges(s).map((x) => `<span class="sbadge sb-${x.id}" title="${esc(x.title)}">${esc(short && x.short ? x.short : x.label)}</span>`).join('');
+  return songBadges(s).filter((x) => !(short && x.id === 'never')).map((x) => `<span class="sbadge sb-${x.id}" title="${esc(x.title)}">${esc(short && x.short ? x.short : x.label)}</span>`).join('');
 }

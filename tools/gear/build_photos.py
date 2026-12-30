@@ -100,7 +100,7 @@ for f in sorted(os.listdir(os.path.join(ART, 'full'))):
         # beside them, footswitches and their lights, the touch pad, push buttons and a lever
         # (4.59: 'tops', the picture of the knobs' pointers: knob_sprites.py)
         # (4.36: 'lights', a row of lights the pedal shows: Chop Shop's steps, Howlback's meter)
-        for extra in ('stops', 'hsliders', 'switches', 'marks', 'stomps', 'leds', 'redLed', 'pad', 'buttons', 'lever', 'toggles', 'fills', 'hfills', 'unpick', 'lights', 'tops'):
+        for extra in ('stops', 'hsliders', 'switches', 'marks', 'stomps', 'leds', 'redLed', 'pad', 'buttons', 'lever', 'toggles', 'fills', 'hfills', 'unpick', 'lights', 'tops', 'slots', 'bends'):
             if au.get(extra):
                 e[extra] = au[extra]
     if e.get('how') not in ('hand', 'audit'):
@@ -119,8 +119,8 @@ head = '''// Gear portraits and their knobs (built by tools/gear/build_photos.py
 // rebuild rather than this file). Each knob: [x %, y %, radius % of the width, angle the photo's
 // own pointer shows (degrees, 0 = straight up)]. Pedals: only the pointer turns (knob_sprites.py). Amps: the face is cut out and turned,
 // so the real knob moves. Sliders: [x %, y % of the cap at the top of its travel, y % at the bottom,
-// y % where the photo shows it, cap width %, cap height %, y % of a clear piece of slot used to
-// paint over the photo's own cap]. Controls not listed for a piece are on the strip beside it.
+// y % where the photo shows it, cap width %, cap height %]; slots: the emptied slots and cut-out
+// caps in art/gear/sliders (slider_sprites.py). Controls not listed for a piece are on the strip beside it.
 '''
 js = head + 'export const GEAR_PHOTOS = ' + json.dumps(photos, separators=(',', ':')) + ';\n'
 js += re.search(r'(// The same physical family.*)', base_js, re.S).group(1)

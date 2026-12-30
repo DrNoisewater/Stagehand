@@ -4,6 +4,17 @@ Everything that used to be in HANDOFF.md below its two newest releases, newest f
 **Search this file for what you need (e.g. "4.19" or a file name); never read it whole: it is very long.**
 The older reference parts near the bottom (Layout, Testing, Packaging from 1.x–3.x) are out of date; CLAUDE.md and the code win.
 
+# 4.71.0 — Four real guitars to watch (2026-12-30; not tried on Windows)
+
+**Asked:** make Watch on real guitar “look a lot more realistic”, mock-ups first; then: highlight the chord shape better, open strings “make everything look strange”; “I personally use a prs guitar”, one with the birds; “an easy way to switch between the style you want while you're watching it”, out of the way but on the screen.
+**Changed** (`neckview.js`, `nv-` rules in `app.css`, pictures in `art/neck/`, how they're made: `tools/realneck/README.md`):
+- **Four guitars** (`LOOKS`): Free Bird (the start; our own birds, never PRS's own birds, headstock or name), Under the lights, Sunday morning, The photo shoot. Bass has its own boards of all four; boards are 24 frets long, shown as far as the song needs.
+- **Swapping:** four picks in the top bar, or G; remembered. The new guitar is made ready behind the old one and faded in (`openNeckView` keeps the view open, `makeView` is one guitar), so the song goes on.
+- **Chords:** one gold outline, the rest of the neck steps back; the next chord is dashed and the shape glides there just before the beat (`GLIDE`). Open strings ring as plain metal with a small ring at the nut (`inChord`).
+- **Real look:** strings blur as they swing, notes light the wood, soft string shadows, blur only past the hand. If the graphics card can't keep up the 3D picture gets a little smaller (`quality`), the dots stay sharp.
+**Checked:** `tools/realneck/swap.js` (swap mid-song, quick presses, closing mid-swap); pictures of guitar and bass on all four and a song at fret 24, in Chromium. Never at full speed on a real graphics card.
+**Ask the user:** is it smooth; is the swap quick; the colour of their PRS and whether it has 22 or 24 frets.
+
 # 4.70.0 — Watch on real guitar teaches you the part (2026-12-29; not tried on Windows)
 
 **Asked:** the dots on the neck were hard to see and chords worse (“we definitely want to show chords in a better way”); three looks were drawn and filmed on the user's own Sweet Child chart, they picked B; “somebody [should] be able to look at this and be able to understand how to play the song better”; bent strings must not cross, “like how real guitar is played”.

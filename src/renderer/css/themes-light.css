@@ -43,7 +43,6 @@ html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin
 html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app :is(.row .t,.row.sel .t,.row .go,.row .num,.row .best span,.row .cols > div) { color:var(--L-ink); }
 html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app .row .go { color:var(--L-ink-2); }
 html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app .row.sel { background:var(--L-panel); box-shadow:inset 4px 0 var(--L-acc); }
-html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app .row sup.acc { color:var(--L-ink-2); }
 html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app .sbadge { color:var(--L-ink); border-color:currentColor; }
 html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app .sbadge.sb-challenge { color:#b0245a; } html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app .sbadge.sb-added { color:#0f6f8a; }
 html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app .pm-more { background:var(--L-panel); color:var(--L-ink); border:1px solid var(--L-line); }

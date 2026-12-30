@@ -217,6 +217,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 
 ## What's new
 
+- **4.72.1:** The Songs page is tidier: whole titles, with artist, album and year right under them, one Filter button, and the last song you played ready to go again. Sliders on pedals move for real: the painted one underneath is gone.
 - **4.72.0:** Tones and Gear have a cleaner, roomier look. Your rig plugs itself together in the right order, says why each piece goes where it does, and lets you overrule it. Pick the guitar or bass that looks like yours. Rack units look like real studio gear, footswitches click on and off, and Endless is a new, simple infinite sustain pedal in Reliquary’s place.
 - **4.71.0:** Watch on real guitar looks real: pick one of four guitars while the song plays (one has birds flying up the neck), chord shapes stand out in gold, and strings blur and light up the wood when they ring.
 - **4.70.0:** Watch on real guitar now shows you how to play the part: big clear dots that fill up until it’s time to play, chords as one hand shape with a chord card and what comes next, and strings that bend and push each other like real ones.
