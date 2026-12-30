@@ -217,6 +217,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 
 ## What's new
 
+- **4.71.0:** Tones and Gear have a cleaner, roomier look. Your rig plugs itself together in the right order, says why each piece goes where it does, and lets you overrule it. Pick the guitar or bass that looks like yours. Rack units look like real studio gear, footswitches click on and off, and Endless is a new, simple infinite sustain pedal in Reliquary’s place.
 - **4.70.0:** Watch on real guitar now shows you how to play the part: big clear dots that fill up until it’s time to play, chords as one hand shape with a chord card and what comes next, and strings that bend and push each other like real ones.
 - **4.69.0:** Turn a knob and you hear it as you turn, with the echoes ringing on, like on real gear. Changing tones no longer leaves gaps in the song. The music moves between the headset and the computer by itself. Start playing another instrument on a stopped song and the song goes with you. Riffs play with you in them, Back goes where you came from, and there is one quick tuner everywhere.
 - **4.68.1:** Riffs you record save themselves, even if Stagehand closes halfway, and wait in My riffs on the Jam page. They always open on your guitar or bass, held notes stay one note, and the editor comes up from anywhere. The strings look like real metal.
