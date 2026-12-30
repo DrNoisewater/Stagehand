@@ -1,3 +1,4 @@
+import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from scipy.ndimage import gaussian_filter as G, map_coordinates
@@ -40,6 +41,16 @@ def inlay_mask(kind):
             for z in ([-w*.24,w*.24] if k==12 else [0]):
                 x0,y0=P(m,z); r=.31*PX*2; d.ellipse([x0-r,y0-r,x0+r,y0+r],fill=255)
     return np.asarray(im.resize((W,H),Image.LANCZOS)).astype('f4')/255
+def flock():
+    """the birds, flying up the neck: each as big as its fret and the strings allow"""
+    from birds import FLOCK,N
+    m=Image.new('L',(W*2,H*2),0); g=Image.new('L',(W*2,H*2),0); qx,qz=W*2/XE,H*2/WB
+    for k,(f,tilt) in FLOCK.items():
+        a=[Image.fromarray((v*255).astype('u1')).rotate(90-tilt,expand=True,resample=Image.BICUBIC) for v in f()]   # flying towards the nut, tipped up
+        bx=a[0].getbbox(); a=[i.crop(bx) for i in a]; w,h=a[0].size; x0,x1=fx(k-1),fx(k); mx=(x0+x1)/2
+        c=min((x1-x0)*.95/w,(wat(mx)-.62)/h); size=(int(w*c*qx),int(h*c*qz)); at=(int(mx*qx-size[0]/2),int(H-size[1]/2))
+        for o,i in zip((m,g),a): o.paste(i.resize(size,Image.LANCZOS),at)
+    return [np.asarray(i.resize((W,H),Image.LANCZOS)).astype('f4')/255 for i in (m,g)]
 def shell(seed,cell,dark):
     """mother of pearl: soft folded layers, each catching the light its own way"""
     r=np.random.default_rng(seed)
@@ -67,8 +78,10 @@ fretbay=np.exp(-near/.32)
 sp=(wat(XX)-.72)/5; sidx=(sp*2.5-ZZ)/sp; betw=.5-np.abs(sidx-np.round(sidx))   # 0 between strings -> .5 on a string
 finger=np.exp(-((XX-18)/17)**2)                                               # where hands live most
 def board(name,kind):
-    mask=inlay_mask({'rose':'trap','ebony':'block','maple':'dot'}[kind])
-    if kind=='rose':
+    cut=None
+    if kind=='birds': mask,cut=flock()
+    else: mask=inlay_mask({'rose':'trap','ebony':'block','maple':'dot'}[kind])
+    if kind in ('rose','birds'):
         a=strip(1040,360,1000,1500); lum=a.mean(-1); hi=G(lum,(26,60)); g=lum/hi          # flat lighting, grain kept
         g=np.clip(g,.25,1.8)**1.35
         tone=1+.16*noise(420,14,3)+.10*noise(160,5,4)
@@ -104,6 +117,9 @@ def board(name,kind):
         ph=np.zeros((H,W)); m=mask[...,None]; alb=alb*(1-m)+np.array([.012,.011,.010])*m; rough=rough*(1-mask)+.16*mask; hgt=hgt*(1-mask)+.6*mask; mk=mask*0
     else:
         sh,ph=shell(77 if kind=='rose' else 78,.34 if kind=='rose' else .26,kind=='ebony'); m=mask[...,None]
+        if cut is not None:                                                              # bright pearl with a green and rose fire, the feathers cut in dark
+            ab,p2=shell(91,.42,True); t=smooth(-.5,1.1,noise(26,22,92))[...,None]; sh=np.array([1.0,.97,.88])*(.72+.45*(sh/sh[mask>.5].mean(0)-.4).clip(0,1.3))*(1-.55*t)+ab/ab[mask>.5].mean(0)*np.array([.34,.66,.58])*.75*t
+            sh=sh*(1-.86*cut.clip(0,1)[...,None]); ph=np.where(cut>.4,0,ph)
         rim=(G(mask,1.6)-mask).clip(0)*2.2; alb*=(1-.75*rim.clip(0,1))[...,None]       # the dark line of filler round each one
         alb=alb*(1-m)+sh*m; rough=rough*(1-mask)+.17*mask; hgt=hgt*(1-mask)+.64*mask; mk=mask
     finish(name,alb,rough,hgt,mk,ph)
@@ -112,5 +128,5 @@ def wood(name,rgb,x,a,con,size=(1024,512)):
     Image.fromarray((np.clip(np.array(rgb)*(g**con)[...,None],0,1)**(1/2.2)*255).astype('u1')).save(f'art/{name}.webp',quality=88)
 if __name__=='__main__':
     from concurrent.futures import ProcessPoolExecutor as P
-    with P(3) as p: list(p.map(board,['rose','maple','ebony'],['rose','maple','ebony']))
+    with P(3) as p: list(p.map(board,*[sys.argv[1:] or ['rose','maple','ebony','birds']]*2))
     wood('mahogany',(.17,.062,.030),1640,900,.8); wood('maplewood',(.60,.36,.155),2240,1000,.22)

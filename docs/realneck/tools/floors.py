@@ -78,15 +78,25 @@ def sun():
     a=cable(a,[(160,-60),(110,-30),(84,-52),(50,-38),(66,-8),(120,6),(165,-4)],.8,(.02,.02,.02))
     m,u,v=box(96,38,26,18,-.3,1.5); a=lay(shadow(a,m,2,3,2,.5),np.array([.62,.20,.06])*lt,m)
     save('sun',disc(a,3.6*S),2.4)
+def bird():
+    # a back room in the evening: walnut boards, a straw-coloured rug, a small amp with its lamp on
+    a=planks((.20,.095,.045),12,14)*(1+.08*noise(60,19))[...,None]
+    c,m=rug(170,104,.16,-34,6,[(.42,.25,.10),(.16,.055,.03),(.56,.45,.28),(.50,.30,.10),(.13,.14,.12)]); a=lay(shadow(a,m,.8,1.2,1.2,.5),c,m)
+    glow=np.zeros((H,W,3))
+    m,u,v=box(82,-44,58,44,-.10,2); tw=(.50,.33,.13); a=lay(shadow(a,m,4,6,4,.85),np.array(tw)[None,None]*(1+.18*np.sin((u+v)*5))[...,None],m)
+    q,_,_=box(80,-34,46,20,-.10,1); a=lay(a,np.ones((H,W,3))*np.array([.10,.055,.03]),q); q,_,_=box(84,-60,50,6,-.10,.6); a=lay(a,np.ones((H,W,3))*np.array([.5,.46,.38]),q)
+    q,_,_=box(62,-58,1.6,1.6,0,.8); glow+=q[...,None]*np.array([1,.10,.03])*46
+    a=cable(a,[(70,-22),(40,2),(66,28),(20,46),(-30,30),(-100,64),(-160,50)],.8,(.30,.13,.03))
+    m,u,v=box(-104,-46,16,16,.3,8); a=lay(shadow(a,m,1,1.6,1.2,.5),np.array([.50,.47,.42])*1.0,m); q,_,_=box(-104,-46,12,12,.3,6); a=lay(a,np.array([.055,.022,.010])*1.0,q)
+    P=lambda x,y,sx,sy:np.exp(-(((X-x)/sx)**2+((Y-y)/sy)**2))[...,None]
+    light=.16*np.array([.55,.75,1.1])+2.2*P(-20,-34,110,56)*np.array([1,.74,.44])+.9*P(125,20,70,80)*np.array([.36,.62,1])
+    save('bird',disc(a*light+glow,3.6*S),2.2)
 def studio():
     P=lambda x,y,sx,sy:np.exp(-(((X-x)/sx)**2+((Y-y)/sy)**2))[...,None]
     a=.020*np.array([.8,.95,1.2])+.17*P(-30,-60,110,60)*np.array([.75,.92,1.1])+.05*P(110,10,80,80)*np.array([1.2,.8,.5])
     save('studio',np.ones((H,W,1))*a*(1+.012*noise(30,1))[...,None],.6)
 if __name__=='__main__':
+    import sys
     from concurrent.futures import ProcessPoolExecutor as Q
     with Q(3) as p:
-        for f in [p.submit(k) for k in (stage,sun,studio)]: f.result()
-    W_=Image.new('RGB',(1500,1550))
-    for i,n in enumerate(['stage','sun','studio']): W_.paste(Image.open(f'art/floor-{n}.webp').resize((800,500)),(0,i*515))
-    for i,n in enumerate(['rose','maple','ebony']): W_.paste(Image.open(f'art/{n}-color.webp').crop((500,0,1900,512)).resize((690,252)),(808,i*515))
-    W_.save('floors.jpg')
+        for f in [p.submit(globals()[k]) for k in (sys.argv[1:] or ['stage','sun','studio','bird'])]: f.result()

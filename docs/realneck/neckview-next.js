@@ -164,9 +164,10 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', look =
   // ---------- the look: which guitar, in which light ----------
   const ART = '/neckart/';
   const LOOK = {
-    stage: { board: 'rose', bind: 0xd9c08c, side: 0x15100c, neck: 'mahogany', body: 'burst', head: 0x0b0a0b, logo: '#d9b25c', metal: [0xd9d2c4, 0.17], hard: [0xd2cec6, 0.13], guard: null, floor: 'stage', floorK: 1.35, env: 'stage', envK: 1, sun: [-0.72, 0.62, -0.31], sunC: 0xffc88f, sunI: 3.4, soft: 0.10, exp: 1.05, shade: 0.42, dim: 0.5, neckC: 0xffffff },
-    sun: { board: 'maple', bind: null, side: 0x100e0c, neck: 'maplewood', body: 0x7fb0a4, head: 0xffffff, logo: '#2a1c10', metal: [0xdedbd4, 0.15], hard: [0xd6d8da, 0.1], guard: 0xf1ece0, floor: 'sun', floorK: 1.7, env: 'apartment', envK: 0.8, envC: 2.0, envR: 3.36, sun: [-0.62, 0.62, -0.48], sunC: 0xffd9a2, sunI: 5.0, soft: 0.035, exp: 0.92, shade: 0.34, dim: 0.42, neckC: 0xffffff },
-    studio: { board: 'ebony', bind: 0xe9e2cf, side: 0x111011, neck: 'mahogany', body: 'black', head: 0x070708, logo: '#e8c878', metal: [0xe2ddd2, 0.12], hard: [0xe2b765, 0.14], guard: null, floor: 'studio', floorK: 0.6, env: 'boxes', envK: 1, sun: [0.70, 0.64, -0.32], sunC: 0xf3f6ff, sunI: 2.6, soft: 0.16, exp: 1.05, shade: 0.45, dim: 0.5, neckC: 0x6b4a3c },
+    stage: { spot: 0.34, board: 'rose', bind: 0xd9c08c, side: 0x15100c, neck: 'mahogany', body: 'burst', head: 0x0b0a0b, logo: '#d9b25c', metal: [0xd9d2c4, 0.17], hard: [0xd2cec6, 0.13], guard: null, floor: 'stage', floorK: 1.35, env: 'stage', envK: 1, sun: [-0.72, 0.62, -0.31], sunC: 0xffc88f, sunI: 3.4, soft: 0.10, exp: 1.05, shade: 0.42, dim: 0.5, neckC: 0xffffff },
+    sun: { spot: 0.3, board: 'maple', bind: null, side: 0x100e0c, neck: 'maplewood', body: 0x7fb0a4, head: 0xffffff, logo: '#2a1c10', metal: [0xdedbd4, 0.15], hard: [0xd6d8da, 0.1], guard: 0xf1ece0, floor: 'sun', floorK: 1.7, env: 'apartment', envK: 0.8, envC: 2.0, envR: 3.36, sun: [-0.62, 0.62, -0.48], sunC: 0xffd9a2, sunI: 5.0, soft: 0.035, exp: 0.92, shade: 0.34, dim: 0.42, neckC: 0xffffff },
+    bird: { spot: 0.34, board: 'birds', bind: 0x24120b, over: true, side: 0xe9e2cf, neck: 'mahogany', body: 'burst', flame: [[0.050, 0.46, 0.56], [0.022, 0.27, 0.40], [0.006, 0.085, 0.16], [0.002, 0.022, 0.045]], fl: 0.75, rim: 0xd9b27a, open: true, pair: true, head: 0x021218, logo: '#e6c27a', metal: [0xdcd8d0, 0.14], hard: [0xd6d6d4, 0.11], guard: null, floor: 'bird', floorK: 1.0, env: 'evening', envK: 1, sun: [-0.66, 0.62, -0.42], sunC: 0xffd09a, sunI: 3.6, soft: 0.09, exp: 1.05, shade: 0.4, dim: 0.5, neckC: 0xffffff },
+    studio: { spot: 0.34, board: 'ebony', bind: 0xe9e2cf, side: 0x111011, neck: 'mahogany', body: 'black', head: 0x070708, logo: '#e8c878', metal: [0xe2ddd2, 0.12], hard: [0xe2b765, 0.14], guard: null, floor: 'studio', floorK: 0.6, env: 'boxes', envK: 1, sun: [0.70, 0.64, -0.32], sunC: 0xf3f6ff, sunI: 2.6, soft: 0.16, exp: 1.05, shade: 0.45, dim: 0.5, neckC: 0x6b4a3c },
   }[look] || null;
 
   // ---------- renderer, camera, light ----------
@@ -236,7 +237,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', look =
   // what the metal and the lacquer see: a stage rig painted here, or a real room
   {
     const pm = new THREE.PMREMGenerator(renderer);
-    if (LOOK.env === 'stage' || LOOK.env === 'boxes') {
+    if (['stage', 'boxes', 'evening'].includes(LOOK.env)) {
       const env = new THREE.Scene();
       env.add(new THREE.Mesh(new THREE.SphereGeometry(80, 32, 16), new THREE.MeshBasicMaterial({ color: 0x0c0a0b, side: THREE.BackSide })));
       const panel = (c, k, p, s) => {
@@ -250,6 +251,12 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', look =
         panel(0xffe2c0, 2.4, [-47, 18, -12], [1, 26, 16]); // a warm one to the left
         panel(0xe8efff, 0.38, [0, 46, 0], [90, 1, 50]);
         panel(0x10131a, 1, [0, -30, 0], [120, 1, 120]);
+      } else if (LOOK.env === 'evening') {
+        panel(0xffdcae, 11, [-10, 33, -39], [62, 5, 1]); // a long lamp behind
+        panel(0xffb060, 6, [-46, 18, -20], [1, 22, 16]); // a warm one to the left
+        panel(0x7fb4ff, 2.4, [46, 24, -20], [1, 28, 18]); // the last blue of the window
+        panel(0xfff0dc, 0.55, [0, 46, -4], [80, 1, 40]);
+        panel(0x3a2415, 1, [0, -30, 0], [120, 1, 120]);
       } else {
       panel(0xffd9a8, 12, [-10, 33, -39], [70, 5, 1]); // the truss behind you
       panel(0xffa24a, 7, [-46, 20, -24], [1, 26, 12]); // amber from the left
@@ -340,6 +347,8 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', look =
       else y = s0 + 0.3 * min(x, LL) / LL;
       return y - z * z / ${(2 * RAD).toFixed(1)};
     }
+    // how far along the string its colour runs: all the way for a single note, a short way in a chord
+    float run(int i, float x) { return uS[i].w > 0.0 ? 1.0 - smoothstep(0.0, uS[i].w, x - uS[i].x) : 1.0; }
     // how wide string i swings at x: still at the finger and the bridge, widest between
     float swing(int i, float x) {
       float u = clamp((x - uS[i].x) / (LL - uS[i].x), 0.0, 1.0);
@@ -361,7 +370,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', look =
           float e = length(vec2(p.z - z0, h));
           ao *= 1.0 - 0.62 * r / max(e, r);
         }
-        float g = uV[i].y * smoothstep(-0.2, 0.6, p.x - uS[i].x);
+        float g = uV[i].y * smoothstep(-0.2, 0.6, p.x - uS[i].x) * run(i, p.x);
         float e2 = (p.z - z0) * (p.z - z0) + h * h;
         spill += uC[i] * g * 0.05 / (e2 + 0.045);
       }
@@ -410,13 +419,13 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', look =
   const metal = (c, r, o = {}) => new THREE.MeshPhysicalMaterial({ color: c, metalness: 1, roughness: r, ...o });
   const lacquer = (o) => new THREE.MeshPhysicalMaterial({ roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.05, ...o });
   const M = {
-    board: lit(new THREE.MeshPhysicalMaterial({ map: boardMap, roughnessMap: boardMaps, bumpMap: boardMaps, bumpScale: LOOK.board === 'maple' ? 0.8 : LOOK.board === 'rose' ? 0.9 : 1.1, roughness: 1, clearcoat: LOOK.board === 'maple' ? 0.55 : 0, clearcoatRoughness: 0.12 }), 'nv-board', 1, 0, [
+    board: lit(new THREE.MeshPhysicalMaterial({ map: boardMap, roughnessMap: boardMaps, bumpMap: boardMaps, bumpScale: LOOK.board === 'maple' ? 0.8 : (LOOK.board === 'rose' || LOOK.board === 'birds') ? 0.9 : 1.1, roughness: 1, clearcoat: LOOK.board === 'maple' ? 0.55 : 0, clearcoatRoughness: 0.12 }), 'nv-board', 1, 0, [
       // shell inlays: the colour in each fold turns as the view moves
       ['#include <map_fragment>', `float shell = texture2D(roughnessMap, vMapUv).b;
         if (shell > 0.05) {
           vec3 V = normalize(cameraPosition - vN3); float ph = shell * 1.2 + dot(V.xz, vec2(1.6, 0.9)) + vN3.x * 0.02;
           vec3 fire = 0.5 + 0.5 * cos(6.2832 * (vec3(0.0, 0.33, 0.62) + ph * 1.3));
-          diffuseColor.rgb *= 0.74 + 0.5 * mix(vec3(dot(fire, vec3(0.33))), fire, ${LOOK.board === 'rose' ? '0.25' : '0.5'});
+          diffuseColor.rgb *= 0.74 + 0.5 * mix(vec3(dot(fire, vec3(0.33))), fire, ${LOOK.board === 'rose' ? '0.25' : '0.5'});${LOOK.board === 'birds' ? ' diffuseColor.rgb *= 1.35;' : ''}
         }`],
     ]),
     neck: lacquer({ map: neckMap, color: LOOK.neckC, clearcoat: 0.7, clearcoatRoughness: 0.18 }),
@@ -432,8 +441,11 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', look =
     body: null,
   };
   {
+    if (LOOK.pair) { M.head.clearcoat = 0.3; M.head.roughness = 0.5; M.mark.emissive.set(LOOK.side).multiplyScalar(0.4); }
     // flame maple under a burst, black, or a plain colour; the flame turns as the view moves
     const burst = LOOK.body === 'burst', black = LOOK.body === 'black';
+    const FLAME = LOOK.flame || [[0.62, 0.30, 0.055], [0.40, 0.115, 0.018], [0.085, 0.012, 0.004], [0.006, 0.003, 0.002]], V3 = (i) => `vec3(${FLAME[i].map((v) => v.toFixed(4)).join()})`;
+    if (LOOK.rim) M.rim = lacquer({ color: LOOK.rim, roughness: 0.4 });
     M.body = patch(lacquer({ color: burst ? 0xffffff : black ? 0x050506 : LOOK.body, roughness: burst ? 0.38 : 0.45, clearcoatRoughness: 0.03 }), burst ? 'nv-burst' : 'nv-solid', NVERT, {
       head: `varying vec3 vN3;
         float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -446,9 +458,9 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', look =
         vec3 V = normalize(cameraPosition - vN3);
         float fl = sin(wv + V.x * 5.0 * side) * (0.55 + 0.45 * vn(p * 0.4 + 7.0));
         float gr = vn(vec2(p.x * 0.7, p.y * 13.0)) - 0.5;
-        vec3 c = mix(vec3(0.62, 0.30, 0.055), vec3(0.40, 0.115, 0.018), smoothstep(0.15, 0.55, r));
-        c = mix(c, vec3(0.085, 0.012, 0.004), smoothstep(0.5, 0.82, r)); c = mix(c, vec3(0.006, 0.003, 0.002), smoothstep(0.8, 1.0, r));
-        diffuseColor.rgb = c * (1.0 + 0.34 * fl + 0.14 * gr);`]] : [],
+        vec3 c = mix(${V3(0)}, ${V3(1)}, smoothstep(0.15, 0.55, r));
+        c = mix(c, ${V3(2)}, smoothstep(0.5, 0.82, r)); c = mix(c, ${V3(3)}, smoothstep(0.8, 1.0, r));
+        diffuseColor.rgb = c * (1.0 + ${(LOOK.fl || 0.34).toFixed(2)} * fl + 0.14 * gr);`]] : [],
     });
   }
   // strings: the winding is a thread you can see, steel is one bright line; they light up when they sound
@@ -470,7 +482,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', look =
         ['#include <aomap_fragment>', `
           float dimmed = 1.0 - 0.72 * uV[${s}].z; reflectedLight.directSpecular *= dimmed; reflectedLight.indirectSpecular *= dimmed;
           float under = 0.55 + 0.45 * smoothstep(-0.9, 0.5, (vec4(normal, 0.0) * viewMatrix).y); reflectedLight.indirectSpecular *= under;
-          totalEmissiveRadiance += uC[${s}] * uV[${s}].y * smoothstep(-0.1, 0.4, vN3.x - uS[${s}].x) * 0.85;`],
+          totalEmissiveRadiance += uC[${s}] * uV[${s}].y * smoothstep(-0.1, 0.4, vN3.x - uS[${s}].x) * run(${s}, vN3.x) * 0.85;`],
       ],
     }));
   }
@@ -491,7 +503,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', look =
       void main() {
         if (vX < uS[${s}].x || vA < 0.004) discard;
         float r = uV[${s}].w, c = at(vD + r) - at(vD - r), on = smoothstep(0.25, 1.0, vA / r);
-        vec3 col = uBase * (1.0 - 0.7 * uV[${s}].z) + uC[${s}] * uV[${s}].y * 1.25;
+        vec3 col = uBase * (1.0 - 0.7 * uV[${s}].z) + uC[${s}] * uV[${s}].y * run(${s}, vX) * 1.25;
         gl_FragColor = vec4(col, clamp(c * 1.25, 0.0, 1.0) * on);
       }`,
   });
@@ -668,7 +680,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', look =
     }
     // fret wire: a crown over the board's curve, its ends filed at a slant
     for (let k = 1; k <= I.frets; k++) {
-      const X = fx(k), hw = wAt(X) / 2 - 0.02 + (LOOK.bind ? 0 : bw * 0.7), W2 = 0.125, HH = 0.112;
+      const X = fx(k), hw = wAt(X) / 2 - 0.02 + (LOOK.bind && !LOOK.over ? 0 : bw * 0.7), W2 = 0.125, HH = 0.112;
       skin(12, 64, (u, v) => {
         const z = (v * 2 - 1) * hw, end = Math.min(1, (hw - Math.abs(z)) / 0.09), th = Math.PI * u, e = Math.sin(HALF * Math.max(0.0, end));
         return [X - Math.cos(th) * W2 * (0.75 + 0.25 * e), crown(z) - 0.012 + HH * Math.pow(Math.sin(th), 0.85) * (0.12 + 0.88 * e), z];
@@ -683,7 +695,8 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', look =
 
     // the headstock: the strings run straight to their posts, six (or four) in a line
     const six = n === 6, gap = six ? 2.5 : 3.6, first = six ? 4.1 : 5.4, HT = -0.62;
-    const post = (s) => [-(first + s * gap), sz(s, 0) * 1.0 + (six ? 0.02 : 0.05) * s];
+    const pair = six && !!LOOK.pair, out = (s) => (pair && s > 2 ? -1 : 1);
+    const post = (s) => pair ? [-(4.6 + (s > 2 ? 5 - s : s) * 3.5), sz(s, 0) + out(s) * 0.12] : [-(first + s * gap), sz(s, 0) * 1.0 + (six ? 0.02 : 0.05) * s];
     const lastX = -(first + (n - 1) * gap);
     const hd = new THREE.Shape(), Pt = (x, z) => [x, -z];
     const zA = post(0)[1] + 1.25, zB = post(n - 1)[1] + 1.25;
@@ -698,6 +711,23 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', look =
     hd.bezierCurveTo(...Pt(-first + 1.6, zA + 0.3), ...Pt(-2.0, w0 / 2 + 0.75), ...Pt(-1.6, w0 / 2 + 0.25));
     hd.bezierCurveTo(...Pt(-1.4, w0 / 2), ...Pt(-1.2, w0 / 2 - 0.4), ...Pt(-0.9, w0 / 2 - 0.6));
     hd.lineTo(...Pt(0, w0 / 2 - 0.7));
+    if (pair) {
+      // ours: a waist, two shoulders and a wave at the tip
+      const h = new THREE.Shape(), w = w0 / 2;
+      h.moveTo(...Pt(0, -w + 0.7)); h.lineTo(...Pt(-0.9, -w + 0.6));
+      h.bezierCurveTo(...Pt(-1.5, -w - 0.1), ...Pt(-1.9, -w - 0.2), ...Pt(-2.5, -w - 0.8));
+      h.bezierCurveTo(...Pt(-3.2, -w - 1.5), ...Pt(-4.2, -w - 1.45), ...Pt(-5.4, -w - 1.3));
+      h.bezierCurveTo(...Pt(-8.4, -w - 0.85), ...Pt(-11, -w - 0.6), ...Pt(-13.2, -w - 1.0));
+      h.bezierCurveTo(...Pt(-14.8, -w - 1.2), ...Pt(-15.8, -w - 0.4), ...Pt(-15.2, -w + 0.7));
+      h.bezierCurveTo(...Pt(-14.4, 0), ...Pt(-14.2, 0.9), ...Pt(-14.9, w - 0.3));
+      h.bezierCurveTo(...Pt(-15.4, w + 0.7), ...Pt(-14.4, w + 1.1), ...Pt(-13.0, w + 0.9));
+      h.bezierCurveTo(...Pt(-11, w + 0.6), ...Pt(-8.4, w + 0.85), ...Pt(-5.4, w + 1.3));
+      h.bezierCurveTo(...Pt(-4.2, w + 1.45), ...Pt(-3.2, w + 1.5), ...Pt(-2.5, w + 0.8));
+      h.bezierCurveTo(...Pt(-1.9, w + 0.2), ...Pt(-1.5, w + 0.1), ...Pt(-0.9, w - 0.6));
+      h.lineTo(...Pt(0, w - 0.7));
+      hd.curves = h.curves; hd.currentPoint.copy(h.currentPoint);
+      rbox(3.0, 0.1, 1.5, M.plastic, -2.7, HT + 0.05, 0, 0.05);
+    }
     const headM = slab(hd, 0.95, M.head, HT, 0.12);
     skin(8, 2, (u, v) => [-0.3 - 2.4 * u, HT - 0.008 - 0.02 * u, (v - 0.5) * (w0 + bw * 2 - 0.06 * u)], M.head, null, true);
     if (M.head.map) { const u = headM.geometry.attributes.uv, p = headM.geometry.attributes.position; for (let i = 0; i < u.count; i++) u.setXY(i, p.getX(i) / 40, 0.3 + p.getZ(i) * 0.06); }
@@ -706,6 +736,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', look =
     const tag = new THREE.Mesh(new THREE.PlaneGeometry(8.4, 2.1), new THREE.MeshPhysicalMaterial({ map: name, transparent: true, metalness: LOOK.guard ? 0 : 0.85, roughness: 0.3, polygonOffset: true, polygonOffsetFactor: -2 }));
     tag.rotation.set(-HALF, 0, 0.09);
     tag.position.set(-9.2, HT + 0.004, -w0 / 2 - 0.35);
+    if (pair) { tag.scale.setScalar(0.78); tag.rotation.z = 0.12; tag.position.set(-8.6, HT + 0.004, 0); }
     tag.receiveShadow = true;
     group.add(tag);
     for (let s = 0; s < n; s++) {
@@ -715,14 +746,15 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', look =
       cyl(0.2 * k, 0.95, M.chrome, px, HT + 0.5, pz, 'y', 32);
       cyl(0.23 * k, 0.06, M.chrome, px, HT + 0.98, pz, 'y', 32, 0.17 * k);
       cyl(0.09 * k, 0.012, M.plastic, px, HT + 1.012, pz, 'y', 24);
-      cyl(0.15 * k, 2.1, M.chrome, px, HT - 0.75, pz + 1.5, 'z', 20);
-      const key_ = rbox(1.15 * k, 0.42, 1.25 * k, M.chrome, px, HT - 0.75, pz + 3.0, 0.2);
+      const kz = pair ? out(s) * (w0 / 2 + 1.55) : pz + 3.0;
+      cyl(0.15 * k, pair ? Math.abs(kz - pz) : 2.1, M.chrome, px, HT - 0.75, pair ? (pz + kz) / 2 : pz + 1.5, 'z', 20);
+      const key_ = rbox(1.15 * k, 0.42, 1.25 * k, M.chrome, px, HT - 0.75, kz, 0.2);
       key_.rotation.x = 0.15 * (s % 3) - 0.1;
       // the string over the nut, down to its post, and three turns round it
       const turns = s < I.wound ? 2.6 : 4.2, pr = 0.2 * k + sr, yb = HT + 0.72, y0 = yb - turns * sr * 2.1, pts = [new THREE.Vector3(-0.02, sh(0) + crown(sz(s, 0)), sz(s, 0)), new THREE.Vector3(-0.34, sh(0) + crown(sz(s, 0)) - 0.03, sz(s, 0))];
-      const tz = pz + pr; // it goes on at the player's side of the post
+      const tz = pz + pr * out(s); // it goes on at the player's side of the post
       for (let i = 1; i < 6; i++) pts.push(new THREE.Vector3(-0.34 + (px + 0.34) * (i / 6), sh(0) - 0.03 + (yb - sh(0)) * (i / 6), sz(s, 0) + (tz - sz(s, 0)) * (i / 6)));
-      for (let i = 0; i <= turns * 14; i++) { const a = HALF - (i / 14) * Math.PI * 2 * -1; pts.push(new THREE.Vector3(px + Math.cos(a) * pr, yb - (i / (turns * 14)) * (yb - y0), pz + Math.sin(a) * pr)); }
+      for (let i = 0; i <= turns * 14; i++) { const a = HALF - (i / 14) * Math.PI * 2 * -1; pts.push(new THREE.Vector3(px + Math.cos(a) * pr, yb - (i / (turns * 14)) * (yb - y0), pz + Math.sin(a) * pr * out(s))); }
       const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), 260, sr, 8);
       const m = mesh(g, s < I.wound ? M.nickel : M.chrome);
       m.receiveShadow = false;
@@ -741,7 +773,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', look =
     bs.bezierCurveTo(...P(3, -13.6), ...P(1.2, -10), ...P(2.6, -6));
     bs.bezierCurveTo(...P(3.4, -4), ...P(1.2, -3.4), ...P(0, -3.4));
     const cx = j + 21 * kk, bp = bs.getPoints(64).map((p) => new THREE.Vector2(cx + (p.x - cx) * 1.018, p.y * 1.018));
-    if (LOOK.bind) slab(new THREE.Shape(bp), 4.3, M.bind, -1.6, 0);
+    if (LOOK.bind) slab(new THREE.Shape(bp), 4.3, M.rim || M.bind, -1.6, 0);
     slab(bs, 4.4, M.body, -1.42, 0.62);
     if (M.guard) {
       const gd = new THREE.Shape();
@@ -759,8 +791,9 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', look =
     for (const px of ps) {
       const sp = spAt(px), zl = sp * (n - 1) + 2.4;
       if (M.guard) rbox(1.9, 0.75, zl + 0.6, M.plastic, px, -0.9, 0, 0.9);
-      else { rbox(5.2, 0.5, zl + 1.4, M.plastic, px, -1.05, 0, 0.5); rbox(4.1, 0.5, zl, M.chrome, px, -0.62, 0, 0.3); }
+      else { rbox(5.2, 0.5, zl + 1.4, M.plastic, px, -1.05, 0, 0.5); if (LOOK.open) for (const d of [-1, 1]) rbox(1.92, 0.5, zl, M.plastic, px + d * 1.0, -0.62, 0, 0.7); else rbox(4.1, 0.5, zl, M.chrome, px, -0.62, 0, 0.3); }
       for (let s = 0; s < n; s++) cyl(M.guard ? 0.24 : 0.2, 0.1, M.nickel, px - (M.guard ? 0 : 1.0), M.guard ? -0.5 : -0.33, sz(s, px), 'y', 24, M.guard ? 0.22 : 0.17);
+      if (LOOK.open) for (let s = 0; s < n; s++) cyl(0.2, 0.06, M.nickel, px + 1.0, -0.355, sz(s, px), 'y', 24, 0.19);
     }
     const zb = spAt(L) * (n - 1) + 2.4;
     rbox(1.05, 0.7, zb, M.chrome, L + 0.35, -0.68, 0, 0.2);
@@ -1164,8 +1197,8 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', look =
     return d || 0;
   }
 
-  let glKey = '', shadeKey = '', camFor = '', strKey = '', shadowX = 1e9, drawn = '';
-  const shade = document.createElement('canvas'), gold = document.createElement('canvas');
+  let glKey = '', shadeKey = '', spotKey = '', camFor = '', strKey = '', shadowX = 1e9, drawn = '';
+  const shade = document.createElement('canvas'), pool = document.createElement('canvas');
   const stale = () => (drawn = mainKey = nextKey = '');
   // one picture, at song time T. The overlay is laid out as if the stage were about 1440 by 635 and then
   // scaled to the window, so nothing is cut off in a small one or tiny in a big one.
@@ -1234,9 +1267,11 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', look =
     let sKey = '', vKey = '';
     // how much a string rings: struck at its note, dying away, stopped when it is let go
     const RING = I.n === 6 ? [0.2, 0.185, 0.165, 0.14, 0.12, 0.1] : [0.24, 0.22, 0.19, 0.16], LAST = I.n === 6 ? [1.7, 1.5, 1.3, 1.1, 0.95, 0.85] : [2, 1.8, 1.6, 1.4];
+    // in a chord the fingers are the news: an open string rings as plain metal, coloured only by the nut
+    const inChord = (s) => !!cur && cur.frets[s] >= 0 && !sound.some((o) => o.n.s === s);
     const ring = (s) => {
       let t0 = -1, k = 0, al = 1;
-      if (cur && cur.frets[s] >= 0) { t0 = cur.t; k = 0.8; al = curA; }
+      if (cur && cur.frets[s] >= 0) { t0 = cur.t; k = cur.frets[s] ? 0.6 : 0.4; al = curA; }
       for (const o of sound) if (o.n.s === s) { t0 = o.n.t; k = o.n.raw.tech ? 0.6 : 1; al = o.al; }
       if (t0 < 0 || T < t0) return { swing: 0, light: 0 };
       const age = T - t0, strike = clamp01(age / 0.02);
@@ -1256,11 +1291,11 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', look =
       }
       sKey += k + ';';
       const on = st && st.fr > 0;
-      U.uS.value[s].set(on ? fx(st.fr) : 0, on ? dotX(st.fr) : 1, on ? st.off : 0, 0);
+      U.uS.value[s].set(on ? fx(st.fr) : 0, on ? dotX(st.fr) : 1, on ? st.off : 0, inChord(s) ? (cur.frets[s] > 0 ? 3.4 : 1.7) : 0);
       U.uP.value[s].set(st && st.push ? st.push.x : 1, st && st.push ? st.push.z : 0);
       const v = ring(s);
       U.uV.value[s].set(v.swing, v.light, live && cur.frets[s] < 0 ? 1 : 0, I.r[s] * 1.3);
-      vKey += `${v.swing.toFixed(4)}|${v.light.toFixed(3)}|${U.uV.value[s].z};`;
+      vKey += `${U.uS.value[s].w}|${v.swing.toFixed(4)}|${v.light.toFixed(3)}|${U.uV.value[s].z};`;
     }
 
     let dk = 0;
@@ -1270,7 +1305,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', look =
       U.uD.value[dk].set(x, sz(s, x) + (st && st.fr > 0 ? st.off * kink(x, dotX(st.fr)) : 0), r, k);
       U.uE.value[dk++].set(col);
     };
-    if (cur) cur.frets.forEach((f, s) => lamp(f, s, curA * (0.42 + 0.5 * Math.exp(-Math.max(0, T - cur.t) / 0.25)), 0.62, STRING_COLORS[s]));
+    if (cur) cur.frets.forEach((f, s) => lamp(f, s, curA * (f ? 1 : 0.25) * (0.42 + 0.5 * Math.exp(-Math.max(0, T - cur.t) / 0.25)), 0.62, STRING_COLORS[s]));
     for (const { n, al } of sound) lamp(nFret(n.raw, now), n.s, al * (0.6 + 0.7 * Math.exp(-Math.max(0, T - n.t) / 0.25)), 0.85, STRING_COLORS[n.s]);
     if (ghost) ghost.frets.forEach((f, s) => f > 0 && !(live && cur.frets[s] === f) && lamp(f, s, 0.28 * clamp01(1 - (ghost.t - T) / FILL), 0.6, STRING_COLORS[s]));
     for (const n of coming) lamp(n.f, n.s, 0.3 * clamp01(1 - (n.t - T) / FILL), 0.7, STRING_COLORS[n.s]);
@@ -1377,49 +1412,99 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', look =
     for (let s = 0; s < I.n; s++) {
       const l = U.uV.value[s].y, st = pressed[s];
       if (l < 0.02) continue;
-      const from = U.uS.value[s].x;
+      const from = U.uS.value[s].x, run = U.uS.value[s].w, to = run ? from + run : x1 + 6;
+      if (inChord(s) && cur.frets[s] === 0) continue;
+      let tint = STRING_COLORS[s];
+      if (run) { tint = og.createLinearGradient(...at(s, from, st), ...at(s, to, st)); tint.addColorStop(0, STRING_COLORS[s]); tint.addColorStop(1, STRING_COLORS[s] + '00'); }
       for (const [wd, a] of [[0.34, 0.10], [0.17, 0.16]]) {
-        og.strokeStyle = STRING_COLORS[s]; og.globalAlpha = a * l; og.lineWidth = gap * wd;
+        og.strokeStyle = tint; og.globalAlpha = a * l; og.lineWidth = gap * wd;
         og.beginPath();
-        for (let i = 0; i <= 30; i++) og.lineTo(...at(s, from + ((x1 + 6 - from) * i) / 30, st));
+        for (let i = 0; i <= 30; i++) og.lineTo(...at(s, from + ((to - from) * i) / 30, st));
         og.stroke();
       }
     }
     og.restore();
 
-    // the gold hand shape
+    // the hand shape: a pool of light on the wood under the fingers, everything round it stepped back
     const pop = (age) => (age >= 0 && age < POP ? 1 + 0.15 * (1 - age / POP) : 1);
+    const GLIDE = 0.15;
+    // where each finger is, a barre at both its ends
+    const hand = (c, ride) => {
+      const bs = barres(c), inBar = new Set(bs.flatMap((b) => b.strings)), o = [];
+      for (const b of bs) o.push({ k: `${b.finger}a`, p: where(b.lo, b.f) }, { k: `${b.finger}b`, p: where(b.hi, b.f) });
+      c.frets.forEach((f, s) => { if (f > 0 && !inBar.has(s)) o.push({ k: `${c.fingers[s]}a`, p: ride ? riding(s, f) : where(s, f) }); });
+      return o;
+    };
+    const mid2 = (l) => [l.reduce((a, o) => a + o.p[0], 0) / l.length, l.reduce((a, o) => a + o.p[1], 0) / l.length];
+    // one outline round everything the hand holds
+    const around = (pts) => {
+      const l = pts.slice().sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+      if (l.length < 3) return l;
+      const half = (v) => { const o = []; for (const p of v) { while (o.length > 1 && (o[o.length - 1][0] - o[o.length - 2][0]) * (p[1] - o[o.length - 2][1]) - (o[o.length - 1][1] - o[o.length - 2][1]) * (p[0] - o[o.length - 2][0]) <= 0) o.pop(); o.push(p); } o.pop(); return o; };
+      return [...half(l), ...half(l.slice().reverse())];
+    };
+    // the outline itself, r away from the fingers
+    const edge = (l, r) => {
+      const path = new Path2D(), n = l.length;
+      if (n === 1) { path.arc(l[0][0], l[0][1], r, 0, 7); return path; }
+      for (let i = 0; i < n; i++) {
+        const a = l[(i + n - 1) % n], b = l[i], c = l[(i + 1) % n];
+        const t1 = Math.atan2(b[1] - a[1], b[0] - a[0]) - Math.PI / 2;
+        let t2 = Math.atan2(c[1] - b[1], c[0] - b[0]) - Math.PI / 2;
+        while (t2 < t1 - 1e-6) t2 += Math.PI * 2;
+        path.arc(b[0], b[1], r, t1, t2);
+      }
+      path.closePath();
+      return path;
+    };
+    const nextHand = ghost ? hand(ghost) : [];
     if (cur) {
-      const bs = barres(cur), inBar = new Set(bs.flatMap((b) => b.strings));
-      const nodes = [];
-      cur.frets.forEach((f, s) => { if (f > 0 && !inBar.has(s)) nodes.push({ s, p: riding(s, f) }); });
-      gold.width = Math.round(cw / 2); gold.height = Math.round(ch / 2);
-      const g = gold.getContext('2d');
-      g.scale(gold.width / W, gold.height / H);
-      g.strokeStyle = g.fillStyle = GOLD;
-      g.lineCap = g.lineJoin = 'round';
-      g.lineWidth = R * 2.5;
-      // one outline round everything the hand holds
-      const held = [...nodes.map((n) => n.p), ...bs.flatMap((b) => [where(b.lo, b.f), where(b.hi, b.f)])].sort((p, q) => p[0] - q[0] || p[1] - q[1]);
-      const half = (pts) => { const o = []; for (const p of pts) { while (o.length > 1 && (o[o.length - 1][0] - o[o.length - 2][0]) * (p[1] - o[o.length - 2][1]) - (o[o.length - 1][1] - o[o.length - 2][1]) * (p[0] - o[o.length - 2][0]) <= 0) o.pop(); o.push(p); } o.pop(); return o; };
-      const round = held.length > 2 ? [...half(held), ...half(held.slice().reverse())] : held;
-      const hull = () => {
-        if (!round.length) return;
-        g.beginPath();
-        round.forEach((p) => g.lineTo(...p));
-        if (round.length < 2) g.lineTo(round[0][0] + 0.01, round[0][1]);
-        g.closePath();
-        g.fill();
-        g.stroke();
-      };
-      hull();
-      g.globalCompositeOperation = 'destination-out';
-      g.globalAlpha = 0.76;
-      g.lineWidth = R * 2.5 - 6;
-      hull();
-      og.globalAlpha = curA * (strum < 0.16 ? 0.85 + 0.15 * (1 - strum / 0.16) : 0.85);
-      og.drawImage(gold, 0, 0, W, H);
-      og.globalAlpha = 1;
+      let now2 = hand(cur, true);
+      // just before the next chord the shape is already on its way there, as a hand is
+      const g = live && nextHand.length && now2.length ? clamp01(1 - (ghost.t - T) / GLIDE) : 0;
+      if (g > 0) {
+        const e = g * g * (3 - 2 * g), ma = mid2(now2), mb = mid2(nextHand), was = new Map(now2.map((o) => [o.k, o.p])), will = new Map(nextHand.map((o) => [o.k, o.p]));
+        now2 = [...new Set([...was.keys(), ...will.keys()])].map((k) => { const a = was.get(k) || ma, b = will.get(k) || mb; return { k, p: [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e] }; });
+      }
+      if (now2.length) {
+        const l = around(now2.map((o) => o.p)), key = `${W}x${H}|${R.toFixed(1)}|${l.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`)}`;
+        if (key !== spotKey) {
+          spotKey = key;
+          pool.width = Math.round(W / 4); pool.height = Math.round(H / 4);
+          const c = pool.getContext('2d');
+          c.fillStyle = `rgba(3,2,4,${LOOK.spot})`; c.fillRect(0, 0, pool.width, pool.height);
+          c.globalCompositeOperation = 'destination-out';
+          c.filter = `blur(${Math.max(3, R / 7).toFixed(1)}px)`;
+          c.scale(0.25, 0.25);
+          c.fill(edge(l, R * 1.75));
+        }
+        og.save();
+        og.globalAlpha = curA;
+        og.drawImage(pool, 0, 0, W, H);
+        const shape = edge(l, R * 1.42 * (strum < POP ? 1 + 0.1 * (1 - strum / POP) : 1)), hit = Math.exp(-Math.max(0, strum) / 0.16);
+        og.globalCompositeOperation = 'screen';
+        og.globalAlpha = curA * (0.2 + 0.3 * hit);
+        og.fillStyle = GOLD; og.fill(shape);
+        og.globalCompositeOperation = 'source-over';
+        og.globalAlpha = curA;
+        og.lineJoin = 'round';
+        og.strokeStyle = 'rgba(13,9,12,.8)'; og.lineWidth = Math.max(9, R * 0.36); og.stroke(shape);
+        og.shadowColor = GOLD; og.shadowBlur = (10 + 16 * hit) * dpr;
+        og.strokeStyle = GOLD; og.lineWidth = Math.max(5, R * 0.2); og.stroke(shape);
+        og.shadowColor = 'transparent';
+        og.strokeStyle = 'rgba(255,240,205,.85)'; og.lineWidth = Math.max(1.2, R * 0.045); og.stroke(shape);
+        og.restore();
+      }
+    }
+    // where the hand goes next: the same outline, dashed
+    if (nextHand.length && !(live && ghost.t - T < GLIDE)) {
+      const path = edge(around(nextHand.map((o) => o.p)), R * 1.42);
+      og.save();
+      og.globalAlpha = clamp01((FILL - (ghost.t - T)) / 0.15) * 0.9;
+      og.strokeStyle = 'rgba(13,9,12,.7)'; og.lineWidth = Math.max(6, R * 0.22); og.stroke(path);
+      og.setLineDash([R * 0.42, R * 0.34]); og.lineCap = 'round';
+      og.strokeStyle = GOLD; og.lineWidth = Math.max(3, R * 0.11); og.stroke(path);
+      og.restore();
     }
 
     const num = (t, p, r, col) => { og.fillStyle = col; og.font = F(r * (String(t).length > 1 ? 1.25 : 1.35)); og.textAlign = 'center'; og.textBaseline = 'middle'; og.fillText(String(t), p[0], p[1] + r * 0.07); };
@@ -1482,7 +1567,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', look =
       const p = where(s, 0);
       og.save();
       og.globalAlpha = al;
-      og.fillStyle = sounding ? STRING_COLORS[s] + '70' : 'rgba(12,9,13,.6)'; circle(p, r); og.fill();
+      og.fillStyle = 'rgba(12,9,13,.6)'; circle(p, r); og.fill();
       if (q > 0) { og.fillStyle = STRING_COLORS[s] + '90'; circle(p, r * q); og.fill(); }
       og.lineWidth = r * 0.34; og.strokeStyle = '#0d090c'; circle(p, r * 0.88); og.stroke();
       og.lineWidth = r * 0.22; og.strokeStyle = STRING_COLORS[s]; circle(p, r * 0.88); og.stroke();
@@ -1490,11 +1575,11 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', look =
       taken.push([p[0] - r, p[1] - r, p[0] + r, p[1] + r]);
     };
     const mute = (s, al) => {
-      const p = where(s, 0), k = R * 0.42;
+      const p = where(s, 0), k = R * 0.24;
       og.save(); og.globalAlpha = al;
-      og.fillStyle = 'rgba(14,11,15,.92)'; circle(p, R * 0.72); og.fill();
-      seg([p[0] - k, p[1] - k], [p[0] + k, p[1] + k], '#aaa5ad', R * 0.2);
-      seg([p[0] + k, p[1] - k], [p[0] - k, p[1] + k], '#aaa5ad', R * 0.2);
+      og.fillStyle = 'rgba(14,11,15,.92)'; circle(p, R * 0.42); og.fill();
+      seg([p[0] - k, p[1] - k], [p[0] + k, p[1] + k], '#aaa5ad', R * 0.12);
+      seg([p[0] + k, p[1] - k], [p[0] - k, p[1] + k], '#aaa5ad', R * 0.12);
       og.restore();
     };
     const labels = [];
@@ -1525,7 +1610,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', look =
       ghost.frets.forEach((f, s) => {
         if (live && cur.frets[s] === f) return;
         if (f > 0) filling(s, where(s, f), R * (0.86 + 0.14 * q), chordNum(ghost, s), q, al);
-        else if (f === 0) openRing(s, false, R * 0.94, al, q);
+        else if (f === 0) openRing(s, false, R * 0.58, al, q);
       });
     }
     if (cur) {
@@ -1541,7 +1626,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', look =
       }
       cur.frets.forEach((f, s) => {
         if (f < 0) mute(s, curA);
-        else if (f === 0) { openRing(s, true, R * 0.94 * pop(strum), curA); flash(where(s, 0), R, strum, curA); }
+        else if (f === 0) { openRing(s, true, R * 0.58 * pop(strum), curA); }
         else if (!inBar.has(s)) { const p = riding(s, f); solid(s, p, R * pop(strum), chordNum(cur, s), curA); flash(p, R, strum, curA); }
       });
     }
@@ -1918,7 +2003,7 @@ export function openNeckView({ engine, toggle, tab, title = '', sub = '', look =
     composer.dispose();
     msRT.dispose();
     renderer.dispose();
-    for (const c of [ov, shade, gold, tabC, main, next]) if (c) c.width = c.height = 0;
+    for (const c of [ov, shade, pool, tabC, main, next]) if (c) c.width = c.height = 0;
     try {
       renderer.forceContextLoss();
     } catch (_) {}

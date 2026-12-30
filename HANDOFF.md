@@ -33,7 +33,7 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 
 ## Next session
 
-**Watch on real guitar, more realistic (asked 2026-12-30: “look a lot more realistic”, show mock-ups first):** three looks filmed and shown, none in the app yet; waiting for the user's pick. The working code, pictures and what's left: `docs/realneck/README.md`.
+**Watch on real guitar, more realistic (asked 2026-12-30: “look a lot more realistic”, show mock-ups first):** four guitars filmed and shown (the fourth, “Free Bird”, because the user plays a PRS), chord shapes made to stand out after their first look; none in the app yet, waiting for the user's yes. The working code, pictures and what's left: `docs/realneck/README.md`.
 
 **Drums closer to 100 (asked 2026-12-24: 89 "isn't acceptable" for a music app; to be done in a new session).** Now, on songs the listener never learned from: 23 real ones 0.85, the 15 that aren't jazz 0.90; One 0.92 and Stairway 0.89 against players' charts. How it works: "Reading" under 4.65.0. Scripts and steps: `tools/drums/data/README.md`; nothing of the prepared music is kept, redoing it takes 2 to 3 hours in the background.
 - *Where it goes wrong:* which tom (0.73), ride or crash or hat, faint hi-hats under a kick or snare, soft snares. On songs it learned from it does much better than on new real ones, so **more real recordings** is the first thing to get.

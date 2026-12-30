@@ -7,8 +7,8 @@ const { chromium } = require('playwright'); const serve = require('./serve.js');
   const p = await b.newPage({ viewport: { width: +w, height: +h }, deviceScaleFactor: +(process.env.DSF || 1) });
   p.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/GPU stall|swiftshader|404/i.test(m.text()) && console.log(m.text().slice(0, 800)));
   p.on('pageerror', (e) => console.log('ERR', e.stack.slice(0, 800)));
-  await p.goto(`http://localhost:${port}/@s/view.html?mod=${encodeURIComponent(mod)}&look=${look}&t=${ts[0]}`);
-  await p.waitForFunction('window.ready && (window.nv.ready || !/next/.test(location.search))', null, { timeout: 240000 });
+  await p.goto(`http://localhost:${port}/@s/view.html?mod=${encodeURIComponent(mod)}&look=${look}&chart=${process.env.CHART||"chart"}&t=${ts[0]}`);
+  await p.waitForFunction('window.ready && (window.nv.ready || !/next|filmed/.test(location.search))', null, { timeout: 240000 });
   for (const t of ts) {
     const t0 = Date.now();
     await p.evaluate((t) => { eng.position = t; return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))); }, +t);

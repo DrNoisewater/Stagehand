@@ -6,8 +6,8 @@ const { chromium } = require('playwright'); const serve = require('./serve.js');
   const br = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const p = await br.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1.5 });
   await p.addInitScript(() => { window.__ms = 4; });
-  await p.goto(`http://localhost:${port}/@s/view.html?mod=${encodeURIComponent(mod)}&look=${look}&t=0.8`);
-  await p.waitForFunction("window.ready && (window.nv.ready || !/next/.test(location.search))", null, { timeout: 240000 });
+  await p.goto(`http://localhost:${port}/@s/view.html?mod=${encodeURIComponent(mod)}&look=${look}&chart=${process.env.CHART||"chart"}&t=0.8`);
+  await p.waitForFunction("window.ready && (window.nv.ready || !/next|filmed/.test(location.search))", null, { timeout: 240000 });
   await p.addStyleTag({ content: '*{transition:none!important;animation:none!important}' });
   const t0 = Date.now();
   for (let i = +a; i < +b; i++) {
