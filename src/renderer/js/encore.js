@@ -795,13 +795,13 @@ export function hide({ force = false } = {}) {
  * the last release or two, so a fresh install isn't toured through history).
  */
 export const FEATURES = [
-  { id: '4.68.1-riffs', at: '.nav-section[data-page="play"]', acts: ['present'], open: 'play', text: 'Your riffs <em>save themselves</em> now. They wait in <em>My riffs</em>, right here in Jam. Lose a pick, lose a drummer, never lose a riff.' },
-  { id: '4.68.1-held', at: '.nav-section[data-page="play"]', acts: ['nod'], open: 'play', text: 'Hold a note as long as you like: it stays <em>one note</em>. Open an old riff’s editor and I’ll offer to <em>listen again</em>. My mane was over my ears.' },
   { id: '4.69-headset', at: '#btn-settings', acts: ['present'], text: 'Take the <em>headset</em> off and the music comes with you. Put it back on, so does the music. No menus. No wires. No goodbye.' },
   { id: '4.69-knobs', at: '.nav-section[data-page="gear"]', acts: ['conduct'], open: 'gear', text: 'Press <em>Hear it</em>, then turn a <em>knob</em>. The riff goes round and you hear every bit of it. Yes, it goes to ten. We all know what you wanted.' },
   { id: '4.69-hands', at: '.nav-section[data-page="songs"]', acts: ['nod'], open: 'songs', text: 'Song stopped? Just <em>start playing</em> your piano, your drums or your guitar. The song follows your hands. Drummers never had to ask twice.' },
   { id: '4.69-tuner', at: '.nav-section[data-page="play"]', acts: ['present'], open: 'play', text: 'One <em>tuner</em>, the same everywhere, and quick. Tune first. Your neighbors have waited long enough.' },
   { id: '4.70-neck', at: '.nav-section[data-page="songs"]', acts: ['present'], open: 'songs', text: 'Open a song, press the arrow by <em>Watch</em>, pick <em>Watch on real guitar</em>. It shows where your fingers go, when, and how far to bend. It won’t do the faces. That part’s on you.' },
+  { id: '4.71-songs', at: '.nav-section[data-page="songs"]', acts: ['present'], open: 'songs', text: 'I tidied the <em>Songs</em> page. Whole titles, less clutter, same loud neighbors. Hit <em>Filter</em> to see only what you can play. Or what you can’t. I admire that.' },
+  { id: '4.71-sliders', at: '.nav-section[data-page="gear"]', acts: ['nod'], open: 'gear', text: 'Every <em>slider</em> on every pedal has exactly one slider now. We checked. Twice, which is how many there used to be.' },
 ];
 const FSEEN = 'stagehand.encoreFeatures';
 function seenSet() {

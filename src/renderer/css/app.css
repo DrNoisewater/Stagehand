@@ -43,7 +43,7 @@
   --stage-h: 468px;
   --sidebar-w: 220px;
   --inspector-w: 304px;
-  --row-h: 54px; /* 3.8: bigger rows */
+  --row-h: 60px; /* two lines to a song (library.js ROW_H) */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   color-scheme: dark;
 }
@@ -151,28 +151,6 @@ svg.i.fill {
   :root {
     --inspector-w: 276px;
     --sidebar-w: 200px;
-  }
-}
-
-@container (max-width: 900px) {
-  .cols {
-    grid-template-columns: 44px minmax(140px, 2.2fr) minmax(100px, 1.4fr) 44px 108px 94px 48px 26px 84px;
-  }
-  .cols > :nth-child(4) {
-    display: none;
-  }
-}
-@container (max-width: 740px) {
-  .cols {
-    grid-template-columns: 44px minmax(120px, 2fr) minmax(90px, 1.3fr) 104px 94px 48px 26px;
-  }
-  .cols > :nth-child(4),
-  .cols > :nth-child(5),
-  .cols > :nth-child(10) {
-    display: none;
-  }
-  .part-filter {
-    display: none;
   }
 }
 
@@ -647,11 +625,6 @@ kbd {
   align-items: center;
   gap: 8px;
 }
-.part-filter {
-  display: flex;
-  gap: 6px;
-}
-
 .table {
   position: relative;
   flex: 1;
@@ -661,7 +634,6 @@ kbd {
 }
 .cols {
   display: grid;
-  grid-template-columns: 44px minmax(140px, 2.2fr) minmax(100px, 1.4fr) minmax(90px, 1.2fr) 44px 108px 94px 48px 26px 84px;
   align-items: center;
   column-gap: 10px;
   padding: 0 14px 0 12px;

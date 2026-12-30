@@ -227,23 +227,6 @@ html[data-calm='true'] *, html[data-calm='true'] *::before, html[data-calm='true
   .identity-title { font-size:32px; }
   .identity-banner { padding-block:8px; }
 }
-/* The table's width depends on the inspector, not only the window. Keep cells aligned. */
-@container (max-width:1100px) {
-  .cols { grid-template-columns:42px minmax(120px,2fr) minmax(80px,1.3fr) 98px 76px 68px 42px 40px; gap:8px; }
-  .cols > :nth-child(4), .cols > :nth-child(5), .cols > :nth-child(11) { display:none; }
-}
-@container (max-width:780px) {
-  .cols { grid-template-columns:36px minmax(110px,2fr) minmax(70px,1fr) 92px 68px 62px 42px; }
-  .cols > :nth-child(10) { display:none; }
-}
-@container (max-width:680px) {
-  .cols { grid-template-columns:36px minmax(100px,2fr) minmax(60px,1fr) 90px 62px 60px; gap:6px; }
-  .cols > :nth-child(9) { display:none; }
-}
-@container (max-width:580px) {
-  .cols { grid-template-columns:32px minmax(100px,2fr) minmax(65px,1fr) 62px 55px; gap:6px; }
-  .cols > :nth-child(6) { display:none; }
-}
 /* Paper is a margin accent; all words remain selectable application text. */
 .identity-kicker { width:fit-content; position:relative; padding:4px 9px; margin-left:-7px; color:#102124; isolation:isolate; }
 .identity-kicker::before { content:''; position:absolute; inset:-2px -8px; background:url('../art/cyan-paper.avif') center/100% 100% no-repeat; z-index:-1; }
@@ -265,4 +248,3 @@ html[data-decoration='reduced'] .identity-kicker { color:var(--poster); }
   #app.page-songs #inspector { display:block !important; grid-row:3; grid-column:2; border-left:0; border-top:1px solid var(--rule); }
 }
 
-@container (max-width:680px) { .best .bb { display:none; } .cols > * { min-width:0; } }

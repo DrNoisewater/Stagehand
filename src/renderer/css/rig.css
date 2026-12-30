@@ -307,12 +307,14 @@ html[data-decoration='reduced'] .rb-piece.sel .rb-foot::before { display:none; }
   .mic-stage, .rr-cab, .sr-cab { grid-template-columns:minmax(0,1fr); }
 }
 
-/* 4.10: sliders on the photos (graphic EQs): the photo's own cap, sliding in its slot */
-.gear-face .photo-patch { position:absolute; display:block; background-repeat:no-repeat; pointer-events:none; }
+/* sliders on the photos: the photo's own cap, cut out, sliding in its slot. 4.71: the slots are painted
+   empty over the photo first (.photo-slots), so there is only ever one cap */
+.gear-face .photo-slots { position:absolute; display:block; background-size:100% 100%; background-repeat:no-repeat; pointer-events:none; }
 .gear-face .gear-slider { position:absolute; display:block; padding:0; border:0; background:none; cursor:ns-resize; touch-action:none; z-index:1; }
-.gear-face .photo-slide { position:absolute; left:0; width:100%; display:block; background-repeat:no-repeat; border-radius:2px; filter:drop-shadow(0 2px 2px #000a); transition:top .05s linear; will-change:top; }
-.gear-face .gear-slider:is(:hover,:focus-visible) .photo-slide { box-shadow:0 0 0 1.5px #e3d8bfcc; }
-.gear-face .gear-slider:active .photo-slide { box-shadow:0 0 0 1.5px #d23a2ccc,0 0 8px 1px #d23a2c66; transition:none; }
+.gear-face .photo-slide { position:absolute; left:0; width:100%; display:block; background-repeat:no-repeat; filter:drop-shadow(1px 1px 1px #0007) drop-shadow(1px 4px 4px #0008); transition:top .05s linear, filter .12s; will-change:top; }
+.gear-face .gear-slider:is(:hover,:focus-visible) .photo-slide { filter:brightness(1.14) drop-shadow(1px 1px 1px #0007) drop-shadow(1px 4px 4px #0008); }
+.gear-face .gear-slider:focus-visible .photo-slide { outline:2px solid #ffe073; outline-offset:2px; border-radius:3px; }
+.gear-face .gear-slider:active .photo-slide { filter:brightness(1.2) drop-shadow(1px 2px 2px #000a); transition:none; }
 .gear-face .gear-slider:focus-visible { outline:none; z-index:5; }
 .gear-face .gear-slider:disabled { cursor:not-allowed; opacity:.5; }
 .gear-face .gsl-tip { display:none; position:absolute; bottom:calc(100% + 6px); left:50%; transform:translateX(-50%); white-space:nowrap; pointer-events:none; z-index:6;
@@ -329,7 +331,7 @@ html[data-decoration='reduced'] .rr-ititle h3::after { display:none; }
 /* 4.20 (The Lab): switches, faders, footswitches, the touch pad, push buttons and the lever on the
    pedal pictures. Every one sits over the real control in the picture; nothing is drawn twice. */
 .gear-face .gear-slider.horiz { cursor:ew-resize; }
-.gear-face .gear-slider.horiz .photo-slide { top:0; height:100%; transition:left .05s linear; will-change:left; }
+.gear-face .gear-slider.horiz .photo-slide { top:0; height:100%; transition:left .05s linear, filter .12s; will-change:left; }
 .gear-face :is(.gear-switch,.gear-pushbtn,.gear-stomp) { position:absolute; display:block; padding:0; border:0; background:none; cursor:pointer; touch-action:none; z-index:2; border-radius:6px; }
 .gear-face :is(.gear-switch,.gear-pushbtn,.gear-stomp,.gear-pad,.gear-lever):focus-visible { outline:3px solid #ffe073; outline-offset:2px; z-index:5; }
 .gear-face .gear-switch:hover { box-shadow:0 0 0 1.5px #e3d8bfcc; }
@@ -384,12 +386,7 @@ html[data-decoration='reduced'] .rr-ititle h3::after { display:none; }
 .gb-holds { display:flex; gap:8px; flex-wrap:wrap; width:100%; }
 @media (prefers-reduced-motion: reduce) { .gear-face .gear-pad.auto .gp-dot::after { animation:none; } .gear-face .gl-fill { transition:none; } }
 .rknob.switch::after { content:none; } /* a few-position knob is not the on/off pill (.switch in v3.css) */
-/* a horizontal fader's cover-up is a little larger than the cap and soft at the ends, so the cap's
-   shadow in the photo doesn't show round it */
-.gear-face .photo-patch.horiz { -webkit-mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent); mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent); }
 /* 4.20 (the thirty that followed) */
-/* a painted cover-up (no clear slot left on the photo) has hard edges: it is the slot itself */
-.gear-face .photo-patch.drawn, .gear-face .photo-patch.horiz.drawn { -webkit-mask-image:none; mask-image:none; border-radius:2px; }
 /* buttons that each turn one thing on or off: off ones go dark, on ones glow */
 .gear-face .gear-pushbtn.onoff:not(.on) { background:#0009; }
 .gear-face .gear-pushbtn.onoff.on { background:none; box-shadow:0 0 0 1.5px #fff6d099,0 0 12px 3px #ffd25a77; }

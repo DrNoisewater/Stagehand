@@ -56,23 +56,33 @@ function section(title, ...children) {
 }
 
 // --------------------------------------------------------------- views --
+/** Nothing picked: the song you played last, ready to go again. It doesn't change what's selected. */
 function renderEmpty() {
+  const last = lastPlayed();
+  if (last) return renderOne(last, 'Pick up where you left off');
   harvest(root);
   root.innerHTML = '';
   const total = state.songs.size;
   root.append(
     h(
-      'div',
-      { style: { color: 'var(--ink-3)', paddingTop: '28px', lineHeight: '1.55' } },
-      h('div', { style: { color: 'var(--ink-2)', fontWeight: '600', marginBottom: '4px' }, text: total ? 'Nothing selected' : 'Details' }),
-      total ? 'Select a song to see its arrangements, tunings and file details, or to edit what Rocksmith shows for it.' : 'Song details appear here once your library has songs.'
+      'div.insp-none',
+      null,
+      h('div.insp-none-line', { text: total ? 'Pick a song. It won’t bite. The solo might.' : 'No songs yet. Even the roadie is bored.' }),
+      h('div', { text: total ? 'Click one to see it here. Double-click to play.' : 'Add your songs, then pick one.' })
     )
   );
 }
 
-function renderOne(s) {
+function lastPlayed() {
+  let best = null;
+  for (const s of state.songs.values()) if (s.user && s.user.lastPlayed && (!best || s.user.lastPlayed > best.user.lastPlayed)) best = s;
+  return best;
+}
+
+function renderOne(s, label = '') {
   harvest(root);
   root.innerHTML = '';
+  if (label) root.append(h('div.insp-last', { text: label }));
   const c = cover(s);
   // two buttons on the cover: play along (stems start splitting), just play it
   const btns = h('div.insp-cover-btns');
@@ -107,7 +117,7 @@ function renderOne(s) {
   const fav = !!(s.user && s.user.fav);
   const row = h('div.insp-actions');
   const edit = h('button.btn', { type: 'button', html: `${icon('edit')}<span>Edit details</span>`, title: 'Edit details (F2)' });
-  edit.onclick = () => beginEdit();
+  edit.onclick = () => renderEdit([s]); // (this song, whether or not it's the selected one)
   const favBtn = h('button.btn', { type: 'button', title: fav ? 'Remove from favorites' : 'Add to favorites', 'aria-pressed': String(fav), html: icon('heart') });
   if (fav) favBtn.style.color = 'var(--tungsten)';
   favBtn.onclick = () => actions.toggleFav([s.id]);

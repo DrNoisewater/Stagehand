@@ -102,9 +102,6 @@ html[data-look='opera'] .gchip-pop .guitar-card { border-radius:3px; background:
 
 /* 4.23: each song's ways to play it, in the middle of its row (Lead, Rhythm, Bass, Piano, Drums, only the words).
    What the file hasn't got is crossed out, not hidden; on a narrower list they fold into one Modes button. */
-@container (min-width:1101px) {
-  .cols { grid-template-columns:52px minmax(150px,2.2fr) minmax(100px,1.4fr) minmax(90px,1.2fr) 46px 112px 198px 92px 48px 50px 84px; }
-}
 .modes { min-width:0; }
 .pm-row { display:flex; align-items:center; gap:4px; }
 .pm, .pm-more { flex:none; height:26px; min-width:26px; display:inline-grid; place-items:center; padding:0 5px; border:1px solid #5b5040; border-radius:3px; background:#211d18; color:var(--ink,#f5edda); font:800 11.5px/1 var(--font); cursor:pointer; transition:background .12s, border-color .12s, transform .12s; }
@@ -118,20 +115,6 @@ html[data-look='opera'] .gchip-pop .guitar-card { border-radius:3px; background:
 .pm.none::after { content:''; position:absolute; left:4px; right:4px; top:50%; height:1.5px; background:#8a8172; transform:rotate(-24deg); }
 .pm-more { display:none; gap:4px; grid-auto-flow:column; padding:0 8px; }
 .pm-more span { font-size:11px; }
-@container (max-width:1100px) {
-  .cols { grid-template-columns:42px minmax(120px,2fr) minmax(80px,1.3fr) 98px 108px 80px 42px 40px; }
-  .pm-row .pm { display:none; }
-  .pm-row .pm-more { display:inline-grid; }
-}
-@container (max-width:780px) {
-  .cols { grid-template-columns:36px minmax(110px,2fr) minmax(70px,1fr) 92px 108px 76px 42px; }
-}
-@container (max-width:680px) {
-  .cols { grid-template-columns:36px minmax(100px,2fr) minmax(60px,1fr) 90px 104px 74px; }
-}
-@container (max-width:580px) {
-  .cols { grid-template-columns:32px minmax(100px,2fr) minmax(65px,1fr) 70px 55px; }
-}
 .tile .badges .pb { cursor:pointer; font:inherit; font-size:10.5px; font-weight:750; }
 .tile .badges .pb:hover, .tile .badges .pb:focus-visible { filter:brightness(1.35); outline:none; }
 

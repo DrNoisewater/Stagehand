@@ -63,7 +63,10 @@ console.log('gear controls: live updates, keyboard, reset, limits, read-only mod
   band.setValue(-3, { emit: true });
   assert.equal(Number(slider.getAttribute('aria-valuenow')), -3, 'and the strip moves the slider');
   for (const [key, item] of Object.entries(GEAR_PHOTOS)) {
-    for (const [name, v] of Object.entries(item.sliders || {})) assert(v.length === 7 && v[1] < v[2] && v[4] > 0 && v[5] > 0 && !(item.knobs || {})[name], `${key} ${name} slider is sane`);
+    for (const [name, v] of Object.entries(item.sliders || {})) assert(v.length === 6 && v[1] < v[2] && v[4] > 0 && v[5] > 0 && !(item.knobs || {})[name], `${key} ${name} slider is sane`);
+    // 4.71: the slider in the photo is painted out, so every one needs its cut-out cap and the empty slots
+    for (const name of Object.keys({ ...item.sliders, ...item.hsliders })) assert(item.slots && (item.slots.caps[name] || []).length === 4, `${key} ${name} has its cap`);
+    if (item.slots) for (const f of [`${key}.avif`, `${key}-caps.webp`]) assert(existsSync(new URL(`../src/renderer/art/gear/sliders/${f}`, import.meta.url)), `${f} is there`);
     for (const [name, v] of Object.entries(item.knobs || {})) assert(Math.abs(v[3]) <= 180 && v[2] > 0.3 && v[2] < 30, `${key} ${name} knob is sane`);
   }
   console.log('gear sliders: photo and strip stay together; every knob and slider entry is sane');
