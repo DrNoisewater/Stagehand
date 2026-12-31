@@ -2,12 +2,18 @@
  * Watch on real guitar: the song's notes on a realistic 3D guitar or bass neck, seen from the
  * player's side (Watch › Watch on real guitar, top bar of the highway).
  *
- * A dot in its string's colour (the highway's and tab's colours) sits where each finger goes. A coming
- * note fills from the middle and is full on the beat, and an arc leads to it from the note before. A chord
- * is a gold hand shape; a paper card at the right shows its name and chord box, with the next chord under
- * it. Between chords the card shows where the index finger sits. A bend has a ring to push the string to,
+ * A little ivory ball bounces from note to note in time, like the one over the words in a sing-along: it lands on
+ * each note as it's played, hovers over a held one in time with the beat, and goes ahead to wait when there's a
+ * rest (`ballAt`). A small plain dot in its string's colour sits where each finger goes; a coming note is a ring
+ * that fills and is full on the beat. The fret is said small, beside the note now and the next one, and under the
+ * neck. A chord is a gold hand shape; a paper card at the right shows its name and chord box, with the next chord
+ * under it. Between chords the card shows where the index finger sits. A bend has a ring to push the string to,
  * and a bent string carries its neighbours along. Jumps up the neck are announced ahead. The tab runs in
  * its own strip above the picture.
+ *
+ * Kept quick: the 3D picture has a most number of dots (SIZES) whatever the screen, is drawn every other time or
+ * so while only a note's light is dying away, and steps down in size when pictures come late. The ball, dots and
+ * words are drawn flat on top, always sharp.
  *
  * There are four guitars (LOOKS), each with its own wood, inlays, light and floor; the picks in the top bar
  * (or G) swap them while the song plays: the new one is made ready behind the old one, then fades in. The
@@ -20,10 +26,7 @@
  *   neckOpen() → true while the view is up
  */
 import * as THREE from '../vendor/three/three.module.min.js';
-import { EffectComposer } from '../vendor/three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from '../vendor/three/addons/postprocessing/RenderPass.js';
-import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js';
-import { ShaderPass } from '../vendor/three/addons/postprocessing/ShaderPass.js';
+import { FullScreenQuad } from '../vendor/three/addons/postprocessing/Pass.js';
 import { h, icon, esc } from './ui.js';
 
 const KEY = 'stagehand.neckview';
@@ -50,9 +53,12 @@ export const LOOKS = [
 ];
 
 let current = null;
-let quality = 1; // how big the 3D picture is drawn: goes down on a graphics card that can't keep up
+// how many dots the 3D picture is drawn with, from the best down: it steps down on a graphics card that can't keep up
+const SIZES = [2.6e6, 1.7e6, 1.1e6, 0.7e6];
+let size3d = -1; // which of them (kept with your picks: it starts one better than it ended)
 export const neckOpen = () => !!current;
 
+const clampSize = (n) => Math.max(0, Math.min(SIZES.length - 1, Math.round(n) || 0));
 const loadPrefs = () => {
   try {
     return JSON.parse(localStorage.getItem(KEY) || '{}') || {};
@@ -133,6 +139,7 @@ export function openNeckView({ look, onClose, ...song } = {}) {
   if (current || !song.tab) return current;
   const known = (id) => LOOKS.some((l) => l.id === id);
   const first = [look, loadPrefs().look].find(known) || LOOKS[0].id;
+  if (size3d < 0) size3d = clampSize(loadPrefs().size - 1);
   let view = null, coming = null; // the guitar on screen, and the one being made ready behind it
   const close = () => {
     if (!current) return;
@@ -186,7 +193,8 @@ export function openNeckView({ look, onClose, ...song } = {}) {
 /** One guitar: its page, its 3D scene and everything drawn on it. */
 function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick, behind = false }) {
   const kind = tab.type === 'bass' || tab.strings === 4 ? 'bass' : 'guitar';
-  let dots = loadPrefs().dots === 'fret' ? 'fret' : 'finger'; // what the dots of a chord show
+  const DOTS = { plain: 'Dots: plain', finger: 'Dots: fingers', fret: 'Dots: frets' }; // what the dots of a chord show
+  let dots = DOTS[loadPrefs().show] ? loadPrefs().show : 'plain';
   const data = prepare(tab, kind);
   const texs = [];
   let closed = false, compiling = null;
@@ -196,7 +204,7 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
   const titleBox = h('div.hw-title', { html: `<b>${esc(title)}</b><span>${esc(sub)}</span>` });
   const playBtn = h('button.hw-play', { type: 'button', title: 'Play / pause (Space)' });
   const timeEl = h('div.hw-time');
-  const dotsBtn = h('button.hw-chip', { type: 'button', title: 'What the dots of a chord show: which finger, or which fret' });
+  const dotsBtn = h('button.hw-chip', { type: 'button', title: 'What the dots of a chord show: nothing, which finger, or which fret' });
   const picks = h('div.nv-picks', { role: 'group', 'aria-label': 'Guitar' });
   const picked = h('span.nv-picked', { 'aria-live': 'polite' });
   picks.append(picked, ...LOOKS.map((l) => h('button.nv-pick', { type: 'button', title: `${l.name} (G for the next guitar)`, 'aria-label': l.name, 'data-look': l.id, html: `<img src="${ART}pick-${l.id}.webp" alt="" draggable="false">`, onclick: () => pick(l.id) })));
@@ -213,11 +221,11 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
   const cvs = h('canvas.nv-gl');
   stageEl.append(cvs, h('div.nv-vignette'));
   const root = h(behind ? 'div.nv-root.behind' : 'div.nv-root', { role: 'dialog', 'aria-label': 'Watch on real guitar' }, top, tabC, stageEl);
-  const paintDots = () => (dotsBtn.textContent = dots === 'finger' ? 'Chords: finger' : 'Chords: fret');
+  const paintDots = () => (dotsBtn.textContent = DOTS[dots]);
   paintDots();
   dotsBtn.onclick = () => {
-    dots = dots === 'finger' ? 'fret' : 'finger';
-    savePrefs({ ...loadPrefs(), dots });
+    dots = { plain: 'finger', finger: 'fret', fret: 'plain' }[dots];
+    savePrefs({ ...loadPrefs(), show: dots });
     paintDots();
     stale();
   };
@@ -250,7 +258,6 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
 
   // ---------- renderer, camera, light ----------
   const renderer = new THREE.WebGLRenderer({ canvas: cvs, antialias: false, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(1.5, devicePixelRatio || 1));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = LOOK.exp;
   renderer.shadowMap.enabled = true;
@@ -258,50 +265,62 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, 1, 1, 600);
   // multisampled, so strings and fret wire stay smooth
-  const msRT = new THREE.WebGLRenderTarget(512, 512, { samples: 4, type: THREE.HalfFloatType });
-  const composer = new EffectComposer(renderer, msRT);
-  composer.addPass(new RenderPass(scene, camera));
-  renderer.shadowMap.autoUpdate = false; // shadows are only redrawn when the light or a string moves
-  // the lens: sharp where the hand is, softer the further along the neck
-  const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
-  const lens = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, px: { value: new THREE.Vector2(1, 1) }, a: { value: new THREE.Vector3() }, b: { value: new THREE.Vector3() }, big: { value: 10 } },
+  const msRT = new THREE.WebGLRenderTarget(16, 16, { samples: 4, type: THREE.HalfFloatType });
+  const softRT = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, depthBuffer: false });
+  renderer.shadowMap.autoUpdate = false; // shadows are only redrawn when the light moves
+  // the lens: sharp where the hand is, softer the further along the neck. The soft picture is worked out at half
+  // size (nobody can tell, it's a blur), then both are put together with the film look in one go
+  const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+  const LENS = { px: { value: new THREE.Vector2(1, 1) }, a: { value: new THREE.Vector3() }, b: { value: new THREE.Vector3() }, big: { value: 10 } };
+  const COC = `uniform vec2 px; uniform vec3 a, b; uniform float big;
+      float coc(vec2 p) { vec3 q = vec3(p, 1.0); float d = max(dot(a, q), dot(b, q)); return big * smoothstep(0.0, 1.0, d); }`;
+  const lens = new THREE.ShaderMaterial({
+    depthTest: false, depthWrite: false, toneMapped: false,
+    uniforms: { ...LENS, tSharp: { value: msRT.texture } },
     vertexShader: VERT,
-    fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 px; uniform vec3 a, b; uniform float big; varying vec2 vUv;
-      float coc(vec2 p) { vec3 q = vec3(p, 1.0); float d = max(dot(a, q), dot(b, q)); return big * smoothstep(0.0, 1.0, d); }
+    fragmentShader: `uniform sampler2D tSharp; varying vec2 vUv; ${COC}
       void main() {
         vec2 p = vUv / px; float r = coc(p);
-        vec4 c = texture2D(tDiffuse, vUv);
+        vec4 c = min(texture2D(tSharp, vUv), vec4(12.0));
         if (r > 0.6) {
           float w = 1.0;
-          for (int i = 1; i < 40; i++) {
-            float f = float(i), t = r * sqrt(f / 39.0), an = f * 2.39996;
+          for (int i = 1; i < 22; i++) {
+            float f = float(i), t = r * sqrt(f / 21.0), an = f * 2.39996;
             vec2 o = t * vec2(cos(an), sin(an));
-            float k = smoothstep(t - 1.5, t, coc(p + o) + 1.0);
-            c += min(texture2D(tDiffuse, (p + o) * px), vec4(12.0)) * k; w += k;
+            float k = smoothstep(t - 2.0, t, coc(p + o) + 1.0);
+            c += min(texture2D(tSharp, (p + o) * px), vec4(12.0)) * k; w += k;
           }
           c /= w;
         }
         gl_FragColor = c;
       }`,
   });
-  composer.addPass(lens);
-  composer.addPass(new OutputPass());
   // film: a little grain, darker corners, a touch more contrast in the colours
-  const grain = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, t: { value: 1 } },
+  const film = new THREE.ShaderMaterial({
+    depthTest: false, depthWrite: false,
+    uniforms: { ...LENS, tSharp: { value: msRT.texture }, tSoft: { value: softRT.texture } },
     vertexShader: VERT,
-    fragmentShader: `uniform sampler2D tDiffuse; uniform float t; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tSharp, tSoft; varying vec2 vUv; ${COC}
       void main() {
-        vec4 c = texture2D(tDiffuse, vUv);
-        vec2 q = vUv - vec2(0.46, 0.5); c.rgb *= 1.0 - 0.55 * smoothstep(0.16, 0.62, dot(q, q) * 1.5);
-        float n = fract(sin(dot(vUv * 917.3 + t, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-        float l = dot(c.rgb, vec3(0.3, 0.6, 0.1));
-        c.rgb = mix(vec3(l), c.rgb, 1.08) + n * mix(0.028, 0.012, l);
-        gl_FragColor = c;
+        gl_FragColor = vec4(mix(texture2D(tSharp, vUv).rgb, texture2D(tSoft, vUv).rgb, smoothstep(0.5, 2.6, coc(vUv / px))), 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        vec3 c = gl_FragColor.rgb;
+        vec2 q = vUv - vec2(0.46, 0.5); c *= 1.0 - 0.55 * smoothstep(0.16, 0.62, dot(q, q) * 1.5);
+        float n = fract(sin(dot(vUv * 917.3 + 1.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+        float l = dot(c, vec3(0.3, 0.6, 0.1));
+        gl_FragColor = vec4(mix(vec3(l), c, 1.08) + n * mix(0.028, 0.012, l), 1.0);
       }`,
   });
-  composer.addPass(grain);
+  const lensQuad = new FullScreenQuad(lens), filmQuad = new FullScreenQuad(film);
+  function shoot() {
+    renderer.setRenderTarget(msRT);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(softRT);
+    lensQuad.render(renderer);
+    renderer.setRenderTarget(null);
+    filmQuad.render(renderer);
+  }
 
   const waits = []; // the pictures still on their way
   const loadTex = (name, srgb) => {
@@ -437,6 +456,7 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
     float run(int i, float x) { return uS[i].w > 0.0 ? 1.0 - smoothstep(0.0, uS[i].w, x - uS[i].x) : 1.0; }
     // how wide string i swings at x: still at the finger and the bridge, widest between
     float swing(int i, float x) {
+      if (uV[i].x < 2e-4) return 0.0;
       float u = clamp((x - uS[i].x) / (LL - uS[i].x), 0.0, 1.0);
       return uV[i].x * max(0.0, sin(3.14159 * u) + 0.22 * sin(9.4248 * u) * cos(uW * 1.7 + float(i)) + 0.12 * sin(15.708 * u) * cos(uW * 2.9));
     }`;
@@ -456,11 +476,14 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
           float e = length(vec2(p.z - z0, h));
           ao *= 1.0 - 0.62 * r / max(e, r);
         }
-        float g = uV[i].y * smoothstep(-0.2, 0.6, p.x - uS[i].x) * run(i, p.x);
-        float e2 = (p.z - z0) * (p.z - z0) + h * h;
-        spill += uC[i] * g * 0.05 / (e2 + 0.045);
+        if (uV[i].y > 0.004) {
+          float g = uV[i].y * smoothstep(-0.2, 0.6, p.x - uS[i].x) * run(i, p.x);
+          float e2 = (p.z - z0) * (p.z - z0) + h * h;
+          spill += uC[i] * g * 0.05 / (e2 + 0.045);
+        }
       }
       for (int i = 0; i < ND; i++) {
+        if (uD[i].w <= 0.0) break; // (they come packed, the empty ones last)
         vec2 o = p.xz - uD[i].xy; float d2 = dot(o, o) / (uD[i].z * uD[i].z);
         spill += uE[i] * uD[i].w * (exp(-d2 * 0.42) * 0.9 + 0.35 / (1.0 + d2 * 1.6));
       }
@@ -891,7 +914,6 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
     // the strings are made once and reshaped in place each picture (they bend and ring)
     for (let s = 0; s < n; s++) {
       const m = new THREE.Mesh(new THREE.TubeGeometry(new SCurve(stringFn(s, null), 0, L + 5), TUBE_SEG, I.r[s] * 1.3, TUBE_RAD), strMats[s]);
-      m.castShadow = true;
       m.frustumCulled = false; // (it moves; its first bounds would go stale)
       m.renderOrder = 2;
       group.add(m);
@@ -1135,7 +1157,8 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
     return Object.entries(by).filter(([, l]) => l.length > 1).map(([k, l]) => ({ finger: +k.split(':')[0], f: +k.split(':')[1], lo: Math.min(...l), hi: Math.max(...l), strings: l }));
   }
 
-  const chordNum = (c, s) => (dots === 'fret' ? c.frets[s] : c.fingers[s] || c.frets[s]);
+  const boxNum = (c, s) => (dots === 'fret' ? c.frets[s] : c.fingers[s] || c.frets[s]); // in the card's chord box
+  const chordNum = (c, s) => (dots === 'plain' ? '' : boxNum(c, s)); // on the neck
 
   // a chord diagram: low string left, nut or "5fr", dots in string colours with finger or fret numbers, o and x
   function diagram(g, c, x, y, w, hh, o = {}) {
@@ -1172,13 +1195,14 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
       } else if (f > 0 && !inBar.has(s)) {
         g.fillStyle = STRING_COLORS[s]; g.strokeStyle = '#14100b'; g.lineWidth = Math.max(1.2, R * 0.14);
         g.beginPath(); g.arc(px, fy(f), R, 0, 7); g.fill(); g.stroke();
-        if (!o.small) { g.fillStyle = DARKNUM[s] ? '#14100b' : '#fff'; g.font = F(R * 1.4); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(chordNum(c, s)), px, fy(f) + 1); }
+        if (!o.small) { g.fillStyle = DARKNUM[s] ? '#14100b' : '#fff'; g.font = F(R * 1.4); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(boxNum(c, s)), px, fy(f) + 1); }
       }
     });
     g.restore();
   }
 
   // ----- the song as the overlay reads it, in song seconds -----
+  const DOTTED = new Set([3, 5, 7, 9, 12, 15, 17, 19, 21, 24]);
   const FILL = 0.7, POP = 0.12, FADE = 0.12, GRID = 60;
   const clamp01 = (v) => Math.max(0, Math.min(1, v));
   const after = (list, t) => { let a = 0, b = list.length; while (a < b) { const m = (a + b) >> 1; if (list[m].t <= t) a = m + 1; else b = m; } return a; };
@@ -1206,7 +1230,73 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
     singles.forEach((n, i) => {
       for (let j = i - 1; j >= 0 && n.t - singles[j].t < 0.5; j--) if (singles[j].f === n.f && n.f > 0 && Math.abs(singles[j].s - n.s) === 1 && !singles[j].back) n.back = true;
     });
+    lands = [...groups.map((c) => ({ t: c.t, sus: c.end / K - c.t, c })), ...singles.map((n) => ({ t: n.t, sus: n.sus, n }))].sort((a, b) => a.t - b.t);
     simulate();
+  }
+
+  // ----- the ball: it bounces from note to note, like the one over the words in a sing-along -----
+  // It is worked out from the song's time alone, so any moment can be asked for: pause, seek and speed all follow
+  let lands = []; // everything it lands on, in order: { t, sus, and n (a note) or c (a chord) }
+  const dotAt = (f) => (f <= 0 ? -0.25 : fx(f) - Math.max(0.3 * (fx(f) - fx(f - 1)), 0.55));
+  const xOf = (n) => dotAt(n.f) - (n.back ? 0.38 * (fx(n.f) - fx(n.f - 1)) : 0);
+  // where it touches down: on the string at a note's dot, or in the middle of a chord's shape
+  const spotOf = (e, held = null) => {
+    if (e.n) {
+      const f = e.n.f, st = held && held[e.n.s];
+      return st && st.fr > 0 ? stringFn(e.n.s, st)(xOf(e.n) + fx(st.fr) - fx(f), new THREE.Vector3()) : stringFn(e.n.s, f > 0 ? { fr: f, off: 0 } : null)(xOf(e.n), new THREE.Vector3());
+    }
+    if (e.mid) return e.mid.clone();
+    const on = e.c.frets.map((f, s) => [f, s]), down = on.filter(([f]) => f > 0), all = down.length ? down : on.filter(([f]) => f === 0), o = new THREE.Vector3();
+    for (const [f, s] of all) o.x += dotAt(f) / all.length, o.z += sz(s, dotAt(f)) / all.length;
+    o.y = 0.2 + crown(o.z);
+    e.mid = o.clone();
+    return o;
+  };
+  const beatAt = (t) => {
+    const b = tab.beats || [], i = Math.min(b.length - 1, after(b, t));
+    return i > 0 ? clamp(b[i].t - b[i - 1].t, 0.3, 0.8) : 0.5;
+  };
+  // up and down between two moments, touching at both: as many bounces as there are beats in it
+  const bob = (T, t0, t1, beat, h) => { const m = Math.max(1, Math.round((t1 - t0) / beat)), u = (((T - t0) / (t1 - t0)) * m) % 1; return { h: h * 4 * u * (1 - u), age: (u * (t1 - t0)) / m }; };
+  function ballAt(T, held = null) {
+    const i = after(lands, T) - 1, a = lands[i], b = lands[i + 1];
+    if (!a && !b) return null;
+    const fly = (p, q, u, dur) => {
+      const far = p.distanceTo(q), top = clamp(0.9 + 0.13 * far, 1, 2.8) * clamp(dur / 0.34, 0.4, 1.2);
+      return { p: p.lerp(q, u), h: 4 * top * u * (1 - u), al: 1, fly: true };
+    };
+    if (!a) { // before the first note: it waits over it, in time
+      const t0 = b.t - beatAt(b.t) * Math.ceil((b.t - T) / beatAt(b.t) + 1e-6), o = bob(T, t0, b.t, beatAt(b.t), 0.7);
+      return { p: spotOf(b), ...o, al: 1 };
+    }
+    const pa = spotOf(a, held), stay = Math.max(a.sus, 0.8), age = T - a.t, beat = beatAt(a.t);
+    if (!b) return age > stay + 0.6 ? null : { p: pa, ...bob(T, a.t, a.t + stay + 0.6, beat, 0.6), al: clamp01((stay + 0.6 - age) / 0.4) };
+    const gap = b.t - a.t, pb = spotOf(b);
+    if (gap > stay + 1.5) { // a rest: over to the next one early, and wait there
+      const go = a.t + stay, there = go + 0.5;
+      if (T < go) return { p: pa, ...bob(T, a.t, go, beat, 0.6), al: 1 };
+      if (T < there) return fly(pa, pb, (T - go) / 0.5, 0.5);
+      return { p: pb, ...bob(T, there, b.t, beat, 0.7), al: 1 };
+    }
+    const dur = gap < 0.72 ? gap : 0.5, go = b.t - dur;
+    if (T < go) return { p: pa, ...bob(T, a.t, go, beat, 0.6), al: 1 };
+    const o = fly(pa, pb, (T - go) / dur, dur);
+    if (dur === gap) o.age = age;
+    return o;
+  }
+  // its picture: an ivory ball in warm light, drawn once
+  const ballPic = document.createElement('canvas');
+  {
+    const g = ballPic.getContext('2d'), c = 96;
+    ballPic.width = ballPic.height = c * 2;
+    const glow = g.createRadialGradient(c, c, 30, c, c, 94);
+    glow.addColorStop(0, 'rgba(255,214,130,.85)'); glow.addColorStop(0.5, 'rgba(255,190,90,.3)'); glow.addColorStop(1, 'rgba(255,180,70,0)');
+    g.fillStyle = glow; g.fillRect(0, 0, c * 2, c * 2);
+    const ball = g.createRadialGradient(c - 15, c - 18, 3, c, c, 46);
+    ball.addColorStop(0, '#fffdf6'); ball.addColorStop(0.42, '#fbeecb'); ball.addColorStop(0.78, '#e9b95b'); ball.addColorStop(1, '#8a5418');
+    g.fillStyle = ball; g.beginPath(); g.arc(c, c, 46, 0, 7); g.fill();
+    g.lineWidth = 4; g.strokeStyle = 'rgba(20,12,8,.85)'; g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.ellipse(c - 16, c - 21, 11, 7, -0.6, 0, 7); g.fill();
   }
 
   // the chord ringing at T (held until something else is played), and since when something else has been
@@ -1283,7 +1373,7 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
     return d || 0;
   }
 
-  let glKey = '', shadeKey = '', spotKey = '', camFor = '', strKey = '', shadowX = 1e9, drawn = '';
+  let glKey = '', shadeKey = '', spotKey = '', camFor = '', strKey = '', keyX = 1e9, drawn = '', shotAt = 0, shotCam = '';
   const shade = document.createElement('canvas'), pool = document.createElement('canvas');
   const stale = () => (drawn = mainKey = nextKey = '');
   // one picture, at song time T. The overlay is laid out as if the stage were about 1440 by 635 and then
@@ -1292,19 +1382,20 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
     const cw = stageEl.clientWidth, ch = stageEl.clientHeight;
     if (!cw || !ch) return;
     const ratio = Math.min(1.5, devicePixelRatio || 1), zoom = clamp(Math.min(cw / 1440, ch / 635), 0.7, 2);
-    const stamp = `${T}|${cw}x${ch}|${ratio}|${quality}`;
+    const sharp = Math.min(ratio, Math.sqrt(SIZES[size3d] / (cw * ch))); // the 3D picture's own dots to a screen's
+    const stamp = `${T}|${cw}x${ch}|${ratio}|${size3d}`;
     if (stamp === drawn) return; // paused and nothing has changed
     drawn = stamp;
     const now = T * K, W = cw / zoom, H = ch / zoom;
     dpr = ratio * zoom;
-    const size = `${cw}x${ch}@${ratio}*${quality}`;
+    const size = `${cw}x${ch}@${ratio}*${size3d}`;
     if (ov.dataset.size !== size) {
       ov.dataset.size = size;
       ov.width = Math.round(cw * ratio); ov.height = Math.round(ch * ratio);
-      renderer.setPixelRatio(ratio * quality);
+      renderer.setPixelRatio(sharp);
       renderer.setSize(cw, ch, false);
-      composer.setPixelRatio(ratio * quality);
-      composer.setSize(cw, ch);
+      msRT.setSize(cvs.width, cvs.height);
+      softRT.setSize(Math.ceil(cvs.width / 2), Math.ceil(cvs.height / 2));
       glKey = shadeKey = camFor = mainKey = nextKey = '';
       if (cardEl) cardEl.remove();
       cardEl = null;
@@ -1381,7 +1472,7 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
       U.uP.value[s].set(st && st.push ? st.push.x : 1, st && st.push ? st.push.z : 0);
       const v = ring(s);
       U.uV.value[s].set(v.swing, v.light, live && cur.frets[s] < 0 ? 1 : 0, I.r[s] * 1.3);
-      vKey += `${U.uS.value[s].w}|${v.swing.toFixed(4)}|${v.light.toFixed(3)}|${U.uV.value[s].z};`;
+      vKey += `${U.uS.value[s].w}|${v.swing.toFixed(3)}|${v.light.toFixed(2)}|${U.uV.value[s].z};`;
     }
 
     let dk = 0;
@@ -1396,7 +1487,7 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
     if (ghost) ghost.frets.forEach((f, s) => f > 0 && !(live && cur.frets[s] === f) && lamp(f, s, 0.28 * clamp01(1 - (ghost.t - T) / FILL), 0.6, STRING_COLORS[s]));
     for (const n of coming) lamp(n.f, n.s, 0.3 * clamp01(1 - (n.t - T) / FILL), 0.7, STRING_COLORS[n.s]);
     for (let i = dk; i < ND; i++) U.uD.value[i].w = 0;
-    vKey += U.uD.value.map((v) => `${v.x.toFixed(2)},${v.z.toFixed(2)},${v.w.toFixed(3)}`).join();
+    vKey += U.uD.value.map((v) => `${v.x.toFixed(2)},${v.z.toFixed(2)},${v.w.toFixed(2)}`).join();
 
     const rect = [40, 45, W - 350, H - 40]; // the card has the right edge
     const cKey = `${x0.toFixed(3)},${x1.toFixed(3)}`;
@@ -1427,11 +1518,14 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
         Tg.addScaledVector(_a.set(me[0], me[1], me[2]), dx * upp * 0.8).addScaledVector(_b.set(me[4], me[5], me[6]), -dy * upp * 0.8);
         D *= 1 + (Math.max(bw / (rect[2] - rect[0]), bh / (rect[3] - rect[1])) - 1) * 0.7;
       }
-      const cx = (x0 + x1) / 2;
-      placeKey(cx + 2);
     }
-    if (cKey + sKey + vKey !== glKey) {
+    // the view or a string on the move is drawn every time; a note's light just dying away, every other time or so
+    const clock = performance.now(), moving = cKey !== shotCam || sKey !== strKey || !engine.playing;
+    if (cKey + sKey + vKey !== glKey && (moving || clock - shotAt > 24)) {
       glKey = cKey + sKey + vKey;
+      shotAt = clock;
+      shotCam = cKey;
+      strKey = sKey;
       // the lens is sharp between these two lines across the neck, and soft beyond them
       const edge = (x, sg) => {
         const p = proj(_c.set(x, 0, wAt(x) / 2)), q = proj(_c.set(x, 0, -wAt(x) / 2)), k = renderer.getPixelRatio() * (cw / W), Hp = ch * renderer.getPixelRatio();
@@ -1439,17 +1533,17 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
         return [(sg * nx) / d, (sg * ny) / d, (-sg * (nx * ax + ny * ay)) / d];
       };
       const pr = renderer.getPixelRatio();
-      lens.uniforms.px.value.set(1 / (cw * pr), 1 / (ch * pr));
-      lens.uniforms.big.value = 11 * pr * (cw / W);
-      lens.uniforms.a.value.set(...edge(Math.max(x0, -0.4) - 0.5, -1));
-      lens.uniforms.b.value.set(...edge(x1 + 1.5, 1));
-      // the shadows only need redoing when the light or a string moves
-      if (sKey !== strKey || Math.abs((x0 + x1) / 2 - shadowX) > 0.2) {
-        strKey = sKey;
-        shadowX = (x0 + x1) / 2;
+      LENS.px.value.set(1 / cvs.width, 1 / cvs.height);
+      LENS.big.value = 11 * pr * (cw / W);
+      LENS.a.value.set(...edge(Math.max(x0, -0.4) - 0.5, -1));
+      LENS.b.value.set(...edge(x1 + 1.5, 1));
+      // the shadows only need redoing when the light has moved along the neck (the strings' own are in the wood's light)
+      if (Math.abs((x0 + x1) / 2 - keyX) > 3) {
+        keyX = (x0 + x1) / 2;
+        placeKey(keyX + 2);
         renderer.shadowMap.needsUpdate = true;
       }
-      composer.render();
+      shoot();
     }
 
     // ----- everything drawn on top, flat and in true colours -----
@@ -1458,19 +1552,19 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
     const P = (x, y, z) => proj(_c.set(x, y, z));
     const at = (s, x, st) => proj(stringFn(s, st)(x, v3b));
     const rest = (s, x, f) => at(s, x, f > 0 ? { fr: f, off: 0 } : null);
-    const dotAt = (f) => (f <= 0 ? -0.25 : fx(f) - Math.max(0.3 * (fx(f) - fx(f - 1)), 0.55));
     const where = (s, f) => rest(s, dotAt(f), f);
     const riding = (s, f) => { const st = live && pressed[s]; return st && st.fr > 0 ? at(s, dotAt(f) + (fx(st.fr) - fx(f)), st) : where(s, f); };
     const gapAt = (x) => { const a = P(x, 0.2, sz(0, x)), b = P(x, 0.2, sz(1, x)); return Math.hypot(a[0] - b[0], a[1] - b[1]); };
     const gap = gapAt(Math.max(0, (x0 + x1) / 2));
-    let R = Math.max(22, gap * 0.505);
+    let R = clamp(gap * (dots === 'plain' ? 0.27 : 0.36), dots === 'plain' ? 11 : 15, 26); // a chord's dots
     // neighbours on the same fret touch at most
     for (const c of [live && cur, ghost].filter(Boolean)) c.frets.forEach((f, s) => {
       if (f < 0 || c.frets[s + 1] !== f) return;
       const a = where(s, f), b = where(s + 1, f);
       R = Math.min(R, Math.hypot(a[0] - b[0], a[1] - b[1]) * 0.485);
     });
-    const SR = Math.max(29, Math.min(56, gap * 0.62));
+    const SR = clamp(gap * 0.29, 12, 24); // a single note's dot
+    const BR = clamp(gap * 0.27, 11, 21); // the ball
     const taken = [], rightEdge = W - 345;
 
     // the rest of the neck steps back into the dark (painted at quarter size, again only when the view moves)
@@ -1567,29 +1661,29 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
         og.save();
         og.globalAlpha = curA;
         og.drawImage(pool, 0, 0, W, H);
-        const shape = edge(l, R * 1.42 * (strum < POP ? 1 + 0.1 * (1 - strum / POP) : 1)), hit = Math.exp(-Math.max(0, strum) / 0.16);
+        const shape = edge(l, (R * 1.3 + 7) * (strum < POP ? 1 + 0.1 * (1 - strum / POP) : 1)), hit = Math.exp(-Math.max(0, strum) / 0.16);
         og.globalCompositeOperation = 'screen';
         og.globalAlpha = curA * (0.2 + 0.3 * hit);
         og.fillStyle = GOLD; og.fill(shape);
         og.globalCompositeOperation = 'source-over';
         og.globalAlpha = curA;
         og.lineJoin = 'round';
-        og.strokeStyle = 'rgba(13,9,12,.8)'; og.lineWidth = Math.max(9, R * 0.36); og.stroke(shape);
-        og.shadowColor = GOLD; og.shadowBlur = (10 + 16 * hit) * dpr;
-        og.strokeStyle = GOLD; og.lineWidth = Math.max(5, R * 0.2); og.stroke(shape);
-        og.shadowColor = 'transparent';
-        og.strokeStyle = 'rgba(255,240,205,.85)'; og.lineWidth = Math.max(1.2, R * 0.045); og.stroke(shape);
+        og.strokeStyle = 'rgba(13,9,12,.8)'; og.lineWidth = 6; og.stroke(shape);
+        og.strokeStyle = 'rgba(242,181,68,.13)';
+        for (const wd of [10, 16, 24]) { og.lineWidth = wd * (1 + 0.6 * hit); og.stroke(shape); }
+        og.strokeStyle = GOLD; og.lineWidth = 3; og.stroke(shape);
+        og.strokeStyle = 'rgba(255,240,205,.85)'; og.lineWidth = 1; og.stroke(shape);
         og.restore();
       }
     }
     // where the hand goes next: the same outline, dashed
     if (nextHand.length && !(live && ghost.t - T < GLIDE)) {
-      const path = edge(around(nextHand.map((o) => o.p)), R * 1.42);
+      const path = edge(around(nextHand.map((o) => o.p)), (R * 1.3 + 7));
       og.save();
       og.globalAlpha = clamp01((FILL - (ghost.t - T)) / 0.15) * 0.9;
-      og.strokeStyle = 'rgba(13,9,12,.7)'; og.lineWidth = Math.max(6, R * 0.22); og.stroke(path);
-      og.setLineDash([R * 0.42, R * 0.34]); og.lineCap = 'round';
-      og.strokeStyle = GOLD; og.lineWidth = Math.max(3, R * 0.11); og.stroke(path);
+      og.strokeStyle = 'rgba(13,9,12,.7)'; og.lineWidth = 5; og.stroke(path);
+      og.setLineDash([9, 8]); og.lineCap = 'round';
+      og.strokeStyle = GOLD; og.lineWidth = 2.5; og.stroke(path);
       og.restore();
     }
 
@@ -1599,9 +1693,8 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
     const solid = (s, p, r, t, al = 1) => {
       og.save();
       og.globalAlpha = al;
-      og.shadowColor = 'rgba(0,0,0,.75)'; og.shadowBlur = 10 * dpr; og.shadowOffsetY = 4 * dpr;
+      og.fillStyle = 'rgba(0,0,0,.38)'; circle([p[0], p[1] + r * 0.22], r * 1.22); og.fill();
       og.fillStyle = STRING_COLORS[s]; circle(p, r); og.fill();
-      og.shadowColor = 'transparent';
       const sheen = og.createLinearGradient(p[0] - r * 0.5, p[1] - r, p[0] + r * 0.3, p[1] + r);
       sheen.addColorStop(0, 'rgba(255,255,255,.42)'); sheen.addColorStop(0.42, 'rgba(255,255,255,.05)'); sheen.addColorStop(0.6, 'rgba(0,0,0,0)'); sheen.addColorStop(1, 'rgba(0,0,0,.26)');
       og.fillStyle = sheen; circle(p, r); og.fill();
@@ -1611,39 +1704,37 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
       og.restore();
       taken.push([p[0] - r, p[1] - r, p[0] + r, p[1] + r]);
     };
-    const refill = (s, p, r, t, q, al) => {
+    const refill = (s, p, r, q, al) => {
       solid(s, p, r, '', al);
       og.save();
       og.globalAlpha = al;
       og.fillStyle = 'rgba(10,8,12,.5)'; circle(p, r * 0.9); og.fill();
       og.fillStyle = STRING_COLORS[s]; circle(p, r * 0.9 * q); og.fill();
       og.restore();
-      edged(t, p, r, al);
     };
     // to come: a ring that fills from the middle and is full on the beat
     const filling = (s, p, r, t, q, al = 1) => {
       og.save();
       og.globalAlpha = al;
-      og.fillStyle = 'rgba(12,9,13,.85)'; circle(p, r); og.fill();
-      og.lineWidth = r * 0.18; og.strokeStyle = STRING_COLORS[s]; circle(p, r * 0.91); og.stroke();
+      og.fillStyle = 'rgba(12,9,13,.8)'; circle(p, r); og.fill();
+      og.lineWidth = Math.max(2.5, r * 0.18); og.strokeStyle = STRING_COLORS[s]; circle(p, r * 0.9); og.stroke();
       // until the beat there is always a dark gap inside the ring: only the note being played is solid
-      if (q > 0) {
-        circle(p, r * 0.7 * q * q); og.clip();
-        og.fillStyle = STRING_COLORS[s]; circle(p, r); og.fill();
-      }
+      if (q > 0) { og.fillStyle = STRING_COLORS[s]; circle(p, r * 0.68 * q * q); og.fill(); }
       og.restore();
-      edged(t, p, r, al);
+      if (t !== '') edged(t, p, r * 1.3, al);
       taken.push([p[0] - r, p[1] - r, p[0] + r, p[1] + r]);
     };
-    function edged(t, p, r, al) {
+    function edged(t, p, px, al) {
       og.save();
       og.globalAlpha = al;
-      og.font = F(r * (String(t).length > 1 ? 1.25 : 1.35)); og.textAlign = 'center'; og.textBaseline = 'middle';
-      og.lineJoin = 'round'; og.lineWidth = Math.max(3, r * 0.22); og.strokeStyle = '#0d090c';
-      og.strokeText(String(t), p[0], p[1] + r * 0.07);
-      og.fillStyle = '#fff'; og.fillText(String(t), p[0], p[1] + r * 0.07);
+      og.font = F(px, 800); og.textAlign = 'center'; og.textBaseline = 'middle';
+      og.lineJoin = 'round'; og.lineWidth = Math.max(3, px * 0.24); og.strokeStyle = 'rgba(13,9,12,.9)';
+      og.strokeText(String(t), p[0], p[1] + px * 0.05);
+      og.fillStyle = '#f7edd6'; og.fillText(String(t), p[0], p[1] + px * 0.05);
       og.restore();
     }
+    // the fret, small, beside a note's dot: there when you look for it
+    const tag = (n, p, r, al) => { if (n.f > 0) edged(n.raw.slide != null ? `${n.f}→${n.raw.slide}` : n.f, [p[0] + r + (n.f > 9 || n.raw.slide != null ? 13 : 9), p[1] + r * 0.95], 15, al); };
     const flash = (p, r, age, al = 1) => {
       if (age < 0 || age >= 0.18) return;
       const q = age / 0.18;
@@ -1660,34 +1751,25 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
       og.restore();
       taken.push([p[0] - r, p[1] - r, p[0] + r, p[1] + r]);
     };
+    const OR = clamp(gap * 0.24, 9, 16); // an open string's ring at the nut
     const mute = (s, al) => {
-      const p = where(s, 0), k = R * 0.24;
+      const p = where(s, 0), k = OR * 0.4;
       og.save(); og.globalAlpha = al;
-      og.fillStyle = 'rgba(14,11,15,.92)'; circle(p, R * 0.42); og.fill();
-      seg([p[0] - k, p[1] - k], [p[0] + k, p[1] + k], '#aaa5ad', R * 0.12);
-      seg([p[0] + k, p[1] - k], [p[0] - k, p[1] + k], '#aaa5ad', R * 0.12);
+      og.fillStyle = 'rgba(14,11,15,.92)'; circle(p, OR * 0.75); og.fill();
+      seg([p[0] - k, p[1] - k], [p[0] + k, p[1] + k], '#aaa5ad', 2);
+      seg([p[0] + k, p[1] - k], [p[0] - k, p[1] + k], '#aaa5ad', 2);
       og.restore();
     };
     const labels = [];
     const label = (text, p, r, col, px, up) => labels.push({ text, p, r, col, px, up });
 
-    // the hops: from the note now to the next, and faintly on to the one after
+    // from the note now to the next: the ball shows the way, a word says how it's played
     const spotNow = nowNote && T < nowNote.end ? nowNote : null;
     const path = [spotNow, ...coming.filter((n) => !spotNow || n.key !== spotNow.key)].filter(Boolean);
-    const xOf = (n) => dotAt(n.f) - (n.back ? 0.38 * (fx(n.f) - fx(n.f - 1)) : 0);
     const spot = (n) => rest(n.s, xOf(n), n.f);
-    for (let i = Math.min(path.length - 1, 2); i >= 1; i--) {
-      const m = path[i - 1], n = path[i];
-      if (n.t - T > FILL) continue;
-      const a = spot(m), b = spot(n), wd = Math.max(3, SR * (i === 1 ? 0.13 : 0.07));
-      hop(a, b, SR, SR * 0.9, i === 1 ? 0.95 : 0.4, wd, m.s >= 4 ? 1 : -1);
-      const word = n.raw.tech === 'H' ? 'hammer-on' : n.raw.tech === 'P' ? 'pull-off' : '';
-      if (word && i === 1) label(word, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], SR * 1.5, '#ffe9bd', 22);
-    }
-    // after a chord, far up the neck: an arrow shows the hand where it is going
-    if (live && cur.frets.some((f) => f > 0) && coming.length && coming[0].t - T <= FILL && coming[0].f > 0 && !jumps.some((j) => Math.abs(j.t - coming[0].t) < 1e-3) && Math.abs(coming[0].f - Math.min(...cur.frets.filter((f) => f > 0))) >= 4) {
-      const top = cur.frets.reduce((a, f, s) => (f > 0 ? s : a), 0);
-      hop(where(top, cur.frets[top]), spot(coming[0]), R, SR, 0.95, Math.max(4, SR * 0.16), 1);
+    if (path.length > 1 && path[1].t - T <= FILL) {
+      const a = spot(path[0]), b = spot(path[1]), word = { H: 'hammer-on', P: 'pull-off' }[path[1].raw.tech];
+      if (word) label(word, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], SR * 1.5, '#ffe9bd', 15);
     }
 
     // the chord to come
@@ -1696,7 +1778,7 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
       ghost.frets.forEach((f, s) => {
         if (live && cur.frets[s] === f) return;
         if (f > 0) filling(s, where(s, f), R * (0.86 + 0.14 * q), chordNum(ghost, s), q, al);
-        else if (f === 0) openRing(s, false, R * 0.58, al, q);
+        else if (f === 0) openRing(s, false, OR, al, q);
       });
     }
     if (cur) {
@@ -1704,22 +1786,22 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
       for (const b of bs) {
         const a = where(b.lo, b.f), z = where(b.hi, b.f);
         og.globalAlpha = curA;
-        seg(a, z, '#140e08', R * 2 * pop(strum) + 3);
-        seg(a, z, GOLD, R * 2 * pop(strum) - 4);
+        seg(a, z, '#140e08', R * 1.8 * pop(strum) + 3);
+        seg(a, z, GOLD, R * 1.8 * pop(strum) - 2);
         const mid = (b.lo + b.hi) / 2, m1 = where(Math.floor(mid), b.f), m2 = where(Math.ceil(mid), b.f);
-        num(dots === 'fret' ? b.f : b.finger, [(m1[0] + m2[0]) / 2, (m1[1] + m2[1]) / 2], R * 1.05, '#140e08');
+        if (dots !== 'plain') num(dots === 'fret' ? b.f : b.finger, [(m1[0] + m2[0]) / 2, (m1[1] + m2[1]) / 2], R * 1.05, '#140e08');
         og.globalAlpha = 1;
       }
       cur.frets.forEach((f, s) => {
         if (f < 0) mute(s, curA);
-        else if (f === 0) { openRing(s, true, R * 0.58 * pop(strum), curA); }
+        else if (f === 0) { openRing(s, true, OR * pop(strum), curA); }
         else if (!inBar.has(s)) { const p = riding(s, f); solid(s, p, R * pop(strum), chordNum(cur, s), curA); flash(p, R, strum, curA); }
       });
     }
 
     // a bend inside a chord is said too
     const bent = live && cur.raws.find((n) => n.bend && n.f > 0 && now < n.t + n.d);
-    if (bent) { const m = Math.max(...bent.bend.map((b) => b[1])); label(m >= 2 && m < 3 ? 'Full bend' : `${ampName(m)} bend`, riding(bent.s, bent.f), R + 22, STRING_COLORS[bent.s], 32); }
+    if (bent) { const m = Math.max(...bent.bend.map((b) => b[1])); label(m >= 2 && m < 3 ? 'Full bend' : `${ampName(m)} bend`, riding(bent.s, bent.f), R + 18, STRING_COLORS[bent.s], 19); }
 
     // single notes to come
     // no dot covers another: the one played now keeps its place, each later one shrinks to fit
@@ -1737,7 +1819,7 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
     coming.forEach((n, rank) => {
       if (sound.some((o) => o.n.key === n.key && T < o.n.end + FADE)) return;
       const q = clamp01(1 - (n.t - T) / FILL), p = spot(n);
-      let r = SR * (0.76 + 0.14 * q), hide = false;
+      let r = SR * (0.84 + 0.12 * q), hide = false;
       for (const d of placed) {
         const gapPx = Math.hypot(p[0] - d.o.p[0], p[1] - d.o.p[1]) - 2;
         let other = d.o.r * d.grow + d.rim;
@@ -1749,14 +1831,15 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
         else if (r + other > gapPx) r = gapPx - other;
         other = 0;
       }
-      if (hide || r < 9) return;
+      if (hide || r < 6) return;
       placed.push({ o: { p, r }, rim: 1, grow: 1 });
       later.push({ n, rank, p, r, q });
     });
     later.reverse().forEach(({ n, rank, p, r, q }) => {
       const al = clamp01((1 - (n.t - T)) / 0.15) * [1, 0.92, 0.7][rank];
       if (n.raw.bend && rank === 0 && q > 0) target(n, r, al, false);
-      filling(n.s, p, r, n.f, q, al);
+      filling(n.s, p, r, '', q, al);
+      if (rank === 0) tag(n, p, r, al);
     });
     // and the ones sounding
     for (let i = sound.length - 1; i >= 0; i--) {
@@ -1766,24 +1849,25 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
       const again = coming.find((o) => o.key === n.key);
       // the same spot again: the dot dims and fills once more (a held one only just before)
       const redo = n.held ? 0.2 : FILL;
-      if (again && age > 0.14 && again.t - T < redo) refill(n.s, p, r, n.f, clamp01(1 - (again.t - T) / redo), al);
-      else solid(n.s, p, T < n.end ? r * 1.08 : r, n.f, al);
+      if (again && age > 0.14 && again.t - T < redo) refill(n.s, p, r, clamp01(1 - (again.t - T) / redo), al);
+      else solid(n.s, p, T < n.end ? r * 1.08 : r, '', al);
+      if (i === 0) tag(n, p, r, al);
       // the note being played wears a white rim
-      if (n === nowNote && T < n.end) { og.save(); og.strokeStyle = '#fff'; og.lineWidth = Math.max(3, SR * 0.11); circle(p, r * 1.08); og.stroke(); og.restore(); }
+      if (n === nowNote && T < n.end) { og.save(); og.strokeStyle = '#fff'; og.lineWidth = 2.5; circle(p, r * 1.08); og.stroke(); og.restore(); }
       flash(p, SR, age, al);
       // the bend has arrived: its ring locks white round the dot
       const top = raw.bend && i === 0 ? Math.max(...raw.bend.map((b) => b[1])) : 0;
       if (top && bendOnly(raw, now) >= top - 0.04) { og.save(); og.globalAlpha = al; og.strokeStyle = '#fff'; og.lineWidth = SR * 0.2; circle(p, r * 1.14); og.stroke(); og.restore(); }
       if (n.held && T < n.t + n.sus) {
         og.save(); og.globalAlpha = al; og.lineCap = 'round';
-        for (const [col, wd] of [['#140e08', 11], ['#fff', 6]]) {
+        for (const [col, wd] of [['#140e08', 6], ['#fff', 3]]) {
           og.strokeStyle = col; og.lineWidth = wd; og.beginPath();
-          og.arc(p[0], p[1], SR * 1.28 + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp01((n.t + n.sus - T) / n.sus)); og.stroke();
+          og.arc(p[0], p[1], SR * 1.28 + 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp01((n.t + n.sus - T) / n.sus)); og.stroke();
         }
         og.restore();
       }
       const word = raw.slide != null ? 'slide' : raw.tech === 'H' ? 'hammer-on' : raw.tech === 'P' ? 'pull-off' : '';
-      if (word && i === 0 && !labels.some((l) => l.text === word)) label(word, p, SR + 12, STRING_COLORS[n.s], 22);
+      if (word && i === 0 && !labels.some((l) => l.text === word)) label(word, p, SR + 12, STRING_COLORS[n.s], 15);
     }
 
     // a bend: the ring the string has to reach; white once it is there
@@ -1802,21 +1886,21 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
       const p = spot(n);
       if (on && have < steps * 0.6) {
         const a = [p[0] + r * 1.15, p[1]], b = [q[0] + r * 1.2, q[1] + 2], c = [Math.max(a[0], b[0]) + r, (a[1] + b[1]) / 2];
-        for (const [col, wd] of [['#140e08', 14], ['#fff', 7]]) { og.strokeStyle = col; og.lineWidth = wd; og.beginPath(); og.moveTo(...a); og.quadraticCurveTo(...c, ...b); og.stroke(); }
-        arrowHead(b, Math.atan2(b[1] - c[1], b[0] - c[0]), 17, '#fff');
+        for (const [col, wd] of [['#140e08', 7], ['#fff', 3.5]]) { og.strokeStyle = col; og.lineWidth = wd; og.beginPath(); og.moveTo(...a); og.quadraticCurveTo(...c, ...b); og.stroke(); }
+        arrowHead(b, Math.atan2(b[1] - c[1], b[0] - c[0]), 9, '#fff');
       }
       og.restore();
       taken.push([q[0] - r, q[1] - r, q[0] + r, q[1] + r]);
       const mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
-      label(steps >= 2 && steps < 3 ? 'Full bend' : `${ampName(steps)} bend`, mid, r + 22, STRING_COLORS[n.s], 32);
-      if (on && raw.vib && now - raw.t > 0.25) label('Vibrato', mid, r + 22, STRING_COLORS[n.s], 26);
+      label(steps >= 2 && steps < 3 ? 'Full bend' : `${ampName(steps)} bend`, mid, r + 18, STRING_COLORS[n.s], 19);
+      if (on && raw.vib && now - raw.t > 0.25) label('Vibrato', mid, r + 18, STRING_COLORS[n.s], 16);
     }
 
     if (moved && moved.d) {
       const ps = [];
       moved.c.frets.forEach((f, s) => f > 0 && ps.push(where(s, f)));
       const mid = [ps.reduce((a, p) => a + p[0], 0) / ps.length, ps.reduce((a, p) => a + p[1], 0) / ps.length];
-      label(`Same shape, ${moved.d > 0 ? 'up' : 'down'} ${Math.abs(moved.d)} fret${Math.abs(moved.d) > 1 ? 's' : ''}`, mid, R * 3.2, GOLD, 30, true);
+      label(`Same shape, ${moved.d > 0 ? 'up' : 'down'} ${Math.abs(moved.d)} fret${Math.abs(moved.d) > 1 ? 's' : ''}`, mid, R * 3.2 + 8, GOLD, 18, true);
     }
 
     // fret numbers: the one being played in its string's colour, the coming ones white
@@ -1829,15 +1913,13 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
       const x = (fx(k - 1) + fx(k)) / 2, p = P(x, -0.6, wAt(x) / 2 + 0.95);
       if (p[0] < 20 || p[0] > W - 335 || p[1] > H - 18 || p[1] < 14) continue;
       const col = played[k], on = col || soon.has(k);
-      og.font = F(on ? 36 : 21, on ? 900 : 700);
+      if (!on && !DOTTED.has(k)) continue; // the rest only where a neck has its dots
+      og.font = F(on ? 22 : 14, on ? 850 : 650);
       og.textAlign = 'center'; og.textBaseline = 'middle';
-      og.shadowColor = '#000'; og.shadowBlur = 8 * dpr;
-      og.fillStyle = col || (on ? '#fff' : 'rgba(240,234,224,.72)');
-      og.lineJoin = 'round'; og.lineWidth = on ? 7 : 4; og.strokeStyle = 'rgba(10,7,9,.82)'; og.strokeText(String(k), p[0], p[1]);
-      og.shadowBlur = 0;
+      og.fillStyle = col || (on ? '#fff' : 'rgba(240,234,224,.5)');
+      og.lineJoin = 'round'; og.lineWidth = on ? 5 : 3; og.strokeStyle = 'rgba(10,7,9,.82)'; og.strokeText(String(k), p[0], p[1]);
       og.fillText(String(k), p[0], p[1]);
-      if (on) taken.push([p[0] - 24, p[1] - 20, p[0] + 24, p[1] + 20]);
-      og.shadowBlur = 0; og.shadowColor = 'transparent';
+      if (on) taken.push([p[0] - 15, p[1] - 13, p[0] + 15, p[1] + 13]);
     }
 
     // about to jump: chevrons run up the neck from the chord, and say where to
@@ -1848,15 +1930,37 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
       const top = Math.max(...ps.map((o) => o.f)), a = P(dotAt(top), 0.4, 0), b = P(dotAt(top) + 1, 0.4, 0);
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
       const ahead = ghost ? ghost.frets.map((f, s) => (f > 0 ? where(s, f)[0] : 0)) : [];
-      const from = Math.max(...ps.map((o) => o.p[0]), ...ahead) + R + 34, q = [from, a[1] + (d[1] / d[0]) * (from - a[0])];
+      const from = Math.max(...ps.map((o) => o.p[0]), ...ahead) + R + 30, q = [from, a[1] + (d[1] / d[0]) * (from - a[0])];
       for (let i = 0; i < 3; i++) {
         const lit = 0.45 + 0.55 * clamp01(1 - Math.abs(((T * 5) % 3) - i));
-        og.save(); og.translate(q[0] + d[0] * i * 40, q[1] + d[1] * i * 40); og.rotate(Math.atan2(d[1], d[0])); og.lineCap = og.lineJoin = 'round';
-        for (const [col, wd] of [['#140e08', 17], [GOLD, 10]]) { og.strokeStyle = col; og.lineWidth = wd; og.globalAlpha = lit; og.beginPath(); og.moveTo(-12, -26); og.lineTo(14, 0); og.lineTo(-12, 26); og.stroke(); }
+        og.save(); og.translate(q[0] + d[0] * i * 22, q[1] + d[1] * i * 22); og.rotate(Math.atan2(d[1], d[0])); og.lineCap = og.lineJoin = 'round';
+        for (const [col, wd] of [['#140e08', 9], [GOLD, 5]]) { og.strokeStyle = col; og.lineWidth = wd; og.globalAlpha = lit; og.beginPath(); og.moveTo(-6, -13); og.lineTo(7, 0); og.lineTo(-6, 13); og.stroke(); }
         og.restore();
-        taken.push([q[0] + d[0] * i * 40 - 16, q[1] + d[1] * i * 40 - 30, q[0] + d[0] * i * 40 + 18, q[1] + d[1] * i * 40 + 30]);
+        taken.push([q[0] + d[0] * i * 22 - 9, q[1] + d[1] * i * 22 - 16, q[0] + d[0] * i * 22 + 10, q[1] + d[1] * i * 22 + 16]);
       }
-      label(`${ordinal(jj.f)} fret`, [q[0] + d[0] * 100, q[1] + d[1] * 100], 14, GOLD, 34);
+      label(`${ordinal(jj.f)} fret`, [q[0] + d[0] * 56, q[1] + d[1] * 56], 8, GOLD, 20);
+    }
+
+    // the ball: its shadow on the wood, where it has just been, then itself
+    const put = (o) => { const y = o.p.y + o.h, q = P(o.p.x, y, o.p.z); return [q[0], q[1] - BR * 0.95, 1 + 0.07 * o.h]; };
+    const ball = ballAt(T, pressed);
+    if (ball) {
+      const g = P(ball.p.x, 0.1, ball.p.z), at = put(ball), hit = ball.age === undefined ? 0 : Math.exp(-ball.age / 0.05);
+      og.save();
+      og.fillStyle = `rgba(0,0,0,${(0.5 / (1 + ball.h * 0.9)) * ball.al})`;
+      og.beginPath(); og.ellipse(g[0], g[1], BR * (0.95 + ball.h * 0.16), BR * (0.5 + ball.h * 0.08), 0.2, 0, 7); og.fill();
+      if (ball.fly) for (let i = 9; i > 0; i--) {
+        const was = ballAt(T - i * 0.013, pressed);
+        if (!was || !was.fly) continue;
+        const q = put(was);
+        og.fillStyle = `rgba(255,206,112,${0.3 * (1 - i / 10)})`; circle(q, BR * (0.95 - i * 0.065)); og.fill();
+      }
+      const r = BR * at[2] * (96 / 46);
+      og.globalAlpha = ball.al;
+      og.translate(at[0], at[1] + BR * 0.3 * hit); og.scale(1 + 0.22 * hit, 1 - 0.28 * hit);
+      og.drawImage(ballPic, -r, -r, r * 2, r * 2);
+      og.restore();
+      taken.push([at[0] - BR, at[1] - BR, at[0] + BR, at[1] + BR]);
     }
 
     // words go where they cover no dot
@@ -1887,41 +1991,33 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
     og.save();
     og.font = F(px, 900);
     const w = og.measureText(t).width + px * 1.3, hh = px * 1.65;
-    og.fillStyle = 'rgba(12,9,13,.94)'; og.strokeStyle = col; og.lineWidth = 3;
+    og.fillStyle = 'rgba(12,9,13,.9)'; og.strokeStyle = col; og.lineWidth = 2;
     og.beginPath(); og.roundRect(x - w / 2, y - hh / 2, w, hh, hh / 2); og.fill(); og.stroke();
     og.fillStyle = '#fff'; og.textAlign = 'center'; og.textBaseline = 'middle'; og.fillText(t, x, y + px * 0.07);
     og.restore();
   }
   function arrowHead(p, ang, sz, col) {
     og.save(); og.translate(...p); og.rotate(ang);
-    og.fillStyle = col; og.strokeStyle = '#140e08'; og.lineWidth = 3;
+    og.fillStyle = col; og.strokeStyle = '#140e08'; og.lineWidth = 2;
     og.beginPath(); og.moveTo(sz * 0.6, 0); og.lineTo(-sz * 0.7, -sz * 0.7); og.lineTo(-sz * 0.7, sz * 0.7); og.closePath(); og.stroke(); og.fill();
     og.restore();
   }
-  // an arc from dot a to dot b, ending in an arrow at b's edge
-  function hop(a, b, ra, rb, al, wd, side) {
-    const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
-    if (L < 1) return;
-    let nx = -dy / L, ny = dx / L;
-    if (dx < 0 ? ny < 0 : ny > 0) { nx = -nx; ny = -ny; } // forward goes over the top
-    if (dx < 0) { nx = -nx; ny = -ny; } // ...and back comes under
-    if (side < 0) { nx = -nx; ny = -ny; }
-    const h = Math.max(ra, rb) * 1.5, c = [(a[0] + b[0]) / 2 + nx * h, (a[1] + b[1]) / 2 + ny * h];
-    const at = (t) => [(1 - t) * (1 - t) * a[0] + 2 * (1 - t) * t * c[0] + t * t * b[0], (1 - t) * (1 - t) * a[1] + 2 * (1 - t) * t * c[1] + t * t * b[1]];
-    let t0 = 0, t1 = 1;
-    while (t0 < 0.5 && Math.hypot(at(t0)[0] - a[0], at(t0)[1] - a[1]) < ra + 3) t0 += 0.02;
-    while (t1 > 0.5 && Math.hypot(at(t1)[0] - b[0], at(t1)[1] - b[1]) < rb + wd * 1.6) t1 -= 0.02;
-    og.save(); og.globalAlpha = al; og.lineCap = 'round'; og.strokeStyle = '#ffe9bd'; og.lineWidth = wd;
-    og.shadowColor = '#000'; og.shadowBlur = 8;
-    og.beginPath();
-    for (let i = 0; i <= 24; i++) og.lineTo(...at(t0 + ((t1 - t0) * i) / 24));
-    og.stroke();
-    const e = at(t1), f = at(t1 - 0.04);
-    arrowHead(e, Math.atan2(e[1] - f[1], e[0] - f[0]), wd * 2, '#ffe9bd');
-    og.restore();
-  }
   // a torn piece of setlist paper, with a little grain
+  const papers = new Map(); // (its grain is a lot of small strokes: made once for each size, not on every note)
   function torn(g, w, hh) {
+    const m = g.getTransform(), id = `${w}x${hh}@${m.a}`;
+    if (!papers.has(id)) {
+      const c = document.createElement('canvas');
+      c.width = g.canvas.width; c.height = g.canvas.height;
+      const pg = c.getContext('2d');
+      pg.setTransform(m);
+      tear(pg, w, hh);
+      papers.clear();
+      papers.set(id, c);
+    }
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(papers.get(id), 0, 0); g.restore();
+  }
+  function tear(g, w, hh) {
     let k = 7;
     const j = () => ((k = (k * 16807) % 2147483647) / 2147483647) * 6;
     g.beginPath();
@@ -2034,21 +2130,24 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
   let lastTimeText = '';
   let lastPlaying = null;
   let raf = 0;
-  let slowN = 0, slowT = 0, slowWas = 0, best = false;
+  let seen = 0, late = 0, lateAt0 = 0, settled = false;
   const step = (ts) => {
     if (closed) return;
     raf = requestAnimationFrame(step);
     const realDt = Math.min(0.25, (ts - lastNow) / 1000);
     lastNow = ts;
-    // too much for the graphics card: a slightly softer picture rather than a jerky one (the dots stay sharp)
-    if (engine.playing && !best && realDt < 0.2 && ++slowN > 0) {
-      slowT += realDt;
-      if (slowN >= 45) {
-        const avg = slowT / slowN;
-        slowN = slowT = 0;
-        if (slowWas && avg > slowWas * 0.93) { best = true; quality = Math.min(1, quality + 0.17); } // smaller didn't help: it isn't the picture's size
-        else if (avg > 0.0235 && quality > 0.55) { slowWas = avg; quality = Math.max(0.5, quality - 0.17); slowN = -15; }
-        else slowWas = 0;
+    // too much for the graphics card: a slightly softer picture rather than a jerky one (the ball stays sharp). It goes
+    // by how many pictures came late, not by the time they took: a screen only ever shows them on its own beat
+    if (engine.playing && !settled && realDt < 0.2 && ++seen > 0) {
+      if (realDt > 0.0215) late++;
+      if (seen >= 45) {
+        const share = late / seen;
+        seen = late = 0;
+        if (share > 0.25 && size3d < SIZES.length - 1) {
+          if (!lateAt0) lateAt0 = share;
+          size3d++;
+          seen = -20;
+        } else if (share > 0.25 && share > lateAt0 * 0.85) { settled = true; size3d = 0; } // smaller didn't help: it isn't the picture's size
       }
     }
     const raw = engine.position || 0;
@@ -2074,6 +2173,7 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
   function free() {
     if (closed) return;
     closed = true;
+    savePrefs({ ...loadPrefs(), size: size3d });
     cancelAnimationFrame(raf);
     root.remove();
     Promise.resolve(compiling).then(freeAll); // (not while the graphics card is still being told about it)
@@ -2087,11 +2187,8 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
     for (const m of Object.values(M)) if (m) m.dispose(); // (only one guitar has a pickguard)
     for (const t of texs) t.dispose();
     for (const m of strMats) m.dispose();
-    lens.dispose();
     if (scene.environment) scene.environment.dispose();
-    grain.dispose();
-    composer.dispose();
-    msRT.dispose();
+    for (const x of [lens, film, lensQuad, filmQuad, msRT, softRT]) x.dispose();
     renderer.dispose();
     for (const c of [ov, shade, pool, tabC, main, next]) if (c) c.width = c.height = 0;
     try {
@@ -2118,7 +2215,7 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
     frame(vclock);
   });
   const show = () => {
-    dots = loadPrefs().dots === 'fret' ? 'fret' : 'finger';
+    dots = DOTS[loadPrefs().show] ? loadPrefs().show : 'plain';
     paintDots();
     stale();
     root.classList.remove('behind');

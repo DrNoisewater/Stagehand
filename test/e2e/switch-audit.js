@@ -82,7 +82,7 @@ module.exports = async ({ page, outDir, check }) => {
   });
   void swap;
   {
-    await page.locator('.rr-shelf', { hasText: 'The Lab' }).first().click({ force: true });
+    await page.locator('.rr-shelf', { hasText: 'Lab pedals' }).first().click({ force: true });
     await page.waitForTimeout(400);
     await page.locator('.rr-grid .rr-card', { hasText: 'Deja Vu' }).first().click({ force: true });
     check(await settled(), 'adding Deja Vu: it plays what is on the board');

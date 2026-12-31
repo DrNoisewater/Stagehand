@@ -245,7 +245,7 @@ const OVERVIEW = [
   ['sparkle', 'Encore', 'Your guide: he lives at the bottom of the menu.', 'Encore'],
   ['guitar', 'Jam', 'Just play: tones, tuner, drums and a looper.', 'Jam'],
   ['tones', 'Tones and Gear', 'Amps and pedals you can turn, and tones of your own.', 'Tones and Gear'],
-  ['amp', 'The Lab', 'Nearly sixty strange pedals that really work.', 'The Lab'],
+  ['amp', 'Lab pedals', 'Nearly sixty strange pedals that really work.', 'Lab pedals'],
   ['wand', 'Looks', 'Highway styles, moving backgrounds, app looks.', 'Looks'],
   ['mic', 'Sing and Karaoke', 'Sing any song, with auto-tune and funny voices.', 'Sing and Karaoke'],
   ['piano', 'Piano', 'Play any song on a USB keyboard, with sheet music.', 'Piano'],
@@ -549,6 +549,24 @@ const PAGES = [
   },
   {
     group: 'Read more: Stagehand',
+    title: 'The Lab',
+    says: ['Break it. You can always go back.', 'laugh'],
+    show: { title: 'Open The Lab', at: ['.tn-lab', '.nav-section[data-page="tones"]'], go: () => setPage('tones'), tip: 'The Lab is the whole rig, big, with every piece of gear on the wall. Nothing is saved until you say so.' },
+    draw: () =>
+      h(
+        'div',
+        null,
+        p('Try things on any tone. Nothing is kept until you say so.'),
+        steps(
+          ['On the Tones page', 'Add gear, Swap or Take off, and hear it at once. Undo takes back a step.'],
+          ['The Lab', 'The same rig, big. Close it and your changes come back to Tones, still unsaved.'],
+          ['Saving', 'Save as new makes a second tone. Save over replaces the one you picked.'],
+          ['Go back to…', 'Earlier versions of a tone, and the way it started, are a click away.']
+        )
+      ),
+  },
+  {
+    group: 'Read more: Stagehand',
     title: 'Progress',
     says: ['Look how far you’ve come.', 'bow'],
     show: { title: 'Progress', at: '#page-progress', go: () => setPage('progress'), tip: 'How long you’ve played, your streak, the songs you’re working on, and how each section is going.' },
@@ -674,9 +692,9 @@ const PAGES = [
   },
   {
     group: 'Read more: extras',
-    title: 'The Lab',
+    title: 'Lab pedals',
     says: ['Strange pedals. My favourite kind.', 'laugh'],
-    show: { title: 'Gear', at: '.nav-section[data-page="gear"]', go: () => setPage('gear'), tip: 'Gear › The Lab: strange pedals in little sections. Turn any knob, press any footswitch, and play through it.' },
+    show: { title: 'Gear', at: '.nav-section[data-page="gear"]', go: () => setPage('gear'), tip: 'Gear › Lab pedals: strange pedals in little sections. Turn any knob, press any footswitch, and play through it.' },
     draw: () =>
       h(
         'div',

@@ -214,8 +214,20 @@ export function pianoLibrary() {
     };
     return h('article.pl-card.editing', { dataset: { id: p.id }, style: { '--h': String(hueOf(p.key)) } }, form);
   }
+  // cards already made are used again while nothing on them has changed (building them is the slow part)
+  const made = new WeakMap(); // piece -> its cards, one for each place it's shown
+  let taken = new Map(); // how many of them this drawing has used
   function card(p) {
     if (editing === p.id) return renameCard(p);
+    const sig = JSON.stringify([fresh.has(p.id), !!p.fav, bestOf(p), p.title, p.by, p.kind, p.level, p.secs, p.know, p.key]);
+    const n = taken.get(p) || 0;
+    taken.set(p, n + 1);
+    if (!made.has(p)) made.set(p, []);
+    const kept = made.get(p)[n];
+    if (kept && kept.sig === sig) {
+      if (listeningTo() === p.id || kept.el.classList.contains('hearing')) dress(kept.el, p.id);
+      return kept.el;
+    }
     const best = Math.round(Math.min(1, bestOf(p)) * 100);
     const len = fmtDuration(p.secs);
     const label = [p.title, p.by && `by ${p.by}`, p.kind, LEVELS[p.level], keyText(p.key), len, best && `best ${best} per cent`].filter(Boolean).join(', ');
@@ -232,6 +244,7 @@ export function pianoLibrary() {
       menuFor(p, e.clientX, e.clientY);
     };
     dress(el, p.id);
+    made.get(p)[n] = { el, sig };
     return el;
   }
 
@@ -240,7 +253,32 @@ export function pianoLibrary() {
     const m = songModes(s);
     return !m.noAudio && (m.lead || m.rhythm || m.bass || m.words);
   };
-  const songs = () => [...((state.songs && state.songs.values()) || [])].filter(playable);
+  // the list, its A to Z order and each name made plain are kept: working them out on every letter was slow
+  let kept = null; // { from, size, list, az }
+  const names = new WeakMap();
+  function songs() {
+    const from = state.songs;
+    if (!kept || kept.from !== from || kept.size !== (from && from.size)) kept = { from, size: from && from.size, list: [...((from && from.values()) || [])].filter(playable), az: null };
+    return kept.list;
+  }
+  function plainOf(s) {
+    let n = names.get(s);
+    if (!n || n.title !== s.title || n.artist !== s.artist) names.set(s, (n = { title: s.title, artist: s.artist, start: plain(s.title), text: plain(`${s.title} ${s.artist}`) }));
+    return n;
+  }
+  /** Your songs with all the words: titles starting with them first, then A to Z. */
+  function findSongs(words) {
+    const list = songs();
+    kept.az = kept.az || [...list].sort((a, b) => byName(a.title, b.title));
+    const lead = words.join(' ');
+    const first = [];
+    const rest = [];
+    for (const s of kept.az) {
+      const n = plainOf(s);
+      if (words.every((w) => n.text.includes(w))) (n.start.startsWith(lead) ? first : rest).push(s);
+    }
+    return first.concat(rest);
+  }
   const songTile = (s) =>
     h('button.pl-song', { type: 'button', title: `Play ${s.title} on piano`, style: { '--h': String(Math.floor(seeded(s.artist || s.title)() * 360)) }, onclick: () => runMode(s.id, 'piano') },
       h('span.pl-disc', { html: icon('piano') }),
@@ -411,7 +449,7 @@ export function pianoLibrary() {
     const words = plain(q).split(/\s+/).filter(Boolean);
     const found = matching(all, q);
     current = filtered([...found]);
-    const mine = songs().filter((s) => { const t = plain(`${s.title} ${s.artist}`); return words.every((w) => t.includes(w)); }).sort((a, b) => Number(plain(b.title).startsWith(words.join(' '))) - Number(plain(a.title).startsWith(words.join(' '))) || byName(a.title, b.title));
+    const mine = findSongs(words);
     const out = [];
     if (!found.length && !mine.length) {
       out.push(h('div.pl-none', null, h('h2', { text: `No “${q.trim()}” in the crates` }), h('p.pl-hint', { text: 'Send the roadies online for it: your words are already filled in.' }), onlineBlock(q.trim()), h('button.btn', { type: 'button', html: `${icon('plus')}<span>Add files</span>`, onclick: () => addSheets() })));
@@ -425,13 +463,27 @@ export function pianoLibrary() {
     return out;
   }
 
+  // typing: the letter shows first, the results straight after (several letters in one frame draw once)
+  let frame = 0;
+  let later = 0;
+  function soon() {
+    if (frame || later) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      later = setTimeout(render);
+    });
+  }
   function render() {
+    cancelAnimationFrame(frame);
+    clearTimeout(later);
+    frame = later = 0;
     if (!body.isConnected || !scroller.offsetParent) return; // drawn when the page shows
     // a list drawn again keeps the keyboard where it was
     const a = document.activeElement;
     const held = a && body.contains(a) ? { id: a.closest('[data-id]') && a.closest('[data-id]').dataset.id, cls: a.classList[0], f: a.dataset.f } : null;
     cols = columns();
     watcher.disconnect();
+    taken = new Map();
     const out = [];
     if (!all) out.push(h('p.pl-hint', { text: failed || 'Opening the sheet music…' }), failed ? h('button.btn', { type: 'button', text: 'Try again', onclick: () => load() }) : null);
     else {
@@ -456,7 +508,7 @@ export function pianoLibrary() {
     limit = PAGE;
     scroller.scrollTop = 0;
     if (online) paintTray();
-    render();
+    soon();
   };
   search.onkeydown = (e) => {
     if (e.key === 'Escape' && search.value) {
@@ -465,6 +517,7 @@ export function pianoLibrary() {
       search.value = '';
       search.oninput();
     } else if (e.key === 'Enter') {
+      if (frame || later) render(); // the results for what's typed, not the ones before
       const first = body.querySelector('.pl-grid .pl-hit, .pl-song');
       if (first) first.focus();
     }
@@ -507,11 +560,13 @@ export function pianoLibrary() {
     el: scroller,
     /** The page is showing: draw (or draw again what changed while it was away). */
     show() {
+      kept = null;
       if (!all) load();
       render();
     },
     songsChanged() {
-      if (editing == null) render();
+      kept = null;
+      if (editing == null) soon();
     },
   };
 }

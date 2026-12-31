@@ -18,8 +18,9 @@ import { rotaryKnob, gearFaceplate, stepFor, gearKnob, labStrip } from './rigui.
 import { knobsOf, orderedGear } from './tonelib.js';
 import { LOOP_KEY, LOOP_NAME } from './loopswitch.js';
 import { homeSlot } from './rigorder.js';
+import { CAB_RE } from './rigedit.js';
 
-export const CAB_RE = /^(.*)_(57|Condenser|Ribbon|Tube)_(Cone|Edge|OffAxis)$/;
+export { CAB_RE };
 export const MICS = [
   ['57', 'Dynamic', 'The classic stage mic: punchy, a bit of bite'],
   ['Condenser', 'Condenser', 'Detailed and airy: hears everything'],
@@ -39,7 +40,7 @@ export const GEAR_CATS = [
   { id: 'filter', label: 'Wah & filter', hint: 'Wahs, auto-wahs, envelope filters' },
   { id: 'dynamics', label: 'Comp, gate & EQ', hint: 'Compressors, limiters, gates, EQs' },
   { id: 'pitch', label: 'Pitch & octave', hint: 'Octavers, pitch shifters, harmonizers' },
-  { id: 'wacky', label: 'The Lab', hint: 'Fifty-eight strange pedals: voices, monsters, pitch, echoes, freezes, strange rooms, lo-fi and rhythms' },
+  { id: 'wacky', label: 'Lab pedals', hint: 'Fifty-eight strange pedals: voices, monsters, pitch, echoes, freezes, strange rooms, lo-fi and rhythms' },
   { id: 'util', label: 'Switching', hint: 'The Loop switcher (two loops, one footswitch) and the Junction (three paths side by side)' },
   { id: 'rack', label: 'Rack units', hint: 'Studio effects after the cabinet' },
 ];

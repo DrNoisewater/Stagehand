@@ -3,7 +3,10 @@
  * everything without menus jumping around. all gear in use should have a cord going between
  * them like in photo provided").
  *
- *   ┌ name ─ 1 Amp ✓ 2 Cab ✓ 3 Pedals 4 Knobs 5 Hear it 6 Save ─ ▶ Demo ─ ↶ ↷ ⟲ ─ key ─ Save ─ ✕ ┐
+ * The Lab (what you see it called): the whole rig, big, with every piece of gear on the wall.
+ *
+ *   ┌ The Lab · name ─ ▶ Demo ─ ↶ ↷ Reset ─ key ─ Save as new · Save over “…” ─ ✕ ┐
+ *   │ 1 Amp ✓ 2 Cab ✓ 3 Pedals 4 Knobs 5 Hear it 6 Save
  *   │ THE BOARD   your guitar ═ pedals ═ amp head        ═ loop pedals ═ rack ═ out            │
  *   │                                    on its cabinet                                        │
  *   │             (braided cables; a light runs along them while you play)                     │
@@ -23,7 +26,7 @@ import { rig } from './rig.js';
 import { did } from './rewards.js';
 import { loadGear, gearName, gearInfo } from './gearspec.js';
 import { NAME_MAX, nameProblem } from './tonename.js';
-import { tonelib, saveTone, useTone, bySlot, SLOT_COUNT, SLOT_GELS, slotKeyWords, orderedGear, gelOf, TYPE_NAMES } from './tonelib.js';
+import { tonelib, saveTone, useTone, saveNewTone, saveName, byId, bySlot, SLOT_COUNT, SLOT_GELS, slotKeyWords, orderedGear, gelOf, TYPE_NAMES } from './tonelib.js';
 import { buildTone, freshChoices } from './tonerecipes.js';
 import { demoButton, stopDemo, demoPlaying, riffPicker } from './rigui.js';
 import { realAmpStrip } from './realamps.js';
@@ -31,7 +34,9 @@ import { loadCaptures } from './captures.js';
 import { aboutCard, linkSheet, sheetFold, fullSizeButton } from './gearabout.js';
 import { gearItems, GEAR_CATS, gearPanel, micPanel, gearThumb, knobHelp, defaultSlot, CAB_RE, labSections } from './gearbench.js';
 import { rigBoard, placeLine } from './rigboard.js';
-import { MAX_ON_BOARD, homeSlot, kindOf, placeBack, placeFor, putInOrder, whyHere } from './rigorder.js';
+import { MAX_ON_BOARD, placeBack, putInOrder } from './rigorder.js';
+import { addPiece, fullWords, makeHistory, UNDO_SVG, REDO_SVG } from './rigedit.js';
+import { isChanged } from './toneslots.js';
 import { FAMOUS, GENRES, famousTone, searchFamous } from './famous-tones.js';
 import { playBuild, playSave } from './rigbuild.js';
 import { loopChip, loopFace } from './loopui.js';
@@ -48,8 +53,10 @@ let open = null;
  *   kind      'guitar' | 'bass' for a new tone (default: what's plugged in)
  *   add       a gear key to put on the board straight away (from the Showroom)
  *   onSaved   (savedTone) after Save
+ *   bench     from the Tones page: { saved, onBack(tone) }. The tone is the page's draft, saved is the
+ *             stored one; closing hands the changes back, unsaved, and asks nothing
  */
-export async function openRig({ tone = null, kind = null, add = null, onSaved = null, title = null } = {}) {
+export async function openRig({ tone = null, kind = null, add = null, onSaved = null, title = null, bench = null } = {}) {
   if (open) return open;
   const DB = await loadGear();
   await loadCaptures().catch(() => {});
@@ -62,20 +69,20 @@ export async function openRig({ tone = null, kind = null, add = null, onSaved = 
     return t;
   };
   const start = tone ? JSON.parse(JSON.stringify(tone)) : fresh();
-  start.gear = orderedGear(start).map((g, i) => ({ ...g, knobs: { ...(g.knobs || {}) }, order: i }));
+  const tidyUp = (t) => ((t.gear = orderedGear(t).map((g, i) => ({ ...g, knobs: { ...(g.knobs || {}) }, order: i }))), t);
+  tidyUp(start);
+  // the stored tone this one is (if any), to say what would be saved over
+  let stored = bench ? (tone.id ? tidyUp(JSON.parse(JSON.stringify(bench.saved))) : null) : tone && tone.id ? start : null;
+  const hist = makeHistory();
   const R = {
     t: JSON.parse(JSON.stringify(start)),
-    undo: [],
-    redo: [],
     sel: Math.max(0, start.gear.findIndex((g) => g.slot === 'amp')),
     cat: k === 'bass' ? 'bassamps' : 'amps',
     q: '',
     replace: null, // index being swapped
-    savedSnap: tone && tone.id ? snap(start) : null,
-    saved: tone && tone.id ? tone : null,
+    saved: stored ? { ...JSON.parse(JSON.stringify(stored)), id: tone.id, slot: tone.slot || null } : null,
     touched: false,
     heard: false,
-    lastKnob: { key: '', t: 0 },
     genre: '', // 4.18: the famous tones shelf's style chip
     famous: null, // the famous tone last built on the board (its id)
   };
@@ -91,7 +98,7 @@ export async function openRig({ tone = null, kind = null, add = null, onSaved = 
   const inspect = h('section.rr-inspect', { 'aria-label': 'The piece you picked' });
   const wall = h('section.rr-wall', { 'aria-label': 'Gear' });
   const room = h('div.rr', null, top, h('div.rr-sub', null, steps, live), boardWrap, h('div.rr-bottom', null, inspect, wall));
-  const m = modal({ title: title || (isNew ? 'Create a tone' : `Edit ${start.name || 'tone'}`), body: room, dismissable: false, onClose: () => cleanup() });
+  const m = modal({ title: title || (isNew ? 'The Lab · new tone' : 'The Lab'), body: room, dismissable: false, onClose: () => cleanup() });
   m.el.classList.add('rig-room');
   m.el.parentElement && m.el.parentElement.classList.add('rig-room-backdrop');
   m.el.querySelector(':scope > header')?.remove();
@@ -129,14 +136,7 @@ export async function openRig({ tone = null, kind = null, add = null, onSaved = 
   }
   /** Run a change. coalesce: knob drags on the same knob within a moment are one undo step. */
   function change(fn, { structure = true, coalesce = '', sound = true } = {}) {
-    const now = performance.now();
-    const merge = coalesce && R.lastKnob.key === coalesce && now - R.lastKnob.t < 900;
-    if (!merge) {
-      R.undo.push(snap(R.t));
-      if (R.undo.length > 200) R.undo.shift();
-      R.redo.length = 0;
-    }
-    R.lastKnob = { key: coalesce, t: now };
+    hist.push(snap(R.t), coalesce);
     fn();
     // same objects, re-sorted (open knobs keep pointing at the gear they turn)
     R.t.gear = orderedGear(R.t);
@@ -145,39 +145,32 @@ export async function openRig({ tone = null, kind = null, add = null, onSaved = 
     if (structure) drawAll();
     else drawTop();
   }
-  function undo() {
-    if (!R.undo.length) return;
-    R.redo.push(snap(R.t));
-    apply(R.undo.pop());
-    R.lastKnob = { key: '', t: 0 };
+  function step(to) {
+    if (!to) return;
+    const name = R.t.name;
+    apply(to);
+    if (R.saved) R.t.name = name; // (a saved tone's name is saved on its own)
     fixSel();
     hear();
     drawAll();
   }
+  function undo() {
+    step(hist.undo(snap(R.t)));
+  }
   function redo() {
-    if (!R.redo.length) return;
-    R.undo.push(snap(R.t));
-    apply(R.redo.pop());
-    R.lastKnob = { key: '', t: 0 };
-    fixSel();
-    hear();
-    drawAll();
+    step(hist.redo(snap(R.t)));
   }
   function reset() {
     if (snap(R.t) === snap(start)) return;
-    R.undo.push(snap(R.t));
-    R.redo.length = 0;
-    apply(snap(start));
-    fixSel();
-    hear();
-    drawAll();
+    hist.push(snap(R.t));
+    step(snap(start));
     toast({ title: 'Back to how it started', message: 'Undo brings your changes back.', kind: 'info', timeout: 2500 });
   }
   const fixSel = () => {
     if (R.sel >= R.t.gear.length) R.sel = R.t.gear.length - 1;
     if (R.sel < 0) R.sel = 0;
   };
-  const dirty = () => (R.savedSnap ? snap(R.t) !== R.savedSnap : true);
+  const dirty = () => (R.saved ? isChanged(stored, { ...R.t, name: stored.name, kind: stored.kind }) : true);
 
   // ------------------------------------------------------------ gear ops --
   const count = (slot) => R.t.gear.filter((g) => g.slot === slot).length;
@@ -185,43 +178,14 @@ export async function openRig({ tone = null, kind = null, add = null, onSaved = 
   const lastOrder = (slot) => Math.max(0, ...orders(slot));
   const firstOrder = (slot) => Math.min(1000, ...orders(slot));
   function addGear(it) {
-    const g0 = R.t.gear;
-    if (R.replace !== null && g0[R.replace]) {
-      const at = R.replace;
-      const old = g0[at];
-      const slot = it.t === 'cab' ? 'cab' : it.t === 'amp' ? 'amp' : it.t === 'rack' ? 'rack' : old.slot === 'pre' || old.slot === 'post' ? old.slot : it.slot;
-      change(() => {
-        g0[at] = { slot, key: keyFor(it, old), knobs: it.t === 'cab' ? keepMic(old) : {}, order: old.order };
-        if (it.t === 'cab') R.t.autoCab = false;
-        // another kind of pedal goes where that kind belongs, not where the old one stood
-        const home = homeSlot(it.key);
-        if ((slot === 'pre' || slot === 'post') && kindOf(it.key) !== kindOf(old.key) && (home === slot || count(home) < MAX[home])) R.t.gear = placeBack(R.t, at).gear;
-      });
-      R.replace = null;
-      R.sel = R.t.gear.findIndex((g) => g.key === keyFor(it, old));
-      return drawAll();
-    }
-    if (it.t === 'amp' || it.t === 'cab') {
-      const i = g0.findIndex((g) => g.slot === it.t);
-      change(() => {
-        const old = i >= 0 ? g0[i] : null;
-        const g = { slot: it.t, key: keyFor(it, old), knobs: it.t === 'cab' && old ? keepMic(old) : {}, order: old ? old.order : it.t === 'amp' ? 50 : 70 };
-        if (i >= 0) g0[i] = g;
-        else g0.push(g);
-        if (it.t === 'cab') R.t.autoCab = false;
-        if (it.t === 'amp') R.t.capture = null;
-      });
-      R.sel = R.t.gear.findIndex((g) => g.slot === it.t);
-      return drawAll();
-    }
-    let slot = it.slot;
-    if (slot !== 'rack' && count(slot) >= MAX[slot]) slot = slot === 'pre' ? 'post' : 'pre';
-    if (count(slot) >= MAX[slot]) return toast({ title: 'The board is full there', message: `Up to ${MAX.pre} pedals before the amp, ${MAX.post} in its loop and ${MAX.rack} rack units. Remove one first.`, kind: 'info' });
-    // 4.72: it goes where that kind of gear works best among what's there (a wah before the drive, a reverb last)
-    change(() => g0.push({ slot, key: it.key, knobs: {}, order: placeFor(g0, it.key, slot) }));
-    const why = slot === it.slot && whyHere(it.key);
-    if (why) toast({ title: `${it.name} is in its place`, message: why, kind: 'info', timeout: 4200 });
-    R.sel = R.t.gear.map((g, i) => [g, i]).filter(([g]) => g.key === it.key && g.slot === slot).pop()[1];
+    const swapped = R.replace !== null && !!R.t.gear[R.replace];
+    const r = addPiece(R.t, it, { replace: R.replace });
+    if (r.full) return toast(fullWords());
+    change(() => Object.assign(R.t, r.patch));
+    R.replace = null;
+    R.sel = r.sel;
+    if (swapped || it.t === 'amp' || it.t === 'cab') return drawAll();
+    if (r.why) toast({ title: `${it.name} is in its place`, message: r.why, kind: 'info', timeout: 4200 });
     drawAll();
     boardWrap.querySelector(`.rb-piece[data-i="${R.sel}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
     // 4.10: a star slapped on the piece you just put on the board
@@ -235,16 +199,6 @@ export async function openRig({ tone = null, kind = null, add = null, onSaved = 
       stamp(b, st, 1200);
     }));
   }
-  const keyFor = (it, old) => {
-    if (it.t !== 'cab') return it.key;
-    const m = old && CAB_RE.exec(old.key);
-    return (m && (it.keys[`${m[2]}|${m[3]}`] || it.keys[`${m[2]}|Cone`])) || it.defaultKey;
-  };
-  const keepMic = (old) => {
-    const o = {};
-    for (const [n, v] of Object.entries((old && old.knobs) || {})) if (/^(Mic |Room Mic)/.test(n)) o[n] = v;
-    return o;
-  };
   function removeAt(i) {
     const g = R.t.gear[i];
     if (!g) return;
@@ -329,8 +283,21 @@ export async function openRig({ tone = null, kind = null, add = null, onSaved = 
     if (board && board.setName) board.setName(R.t.name);
     drawTop();
   };
-  const undoB = h('button.icon-btn.rr-undo', { type: 'button', title: 'Undo (Ctrl+Z)', 'aria-label': 'Undo', html: UNDO });
-  const redoB = h('button.icon-btn.rr-redo', { type: 'button', title: 'Redo (Ctrl+Shift+Z)', 'aria-label': 'Redo', html: REDO });
+  // a saved tone's new name is saved straight away, and only the name
+  nameIn.onchange = async () => {
+    if (!R.saved || !byId(R.saved.id)) return;
+    const name = nameIn.value.trim();
+    const bad = name === R.saved.name ? '' : nameProblem(name, tonelib.list, R.saved.id);
+    if (bad) toast({ title: 'About the name', message: bad, kind: 'info', timeout: 3500 });
+    else await saveName(R.saved.id, name).catch((err) => toast({ title: 'Couldn’t rename it', message: err.message, kind: 'err' }));
+    R.saved.name = stored.name = R.t.name = byId(R.saved.id).name;
+    nameIn.value = R.t.name;
+    if (board && board.setName) board.setName(R.t.name);
+    drawTop();
+  };
+  nameIn.onkeydown = (e) => e.key === 'Enter' && nameIn.blur();
+  const undoB = h('button.icon-btn.rr-undo', { type: 'button', title: 'Undo (Ctrl+Z)', 'aria-label': 'Undo', html: UNDO_SVG });
+  const redoB = h('button.icon-btn.rr-redo', { type: 'button', title: 'Redo (Ctrl+Shift+Z)', 'aria-label': 'Redo', html: REDO_SVG });
   const resetB = h('button.btn.small.ghost.rr-reset', { type: 'button', html: `${icon('restore')}<span>Reset</span>`, title: isNew ? 'Back to the starting rig' : 'Back to the tone as it was when you opened it' });
   undoB.onclick = undo;
   redoB.onclick = redo;
@@ -351,6 +318,8 @@ export async function openRig({ tone = null, kind = null, add = null, onSaved = 
   };
   const saveB = h('button.btn.primary.rr-save', { type: 'button' });
   saveB.onclick = () => save();
+  const newB = h('button.btn.soft.rr-savenew', { type: 'button', text: 'Save as new', title: 'A new tone from this. The one you had stays as it was', hidden: true });
+  newB.onclick = () => saveAsNew();
   const closeB = h('button.icon-btn.rr-close', { type: 'button', title: 'Close', 'aria-label': 'Close', html: icon('x') });
   closeB.onclick = () => tryClose();
   const demo = h('span.rr-demo');
@@ -360,7 +329,7 @@ export async function openRig({ tone = null, kind = null, add = null, onSaved = 
       m.close();
       import('./tonewizard.js').then((w) => w.openStepByStep({ kind: k }));
     };
-  top.append(h('span.rr-title', { text: isNew ? 'Create a tone' : 'Edit tone' }), nameIn, h('span.rr-kind', { text: k === 'bass' ? 'Bass' : 'Guitar' }), demo, guide, h('span.grow'), undoB, redoB, resetB, keySel, saveB, closeB);
+  top.append(h('span.rr-title', { text: isNew ? 'The Lab · new tone' : 'The Lab' }), nameIn, h('span.rr-kind', { text: k === 'bass' ? 'Bass' : 'Guitar' }), demo, guide, h('span.grow'), undoB, redoB, resetB, keySel, newB, saveB, closeB);
   nameIn.value = R.t.name || '';
   // one button for the whole visit: it plays the rig as it is right now, knobs and all (R.t is edited in place)
   const demoB = demoButton(R.t, 'rigroom', { label: 'Demo riff', cls: 'rr-demo-btn', loop: true });
@@ -370,11 +339,13 @@ export async function openRig({ tone = null, kind = null, add = null, onSaved = 
   fillKeys();
 
   function drawTop() {
-    undoB.disabled = !R.undo.length;
-    redoB.disabled = !R.redo.length;
+    undoB.disabled = !hist.canUndo;
+    redoB.disabled = !hist.canRedo;
     resetB.disabled = snap(R.t) === snap(start);
     const d = dirty();
-    saveB.textContent = R.saved ? (d || (R.t.slot || null) !== (R.saved.slot || null) ? 'Save changes' : 'Saved') : 'Save tone';
+    saveB.textContent = R.saved ? (d ? `Save over “${R.saved.name}”` : (R.t.slot || null) !== (R.saved.slot || null) ? 'Save changes' : 'Saved') : 'Save tone';
+    saveB.title = R.saved && d ? `${R.saved.name} will sound like this. The old sound is kept in Tones, under Go back to…` : '';
+    newB.hidden = !(R.saved && d);
     saveB.disabled = !!R.saved && !d && (R.t.slot || null) === (R.saved.slot || null);
     if (nameIn.value !== (R.t.name || '') && document.activeElement !== nameIn) nameIn.value = R.t.name || '';
     drawSteps();
@@ -694,9 +665,12 @@ export async function openRig({ tone = null, kind = null, add = null, onSaved = 
     }
     try {
       const slot = R.t.slot || null;
+      const was = R.saved && dirty() && byId(R.saved.id) ? JSON.parse(JSON.stringify(byId(R.saved.id))) : null;
       const t = await saveTone({ id: R.saved ? R.saved.id : undefined, name, kind: k, gear: R.t.gear, slot, from: (tone && tone.from) || null, ir: R.t.ir || null, autoCab: R.t.autoCab !== false, capture: R.t.capture || null, cabId: R.t.cabId || null });
-      R.saved = t;
-      R.savedSnap = snap(R.t);
+      const kept = () => tidyUp(JSON.parse(JSON.stringify(t)));
+      R.saved = kept();
+      Object.assign(stored || {}, kept());
+      if (!stored) stored = kept();
       did('tone-make');
       useTone(t.id);
       fillKeys();
@@ -707,14 +681,37 @@ export async function openRig({ tone = null, kind = null, add = null, onSaved = 
       await playSave(b, R.t);
       // 4.9: the inspection sticker slapped on the board
       stamp(boardWrap, scrap(Math.random() < 0.75 ? 'engineers-inspection' : 'eq-sign', { cls: 'saved-stamp' }));
-      toast({ title: `Saved “${t.name}”`, message: t.slot ? `On key ${slotKeyWords(t.slot)}: press ${slotKeyWords(t.slot)} while you play.` : 'It’s in Tones › Your tones.', kind: 'ok', timeout: 3000 });
+      const back = async () => {
+        const old = await saveTone({ ...was, slot: t.slot, undo: true });
+        if (onSaved) onSaved(old, { undone: true });
+        if (open === m && R.saved) (Object.assign(stored, tidyUp(JSON.parse(JSON.stringify(old)))), drawTop());
+      };
+      toast({ title: was ? `Saved over ${t.name}` : `Saved “${t.name}”`, message: t.slot ? `On key ${slotKeyWords(t.slot)}: press ${slotKeyWords(t.slot)} while you play.` : 'It’s in Tones › Your tones.', kind: 'ok', timeout: was ? 10000 : 3000, actions: was ? [{ label: 'Undo', onClick: back }] : [] });
+      if (onSaved) onSaved(t);
+    } catch (err) {
+      toast({ title: 'Couldn’t save the tone', message: err.message, kind: 'err' });
+    }
+  }
+  /** A second tone from what's on the board; the one you had stays as it was saved. */
+  async function saveAsNew() {
+    try {
+      const t = await saveNewTone({ name: R.t.name, kind: k, gear: R.t.gear, slot: null, from: (tone && tone.from) || null, ir: R.t.ir || null, autoCab: R.t.autoCab !== false, capture: R.t.capture || null, cabId: R.t.cabId || null });
+      if (!t) return;
+      R.saved = tidyUp(JSON.parse(JSON.stringify(t)));
+      stored = tidyUp(JSON.parse(JSON.stringify(t)));
+      R.t.name = nameIn.value = t.name;
+      R.t.slot = null;
+      useTone(t.id);
+      fillKeys();
+      drawTop();
+      toast({ title: `${t.name} is in your tones`, message: 'The one you had is as it was.', kind: 'ok', timeout: 3000 });
       if (onSaved) onSaved(t);
     } catch (err) {
       toast({ title: 'Couldn’t save the tone', message: err.message, kind: 'err' });
     }
   }
   async function tryClose() {
-    if (dirty() && (R.saved || R.undo.length)) {
+    if (!bench && dirty() && (R.saved || hist.canUndo)) {
       const ok = await confirmDialog({ title: R.saved ? 'Close without saving your changes?' : 'Close without saving?', message: R.saved ? 'Your last changes aren’t saved. The tone stays as you last saved it.' : 'This tone isn’t saved yet. It’s gone when you close.', confirm: 'Close', danger: true });
       if (!ok) return;
     }
@@ -730,7 +727,8 @@ export async function openRig({ tone = null, kind = null, add = null, onSaved = 
     if (board) board.dispose();
     if (panel && panel.dispose) panel.dispose();
     if (demoPlaying() === 'rigroom') stopDemo();
-    if (R.saved) useTone(R.saved.id); // the tone as saved (unsaved tweaks after a save are dropped)
+    if (bench) bench.onBack(R.t);
+    else if (R.saved) useTone(R.saved.id); // the tone as saved (unsaved tweaks after a save are dropped)
     else restore();
   }
   function keys(e) {
@@ -753,7 +751,7 @@ export async function openRig({ tone = null, kind = null, add = null, onSaved = 
     if (it) {
       R.cat = it.cat;
       addGear(it);
-      R.undo.length = 0;
+      hist.clear();
     }
   }
   hear();
@@ -761,8 +759,5 @@ export async function openRig({ tone = null, kind = null, add = null, onSaved = 
   setTimeout(() => (isNew && !add ? nameIn.focus() : room.focus()), 40);
   return m;
 }
-
-const UNDO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>';
-const REDO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>';
 
 export { knobHelp, defaultSlot, gearInfo };

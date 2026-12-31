@@ -109,7 +109,7 @@ button.rb-jack .rb-tag { left:auto; right:5px; transform:none; } button.rb-jack:
 .rb-jack-ico { display:block; width:100%; height:100%; }
 .rb-jack-ico img, .rb-mic img { display:block; width:100%; height:100%; filter:drop-shadow(0 7px 7px #000b); }
 .rb-tag { position:absolute; left:50%; top:calc(100% + 3px); transform:translateX(-50%); padding:3px 8px; font-family:var(--rr-mono,monospace); font-size:10px; font-weight:700; letter-spacing:.04em; color:#efe6cf; white-space:nowrap; background:#14110eb8; border-radius:2px; z-index:5; }
-.rb-tag i { font-style:normal; } .rb.tight .rb-tag { padding:3px 5px; text-transform:capitalize; } .rb.tight .rb-tag i { display:none; }
+.rb-tag i { font-style:normal; } .rb.tight .rb-tag { padding:3px 5px; text-transform:capitalize; } .rb.tight .rb-tag i, .rb-jack.slim .rb-tag span { display:none; } .rb-jack.slim .rb-tag svg { margin:0; }
 .rb-mic { position:absolute; z-index:4; padding:0; border:0; background:none; cursor:pointer; }
 .rb-mic:hover { filter:brightness(1.2); }
 .rb-empty { position:absolute; z-index:1; display:grid; place-items:center; box-sizing:border-box; border:2px dashed #5a4a33; border-radius:4px; color:#8f8676; font-size:12px; text-align:center; padding:6px; }
@@ -545,3 +545,12 @@ html[data-decoration='reduced'] .rr-ititle h3::after { display:none; }
 .rb-word i { flex:none; display:grid; place-items:center; width:17px; height:17px; border-radius:50%; background:#4f7a35; color:#f3ffe6; } .rb-word i svg { width:11px; height:11px; stroke-width:3; }
 .rb-word.odd { color:#f0dcae; } .rb-word.odd i { background:#ffc24d; color:#2a1c05; }
 .rb-word button { flex:none; padding:4px 10px; border:0; border-radius:3px; background:#ffc24d; color:#231704; font:inherit; font-weight:750; cursor:pointer; } .rb-word button:hover { background:#ffd57e; } .rb-word button:focus-visible { outline:2px solid #fff3d6; outline-offset:2px; }
+
+/* The Lab's two ways to save */
+.rr-top .rr-savenew[hidden] { display:none; }
+.rr-top .rr-save { max-width:240px; overflow:hidden; text-overflow:ellipsis; }
+/* (with two Save buttons the row is full: the name and the key list give way, so ✕ stays up top) */
+.rr-top .rr-savenew:not([hidden]) ~ .rr-save { max-width:220px; }
+.rr-top:has(.rr-savenew:not([hidden])) .rr-name { flex:0 1 220px; min-width:130px; }
+.rr-top:has(.rr-savenew:not([hidden])) .rr-key { max-width:130px; }
+.rr-top:has(.rr-savenew:not([hidden])) :is(.rr-kind,.riff-next) { display:none; }

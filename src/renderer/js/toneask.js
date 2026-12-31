@@ -6,7 +6,7 @@ import { NAME_MAX, nameProblem, suggestName, tidy } from './tonename.js';
 export function askToneName({ suggest = '', list = [], id = null, title = 'Name this tone', save = 'Save tone' } = {}) {
   return new Promise((resolve) => {
     let name = null;
-    const input = h('input.input.tn-in', { type: 'text', value: suggestName(suggest, list), maxlength: String(NAME_MAX), placeholder: 'Like “Muddy Fuzz”', 'aria-label': 'Tone name', spellcheck: 'false', autocomplete: 'off' });
+    const input = h('input.input.tn-in', { type: 'text', value: id ? suggest : suggestName(suggest, list), maxlength: String(NAME_MAX), placeholder: 'Like “Muddy Fuzz”', 'aria-label': 'Tone name', spellcheck: 'false', autocomplete: 'off' });
     const count = h('span.tn-count', { 'aria-hidden': 'true' });
     const why = h('p.tn-why', { role: 'status' });
     const ok = h('button.btn.primary', { type: 'button', text: save });

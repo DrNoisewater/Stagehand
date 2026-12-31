@@ -42,8 +42,8 @@ module.exports = async ({ page, outDir, check }) => {
   await page.waitForSelector('#page-gear .sr-card', { timeout: 15000 });
 
   // ---------------------------------------------------------- the Gear page
-  const shelf = page.locator('#page-gear .sr-shelf', { hasText: 'The Lab' }).first();
-  check((await shelf.count()) === 1, 'the Gear page has a shelf called The Lab');
+  const shelf = page.locator('#page-gear .sr-shelf', { hasText: 'Lab pedals' }).first();
+  check((await shelf.count()) === 1, 'the Gear page has a shelf called Lab pedals');
   check((await page.locator('#page-gear .sr-shelf', { hasText: 'Wacky' }).count()) === 0, 'nothing is called Wacky any more');
   await shelf.click();
   await page.waitForTimeout(500);
@@ -297,7 +297,7 @@ module.exports = async ({ page, outDir, check }) => {
   if (await bassB.count()) {
     await bassB.click();
     await page.waitForTimeout(400);
-    await page.locator('#page-gear .sr-shelf', { hasText: 'The Lab' }).first().click();
+    await page.locator('#page-gear .sr-shelf', { hasText: 'Lab pedals' }).first().click();
     await page.waitForTimeout(400);
     const bn = await page.locator('#page-gear .sr-grid .sr-card .sr-card-name').allTextContents();
     check(LAB.every((k) => bn.includes(G[k].n)), `with Bass picked The Lab still has all fifty-four (${bn.length})`);
@@ -310,7 +310,7 @@ module.exports = async ({ page, outDir, check }) => {
     await page.evaluate(async (k) => (await import('./js/rigroom.js')).openRig({ kind: k }), kind);
     await page.waitForTimeout(1500);
     check((await page.locator('.modal.rig-room').count()) === 1, `Create a tone opens (${kind})`);
-    await page.locator('.rr-shelf', { hasText: 'The Lab' }).first().click();
+    await page.locator('.rr-shelf', { hasText: 'Lab pedals' }).first().click();
     await page.waitForTimeout(400);
     const cards = await page.locator('.rr-grid .rr-card').evaluateAll((els) => els.map((e) => ({ n: (e.querySelector('.rr-card-name') || {}).textContent, other: e.classList.contains('other') })));
     check(cards.length === 54 && cards.every((c) => !c.other), `the rig's Lab shelf: fifty-four pedals, none greyed out for ${kind}`);
@@ -372,7 +372,7 @@ module.exports = async ({ page, outDir, check }) => {
     await page.waitForTimeout(400);
     const groups = await page.locator('.modal .pb-pick h5').allTextContents();
     const choices = await page.locator('.modal .pb-pick .pb-choice').evaluateAll((els) => els.map((e) => e.getAttribute('data-key')));
-    check(groups.some((g) => /The Lab/.test(g)) && LAB.every((k) => choices.includes(k)), `the Pedals step offers all of The Lab on bass (${groups.join(' | ')})`);
+    check(groups.some((g) => /The Lab|Lab pedals/.test(g)) && LAB.every((k) => choices.includes(k)), `the Pedals step offers all of The Lab on bass (${groups.join(' | ')})`);
     check((await page.locator('.modal .pb-pick h6.pb-sub').allTextContents()).join('|') === SECTIONS.join('|'), 'and in its eight sections');
     await page.locator('.modal .pb-choice[data-key="Pedal_Boing"]').first().click();
     await page.waitForTimeout(500);

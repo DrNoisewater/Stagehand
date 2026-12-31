@@ -59,9 +59,9 @@ Double-click a song, or press **Play along**.
 ### 🔊 Tones and real amps
 
 - **Gear.** Every amp, cabinet, pedal and rack unit as a photo you can play with: turn the knobs right on the picture, hear it, compare it, play it with your guitar, start a tone with it.
-- **The Lab.** Fifty-four strange pedals in eight little sections (voices, synths and monsters, pitch, echoes and loops, freezes and sustain, rooms and skies, lo-fi, rhythm), each with its own picture and every knob, switch and footswitch on it working: a quacking envelope filter, a talking caterpillar, synths that grow on your notes, a howling wolf, echoes that eat their own tail, a tape that slows down, loops that glitch, a cathedral with a choir, a phrase that answers back when you stop, and a pedal that does nothing at all. For guitar and bass.
+- **Lab pedals.** Fifty-eight strange pedals in eight little sections (voices, synths and monsters, pitch, echoes and loops, freezes and sustain, rooms and skies, lo-fi, rhythm), each with its own picture and every knob, switch and footswitch on it working: a quacking envelope filter, a talking caterpillar, synths that grow on your notes, a howling wolf, echoes that eat their own tail, a tape that slows down, loops that glitch, a cathedral with a choir, a phrase that answers back when you stop, and a pedal that does nothing at all. For guitar and bass.
 - **Create a tone** on a real-looking pedalboard: your guitar, pedals, amp, cabinet and rack joined by cables that light up as you play. Pick gear from the wall beside it, turn any knob, stomp pedals on and off, undo anything, and move the mic in front of the speaker.
-- **My tones, From my songs, Presets.** ▶ plays a demo riff through any tone. Edit the pedals, amp, cabinet and mic, or load your own cabinet file (IR).
+- **My tones, From my songs, Presets.** ▶ plays a demo riff through any tone. Edit the pedals, amp, cabinet and mic, or load your own cabinet file (IR). Add, swap or take off gear right there and hear it at once; nothing is saved until you say so, and you can go back to any earlier version. **The Lab** is the same rig, big, with every piece of gear on the wall.
 - **Real amps.** Play your tones through recordings of real amps instead of simulated ones. Almost every Rocksmith amp has a real match. Press **Get the real amp**, or **Get all** for every amp your songs use. Set it up once in **Settings › Real amps** (a free [TONE3000](https://www.tone3000.com) account).
 - **Real cabinets** to go with them: **Download amp + cab**.
 - **Presets** built on classic amps: Fender Deluxe, Vox AC30, Marshall Plexi, JCM800, Peavey 5150, Mesa Rectifier, Orange, and Ampeg SVT for bass.
@@ -217,6 +217,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 
 ## What's new
 
+- **4.73.0:** Play around with any tone right on the Tones page: add, swap or take off gear, hear before and after, undo, rename in place, and go back to how it was or how it started. The Lab is now the whole rig, big. Watch on real guitar runs much lighter, and a little ball bounces from note to note. Searching piano songs no longer lags.
 - **4.72.1:** The Songs page is tidier: whole titles, with artist, album and year right under them, one Filter button, and the last song you played ready to go again. Sliders on pedals move for real: the painted one underneath is gone.
 - **4.72.0:** Tones and Gear have a cleaner, roomier look. Your rig plugs itself together in the right order, says why each piece goes where it does, and lets you overrule it. Pick the guitar or bass that looks like yours. Rack units look like real studio gear, footswitches click on and off, and Endless is a new, simple infinite sustain pedal in Reliquary’s place.
 - **4.71.0:** Watch on real guitar looks real: pick one of four guitars while the song plays (one has birds flying up the neck), chord shapes stand out in gold, and strings blur and light up the wood when they ring.

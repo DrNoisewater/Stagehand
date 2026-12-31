@@ -4,7 +4,8 @@
  * in your songs, for the Tones section.
  *
  * A saved tone: { id, name, kind: 'guitar'|'bass', gear: [{ slot, key, knobs, order }],
- *                 slot: 2–20 | null, from: { songId, toneKey, song } | null, updatedAt }
+ *                 slot: 2–20 | null, from: { songId, toneKey, song } | null, updatedAt,
+ *                 first: { gear, autoCab, ir, capture, cabId }, past: [{ at, name, ...the same }] }  (newest first)
  */
 const crypto = require('crypto');
 const { Psarc } = require('../core/psarc');
@@ -23,11 +24,29 @@ function cleanGear(gear) {
       const out = { slot: g.slot, key: String(g.key), knobs, order: Number.isFinite(g.order) ? g.order : i };
       if (g.bypass) out.bypass = true;
       if (g.loop === 'A' || g.loop === 'B') out.loop = g.loop; // 4.35: which Loop switcher loop it sits in
+      if (g.path === 'A' || g.path === 'B' || g.path === 'C') out.path = g.path; // 4.36: which Junction path it is on
       // 4.10: where you nudged it on the Create a Tone board (pixels off its place; looks only)
       if (Array.isArray(g.at) && g.at.length === 2 && g.at.every((v) => Number.isFinite(Number(v))) && (Number(g.at[0]) || Number(g.at[1]))) out.at = [Math.max(-40, Math.min(40, Math.round(Number(g.at[0])))), Math.max(-40, Math.min(40, Math.round(Number(g.at[1]))))];
       return out;
     });
 }
+
+/** Just the sound of a stored tone, as it can be kept and brought back. */
+const soundOf = (t) => ({ gear: cleanGear(t.gear), autoCab: t.autoCab !== false, ir: t.ir || null, capture: t.capture || null, cabId: t.cabId || null });
+const knobName = (g, k) => (String(k).startsWith(`${g.key}_`) ? String(k).slice(g.key.length + 1) : String(k)).toLowerCase();
+// the same sound whatever the order numbers, the spot on the board or the way a knob is spelled
+const SLOT_ORDER = { pre: 0, amp: 1, post: 2, cab: 3, rack: 4 };
+const soundPrint = (s) =>
+  JSON.stringify([
+    [...s.gear]
+      .sort((a, b) => SLOT_ORDER[a.slot] - SLOT_ORDER[b.slot] || a.order - b.order)
+      .map((g) => [g.slot, g.key, !!g.bypass, g.loop || '', g.path || '', Object.entries(g.knobs).map(([k, v]) => [knobName(g, k), v]).sort((a, b) => (a[0] < b[0] ? -1 : 1))]),
+    s.autoCab,
+    s.ir,
+    s.capture,
+    s.cabId,
+  ]);
+const KEPT = 8; // earlier versions of one tone
 
 class ToneStore {
   constructor(file) {
@@ -58,6 +77,7 @@ class ToneStore {
     if (slot !== null && !(slot >= 2 && slot <= SLOTS)) slot = null;
     const now = Date.now();
     let t = tone.id ? this.data.tones.find((x) => x.id === tone.id) : null;
+    const before = t ? { name: t.name, ...soundOf(t) } : null;
     if (!t) {
       t = { id: `t_${crypto.randomBytes(5).toString('hex')}`, createdAt: now };
       this.data.tones.push(t);
@@ -68,6 +88,16 @@ class ToneStore {
     // 4.1.7: one of Stagehand's cabinet files, picked in Create tone (null: matched to the amp)
     const cabId = typeof tone.cabId === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(tone.cabId) ? tone.cabId : null;
     Object.assign(t, { name, kind: tone.kind === 'bass' ? 'bass' : 'guitar', gear, slot, from: tone.from || t.from || null, ir, autoCab: tone.autoCab !== false, capture, cabId, updatedAt: now });
+    // an earlier version is kept whenever the sound changes (a new name or key isn't one)
+    const after = soundOf(t);
+    if (!before) t.first = after;
+    else if (soundPrint(before) !== soundPrint(after)) {
+      const { name: oldName, ...old } = before;
+      if (!t.first) t.first = old;
+      const past = Array.isArray(t.past) ? t.past : [];
+      if (tone.undo) t.past = past.slice(1); // an Undo takes the newest one back off
+      else t.past = past.length && soundPrint(past[0]) === soundPrint(old) ? past : [{ at: now, name: oldName, ...old }, ...past].slice(0, KEPT);
+    }
     if (slot !== null) for (const o of this.data.tones) if (o !== t && o.slot === slot) o.slot = null;
     this.saveSoon();
     return t;

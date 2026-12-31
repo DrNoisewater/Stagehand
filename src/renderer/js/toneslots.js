@@ -55,11 +55,12 @@ const print = (tone) =>
   JSON.stringify([
     tone && tone.kind,
     ((tone && tone.gear) || [])
-      .map((g) => [g.slot, g.key, !!g.bypass, g.order || 0, knobPrint(g), g.loop === 'A' || g.loop === 'B' ? g.loop : ''])  // 4.35: which Loop switcher loop it sits in is an edit; which loop plays is not
+      .map((g) => [g.slot, g.key, !!g.bypass, g.order || 0, knobPrint(g), g.loop === 'A' || g.loop === 'B' ? g.loop : '', ['A', 'B', 'C'].includes(g.path) ? g.path : ''])  // 4.35: which Loop switcher loop it sits in is an edit; which loop plays is not
       .sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1)),
     (tone && tone.cabId) || null,
     (tone && tone.ir) || null,
     tone ? tone.autoCab !== false : true,
+    (tone && tone.capture) || null,
   ]);
 
 /** True when the draft sounds different from the saved tone (name changes count too). */
