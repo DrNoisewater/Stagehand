@@ -179,9 +179,17 @@ export function createVisuals(host, { highway = false } = {}) {
     const w = Math.max(16, Math.round(W * share));
     const h = Math.max(16, Math.round(H * share));
     if (S && S.w === w && S.h === h) return S;
-    if (S) [...S.fb, ...S.glow, ...S.glow2].forEach(free);
+    const old = S;
     const gw = Math.max(8, w >> 2), gh = Math.max(8, h >> 2), gw2 = Math.max(4, w >> 3), gh2 = Math.max(4, h >> 3);
     S = { w, h, gw, gh, gw2, gh2, fb: [pic(w, h), pic(w, h)], glow: [pic(gw, gh), pic(gw, gh)], glow2: [pic(gw2, gh2), pic(gw2, gh2)], cur: 0 };
+    if (old) {
+      // the picture so far carries on at the new size (4.73.1: it used to start again from black)
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, old.fb[old.cur].f);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, S.fb[0].f);
+      gl.blitFramebuffer(0, 0, old.w, old.h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      [...old.fb, ...old.glow, ...old.glow2].forEach(free);
+    }
     return S;
   }
 
@@ -312,7 +320,7 @@ export function createVisuals(host, { highway = false } = {}) {
 
   function drawScene(id, F, now, dt) {
     const sc = sceneOf(id);
-    const T = targets(SCALE.get(sc));
+    const T = targets(SCALE.get(sc) * api.light);
     const calm = calmNow();
     ease(F, dt, calm);
     const next = T.fb[1 - T.cur], prevTex = T.fb[T.cur].tex;
@@ -376,7 +384,12 @@ export function createVisuals(host, { highway = false } = {}) {
     lastScene = null;
   }
 
-  return {
+  const api = {
+    light: 1, // 4.73.1: under 1 draws the scene with fewer points, for a PC that can't keep the notes even
+    /** Is a moving picture being drawn now? */
+    get on() {
+      return !!gl;
+    },
     get canvas() {
       return canvas;
     },
@@ -474,4 +487,5 @@ export function createVisuals(host, { highway = false } = {}) {
       retryAt = 0;
     },
   };
+  return api;
 }

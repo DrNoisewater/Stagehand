@@ -12,3 +12,6 @@ export const knobsOf = () => ({}); export const loadTones = async () => []; expo
 export const readingBar = () => ''; export const removeTone = () => {}; export const saveTone = () => {};
 export const shortGearName = (x) => String(x || ''); export const songToneLibrary = async () => []; export const useSlot = () => {};
 export const momentsOf = () => [];
+export const saveNewTone = async () => null;
+export const saveName = async () => null;
+export const renameTone = async () => null;

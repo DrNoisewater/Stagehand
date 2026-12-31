@@ -30,6 +30,7 @@ import { Analyzer, OnsetTracker, Judge, targetsFromTab, tuneShift, instrumentShi
 import { createRenderer3D, col, mix, mixHex, rodShades } from './highway3d.js';
 import { createStringLife, createSteel, gauge, isWound, neckShown } from './strings3d.js';
 import { loadLooks, onLooks, resolveLook, budgetDrop } from './hwlooks.js';
+import { createEvenPace, nextEase } from './evenpace.js';
 import { createStyle } from './hwstyle.js';
 import { createHD } from './hdstyle.js';
 import { drawerLooks } from './hwlooks-pane.js';
@@ -2131,7 +2132,11 @@ export function createHighway(stage) {
   // above its size (up to 1.5x, then shrunk to fit: smoother strings and edges, less shimmer). That is
   // only decided while paused or before the first note, never while you play; if frames then suffer,
   // it steps back down (and never tries that size again this session).
-  const perf = { noGlow: false, acc: 0, n: 0, since: 0, msAcc: 0, best: Infinity, cap: 1.5, want: 0, stalls: 0, manual: false };
+  // 4.73.1: a PC where the extra sharpness made fast songs choppy doesn't get it again for a month
+  const SHARP_OFF = 'stagehand.sharpOff';
+  const sharpOff = (() => { try { return Date.now() - Number(localStorage.getItem(SHARP_OFF) || 0) < 30 * 864e5; } catch (_) { return false; } })();
+  const perf = { noGlow: false, acc: 0, n: 0, since: 0, msAcc: 0, best: Infinity, cap: sharpOff ? 1 : 1.5, want: 0, stalls: 0, manual: false, every: 1, eased: [] };
+  const even = createEvenPace();
   H.perfState = perf;
   perfRef = perf;
   refreshLook();
@@ -2152,8 +2157,56 @@ export function createHighway(stage) {
     if (R3 && perf.want !== R3.scale) R3.setScale(perf.want, perf.ratio);
     perf.want = 0;
   }
-  function govern(ms, dt, gap = dt * 1000) {
-    if (!R3 || LK.res !== 'auto') return; // 4.30: a sharpness you picked yourself stays as it is
+  /**
+   * 4.73.1: pictures that keep coming late while a song plays (a fast one shows it most). Until now only an average
+   * under 38 a second counted, so a song could stay choppy to its end with the picture drawn sharper than it needs.
+   */
+  function easeOff() {
+    const auto = LK.res === 'auto';
+    const ratio = Math.min(dpr, 1.5);
+    if (perf.gaveUp) return;
+    if (perf.soft && even.late > perf.soft * 0.7) {
+      // even a softer picture didn't help: something else holds it up, so you get everything back but the extra sharpness
+      perf.gaveUp = true;
+      visuals.light = 1;
+      if (auto) {
+        lookBudget = 3;
+        refreshLook();
+        setScale(1, ratio);
+      }
+      return;
+    }
+    const drop = budgetDrop(looks, lookBudget);
+    const step = nextEase({ auto, scale: R3.scale, moving: visuals.on && visuals.light === 1, effects: drop >= 0, refresh: even.refresh, late: even.late, every: perf.every, capped: !!LK.fpsCap });
+    if (!step) return;
+    perf.eased.push(step);
+    if (step === 'sharp') {
+      perf.cap = 1;
+      setScale(1, ratio);
+      try { localStorage.setItem(SHARP_OFF, String(Date.now())); } catch (_) {}
+    } else if (step === 'background') visuals.light = 0.7;
+    else if (step === 'effects') {
+      lookBudget = drop;
+      perf.drops = 2; // (they stay off: bringing them back would bring the choppiness back)
+      refreshLook();
+    } else if (step === 'pace') {
+      perf.every = 2;
+      perf.beat = even.refresh;
+      if (auto && lookBudget < 3) {
+        // twice the time for each picture now: the effects come back (and go again if it's still too much)
+        lookBudget = 3;
+        refreshLook();
+      }
+    } else {
+      perf.soft = even.late;
+      setScale(0.75, ratio);
+    }
+  }
+  function govern(ms, dt, gap = dt * 1000, behind = 0) {
+    if (!R3) return;
+    if (!stage.engine.playing) even.clear();
+    else if (even.push(gap, behind, ms)) easeOff();
+    if (LK.res !== 'auto') return; // 4.30: a sharpness you picked yourself stays as it is
     // a few long frames are the page busy elsewhere (stems loading, a panel being built), not the
     // graphics: they don't count (many in a row, or more than a second and a half of them, do)
     if (dt * 1000 > Math.max(50, perf.best * 4)) {
@@ -2252,15 +2305,17 @@ export function createHighway(stage) {
       followTone(H.clock);
       applyScale();
       // 4.30: a frame rate cap draws fewer pictures; the song clock, listening and scoring above still run every frame
+      // 4.73.1: or every second one of a fast screen's, when it can't keep up with all of them (easeOff)
       const cap = LK.fpsCap;
-      if (!neck && (!cap || !H.drawnAt || now - H.drawnAt >= 1000 / cap - 4)) { // the 3D neck view is up: skip the highway's own drawing
+      const wait = cap ? 1000 / cap - 4 : perf.every > 1 ? perf.beat * 1.5 : 0;
+      if (!neck && (!wait || !H.drawnAt || now - H.drawnAt >= wait)) { // the 3D neck view is up: skip the highway's own drawing
         const gap = H.drawnAt ? now - H.drawnAt : 16; // the real wait since the last picture (not capped)
-        const ddt = cap && H.drawnAt ? Math.min(0.1, gap / 1000) : dt;
+        const ddt = wait && H.drawnAt ? Math.min(0.1, gap / 1000) : dt;
         H.drawnAt = now;
         const f0 = performance.now();
         draw(vis, ddt);
         // 4.30: while the look still has effects to give up, Auto goes by the real wait between pictures
-        govern(performance.now() - f0, ddt, canDrop ? gap : ddt * 1000);
+        govern(performance.now() - f0, ddt, canDrop ? gap : ddt * 1000, H.stepStart - now);
       }
       if (prefs.showFps) {
         const ours = performance.now() - (H.stepStart || now);
@@ -2270,7 +2325,7 @@ export function createHighway(stage) {
         if (now - (H.fpsShown || 0) > 250) {
           H.fpsShown = now;
           const tm = H.timing || {};
-          fpsBox.textContent = `${Math.round(1 / Math.max(0.001, H.fpsAcc))} fps · worst ${Math.round(H.worst)} ms · ours ${(tm.build + tm.gpu || 0).toFixed(1)} ms (scene ${(tm.build || 0).toFixed(1)}, draw ${(tm.gpu || 0).toFixed(1)}) · waiting ${H.other.toFixed(1)} ms · ${R3 ? Math.round(R3.scale * 100) : 0}% · ${R3 ? R3.gpuName : ''}`;
+          fpsBox.textContent = `${Math.round(1 / Math.max(0.001, H.fpsAcc))} fps · worst ${Math.round(H.worst)} ms · ours ${(tm.build + tm.gpu || 0).toFixed(1)} ms (scene ${(tm.build || 0).toFixed(1)}, draw ${(tm.gpu || 0).toFixed(1)}) · waiting ${H.other.toFixed(1)} ms · ${R3 ? Math.round(R3.scale * 100) : 0}% · late ${Math.round(even.late * 100)}%, app busy ${Math.round(even.page * 100)}%${perf.eased.length ? ` · eased ${perf.eased.join(', ')}` : ''} · ${R3 ? R3.gpuName : ''}`;
         }
       }
       if (fpsBox.hidden !== !prefs.showFps) fpsBox.hidden = !prefs.showFps;
@@ -2565,6 +2620,10 @@ export function createHighway(stage) {
       return;
     }
     if (drumming()) return drawDrums(t, dt);
+    if (H.warmed !== H.targets) {
+      H.warmed = H.targets;
+      warmLabels(tab);
+    }
     geometry(t);
     camera(t, dt);
     drawBackdrop(t);
@@ -2714,6 +2773,48 @@ export function createHighway(stage) {
     R3.text.quad(gi, left, top, dw, dh, tint(alpha));
   }
   const blit = (text, style, weight, x, y, fs, base = 'middle') => txt(text, style, weight, x, y, fs, base);
+  /** A number that keeps changing, right-aligned at x: put together from the ten digits, so a new one is never a new picture. */
+  function count(n, style, weight, x, y, fs) {
+    const s = String(n);
+    for (let i = s.length - 1; i >= 0; i--) {
+      txt(s[i], style, weight, x, y, fs, 'bottom', 1, 'right');
+      x -= ((glyph(s[i], style, weight).w - 48) * fs) / GB; // (48: the room round a streak digit, for its glow)
+    }
+  }
+  /**
+   * 4.73.1: every label a song needs, drawn before it starts. A chord name or fret number used to be drawn and sent to
+   * the graphics card the moment it first showed, and the streak's number on every hit: a hitch each time, most of
+   * all in fast songs and songs with many chords.
+   */
+  function warmLabels(tab) {
+    if (R3.text.used > 0.3 && !stage.engine.playing) R3.text.fresh(); // the last song's labels make room
+    const frets = new Set(INLAYS);
+    const names = new Set();
+    const bends = new Set();
+    for (const tg of H.targets || []) {
+      if (tg.kind === 'chord' && tg.name) names.add(tg.name);
+      for (const nt of tg.notes) {
+        frets.add(nt.f);
+        const b = maxBend(nt);
+        if (b > 0.25) bends.add(bendLabel(b));
+      }
+    }
+    for (const a of tab.anchors || []) for (let f = a.fret; f < a.fret + (a.width || 4) && f <= 24; f++) frets.add(f);
+    for (const f of frets) {
+      const s = String(f);
+      for (const [style, w] of [['gold', 900], ['#f4cf75', 800], ['#ffffff', 800], ['glow', 900]]) glyph(s, style, w);
+      if (INLAYS.includes(f)) for (const [style, w] of [['plain', 700], ['rgba(90, 210, 220, 0.8)', 800]]) glyph(s, style, w);
+    }
+    for (let f = 1; f <= 4; f++) glyph(String(f), 'disc', 800);
+    for (let d = 0; d < 10; d++) for (const style of ['streakCool', 'streakHot']) glyph(String(d), style, 900);
+    for (const [s, style, w] of [['IN A ROW', '#aae6ff', 800], ['IN A ROW', '#ffb070', 800], ['ON FIRE', '#ffb070', 800], ['MISS', '#aacdd7', 900], ['EARLY', '#9fe6ff', 900], ['LATE', '#ffd38a', 900], ['×', 'gold', 900], ['×', '#ffffff', 900]]) glyph(s, style, w);
+    for (const b of bends) glyph(`↑${b}`, '#fff3d6', 900);
+    for (const n of names) {
+      if (R3.text.used > 0.75) break; // (the rest when they come: room is kept for them)
+      if (prefs.chordNames !== false) glyph(n, 'chord', 900);
+      if (prefs.chordLabels) glyph(n, 'pill:#ffffff', 800);
+    }
+  }
 
   function drawLabels() {
     for (const l of labels) {
@@ -2749,7 +2850,7 @@ export function createHighway(stage) {
       const fs = Math.round(Math.min(40, HH * 0.04) * (1 + 0.08 * G.pulse));
       const x = W - 40;
       const y = Math.min(yTop - 24, HH * 0.62);
-      txt(String(streak), hot > 0.5 ? 'streakHot' : 'streakCool', 900, x, y, fs * 1.3, 'bottom', 1, 'right');
+      count(streak, hot > 0.5 ? 'streakHot' : 'streakCool', 900, x, y, fs * 1.3);
       txt(hot >= 0.99 ? 'ON FIRE' : 'IN A ROW', hot > 0.5 ? '#ffb070' : '#aae6ff', 800, x, y + fs * 0.35, fs * 0.4, 'middle', 1, 'right');
     }
   }
@@ -3435,9 +3536,11 @@ export function createHighway(stage) {
       return [x, nY(L) - G.gy * 0.12, zOf(time), L];
     };
     // enough points for the vibrato wave to stay round and the tremolo corners sharp
-    const steps = Math.max(6, Math.min(vib || trem ? 400 : 120, Math.round((t1 - t0) * (trem ? TREM_HZ * 16 : vib ? V.hz * 12 : 40))));
+    // (4.73.1: a plain held note is a straight ribbon: a third of the points look the same, and a held chord has six of them)
     const b0 = nt.linked ? bendStart(nt) : 0;
     const bending = maxBend(nt) > 0 || b0 > 0 || vib;
+    const straight = !bending && !trem && slideTo === undefined;
+    const steps = Math.max(straight ? 2 : 6, Math.min(vib || trem ? 400 : 120, Math.round((t1 - t0) * (trem ? TREM_HZ * 16 : vib ? V.hz * 12 : straight ? 12 : 40))));
     let prev = null;
     let peak = null;
     // 4.34: a style's own sustain ribbon (the usual one keeps its place, unseen)

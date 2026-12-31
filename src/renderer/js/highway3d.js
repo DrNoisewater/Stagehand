@@ -77,7 +77,9 @@ function hexInt(hex) {
 const COLS = new Map();
 /** A colour for the layers: hex + alpha, optional brightness multiplier. */
 export function col(hex, a = 1, k = 1) {
-  const n = hexInt(hex);
+  return shade(hexInt(hex), a, k);
+}
+function shade(n, a, k) {
   const ai = Math.max(0, Math.min(255, Math.round(a * 255)));
   const ki = Math.max(0, Math.min(63, Math.round(k * 8)));
   const key = (n * 256 + ai) * 64 + ki;
@@ -98,8 +100,7 @@ export function mix(hexA, hexB, t, a = 1, k = 1) {
     const q = (y >> s) & 255;
     return Math.round(p + (q - p) * Math.max(0, Math.min(1, t)));
   };
-  const hex = '#' + ((ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).padStart(6, '0');
-  return col(hex, a, k);
+  return shade((ch(16) << 16) | (ch(8) << 8) | ch(0), a, k);
 }
 
 
@@ -447,7 +448,7 @@ void main() {
 
 class TextLayer {
   constructor(scene, renderer) {
-    this.size = 1024;
+    this.size = 2048; // 4.73.1: a whole song's labels fit (at 1024 a chord song with a streak filled it every few seconds, and all of it was redone)
     this.atlas = document.createElement('canvas');
     this.atlas.width = this.atlas.height = this.size;
     // kept in memory (not on the graphics card), so the new labels' box can be read back and sent quickly
@@ -524,6 +525,19 @@ class TextLayer {
     this.geo.setAttribute('rgba', this.aCol);
     this.geo.setIndex(new THREE.BufferAttribute(idx, 1));
   }
+  /** An empty sheet. */
+  fresh() {
+    this.items.clear();
+    this.actx.clearRect(0, 0, this.size, this.size);
+    this.actx.fillStyle = '#fff';
+    this.actx.fillRect(2, 2, 8, 8);
+    Object.assign(this.shelf, { x: 14, y: 2, h: 10 });
+    this.whole = this.dirty = true;
+  }
+  /** How much of the sheet is used (0..1). */
+  get used() {
+    return this.shelf.y / this.size;
+  }
   /** An image for (key), drawn by paint(ctx) into a w × h box, packed into the atlas once. */
   image(key, w, h, paint) {
     let it = this.items.get(key);
@@ -537,13 +551,7 @@ class TextLayer {
       S.h = 0;
     }
     if (S.y + h + 2 > this.size) {
-      // full: start again (rare; only after very many different labels)
-      this.items.clear();
-      this.actx.clearRect(0, 0, this.size, this.size);
-      this.actx.fillStyle = '#fff';
-      this.actx.fillRect(2, 2, 8, 8);
-      Object.assign(S, { x: 14, y: 2, h: 10 });
-      this.whole = true;
+      this.fresh(); // full (rare; only after very many different labels)
     }
     const x = S.x;
     const y = S.y;
