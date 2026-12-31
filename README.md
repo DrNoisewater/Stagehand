@@ -217,6 +217,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 
 ## What's new
 
+- **4.73.1:** Fast songs and songs full of chords run smoothly: no more little hitches as you hit notes or new chords come up. And if your PC can't keep the notes even, Stagehand notices within seconds and lightens the picture just enough.
 - **4.73.0:** Play around with any tone right on the Tones page: add, swap or take off gear, hear before and after, undo, rename in place, and go back to how it was or how it started. The Lab is now the whole rig, big. Watch on real guitar runs much lighter, and a little ball bounces from note to note. Searching piano songs no longer lags.
 - **4.72.1:** The Songs page is tidier: whole titles, with artist, album and year right under them, one Filter button, and the last song you played ready to go again. Sliders on pedals move for real: the painted one underneath is gone.
 - **4.72.0:** Tones and Gear have a cleaner, roomier look. Your rig plugs itself together in the right order, says why each piece goes where it does, and lets you overrule it. Pick the guitar or bass that looks like yours. Rack units look like real studio gear, footswitches click on and off, and Endless is a new, simple infinite sustain pedal in Reliquary’s place.

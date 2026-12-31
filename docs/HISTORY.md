@@ -4,6 +4,17 @@ Everything that used to be in HANDOFF.md below its two newest releases, newest f
 **Search this file for what you need (e.g. "4.19" or a file name); never read it whole: it is very long.**
 The older reference parts near the bottom (Layout, Testing, Packaging from 1.x–3.x) are out of date; CLAUDE.md and the code win.
 
+# 4.72.1 — A tidier Songs page, and sliders with one slider (2026-12-30; not tried on Windows)
+
+**Asked:** “see if we can make it look better or clean it up a bit” (the Songs page; “it doesn't look awful”, better organized and laid out); on pedals “make it look like our slider is the only one that ever existed”.
+**Changed:**
+- **Songs** (`library.js`, new `css/songs.css`): two-line rows (title, then artist · album · year), seven columns instead of eleven, the four sorts side by side over the song; one Filter button for the parts; a slimmer banner; parts a song lacks are a faint dot; no “Never played” in rows (an empty Your best says it). Narrow windows drop columns one at a time.
+- **Side panel** (`inspector.js`): nothing picked shows the song played last, “Pick up where you left off”.
+- **Sliders** (32 pedals; `photoSlider`, `photoHSlider`, `capPiece` in `rigui.js`): the slots are painted empty in `art/gear/sliders/<key>.avif`, laid over the photo; what slides is the pedal's own cap, cut out (`<key>-caps.webp`). Made by `tools/gear/slider_sprites.py` from `sliders.json`. The full photos are unchanged. Who Are You's cap follows its wavy slot (`bends`).
+**Checked:** every slider pedal looked at in Chromium at both ends and between; `gear-controls` test; Songs at five window sizes and in three looks. `songs-audit` stops at a hidden “Not now” button after 15 good checks, and did so before this change too, so its last two never ran.
+**Not done / open:** a few slots show a slightly darker stretch where the old shadow was, only seen zoomed in.
+**Ask the user:** is anything missing from the song list; does any slider still look doubled.
+
 # 4.72.0 — Tones and Gear laid out anew, a rig that plugs itself in, real racks (2026-12-30; not tried on Windows)
 
 **Asked:** Gear and Tones nicer and better thought out; the Reliquary pedal gone for “a simpler, normal pedal looking infinite” sustain with wear; footswitches that click on and off (“we don't have a way to actually use a foot pedal”); the cords tidier and everything snapping together; “I would really like it to know where these are supposed to go. And you can override it”; a guitar that looks like one, and picking your own; the rack units realistic like the rest.
