@@ -641,21 +641,22 @@ class FakePortMain extends EventEmitter {
     if (await mineRow.count()) {
       await mineRow.click();
       await page.waitForTimeout(600);
-      await page.locator('.tones-edit button:has-text("Open the rig")').click();
+      await page.locator('.tones-edit button:has-text("Open The Lab")').click();
       await page.waitForTimeout(1200);
       const id = await page.evaluate(() => window.__rig.toneId);
       const knob = page.locator('.rr-inspect .gb-strip .rknob').first();
       await knob.focus();
       for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowUp');
       await page.waitForTimeout(600);
-      check((await page.evaluate(() => window.__rig.mode)) === 'live' && (await page.locator('.rr-save').textContent()) === 'Save changes', 'a knob turn in the rig is heard live, with Save changes');
+      check((await page.evaluate(() => window.__rig.mode)) === 'live' && (await page.locator('.rr-save').textContent()) .startsWith('Save over'), 'a knob turn in The Lab is heard live, with Save over');
       await shot('52-tones-unsaved');
       await page.locator('.rr-close').click();
-      await page.waitForTimeout(400);
-      await page.locator('.modal button:has-text("Close")').last().click();
+      await page.waitForTimeout(800);
+      check((await page.locator('.modal').count()) === 0 && (await page.locator('.tones-edit .te-revert').isVisible()), 'closing The Lab asks nothing: the changes wait on Tones, unsaved');
+      await page.locator('.tones-edit .te-revert').click();
       await page.waitForTimeout(800);
       const back = await page.evaluate(() => ({ mode: window.__rig.mode, id: window.__rig.toneId }));
-      check(back.mode === 'preset' && back.id === id && (await page.locator('.modal.rig-room').count()) === 0, `closing the rig without saving goes back to the saved tone (${back.mode})`);
+      check(back.mode === 'preset' && back.id === id, `Drop changes goes back to the saved tone (${back.mode})`);
     }
     // song tones: one row per tone, described, grouped, filtered
     await page.locator('.tones-tabs button:has-text("In my songs")').click();

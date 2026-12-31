@@ -36,7 +36,7 @@ module.exports = async ({ page, outDir, check }) => {
     await page.setViewportSize({ width: w, height: hgt });
     // the Gear page
     await go('gear');
-    await page.locator('#page-gear .sr-shelf', { hasText: 'The Lab' }).first().click();
+    await page.locator('#page-gear .sr-shelf', { hasText: 'Lab pedals' }).first().click();
     await page.waitForTimeout(300);
     await page.locator('#page-gear .sr-card', { hasText: 'Quack' }).first().click();
     await page.waitForTimeout(1200);
@@ -56,7 +56,7 @@ module.exports = async ({ page, outDir, check }) => {
     // Create a tone
     await page.evaluate(async () => (await import('./js/rigroom.js')).openRig({ kind: 'guitar' }));
     await page.waitForTimeout(1500);
-    await page.locator('.rr-shelf', { hasText: 'The Lab' }).first().click();
+    await page.locator('.rr-shelf', { hasText: 'Lab pedals' }).first().click();
     await page.waitForTimeout(300);
     await page.locator('.rr-grid .rr-card', { hasText: 'Quack' }).first().click();
     await page.waitForTimeout(1200);

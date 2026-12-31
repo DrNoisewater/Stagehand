@@ -11,7 +11,7 @@ import { did } from './rewards.js';
 import { h, icon, closeMenu } from './ui.js';
 import { rig, TONES } from './rig.js';
 import { emit, on, setPage } from './store.js';
-import { tonelib, byId, activeSlot, nowPlayingTone, gelOf, slotKey, slotKeyWords } from './tonelib.js';
+import { tonelib, byId, renameTone, activeSlot, nowPlayingTone, gelOf, slotKey, slotKeyWords } from './tonelib.js';
 import { slotGrid } from './slotgrid.js';
 import { describeTone, groupSongTones } from './tonesongs.js';
 import { normText } from './searchmatch.js';
@@ -57,7 +57,7 @@ export function openToneMenu(anchor, ctx) {
     const box = h('div.tm-now', { style: { '--gel': np.gel || '#ffb547' } });
     box.append(
       h('b.tm-n', { text: slot ? slotKey(slot) : '·' }),
-      h('div.tm-now-main', null, h('small', { text: auto ? 'Following the song' : 'Playing now' }), h('strong', { text: np.name || 'Tone' }), h('span', { text: [desc && desc.text, auto ? null : np.from].filter(Boolean).join(' · ') }))
+      h('div.tm-now-main', null, h('small', { text: auto ? 'Following the song' : 'Playing now' }), h('div.tm-name', null, h('strong', { text: np.name || 'Tone' }), pen(t)), h('span', { text: [desc && desc.text, auto ? null : np.from].filter(Boolean).join(' · ') }))
     );
     const cap = rig.capture;
     const sug = !cap && rig.tone ? suggestionFor(rig.tone) : null;
@@ -68,6 +68,17 @@ export function openToneMenu(anchor, ctx) {
       box.append(get);
     }
     return box;
+  }
+
+  /** A pen beside the name of one of yours. */
+  function pen(t) {
+    if (rig.mode !== 'preset' || !t.id || !byId(t.id)) return null;
+    const b = h('button.icon-btn.tm-pen', { type: 'button', title: 'Rename this tone', 'aria-label': 'Rename this tone', html: icon('edit') });
+    b.onclick = () => {
+      close(); // (the menu would take Esc from the name box)
+      renameTone(t.id);
+    };
+    return b;
   }
 
   function keys() {

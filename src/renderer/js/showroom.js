@@ -7,16 +7,17 @@
  *   │ shelves │ the shelf as photos          │ ┌ on the stage, knobs   ┐ ┌ every knob     │
  *   │ ▢ Amps  │ ▢ ▢ ▢                        │ │ turn on it            │ │ what they do   │
  *   │ ▢ Drive │ ▢ ▢ ▢                        │ └───────────────────────┘ └                │
- *   └─────────┴──────────────────────────────┴ New tone · Add to … ···· Compare · Reset ──┘
+ *   └─────────┴──────────────────────────────┴ New tone · Try it in … ·· Compare · Reset ──┘
  *
  * Hear it plays a riff through a test rig (a clean amp and cabinet around the piece, or the amp
  * on its matched cabinet). Live puts the test rig on your guitar until you leave the page.
+ * Try it in … takes the piece (and its knobs) to Tones, added to your tone but not saved.
  */
 import { h, icon, toast } from './ui.js';
-import { state, on } from './store.js';
+import { state, on, emit, setPage } from './store.js';
 import { rig } from './rig.js';
 import { loadGear } from './gearspec.js';
-import { byId } from './tonelib.js';
+import { byId, tonelib } from './tonelib.js';
 import { buildTone, freshChoices } from './tonerecipes.js';
 import { playDemo, stopDemo, demoPlaying, riffPicker } from './rigui.js';
 import { riffFor } from './render.js';
@@ -270,10 +271,14 @@ function drawShow() {
     changed();
   };
   const newT = h('button.btn.soft.sr-new', { type: 'button', html: `${icon('plus')}<span>New tone with it</span>`, title: 'Opens Create a tone with this already on the board' });
-  newT.onclick = () => toRig(it, null);
-  const cur = rig.mode === 'preset' && rig.toneId && byId(rig.toneId);
-  const addCur = cur ? h('button.btn.soft.sr-add', { type: 'button', html: `${icon('plus')}<span>Add to ${cur.name}</span>`, title: `Opens ${cur.name} with this added` }) : '';
-  if (addCur) addCur.onclick = () => toRig(it, cur);
+  newT.onclick = () => toRig(it);
+  const cur = tryIn();
+  S.curId = cur ? cur.id : null;
+  const addCur = cur ? h('button.btn.soft.sr-add', { type: 'button', html: `${icon('plus')}<span></span>`, title: `Goes to ${cur.name} in Tones with this added. Nothing is saved until you say so` }) : '';
+  if (addCur) {
+    addCur.lastElementChild.textContent = `Try it in ${cur.name}`;
+    addCur.onclick = () => tryIt(it, cur);
+  }
   // what you do with it sits up top, next to its name, so it's never scrolled away
   titleRow.append(h('div.sr-actions', null, hearB, riffB, liveB));
   showEl.append(h('div.sr-actions.to', null, newT, addCur, h('span.grow'), bLabel ? ab : '', reset));
@@ -282,12 +287,25 @@ function drawShow() {
   document.addEventListener('sh-demo', onDemo);
 }
 
-async function toRig(it, tone) {
+/** The tone a piece would be tried in: the one open in Tones, else the one you're playing. */
+const tryIn = () => byId(tonelib.picked) || (rig.mode === 'preset' && rig.toneId && byId(rig.toneId)) || null;
+
+/** The piece and the knobs you set on it here. */
+function chosen(it) {
+  const { __key, ...knobs } = S.knobs.get(it.key) || {};
+  return { key: it.t === 'cab' ? __key || it.defaultKey : it.key, knobs };
+}
+
+function tryIt(it, tone) {
+  leaveLive();
+  emit('tones-open', { id: tone.id, add: chosen(it) });
+  setPage('tones');
+}
+
+async function toRig(it) {
   leaveLive();
   const { openRig } = await import('./rigroom.js');
-  const knobs = { ...(S.knobs.get(it.key) || {}) };
-  const add = it.t === 'cab' ? knobs.__key || it.defaultKey : it.key;
-  openRig({ tone: tone || null, kind: tone ? tone.kind : it.bass ? 'bass' : 'guitar', add });
+  openRig({ kind: it.bass ? 'bass' : 'guitar', add: chosen(it).key });
 }
 
 let liveTimer = 0;
@@ -320,7 +338,11 @@ function leaveLive() {
 let drawnOnce = false;
 async function render() {
   // 4.24: coming back to the page shows it as you left it (it used to be rebuilt: 45 pictures loaded again)
-  if (drawnOnce && S.items.length) return;
+  if (drawnOnce && S.items.length) {
+    const cur = tryIn();
+    if ((cur ? cur.id : null) !== S.curId) drawShow();
+    return;
+  }
   build();
   const [db] = await Promise.all([loadGear(), loadAbout()]);
   S.items = gearItems(db);
@@ -333,6 +355,26 @@ async function render() {
   drawShow();
   drawnOnce = true;
 }
+
+// sent here from a tone: that piece, with the knobs it has there
+on('gear-open', async ({ key, knobs }) => {
+  const db = await loadGear();
+  const it = gearItems(db).find((x) => x.key === key || (x.keys && Object.values(x.keys).includes(key)));
+  if (!it) return;
+  S.knobs.set(it.key, { ...(knobs || {}), ...(it.t === 'cab' ? { __key: key } : {}) });
+  S.pick = it.key;
+  S.cat = it.cat;
+  S.q = '';
+  if (S.who !== 'all' && !it.any && (S.who === 'bass') !== !!it.bass) S.who = 'all';
+  keep('stagehand.gearPick', it.key);
+  if (!drawnOnce) return void (await render());
+  findEl.value = '';
+  drawWho();
+  drawShelves();
+  drawGrid();
+  drawShow();
+  gridEl.querySelector(`.sr-card[data-key="${CSS.escape(it.key)}"]`)?.scrollIntoView({ block: 'nearest' });
+});
 
 on('page', () => {
   if (state.page === 'gear') render();

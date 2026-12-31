@@ -54,6 +54,19 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 
 ## Latest releases
 
+### 4.73.0 — Tones you can play with, and a ball on the real guitar (2026-12-30; not tried on Windows)
+
+**Asked:** Watch on real guitar “extremely laggy”, the numbers in the dots “way too imposing”: “a little ball that flies around almost like it would on a sing along”, still showing the fret; lag on the piano song search; tones and gear “more closely tied”: click any tone, add or remove, rename any time, “go back to the default you started with” (they had saved a changed tone by mistake), the full rig easy to find, the advanced things in The Lab.
+**Changed:**
+- **Real guitar** (`neckview.js`): the 3D picture is redrawn only when the view or a string moves, about a quarter cheaper each time, at a size the PC keeps up with (steps down when pictures come late, remembered); the highway under it is hidden (`highway.js`). The ball (`ballAt`) is worked out from the song's time alone. Dots are plain; a small fret tag beside this note and the next; the Dots button still has fingers and frets.
+- **Piano search** (`pianopage.js`, `pianolibrary.js`): the letter is painted first, the results just after; cards are reused.
+- **Tones** (`tonespage.js`, new `rigedit.js`, `gearshelf.js`): Add gear, Swap, Take off, Undo/Redo on the board; the shelf takes the lists' place; New tags, “Not saved: …”, Before | Now, Drop changes, Save as new, Save over “X” with Undo; Go back to… (8 earlier versions, the way it started, Stagehand's or the song's own). A new name saves by itself and only the name.
+- **The Lab** is the big rig room now (`rigroom.js`): it takes the unsaved changes and hands them back. The strange pedals are “Lab pedals”. Gear has “Try it in <tone>”.
+- **Fixed:** the Junction's paths and a picked cabinet file were lost on saving.
+**Checked:** new tests `rigedit`, `tonestore`; `rigorder`, `loopswitch`, `jam311`; `test/e2e/tones-bench-audit.js`; `tools/realneck/swap.js` and pictures of guitar and bass. Search timed on 2500 made-up songs: a letter showed in 26 ms before, 4 after. Smoothness on a real graphics card isn't measured.
+**Not done / open:** the other e2e scripts touched for the new buttons weren't run. In a narrow window the Tones board scrolls sideways.
+**Ask the user:** is the real guitar smooth now; is the ball's bounce right; does anything about saving a tone still surprise them.
+
 ### 4.72.1 — A tidier Songs page, and sliders with one slider (2026-12-30; not tried on Windows)
 
 **Asked:** “see if we can make it look better or clean it up a bit” (the Songs page; “it doesn't look awful”, better organized and laid out); on pedals “make it look like our slider is the only one that ever existed”.
@@ -64,17 +77,3 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 **Checked:** every slider pedal looked at in Chromium at both ends and between; `gear-controls` test; Songs at five window sizes and in three looks. `songs-audit` stops at a hidden “Not now” button after 15 good checks, and did so before this change too, so its last two never ran.
 **Not done / open:** a few slots show a slightly darker stretch where the old shadow was, only seen zoomed in.
 **Ask the user:** is anything missing from the song list; does any slider still look doubled.
-
-### 4.72.0 — Tones and Gear laid out anew, a rig that plugs itself in, real racks (2026-12-30; not tried on Windows)
-
-**Asked:** Gear and Tones nicer and better thought out; the Reliquary pedal gone for “a simpler, normal pedal looking infinite” sustain with wear; footswitches that click on and off (“we don't have a way to actually use a foot pedal”); the cords tidier and everything snapping together; “I would really like it to know where these are supposed to go. And you can override it”; a guitar that looks like one, and picking your own; the rack units realistic like the rest.
-**Changed:**
-- **Pages:** `css/sound.css` (new, before the skins), `tonespage.js`, `showroom.js`, `gearStrip` in `gearbench.js`.
-- **The board** (`rigboard.js`, new, out of `gearbench.js`): numbered groups in signal order, pedalboards and a rack case, plugs that meet, drag with a landing slot; everything snaps, `at` (nudging) is gone. Your guitar or bass at the start is a button (`myguitar.js`; pictures in `art/rig`, free 3D models, credits beside them, tools in `tools/gear/rig-props`).
-- **Where gear goes** (`rigorder.js`, new): new and swapped gear finds its place (rig room, tone wizard, MX-50); every piece says why it stands there (`placeWord`); an odd one is only pointed out, one press fixes it, × keeps it your way (kept in `stagehand.rigMyWay`). Nothing on a board moves by itself. Boards with a Loop switcher or Junction, and spring reverb before the amp, are left alone.
-- **Endless** took Reliquary's place (key still `Pedal_Sustaint`; Sustain and Level). Old tones keep their hold but lose Bloom, Halo and the Miracle.
-- **Footswitches** only click on and off (`lablive.js`; the Hold mode choice is gone; the Drop's own MOMENTARY stays).
-- **13 rack units** had drawings: now photographed 3D models with turning knobs (`tools/gear/racks`: `rack.py`, `save-racks.py`).
-**Checked:** `rigorder.test.mjs` (new: 672 pieces, 60 shuffled boards, 59 famous tones), `wacky-pedals.cjs Sustaint`, `famous-tones`, `rig`, `gear-about`, `gear-controls`, `gearart`, `tonerecipes`, `css-names` and a few more; `board-audit.js`, the Tones part of `ui3-chromium.js` (`SH_TONES_ONLY=1`) and pictures in Chromium, light looks too. The sound engine isn't touched.
-**Not done / open:** `gear-audit`, `famous-audit`, `switch-audit`, `multifx-audit`, `tones-look-audit`, `themes-audit` and `wacky-audit` (rewritten for the footswitches) in `test/e2e` weren't run after the new layout. Old `.ts-*`, `.te-*` rules in the skins are unused.
-**Ask the user:** does the order feel right for their own tones; does Endless hold long enough; is their guitar among the ten.

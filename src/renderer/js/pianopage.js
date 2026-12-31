@@ -75,6 +75,7 @@ function press(m, vel, src) {
   if (src !== 'piano') pianoSound.noteOn(m, src === 'play' ? vel : pianoSound.touched(vel), true);
   bars.push({ m, t0: performance.now(), t1: 0, col: colourOf(m) });
   if (bars.length > 400) bars.splice(0, bars.length - 400);
+  drawSoon();
   if (rec.on && src !== 'play') rec.ev.push([Math.round(performance.now() - rec.t0), 1, m, vel]);
   paintKey(m);
   paintNow();
@@ -202,7 +203,7 @@ function setBig(v) {
   dock.classList.toggle('big', P.big);
   bigBtn.innerHTML = `${icon('chevron')}<span>${P.big ? 'Smaller keys' : 'Bigger keys'}</span>`;
   bigBtn.setAttribute('aria-expanded', String(P.big));
-  if (P.big && shown() && !raf) raf = requestAnimationFrame(drawTrail);
+  drawSoon();
 }
 if (root) {
   kbWrap.append(trail, kb);
@@ -321,6 +322,9 @@ function paintNow() {
 
 // notes rise above the keys while you play (like the piano videos, the other way up)
 let raf = 0;
+function drawSoon() {
+  if (P.big && shown() && !raf) raf = requestAnimationFrame(drawTrail);
+}
 function drawTrail() {
   raf = 0;
   if (!shown() || !P.big) return;
@@ -360,7 +364,8 @@ function drawTrail() {
     ctx.shadowBlur = 0;
     ctx.globalAlpha = 1;
   }
-  raf = requestAnimationFrame(drawTrail);
+  // stops once there's nothing left to rise: an empty picture isn't drawn over and over while you search
+  if (P.trail && bars.length) raf = requestAnimationFrame(drawTrail);
 }
 
 function seg(el, items, get, set) {
@@ -408,7 +413,7 @@ function toggle(label, ic, key, tip, after) {
   return b;
 }
 function trailBtn() {
-  return toggle('Rising notes', 'wave', 'trail', 'Notes rise above the keys as you play');
+  return toggle('Rising notes', 'wave', 'trail', 'Notes rise above the keys as you play', drawSoon);
 }
 function qwertyBtn() {
   return toggle('Computer keys', 'music', 'qwerty', 'Play with the computer’s keys: A S D F G H J K are the white keys, W E T Y U the black ones, Z and X change octave', () => toast({ title: P.qwerty ? 'Play with A to K' : 'Computer keys off', message: P.qwerty ? 'W E T Y U are the black keys; Z and X go down and up an octave.' : '', kind: 'info', timeout: 2500 }));
@@ -622,7 +627,7 @@ function render() {
   paintRec();
   paintHw();
   lib.show();
-  if (!raf) raf = requestAnimationFrame(drawTrail);
+  drawSoon();
 }
 on('page', () => {
   if (state.page !== 'piano') stopListening();

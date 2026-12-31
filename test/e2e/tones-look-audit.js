@@ -66,20 +66,17 @@ module.exports = async ({ page, outDir, check }) => {
   check(info.keys === 10 && info.create, `keys 1–0 and Create tone are there (${info.keys})`);
   check(info.name && info.putKeys === 9, `the picked tone has its name to edit and keys 2–0 to put it on (${info.putKeys})`);
 
-  // renaming still works: the name is the title, typing changes it and Save changes appears
+  // renaming: type over the title; Esc leaves the name as it was
   const nameEl = page.locator('.tones-edit [aria-label="Tone name"]');
   if (await nameEl.count()) {
     const was = await nameEl.inputValue();
     await nameEl.click();
     await nameEl.press('End');
     await nameEl.type(' X');
-    await page.waitForTimeout(300);
-    const btn = await page.locator('.tones-edit .te-save').textContent();
-    check(btn === 'Save changes' || btn === 'Save tone', `typing in the name marks it changed (${btn})`);
     await shot('roadshow-1500-tones-renaming');
-    await page.locator('.tones-edit .te-revert').click().catch(() => {});
+    await nameEl.press('Escape');
     await page.waitForTimeout(400);
-    check((await nameEl.inputValue()) === was, 'Revert puts the name back');
+    check((await nameEl.inputValue()) === was, 'Esc puts the name back');
   }
   // the arrow keys still move through the list
   await page.locator('.mine-items .tone-item .ti-main').first().click();

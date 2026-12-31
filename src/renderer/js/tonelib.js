@@ -1,5 +1,6 @@
 import { did } from './rewards.js';
-import {toneToast} from './ui.js';
+import {toast,toneToast} from './ui.js';
+import { orderedGear } from './rigedit.js';
 /**
  * Your tones: the saved list (tones.json via the main process), slots 1–20,
  * and helpers for using, saving and copying tones. The rig looks saved tones
@@ -11,6 +12,8 @@ import { loadGear, describe, gearName, gearInfo } from './gearspec.js';
 import { emit } from './store.js';
 import { askToneName } from './toneask.js';
 import { slotChange, slotKey, slotKeyWords } from './toneslots.js';
+
+export { orderedGear };
 
 export const SLOT_COUNT = 20;
 const BASE_GELS = ['#33c8e0', '#ffb547', '#ff6b3d', '#ff4d8d', '#8c7bff', '#9bdb5a', '#b0b8d4', '#ff8a5c', '#5fd4c4', '#e3d65a'];
@@ -25,7 +28,7 @@ export { slotKey, slotKeyWords };
 export const TYPE_GELS = { pre: '#ff4d8d', post: '#ff4d8d', amp: '#ff6b3d', cab: '#8c7bff', rack: '#33c8e0' };
 export const TYPE_NAMES = { pre: 'Pedal', post: 'Pedal', amp: 'Amp', cab: 'Cabinet', rack: 'Rack' };
 
-export const tonelib = { list: [], loaded: false, library: null, libraryLoading: null };
+export const tonelib = { list: [], loaded: false, library: null, libraryLoading: null, picked: null }; // picked: the tone open on the Tones page
 
 function register() {
   rig.registerTones(tonelib.list);
@@ -222,6 +225,36 @@ export async function assignSlot(id, n) {
   return { change, undo };
 }
 
+/** Renames a saved tone and nothing else (the stored sound goes back as it is), with Undo. */
+export async function saveName(id, name) {
+  const t = byId(id);
+  if (!t || !name || name === t.name) return t;
+  const was = t.name;
+  const saved = await saveTone({ ...t, name });
+  toast({
+    title: `Renamed to ${saved.name}`,
+    message: `It was ${was}. The sound is as it was.`,
+    kind: 'ok',
+    timeout: 6000,
+    actions: [{ label: 'Undo', onClick: () => byId(id) && saveTone({ ...byId(id), name: was }).catch(() => {}) }],
+  });
+  return saved;
+}
+
+/** Asks for a tone's new name, for the places where you can't type over it. */
+export async function renameTone(id) {
+  const t = byId(id);
+  if (!t) return null;
+  const name = await askToneName({ suggest: t.name, id, list: tonelib.list.filter((x) => x.id !== id), title: 'Rename', save: 'Rename' });
+  if (!name) return null;
+  try {
+    return await saveName(id, name);
+  } catch (err) {
+    toast({ title: 'Couldn’t rename it', message: err.message, kind: 'err' });
+    return null;
+  }
+}
+
 export async function removeTone(id) {
   await api.tones.remove(id);
   tonelib.list = tonelib.list.filter((t) => t.id !== id);
@@ -298,12 +331,6 @@ export function kindLabel(tone) {
   if (tone.from && tone.from.song) return 'From a song';
   if (tone.from && tone.from.preset) return 'Preset';
   return 'Saved';
-}
-
-/** Rocksmith gear order: pedals before the amp, then post pedals, cab, racks. */
-const ORDER = { pre: 0, amp: 1, post: 2, cab: 3, rack: 4 };
-export function orderedGear(tone) {
-  return [...((tone && tone.gear) || [])].sort((a, b) => (ORDER[a.slot] ?? 9) - (ORDER[b.slot] ?? 9) || (a.order || 0) - (b.order || 0));
 }
 
 /** Knob list for one piece of gear: [{ name, key, min, max, def, value }]. 4.20: a knob may also

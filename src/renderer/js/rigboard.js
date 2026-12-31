@@ -16,6 +16,7 @@
  * rigBoard(tone, o):
  *   o.selected: index into orderedGear(tone); o.onPick(i), o.onBypass(i),
  *   o.onMove(i, steps) (steps > 0 = later in the chain; the amp counts as one), o.max { pre, post, rack }
+ *   o.fresh: indexes that aren't in the saved tone (they wear a New tag)
  *   o.onTidy(): offered when a piece stands somewhere odd (rigorder.js knows)
  */
 import { h, icon } from './ui.js';
@@ -88,7 +89,7 @@ export function placeLine(tone, g, onFix) {
   return el;
 }
 
-export function rigBoard(tone, { selected = -1, onPick, onBypass, onMove, onTidy, max = {}, kind = 'guitar' } = {}) {
+export function rigBoard(tone, { selected = -1, onPick, onBypass, onMove, onTidy, max = {}, kind = 'guitar', fresh = null } = {}) {
   const gear = orderedGear(tone);
   const board = h('div.rb', { role: 'list', 'aria-label': `Your rig, in signal order: your ${kind} is on the right` });
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -138,6 +139,7 @@ export function rigBoard(tone, { selected = -1, onPick, onBypass, onMove, onTidy
     }
     foot.append(h('span.rb-tape', { text: short(g.key), title: short(g.key) }));
     el.append(art, foot);
+    if (fresh && fresh.has(i)) el.append(h('span.rb-new', { text: 'New', title: 'Not in the saved tone' }));
     // 4.35: which Loop switcher loop it is in
     if (hasLoopSwitchGear(tone) && (g.loop === 'A' || g.loop === 'B')) el.append(h(`span.rb-loopbadge.${g.loop}`, { text: g.loop, title: `Plays in loop ${g.loop} only` }));
     const n = { el, art, pic, foot, g, i, canMove, w: 0, h: 0, x: 0, y: 0, px: NaN, py: NaN };
@@ -318,6 +320,7 @@ export function rigBoard(tone, { selected = -1, onPick, onBypass, onMove, onTidy
       tape.style.maxWidth = `${Math.max(44, room)}px`;
     }
     set(jackIn, at.in.l, base + 5 - instH, at.in.w, instH);
+    jackIn.classList.toggle('slim', at.in.w < 36); // (the word would lie over the last pedal's name)
     set(jackOut, at.out.l, base + 5 - monH, at.out.w, monH);
     board.classList.toggle('tight', at.in.w < 92);
     numberTapes();

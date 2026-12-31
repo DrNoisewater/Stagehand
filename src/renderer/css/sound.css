@@ -222,3 +222,103 @@ html:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app
 html:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app :is(.tn-phead h3,.tn-mxname,.tn-deck .tk-note.arm) { color:var(--L-ink); }
 html:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app :is(.tn-deck .tk-head *:not(button):not(button *),.tn-deck .tk-more,.rb-word) { color:var(--L-ink-2); }
 html:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app :is(.tn-deck.arming .tk-card.vacant .tk-name,.tn-kind.on,.te-dirty,.te-key[aria-pressed='true']) { color:var(--L-acc); }
+
+/* ---------------------------------------------- the bench: change a tone right here (rigedit.js, gearshelf.js) */
+#app.page-tones .tones-list[hidden], #app .gsh[hidden] { display:none; }
+#app.page-tones #page-tones > :is(.tones-list,.gsh) { grid-area:2 / 1; }
+#app.page-tones #page-tones > .tones-edit { grid-area:2 / 2; }
+#app .tn-stage { grid-template-rows:auto minmax(0,1fr); row-gap:8px; }
+#app .tn-stage > .tn-tools { grid-area:1 / 1; }
+#app .tn-stage > .tn-board { grid-area:2 / 1; }
+#app .tn-stage > .tn-side { grid-area:1 / 2 / span 2 / auto; }
+#app .tn-tools { display:flex; align-items:center; gap:6px; min-width:0; }
+#app .tn-tools .grow { flex:1; }
+#app .tn-tools .btn { height:34px; flex:none; }
+#app .tn-add { margin-right:6px; }
+#app .tn-tools .icon-btn { width:34px; height:34px; }
+#app .tn-tools .icon-btn svg { width:17px; height:17px; }
+#app .tn-tools .icon-btn:disabled { opacity:.3; cursor:default; }
+#app .btn.tn-lab { border:1px solid #f1ce68; background:linear-gradient(180deg,#4a3a18,#2a200d); color:#ffe6a0; font-weight:800; box-shadow:0 0 14px #f1ce6833,inset 0 1px 0 #ffffff1f; transition:box-shadow .15s,background .15s; }
+#app .btn.tn-lab:hover { background:linear-gradient(180deg,#5d491d,#35290f); box-shadow:0 0 20px #f1ce6866,inset 0 1px 0 #ffffff2b; }
+#app .tn-pacts { flex:none; display:flex; gap:6px; }
+#app .tn-pacts .btn { flex:1; justify-content:center; }
+#app .tn-pacts .btn svg { width:13px; height:13px; }
+#app .tn-gearlink { flex:none; align-self:flex-start; display:inline-flex; align-items:center; gap:4px; padding:2px 0; border:0; background:none; color:#d9b86a; font:inherit; font-size:12.5px; cursor:pointer; }
+#app .tn-gearlink:hover { color:#ffe6a0; text-decoration:underline; }
+#app .tn-gearlink svg { width:13px; height:13px; }
+/* a piece that isn't in the saved tone */
+#app .rb-new { position:absolute; right:-8px; top:6px; transform:rotate(8deg); z-index:8; padding:1px 7px; border-radius:2px; background:linear-gradient(180deg,#ffe08a,#c99b35); color:#211705; font-size:10.5px; font-weight:900; letter-spacing:.08em; text-transform:uppercase; box-shadow:0 2px 6px #000b; pointer-events:none; }
+
+/* saved or not, and what to do about it */
+#app .te-bar { flex-direction:column; align-items:stretch; gap:8px; padding-top:8px; }
+#app .te-say, #app .te-row { display:flex; align-items:center; gap:8px; min-width:0; }
+#app .te-say { height:28px; }
+#app .te-say .grow, #app .te-row .grow { flex:1; }
+#app .te-bar .te-say .te-from { margin:0; font-size:12.5px; }
+#app .te-bar .te-say .te-dirty { min-width:0; margin:0; }
+#app .te-dirty::before { display:none; }
+#app .te-dirty i { flex:none; width:7px; height:7px; border-radius:50%; background:#f1ce68; box-shadow:0 0 8px #f1ce68; }
+#app .te-dirty span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#app .te-say .te-ab { flex:none; }
+#app .te-ab button { height:24px; padding:0 14px; }
+#app .te-bar .btn.te-save { min-width:0; max-width:270px; flex:0 1 auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block; }
+#app .te-bar .btn[hidden], #app .te-ab[hidden] { display:none; }
+#app .te-namebox .te-name { cursor:text; }
+
+/* the “…” on one of yours */
+#app .tone-item .ti-more { flex:none; width:26px; height:30px; margin-left:-4px; opacity:0; transition:opacity .12s; }
+#app .tone-item .ti-more svg { width:16px; height:16px; }
+#app .tone-item:is(:hover,:focus-within,.on) .ti-more { opacity:1; }
+
+/* the gear shelf, where the lists were */
+#app .gsh { min-width:0; min-height:0; display:flex; flex-direction:column; gap:10px; padding:14px 16px 0 20px; border-right:1px solid var(--tn-rule-2); background:#17140f; animation:gsh-in .18s ease-out; }
+@keyframes gsh-in { from { opacity:0; transform:translateX(-14px); } }
+#app .gsh-head { display:flex; align-items:center; gap:10px; }
+#app .gsh-title { flex:1; min-width:0; margin:0; color:#f1e6cf; font-size:21px; line-height:1.15; font-weight:900; font-stretch:72%; overflow-wrap:anywhere; }
+#app .gsh-done { flex:none; height:32px; }
+#app .gsh-done svg { width:14px; height:14px; }
+#app .gsh-find { flex:none; width:100%; }
+#app .gsh-cats { flex:none; display:flex; flex-wrap:wrap; gap:4px; }
+#app .gsh-cat { height:24px; padding:0 9px; border:1px solid var(--tn-rule-2); border-radius:2px; background:none; color:var(--tn-ink-2); font:inherit; font-size:11.5px; cursor:pointer; }
+#app .gsh-cat:hover { color:var(--tn-ink); border-color:#8a7248; }
+#app .gsh-cat[aria-pressed='true'] { background:#f1ce68; border-color:#f1ce68; color:#1d1606; font-weight:750; }
+#app .gsh-grid { flex:1; min-height:0; overflow-y:auto; display:grid; grid-template-columns:repeat(auto-fill,minmax(92px,1fr)); grid-auto-rows:max-content; gap:7px; padding:2px 4px 14px 0; scrollbar-gutter:stable; }
+#app .gsh-grid > :is(.lab-sec,.gsh-none) { grid-column:1/-1; margin:6px 0 0; }
+#app .gsh-card { position:relative; display:flex; flex-direction:column; align-items:center; gap:6px; min-width:0; padding:9px 5px 7px; border:1px solid #35302a; border-radius:3px; background:linear-gradient(180deg,#221e19,#151210); color:var(--tn-ink); font:inherit; cursor:pointer; transition:border-color .12s,transform .12s; }
+#app .gsh-card:hover { border-color:#c99b35; transform:translateY(-2px); }
+#app .gsh-art { height:66px; width:100%; display:grid; place-items:center; }
+#app .gsh-art :is(img,.gb-drawing) { max-width:100%; max-height:66px; object-fit:contain; filter:drop-shadow(0 3px 4px #000a); }
+#app .gsh-art .gb-drawing { width:56px; height:62px; }
+#app .gsh-name { font-size:11.5px; line-height:1.2; font-weight:600; text-align:center; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; }
+#app .gsh-card.used { border-color:#6d5a35; }
+#app .gsh-card.used::after { content:''; position:absolute; top:6px; right:6px; width:6px; height:6px; border-radius:50%; background:#c99b35; }
+#app .gsh-card.on { border-color:#f1ce68; box-shadow:0 0 0 1px #f1ce68,0 0 14px #f1ce6840; }
+#app .gsh-card.was { border-style:dashed; }
+#app .gsh-tag { font-size:9.5px; font-weight:850; letter-spacing:.06em; text-transform:uppercase; color:#f1ce68; }
+
+@media (max-width:1380px) {
+  #app .gsh { padding-left:16px; }
+  #app .te-bar .btn { padding-inline:10px; }
+  #app .tn-pacts { flex-wrap:wrap; }
+  #app .te-bar .te-key span { display:none; }
+}
+@media (prefers-reduced-motion:reduce) {
+  #app .gsh { animation:none; }
+  #app :is(.gsh-card,.btn.tn-lab,.tone-item .ti-more) { transition:none; }
+  #app .gsh-card:hover { transform:none; }
+}
+html:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app .gsh { background:var(--L-panel-2); border-color:var(--L-edge); }
+html:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app :is(.gsh-title,.gsh-cat:not([aria-pressed='true'])) { color:var(--L-ink); }
+html:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app :is(.tn-gearlink,.te-dirty) { color:var(--L-acc); }
+
+/* the pen beside the playing tone's name, in the highway's tone menu */
+.tm-name { display:flex; align-items:center; gap:4px; min-width:0; }
+.tm-name strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.tm-pen { flex:none; width:24px; height:24px; opacity:.6; }
+.tm-pen:hover, .tm-pen:focus-visible { opacity:1; }
+.tm-pen svg { width:13px; height:13px; }
+/* a short window: the shelves in one row, so the gear keeps the room */
+@media (max-height:820px) {
+  #app .gsh-cats { flex-wrap:nowrap; overflow-x:auto; padding-bottom:4px; }
+  #app .gsh-cat { flex:none; }
+}

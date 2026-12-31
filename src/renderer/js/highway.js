@@ -546,8 +546,9 @@ export function createHighway(stage) {
       tab: H.tab,
       title: H.song.title,
       sub: `${H.song.artist || ''}${H.tab.name ? ` · ${H.tab.name}` : ''}`,
-      onClose: () => { neck = null; H.drawnAt = 0; },
+      onClose: () => { neck = null; H.drawnAt = 0; root.style.visibility = ''; },
     });
+    if (neck) root.style.visibility = 'hidden'; // nothing under it is painted meanwhile
   }
   watchMore.onclick = () => {
     const r = watchBox.getBoundingClientRect();

@@ -65,6 +65,8 @@ MODES=1 PLAYWRIGHT=playwright node test/hwlook/shoot.js <outDir> T:3
 # 4.34: one HD style's stills (HWTHEME=neon|synthwave|inferno|frozen|ocean); HWGFX=high (Auto drops to Low in software GL), HWWAIT=120000 when the machine is busy;
 # a scene ending in :p:h (e.g. A:2.5:p:h) plays with pretend hits and stops the clock just after them, to see the sparks
 HWGFX=high HWWAIT=120000 HWTHEME=frozen PLAYWRIGHT=playwright node test/hwlook/shoot.js <outDir> T:19.1 A:2.5:p:h
+# The Tones bench: add, swap, undo, save over, go back, rename, The Lab and Gear (under a minute)
+SH_AUDIT=test/e2e/tones-bench-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir>
 # Famous tones in Create a Tone: the tab, search, a build and a save, the bass room; writes famous-*.png
 SH_AUDIT=test/e2e/famous-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir>
 # Piano in the full page: the keyboard in Settings, Piano on a real library song, a key scored

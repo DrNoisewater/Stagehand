@@ -5,15 +5,18 @@ import { did } from './rewards.js';
  *
  *   ┌ YOUR KEYS  1 2 3 4 5 6 7 8 9 0 ─────────── Shift row · noise gate · Create tone ┐
  *   ├ Yours | In my songs | Presets ┬ CRUNCH ✎            ▶ Demo · riff · on my guitar ┤
- *   │ search, sound                 │ ┌ the rig, with its cables ┐ ┌ the piece you      │
- *   │ the list                      │ │ click a piece            │ │ picked: its knobs  │
- *   │ [the MX-50]                   │ └──────────────────────────┘ └ what they do       │
- *   └───────────────────────────────┴ Put on a key · Open the rig ····· Revert · Save ──┘
+ *   │ search, sound                 │ + Add gear ↶ ↷ ··· Open The Lab  ┌ the piece you   │
+ *   │ the list                      │ ┌ the rig, with its cables ┐     │ picked: its     │
+ *   │ (the gear shelf, while you    │ │ click a piece            │     │ knobs · Swap ·  │
+ *   │  add or swap a piece)         │ └──────────────────────────┘     └ Take off        │
+ *   │ [the MX-50]                   │ Not saved: + Fuzz Face · Gain 40 → 62   Before|Now │
+ *   └───────────────────────────────┴ Put on a key ·· Go back to · Drop changes · Save ─┘
  *
  * - Clicking a key or a tone picks it and lets you hear it. It never changes a key: Put on a key
  *   lights the keys up and the next one you press or click takes the tone (Undo puts it back).
- * - Knob changes are heard live but are not saved until you press Save; Revert (or
- *   leaving the page) goes back to the saved tone.
+ * - Every change (gear, knobs) is heard live but is not saved until you say so. Save over is
+ *   a button of its own beside Save as new, and Go back to… brings earlier versions back.
+ * - A new name is saved on its own, straight away, and never takes sound changes with it.
  * - Song tones: one row per distinct tone, described by what it is (clean, crunch,
  *   high gain, lead) and its gear, grouped by song or artist, with filters.
  * - The MX-50 has a place of its own (the card under the list), so it never covers your tone.
@@ -23,18 +26,20 @@ import { did } from './rewards.js';
  * "search for distortion, you get thousands…"
  */
 import { api } from './api.js';
-import { state, on, setPage } from './store.js';
+import { state, on, emit, setPage } from './store.js';
 import { h, icon, esc, toast, showMenu, confirmDialog } from './ui.js';
 import { rig, TONES } from './rig.js';
-import { loadGear } from './gearspec.js';
+import { loadGear, gearName } from './gearspec.js';
 import { NAME_MAX, nameProblem } from './tonename.js';
-import { readingBar, tonelib, byId, useTone, saveTone, saveNewTone, removeTone, assignSlot, SLOT_GELS, SLOT_COUNT, TYPE_GELS, orderedGear, shortGearName, gelOf, songToneLibrary, bySlot, activeSlot, slotKey, slotKeyWords } from './tonelib.js';
+import { readingBar, tonelib, byId, useTone, saveTone, saveNewTone, removeTone, saveName, renameTone, knobsOf, assignSlot, SLOT_GELS, SLOT_COUNT, TYPE_GELS, orderedGear, shortGearName, gelOf, songToneLibrary, bySlot, activeSlot, slotKey, slotKeyWords } from './tonelib.js';
 import { shiftToggle } from './slotgrid.js';
 import { multifxPanel } from './multifx.js';
 import { aboutCard, linkSheet, sheetFold } from './gearabout.js';
 import { demoButton, demoPlaying, riffPicker, stopDemo } from './rigui.js';
 import { gearItems, gearStrip, micPanel } from './gearbench.js';
 import { rigBoard, placeLine } from './rigboard.js';
+import { addPiece, removePiece, samePiece, fullWords, makeHistory, soundOf, freshPieces, changesInWords, CAB_RE, UNDO_SVG, REDO_SVG } from './rigedit.js';
+import { gearShelf } from './gearshelf.js';
 import { putInOrder, placeBack, MAX_ON_BOARD } from './rigorder.js';
 import { realBadge, getAllRealAmps, batch } from './realamps.js';
 import { caps, ampOf, packForCurated, resolveCapture } from './captures.js';
@@ -74,17 +79,34 @@ const T = {
   liveTimer: null,
   live: false, // the rig is playing the draft
   here: false,
+  hist: makeHistory(), // undo and redo, for the tone that's picked
+  ab: 'now', // Before | Now: which one you're hearing
+  shelf: null, // the gear shelf is open: { spot: null (adding) | the piece being swapped, … }
+  parked: null, // changes set aside when you left the page
+  away: false, // the changes are waiting while you're in Gear
+  keepDraft: false, // going to look at a piece in Gear: the changes wait here
+  lastClick: {},
 };
 const deck = h('section.tn-deck', { 'aria-label': 'Your keys' });
 const listCol = h('section.tones-list', { 'aria-label': 'Tone list' });
 const editCol = h('section.tones-edit', { 'aria-label': 'Tone editor' });
 const floor = multifxPanel(); // 4.36: the MX-50 multi-effects unit
-root.append(deck, listCol, editCol);
+const shelf = gearShelf({ onPick: (it) => fromShelf(it), onClose: () => closeShelf() });
+root.append(deck, listCol, shelf.el, editCol);
 
 let GEAR = []; // every piece (for a cabinet's mics)
 loadGear().then((d) => (GEAR = gearItems(d || {})));
 
-const dirty = () => !!(T.draft && T.saved && isChanged(T.saved, T.draft));
+// (a name is saved on its own, so it's never part of "not saved")
+const dirty = () => !!(T.draft && T.saved && isChanged(T.saved, { ...T.draft, name: T.saved.name }));
+const familyOf = (key) => GEAR.find((it) => it.t === 'cab' && it.keys && Object.values(it.keys).includes(key));
+const pieceName = (key) => (familyOf(key) || {}).name || shortGearName(key);
+const words = (was, now) => changesInWords(was, now, { name: pieceName, knobs: knobsOf });
+/** True when two versions sound different. */
+const differs = (a, b) => {
+  const bare = (t) => ({ ...t, name: '', kind: '', gear: clone(t).gear });
+  return isChanged(bare(a), bare(b));
+};
 
 // ------------------------------------------------------------- your keys --
 /**
@@ -107,6 +129,11 @@ function renderDeck() {
     const sel = t && T.draft && T.draft.mine && T.draft.id === t.id;
     const card = h(`button.tk-card${t ? '' : '.vacant'}${sel ? '.on' : ''}${playing === n ? '.playing' : ''}`, { type: 'button', 'data-key': String(n), style: { '--gel': t ? gelOf(t) : SLOT_GELS[n - 1] }, title: arm ? `Put ${T.draft.name} on key ${slotKeyWords(n)}${t ? ` (${t.name} is there now)` : ''}` : t ? `Key ${slotKeyWords(n)}: ${t.name}. Click to hear it.` : T.draft ? `Key ${slotKeyWords(n)} is empty. Click to put ${T.draft.name} here.` : `Key ${slotKeyWords(n)} is empty` });
     card.append(h('b.tk-n', { text: slotKey(n) }), h('span.tk-name', { text: t ? t.name : 'Empty' }), h('span.tk-sub', { text: t ? describeTone(t).label : T.draft ? 'Put it here' : '' }));
+    if (t)
+      card.oncontextmenu = (e) => {
+        e.preventDefault();
+        showMenu(e.clientX, e.clientY, [{ label: 'Rename…', icon: 'edit', onClick: () => renameTone(t.id) }, { label: `Take it off key ${slotKeyWords(n)}`, icon: 'x', onClick: () => offKey(t) }]);
+      };
     card.onclick = () => {
       if (arm) return armedPut(n);
       if (t) return select(mineItem(t));
@@ -191,7 +218,7 @@ async function putOnKey(n) {
     let id = d.id;
     let made = null;
     if (!mine) {
-      made = await saveNewTone({ name: d.name, kind: d.kind, gear: d.gear, slot: null, from: d.from, ir: d.ir || null, autoCab: d.autoCab !== false, capture: d.capture || null });
+      made = await saveNewTone({ name: d.name, kind: d.kind, gear: d.gear, slot: null, from: d.from, ir: d.ir || null, autoCab: d.autoCab !== false, capture: d.capture || null, cabId: d.cabId || null });
       if (!made) return;
       id = made.id;
     }
@@ -264,12 +291,12 @@ document.addEventListener(
     const typing = a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable) && a.type !== 'range';
     if (typing || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || e.altKey || e.ctrlKey) return;
     // a knob, a menu or the editor has its own use for the arrows
-    if (a && a.closest && a.closest('.tones-edit, .tn-deck, .modal, .menu, [role="slider"]')) return;
+    if (a && a.closest && a.closest('.tones-edit, .tn-deck, .gsh, .modal, .menu, [role="slider"]')) return;
     const items = T.items || [];
     if (!items.length || document.querySelector('.modal-back, .modal')) return;
     e.preventDefault();
     e.stopPropagation();
-    if (dirty()) return toast({ title: 'Save or revert your changes first', message: 'Then the arrow keys move through the list again.', kind: 'info', timeout: 2500 });
+    if (dirty()) return toast({ title: 'Save your changes or drop them first', message: 'Then the arrow keys move through the list again.', kind: 'info', timeout: 2500 });
     let i = items.findIndex((x) => x.key === T.sel);
     i = i < 0 ? 0 : Math.max(0, Math.min(items.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)));
     select(items[i], { audition: false });
@@ -402,20 +429,24 @@ function row(it) {
   // the key it's on (its colour as a small accent), or a small dot in that column
   r.append(it.slot ? h('span.tslot', { text: slotKey(it.slot), title: `On key ${slotKeyWords(it.slot)}` }) : h('span.tslot.none', { 'aria-hidden': 'true' }));
   const main = h('button.ti-main', { type: 'button' }, h('b', { text: it.name }), h('span', { text: it.sub || '' }));
-  main.onclick = () => select(it);
+  main.onclick = () => {
+    // a second click on the name renames it (the list is redrawn in between, so it's counted here)
+    const twice = it.mine && T.lastClick.key === it.key && performance.now() - T.lastClick.t < 400;
+    T.lastClick = { key: it.key, t: performance.now() };
+    if (twice) return renameTone(it.tone.id);
+    select(it);
+  };
   r.append(main);
   const rb = realBadge(it.tone, { small: true });
   if (rb) r.append(rb);
   r.append(demoButton(it.tone, `tones:${it.key}`));
-  r.oncontextmenu = async (e) => {
-    e.preventDefault();
-    const x = e.clientX;
-    const y = e.clientY;
+  const menuFor = (x, y) => {
     const items = [{ label: 'Try it on my guitar', icon: 'play', onClick: () => select(it) }];
     const keyItems = [];
     const keyItem = (n) => ({ label: `Key ${slotKeyWords(n)}`, hint: bySlot(n) ? bySlot(n).name : 'empty', onClick: async () => (await select(it, { audition: false })) && putOnKey(n) });
     for (let n = 2; n <= 10; n++) if (it.slot !== n) keyItems.push(keyItem(n));
     keyItems.push({ label: 'Shift + key', icon: 'plus', submenu: Array.from({ length: 10 }, (_, i) => 11 + i).filter((n) => it.slot !== n).map(keyItem) });
+    if (it.mine) items.push({ label: 'Rename…', icon: 'edit', hint: 'F2', onClick: () => renameTone(it.tone.id) }, { label: 'Save as a copy', icon: 'copy', onClick: () => copyOf(it.tone) });
     items.push({ label: 'Put on a key', icon: 'plus', submenu: keyItems });
     if (it.mine) {
       if (it.slot) items.push({ label: 'Take it off its key', icon: 'x', onClick: () => offKey(it.tone) });
@@ -423,7 +454,29 @@ function row(it) {
     } else items.push({ label: 'Save to my tones', icon: 'plus', onClick: async () => (await select(it)) && save() });
     showMenu(x, y, items);
   };
+  r.oncontextmenu = (e) => {
+    e.preventDefault();
+    menuFor(e.clientX, e.clientY);
+  };
+  if (it.mine) {
+    const dots = h('button.icon-btn.ti-more', { type: 'button', title: 'Rename, copy, keys, delete', 'aria-label': `More for ${it.name}`, html: icon('more') });
+    dots.onclick = () => {
+      const b = dots.getBoundingClientRect();
+      menuFor(b.left, b.bottom + 4);
+    };
+    r.append(dots);
+  }
   return r;
+}
+
+/** A copy of one of yours, under a name of its own. */
+async function copyOf(t) {
+  try {
+    const made = await saveNewTone({ name: t.name, kind: t.kind, gear: t.gear, slot: null, from: t.from, ir: t.ir || null, autoCab: t.autoCab !== false, capture: t.capture || null, cabId: t.cabId || null });
+    if (made) toast({ title: `${made.name} is in your tones`, kind: 'ok', timeout: 2500 });
+  } catch (err) {
+    toast({ title: 'Couldn’t copy it', message: err.message, kind: 'err' });
+  }
 }
 
 /** Nothing found (or nothing there yet), with the next place to look. */
@@ -503,7 +556,7 @@ async function loadLibrary() {
 
 // ------------------------------------------------------------ selecting --
 function clone(t) {
-  return { ...t, gear: orderedGear(t).map((g) => ({ ...g, knobs: { ...(g.knobs || {}) } })) };
+  return { ...t, gear: orderedGear(t).map((g, i) => ({ ...g, knobs: { ...(g.knobs || {}) }, order: i })) };
 }
 
 /** Asks before unsaved changes are dropped. True when it's fine to go on. */
@@ -511,6 +564,9 @@ async function okToDrop() {
   if (!dirty()) return true;
   return confirmDialog({ title: 'Drop your changes?', message: `Your changes to ${T.saved.name} aren’t saved. It goes back to how it was.`, confirm: 'Drop changes', danger: true });
 }
+
+/** A tone as it's edited here: a copy that says whether it's one of yours. */
+const asDraft = (t) => ({ ...clone(t), id: t.id, mine: true });
 
 /** Picks a tone: you hear it (audition) and can edit it. Never changes a key. */
 async function select(it, { audition = true } = {}) {
@@ -522,14 +578,27 @@ async function select(it, { audition = true } = {}) {
     return true;
   }
   if (!(await okToDrop())) return (T.mx = wasMx), false;
+  take(it);
+  if (audition) hear(T.draft);
+  render();
+  return true;
+}
+
+/** Puts a tone in the editor, with a clean slate for undo. */
+function take(it) {
   T.arm = false;
   T.sel = it.key;
   T.draft = { ...clone(it.tone), id: it.mine ? it.tone.id : null, name: it.tone.name, slot: it.mine ? it.tone.slot : null, from: it.tone.from || null, mine: !!it.mine, gel: it.gel };
   T.saved = clone(T.draft);
+  fresh();
+}
+
+function fresh() {
   T.block = null;
-  if (audition) hear(T.draft);
-  render();
-  return true;
+  T.parked = null;
+  T.hist.clear();
+  T.ab = 'now';
+  closeShelf(false);
 }
 
 /** Plays this tone as it is saved (your tone on its key, or the song's / preset as a try). */
@@ -539,13 +608,16 @@ function hear(d) {
   else rig.setLiveTone({ ...d, fromLabel: d.from && d.from.song ? `Trying a tone from ${d.from.song}` : 'Trying a preset (not saved)', gel: d.gel || gelOf(d) });
 }
 
+/** What Before | Now has you listening to. */
+const heard = () => (T.ab === 'before' && T.saved ? T.saved : T.draft);
+
 function pushLive() {
   const d = T.draft;
   if (!d) return;
   const go = () => {
     T.liveT = performance.now();
     T.live = true;
-    rig.setLiveTone({ ...d, fromLabel: 'Editing in Tones (not saved yet)', gel: gelOf(d) });
+    rig.setLiveTone({ ...heard(), name: d.name, fromLabel: T.ab === 'before' ? 'The saved version' : 'Editing in Tones (not saved yet)', gel: gelOf(d) });
   };
   clearTimeout(T.liveTimer);
   const since = performance.now() - T.liveT;
@@ -553,74 +625,339 @@ function pushLive() {
   else T.liveTimer = setTimeout(go, 35 - since);
 }
 
-/** After any edit: hear it, and show whether it differs from the saved tone. */
-function changed({ live = true } = {}) {
-  if (live) pushLive();
+/** After any change: hear it, and show whether it differs from the saved tone. */
+function changed() {
+  T.ab = 'now';
+  pushLive();
   markDirty();
 }
 
+const renumber = (d) => {
+  d.gear = orderedGear(d);
+  d.gear.forEach((g, i) => (g.order = i));
+};
+
+/** Every change to the sound goes through here, so Undo can take it back. key: one knob's turn is one step. */
+function edit(fn, { key = '', draw = true } = {}) {
+  const d = T.draft;
+  if (!d) return;
+  const picked = d.gear[T.block];
+  T.hist.push(soundOf(d), key);
+  fn();
+  renumber(d); // (same objects, so an open knob keeps turning its own piece)
+  if (picked && d.gear.includes(picked)) T.block = d.gear.indexOf(picked);
+  changed();
+  if (draw) redraw();
+}
+
+function redraw() {
+  drawBoard();
+  drawPiece();
+}
+
+/** Lays a remembered sound over the draft. The piece you had picked stays picked. */
+function lay(sound) {
+  const d = T.draft;
+  const had = d.gear[T.block];
+  Object.assign(d, sound);
+  const i = had ? d.gear.findIndex((g) => g.key === had.key && g.slot === had.slot) : -1;
+  T.block = i >= 0 ? i : Math.max(0, d.gear.findIndex((g) => g.slot === 'amp'));
+}
+
+function step(way) {
+  const d = T.draft;
+  const to = d && T.hist[way](soundOf(d));
+  if (!to) return;
+  closeShelf(false);
+  lay(JSON.parse(to));
+  T.ab = 'now';
+  if (dirty()) pushLive();
+  else hear(d);
+  redraw();
+  markDirty();
+}
+
+/** The status, the buttons and the tags: everything that says whether it's saved. */
 function markDirty() {
   const d = T.draft;
+  if (!d || !editCol.querySelector('.te-bar')) return;
   const on = dirty();
   const show = (sel, yes) => {
     const el = editCol.querySelector(sel);
     if (el) el.hidden = !yes;
     return el;
   };
-  show('.te-dirty', on);
-  show('.te-bar .te-from', !on);
+  const said = show('.te-dirty', on);
+  if (on && said) {
+    const list = words(T.saved, d);
+    said.lastElementChild.textContent = `Not saved${list.length ? `: ${list.join(' · ')}` : ''}`;
+    said.title = list.join('\n');
+  }
+  show('.te-from', !on);
+  show('.te-ab', on);
+  for (const b of editCol.querySelectorAll('.te-ab button')) b.setAttribute('aria-pressed', String(b.dataset.ab === T.ab));
   show('.te-revert', on);
-  const s = show('.te-save', !!d && (!d.mine || on)); // nothing to save: no button
-  if (s && d) s.textContent = d.mine ? 'Save changes' : 'Save to my tones';
+  show('.te-savenew', on && d.mine);
+  const s = show('.te-save', !d.mine || on); // nothing to save: no button
+  if (s) {
+    s.textContent = d.mine ? `Save over “${T.saved.name}”` : 'Save to my tones';
+    s.title = d.mine ? `${T.saved.name} will sound like this from now on. The old sound stays under Go back to…` : 'Makes your own copy';
+  }
+  const t = d.mine && byId(d.id);
+  show('.te-back', !!t && (on || !!(t.past && t.past.length) || (t.first && differs(t.first, t)) || !!(t.from && (t.from.songId || (t.from.preset && presetOf(t) && differs(presetOf(t), t))))));
+  const tool = (sel, can) => {
+    const b = editCol.querySelector(sel);
+    if (b) b.disabled = !can;
+  };
+  tool('.tn-undo', T.hist.canUndo);
+  tool('.tn-redo', T.hist.canRedo);
   paintUse();
 }
 
-/** Back to the saved tone, and hear it. */
+/** Back to the saved tone, and hear it (Undo brings the changes back). */
 function revert() {
   if (!T.saved) return;
   clearTimeout(T.liveTimer);
-  T.draft = clone(T.saved);
-  T.block = null;
+  closeShelf(false);
+  if (dirty()) T.hist.push(soundOf(T.draft));
+  lay(JSON.parse(soundOf(clone(T.saved))));
+  T.ab = 'now';
   hear(T.draft);
   render();
 }
 
+// -------------------------------------------------------------- go back --
+const presetOf = (t) => {
+  const p = t.from && t.from.preset && TONES.find((x) => x.id === t.from.preset);
+  return p ? { ...p, autoCab: true, ir: null, capture: null, cabId: null } : null;
+};
+
+function when(at) {
+  const d = new Date(at);
+  const old = Date.now() - at > 6 * 864e5;
+  return d.toLocaleString([], old ? { month: 'short', day: 'numeric' } : { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+}
+
+/** An older sound, loaded as a change you can hear: nothing is written until you save. */
+function loadVersion(version, what) {
+  const d = T.draft;
+  closeShelf(false);
+  T.hist.push(soundOf(d));
+  lay(JSON.parse(soundOf(clone({ autoCab: true, ...version }))));
+  T.block = Math.max(0, d.gear.findIndex((g) => g.slot === 'amp'));
+  T.ab = 'now';
+  if (dirty()) pushLive();
+  else hear(d);
+  render();
+  if (dirty()) toast({ title: what, message: 'Have a listen. It isn’t saved until you say so.', kind: 'info', timeout: 4000 });
+}
+
+function goBackMenu(btn) {
+  const d = T.draft;
+  const t = d && d.mine && byId(d.id);
+  if (!t) return;
+  const items = [];
+  if (dirty()) items.push({ label: 'As last saved', icon: 'restore', onClick: revert });
+  let newer = t;
+  for (const v of t.past || []) {
+    const next = words(v, newer);
+    items.push({ label: `${when(v.at)} · before ${next.slice(0, 2).join(', ') || 'a change'}`, icon: 'history', onClick: () => loadVersion(v, 'An earlier version') });
+    newer = v;
+  }
+  if (t.first && differs(t.first, t)) items.push({ label: 'The way it started', icon: 'flag', onClick: () => loadVersion(t.first, 'The way it started') });
+  const p = presetOf(t);
+  if (p && differs(p, t)) items.push({ label: 'Stagehand’s own version', icon: 'star', onClick: () => loadVersion(p, 'Stagehand’s own version') });
+  if (t.from && t.from.songId)
+    items.push({
+      label: 'The song’s own tone',
+      icon: 'music',
+      onClick: async () => {
+        try {
+          const song = (await songToneLibrary()).find((x) => x.songId === t.from.songId);
+          const own = song && song.tones.find((x) => x.key === t.from.toneKey);
+          if (!own) return toast({ title: 'That song isn’t here any more', kind: 'info', timeout: 3000 });
+          if (T.draft === d) loadVersion(own, 'The song’s own tone');
+        } catch (err) {
+          toast({ title: 'Couldn’t read the song’s tones', message: err.message, kind: 'err' });
+        }
+      },
+    });
+  const r = btn.getBoundingClientRect();
+  showMenu(r.left, r.top - 4, items);
+}
+
 // --------------------------------------------------------------- saving --
+const whole = (d) => ({ kind: d.kind, gear: d.gear, from: d.from, ir: d.ir || null, autoCab: d.autoCab !== false, capture: d.capture || null, cabId: d.cabId || null });
+
 async function save() {
   const d = T.draft;
   if (!d) return;
   try {
     clearTimeout(T.liveTimer);
-    if (d.mine) {
-      // a changed name keeps the rules (an old long one is left alone until you change it)
-      const bad = T.saved && T.saved.name === d.name ? '' : nameProblem(d.name, tonelib.list, d.id);
-      if (bad) {
-        toast({ title: 'About the name', message: bad, kind: 'info', timeout: 3500 });
-        const box = document.querySelector('.te-name');
-        return box && box.focus();
-      }
-    }
-    const saved = await (d.mine ? saveTone : saveNewTone)({ id: d.mine ? d.id : undefined, name: d.name, kind: d.kind, gear: d.gear, slot: d.mine ? d.slot : null, from: d.from, ir: d.ir || null, autoCab: d.autoCab !== false, capture: d.capture || null });
+    closeShelf(false);
+    const was = d.mine && byId(d.id) ? JSON.parse(JSON.stringify(byId(d.id))) : null;
+    const list = was ? words(T.saved, d) : [];
+    const saved = was ? await saveTone({ ...whole(d), id: d.id, name: was.name, slot: was.slot }) : await saveNewTone({ ...whole(d), name: d.name, slot: null });
     if (!saved) return;
     did('tone-make');
     T.sel = `mine:${saved.id}`;
-    T.draft = { ...clone(saved), id: saved.id, mine: true };
+    T.draft = asDraft(saved);
     T.saved = clone(T.draft);
+    T.ab = 'now';
+    if (!was) T.hist.clear();
     useTone(saved.id);
     T.live = false;
-    toast({ title: d.mine ? `Saved ${saved.name}` : `${saved.name} is in your tones`, message: saved.slot ? `On key ${slotKeyWords(saved.slot)}` : 'Put it on a key and it’s one press away while you play.', kind: 'ok', timeout: 2500 });
+    if (was)
+      toast({
+        title: `Saved over ${saved.name}`,
+        message: list.join(' · ') || 'The old sound is under Go back to…',
+        kind: 'ok',
+        timeout: 10000,
+        actions: [{ label: 'Undo', onClick: () => unsave(was) }],
+      });
+    else toast({ title: `${saved.name} is in your tones`, message: 'Put it on a key and it’s one press away while you play.', kind: 'ok', timeout: 2500 });
     render();
   } catch (err) {
     toast({ title: 'Couldn’t save the tone', message: err.message, kind: 'err' });
   }
 }
 
-/** A copy under a name of its own; the tone you had stays as it was saved. */
+/** Takes a Save over back: the tone is as it was, and your changes are unsaved again. */
+async function unsave(was) {
+  try {
+    const now = byId(was.id);
+    if (!now) return;
+    const old = await saveTone({ ...was, name: now.name, slot: now.slot, undo: true });
+    if (!T.draft || T.draft.id !== was.id) return;
+    T.saved = asDraft(old);
+    if (dirty()) pushLive();
+    else hear(T.draft);
+    render();
+  } catch (err) {
+    toast({ title: 'Couldn’t undo it', message: err.message, kind: 'err' });
+  }
+}
+
+/** A copy under a name of its own, with your changes; the tone you had stays as it was saved. */
 async function copyIt(d) {
   const was = { mine: d.mine, id: d.id, slot: d.slot };
   Object.assign(d, { mine: false, id: null, slot: null });
   await save();
-  if (T.draft === d) Object.assign(d, was); // (never mind)
+  if (T.draft === d) (Object.assign(d, was), markDirty()); // (never mind)
+}
+
+/** The big name, typed over: a new name is saved by itself, straight away. */
+function newName(d, box) {
+  if (T.draft !== d || !box.isConnected) return;
+  const name = box.value.replace(/\s+/g, ' ').trim();
+  const stored = d.mine && byId(d.id);
+  if (!stored) {
+    // a song's tone or a preset: it's what you'll save it as
+    if (name) d.name = name;
+    box.value = d.name;
+    return;
+  }
+  if (!name || name === stored.name) return void (box.value = stored.name);
+  const bad = nameProblem(name, tonelib.list, d.id);
+  if (bad) {
+    box.value = stored.name;
+    return void toast({ title: 'About the name', message: bad, kind: 'info', timeout: 3500 });
+  }
+  saveName(d.id, name).catch((err) => toast({ title: 'Couldn’t rename it', message: err.message, kind: 'err' }));
+}
+
+// ----------------------------------------------------------- the shelf --
+const onBoard = () => {
+  const used = new Set();
+  for (const g of (T.draft && T.draft.gear) || []) used.add(g.slot === 'cab' ? (CAB_RE.exec(g.key) || [])[1] || g.key : g.key);
+  return used;
+};
+
+/** The gear shelf takes the lists' place. spot: the piece to swap (null: adding). */
+function openShelf(spot = null) {
+  const d = T.draft;
+  if (!d || !GEAR.length) return;
+  const g = spot === null ? null : d.gear[spot];
+  if (spot !== null && !g) return;
+  T.arm = false;
+  renderDeck();
+  T.shelf = g ? { spot, cur: spot, was: { ...g, knobs: { ...g.knobs } }, autoCab: d.autoCab, capture: d.capture || null } : { spot: null };
+  listCol.hidden = true;
+  const cat = g ? (g.slot === 'amp' ? (/^Bass_|^DI_/.test(g.key) ? 'bassamps' : 'amps') : (GEAR.find((it) => samePiece(it, g)) || {}).cat) : 'drive';
+  shelf.show({ items: GEAR, kind: d.kind, slot: g && g.slot, was: T.shelf.was, cat, heading: g ? `Swap the ${pieceName(g.key)} for…` : `Add to ${d.name}` });
+  paintShelf();
+  shelf.focus();
+}
+
+function closeShelf(refocus = true) {
+  if (!T.shelf) return;
+  T.shelf = null;
+  shelf.hide();
+  listCol.hidden = false;
+  if (refocus) editCol.querySelector('.tn-add')?.focus({ preventScroll: true });
+}
+
+function paintShelf() {
+  const sh = T.shelf;
+  if (sh && T.draft) shelf.update({ now: sh.spot === null ? null : T.draft.gear[sh.cur], used: onBoard() });
+}
+
+/** A piece clicked on the shelf: on the board in its place, picked, and heard. */
+function fromShelf(it) {
+  const d = T.draft;
+  const sh = T.shelf;
+  if (!d || !sh) return;
+  if (sh.spot === null) {
+    const r = addPiece(d, it);
+    if (r.full) return toast(fullWords());
+    edit(() => Object.assign(d, r.patch), { draw: false });
+    T.block = r.sel;
+    redraw();
+    if (r.why) toast({ title: `${it.name} is in its place`, message: r.why, kind: 'info', timeout: 3200 });
+  } else {
+    // swapping: every click takes the same spot, so what you had goes back there first
+    const gear = d.gear.filter((_, i) => i !== sh.cur).map((g) => ({ ...g }));
+    gear.splice(sh.spot, 0, { ...sh.was, knobs: { ...sh.was.knobs } });
+    gear.forEach((g, i) => (g.order = i));
+    const before = { ...d, gear };
+    if (sh.was.slot === 'amp') before.capture = sh.capture;
+    if (sh.was.slot === 'cab') before.autoCab = sh.autoCab;
+    const r = samePiece(it, sh.was) ? { patch: { gear, capture: before.capture, autoCab: before.autoCab }, sel: sh.spot } : addPiece(before, it, { replace: sh.spot });
+    edit(() => Object.assign(d, r.patch), { draw: false });
+    T.block = sh.cur = r.sel;
+    redraw();
+  }
+  boardWrap.querySelector(`.rb-piece[data-i="${T.block}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+/** Takes the picked pedal or rack unit off (the amp and cabinet only swap). */
+function takeOff() {
+  const d = T.draft;
+  const g = d && d.gear[T.block];
+  if (!g || g.slot === 'amp' || g.slot === 'cab') return;
+  const r = removePiece(d, T.block);
+  if (!r) return;
+  closeShelf(false);
+  edit(() => Object.assign(d, r), { draw: false });
+  T.block = Math.min(T.block, d.gear.length - 1);
+  redraw();
+  toast({ title: `Took off ${pieceName(g.key)}`, kind: 'info', timeout: 2600, actions: [{ label: 'Undo', onClick: () => T.draft === d && step('undo') }] });
+}
+
+/** A piece sent over from Gear, with the knobs you set there: added, not saved. */
+function fromGear({ key, knobs }) {
+  const d = T.draft;
+  const it = GEAR.find((x) => x.key === key || (x.keys && Object.values(x.keys).includes(key)));
+  if (!d || !it) return;
+  const r = addPiece(d, it);
+  if (r.full) return toast(fullWords());
+  const piece = r.patch.gear[r.sel];
+  if (it.t === 'cab') piece.key = key;
+  Object.assign(piece.knobs, knobs || {});
+  edit(() => Object.assign(d, r.patch), { draw: false });
+  T.block = r.sel;
+  render();
+  toast({ title: `${it.name} is in ${d.name}`, message: 'Have a play. It isn’t saved until you say so.', kind: 'info', timeout: 6000, actions: [{ label: 'Undo', onClick: () => T.draft === d && step('undo') }] });
 }
 
 async function del(tone) {
@@ -629,6 +966,7 @@ async function del(tone) {
   if (T.draft && T.draft.id === tone.id) {
     T.draft = T.saved = null;
     T.sel = null;
+    fresh();
   }
   render();
 }
@@ -650,6 +988,7 @@ editCol.append(mxPane);
 function showMx(on) {
   T.mx = !!on;
   T.arm = false;
+  closeShelf(false);
   if (on) stopDemo();
   render();
 }
@@ -689,6 +1028,7 @@ function renderEditor() {
     return;
   }
   if (!d) {
+    closeShelf(false);
     editCol.append(h('div.tones-empty', null, decorativeImage('empty-tones'), h('h2', { text: 'Pick a tone' }), h('p', { text: 'Click a key, one of your tones or one from your songs to hear it on your guitar. Picking a tone never changes your keys.' })));
     return;
   }
@@ -696,15 +1036,17 @@ function renderEditor() {
 
   // the name is the big title, like a piece's name on the Gear page; click it to rename
   const name = h('input.input.te-name', { value: d.name, 'aria-label': 'Tone name', maxlength: String(NAME_MAX), spellcheck: 'false', title: 'Click to rename' });
-  name.oninput = () => {
-    d.name = name.value;
-    changed({ live: false });
+  name.onkeydown = (e) => {
+    e.stopPropagation(); // (the letters are for the name)
+    if (e.key === 'Escape') name.value = d.name;
+    if (e.key === 'Enter' || e.key === 'Escape') name.blur();
   };
+  name.onblur = () => newName(d, name);
   // the small line over the name: guitar or bass, a real amp, where it is
   const real = realBadge(d);
   const where = d.mine ? (d.slot ? `Key ${slotKeyWords(d.slot)}` : 'Not on a key') : d.from && d.from.song ? 'From a song' : d.from && d.from.preset ? 'Preset' : '';
   const kicker = h('small.te-kicker', null, d.kind === 'bass' ? 'Bass' : 'Guitar', real ? [' · ', h('span.te-real', { text: 'Real amp', title: real.title })] : '', where ? ` · ${where}` : '');
-  const demo = demoButton(() => T.draft || d, 'tones:editor', { label: 'Demo riff', cls: 'big', loop: true });
+  const demo = demoButton(() => heard() || d, 'tones:editor', { label: 'Demo riff', cls: 'big', loop: true });
   demo.classList.add('te-demo');
   const use = h('button.btn.soft.sr-live.te-use', { type: 'button', title: 'Your guitar plays through this tone' }, h('span.rr-led'), h('span'));
   use.onclick = () => (dirty() ? pushLive() : hear(d), paintUse());
@@ -714,20 +1056,45 @@ function renderEditor() {
   side = h('div.tn-side.sr-side');
 
   // what you do with it: along the bottom
-  const keyBtn = h('button.btn.soft.te-key', { type: 'button', 'aria-pressed': String(T.arm), html: `${icon('plus')}<span>${d.mine && d.slot ? 'Move to another key' : 'Put on a key'}</span>`, title: 'Then press or click the key it should go on: 2 to 0, or Shift and a key' });
+  const keyBtn = h('button.btn.soft.te-key', { type: 'button', 'aria-pressed': String(T.arm), html: `${icon('key')}<span>${d.mine && d.slot ? 'Move to another key' : 'Put on a key'}</span>`, 'aria-label': d.mine && d.slot ? 'Move to another key' : 'Put on a key', title: 'Then press or click the key it should go on: 2 to 0, or Shift and a key' });
   keyBtn.onclick = () => armKeys(!T.arm);
-  const edit = h('button.btn.soft.te-edit', { type: 'button', html: `${icon('edit')}<span>Open the rig</span>`, title: 'The big room: swap the amp, add pedals and take them off, from the whole gear wall' });
-  edit.onclick = () => openEditRig();
-  const say = h('span.te-from', { text: d.mine ? (d.from && d.from.song ? `First saved from ${d.from.song}` : '') : d.from && d.from.song ? 'Saving makes your own copy. The song keeps its tone.' : 'Saving makes your own copy.' });
-  const revertBtn = h('button.btn.soft.te-revert', { type: 'button', html: `${icon('restore')}<span>Revert</span>`, title: 'Go back to the saved tone' });
+  // the tools across the top of the board
+  const add = h('button.btn.primary.tn-add', { type: 'button', html: `${icon('plus')}<span>Add gear</span>`, title: 'Pick a pedal, amp or cabinet and hear it' });
+  add.onclick = () => (T.shelf && T.shelf.spot === null ? closeShelf() : openShelf());
+  const undoB = h('button.icon-btn.tn-undo', { type: 'button', title: 'Undo (Ctrl+Z)', 'aria-label': 'Undo', html: UNDO_SVG });
+  undoB.onclick = () => step('undo');
+  const redoB = h('button.icon-btn.tn-redo', { type: 'button', title: 'Redo (Ctrl+Shift+Z)', 'aria-label': 'Redo', html: REDO_SVG });
+  redoB.onclick = () => step('redo');
+  const lab = h('button.btn.tn-lab', { type: 'button', html: `${icon('amp')}<span>Open The Lab</span>`, title: 'The whole rig, big, with every piece of gear on the wall' });
+  lab.onclick = () => openLab();
+  const tools = h('div.tn-tools', null, add, undoB, redoB, h('span.grow'), lab);
+
+  // whether it's saved: what changed, and hear it both ways
+  const say = h('span.te-from', { text: d.mine ? (d.from && d.from.song ? `Saved. First from ${d.from.song}` : 'Saved. Change anything: nothing is kept until you say so.') : d.from && d.from.song ? 'Saving makes your own copy. The song keeps its tone.' : 'Saving makes your own copy.' });
+  const said = h('span.te-dirty', { role: 'status' }, h('i'), h('span'));
+  const ab = h('div.seg.te-ab', { role: 'group', 'aria-label': 'Hear the saved tone or yours' });
+  for (const [id, label, tip] of [['before', 'Before', 'Hear it as it’s saved'], ['now', 'Now', 'Hear your changes']]) {
+    const b = h('button', { type: 'button', 'data-ab': id, text: label, title: tip });
+    b.onclick = () => {
+      T.ab = id;
+      pushLive();
+      markDirty();
+    };
+    ab.append(b);
+  }
+  const backB = h('button.btn.soft.te-back', { type: 'button', html: `${icon('restore')}<span>Go back to…</span>`, title: 'Earlier versions, and the way it started' });
+  backB.onclick = () => goBackMenu(backB);
+  const revertBtn = h('button.btn.soft.te-revert', { type: 'button', text: 'Drop changes', title: 'Back to the saved tone (Undo brings them back)' });
   revertBtn.onclick = () => revert();
+  const newBtn = h('button.btn.soft.te-savenew', { type: 'button', text: 'Save as new', title: 'A new tone with these changes. The one you had stays as it was' });
+  newBtn.onclick = () => copyIt(d);
   const saveBtn = h('button.btn.te-save.glow-primary', { type: 'button' });
   saveBtn.onclick = () => save();
   const more = h('button.icon-btn', { type: 'button', title: 'More', 'aria-label': 'More', html: icon('more') });
   more.onclick = () => {
     const items = [];
     if (d.mine && d.slot) items.push({ label: `Take it off key ${slotKeyWords(d.slot)}`, icon: 'x', onClick: () => offKey(byId(d.id)) });
-    if (d.mine) items.push({ label: 'Save as a copy', icon: 'copy', onClick: () => copyIt(d) });
+    if (d.mine) items.push({ label: 'Rename…', icon: 'edit', onClick: () => renameTone(d.id) }, { label: 'Save as a copy', icon: 'copy', onClick: () => copyIt(d) });
     items.push({ label: 'Jam with it', icon: 'guitar', onClick: () => setPage('play') });
     if (d.mine) items.push('-', { label: 'Delete', icon: 'trash', onClick: () => del(byId(d.id)) });
     const r = more.getBoundingClientRect();
@@ -735,9 +1102,9 @@ function renderEditor() {
   };
 
   mxPane.before(
-    h('div.te-head', null, h('div.te-title', null, kicker, h('label.te-namebox', null, name, h('span.te-pen', { html: icon('edit'), 'aria-hidden': 'true' }))), h('div.te-acts', null, demo, riffPicker(() => T.draft || d, 'tones:editor'), use)),
-    h('div.tn-stage', null, boardWrap, side),
-    h('div.te-bar', null, keyBtn, edit, say, h('span.te-dirty', { role: 'status', text: 'Changed, not saved' }), h('span.grow'), revertBtn, saveBtn, more)
+    h('div.te-head', null, h('div.te-title', null, kicker, h('label.te-namebox', null, name, h('span.te-pen', { html: icon('edit'), 'aria-hidden': 'true' }))), h('div.te-acts', null, demo, riffPicker(() => heard() || d, 'tones:editor'), use)),
+    h('div.tn-stage', null, tools, boardWrap, side),
+    h('div.te-bar', null, h('div.te-say', null, say, said, h('span.grow'), ab), h('div.te-row', null, keyBtn, h('span.grow'), backB, revertBtn, newBtn, saveBtn, more))
   );
   if (T.block === null || T.block >= d.gear.length) T.block = Math.max(0, d.gear.findIndex((g) => g.slot === 'amp'));
   drawBoard();
@@ -753,6 +1120,7 @@ function drawBoard() {
   if (board) board.dispose();
   board = rigBoard(d, {
     selected: T.block,
+    fresh: T.saved ? freshPieces(T.saved, d) : null,
     kind: d.kind === 'bass' ? 'bass' : 'guitar',
     onPick: (i) => {
       T.block = i;
@@ -762,6 +1130,8 @@ function drawBoard() {
         p.querySelector('.rb-art').setAttribute('aria-pressed', String(on));
       }
       drawPiece();
+      // swapping, and you point at another piece: that one is being swapped now
+      if (T.shelf && T.shelf.spot !== null && i !== T.shelf.cur) openShelf(i);
     },
     onBypass: (i) => {
       T.block = i;
@@ -770,34 +1140,19 @@ function drawBoard() {
     onMove: (i, steps) => movePiece(i, steps),
     max: MAX_ON_BOARD,
     onTidy: () => {
-      const picked = d.gear[T.block], before = d.gear;
-      d.gear = putInOrder(d);
-      T.block = Math.max(0, d.gear.findIndex((g) => picked && g.key === picked.key));
-      changed();
-      drawBoard();
-      drawPiece();
-      const back = () => {
-        if (T.draft !== d) return;
-        d.gear = before;
-        T.block = Math.max(0, before.indexOf(picked));
-        changed();
-        drawBoard();
-        drawPiece();
-      };
-      toast({ title: 'All in order', kind: 'ok', timeout: 5000, actions: [{ label: 'Undo', onClick: back }] });
+      edit(() => (d.gear = putInOrder(d)));
+      toast({ title: 'All in order', kind: 'ok', timeout: 5000, actions: [{ label: 'Undo', onClick: () => T.draft === d && step('undo') }] });
     },
   });
   boardWrap.replaceChildren(board);
+  paintShelf();
 }
 
 /** The picked pedal or rack unit, on or off. */
 function stomp() {
   const g = T.draft && T.draft.gear[T.block];
   if (!g) return;
-  g.bypass = !g.bypass;
-  changed();
-  drawBoard();
-  drawPiece();
+  edit(() => (g.bypass = !g.bypass));
 }
 
 /** Moves a pedal along the chain (past the amp it goes into the amp's loop, or out of it); rack units among themselves. */
@@ -812,17 +1167,19 @@ function movePiece(i, steps) {
   if (from < 0 || to === from) return drawBoard();
   lane.splice(from, 1);
   lane.splice(to, 0, g);
-  const amp = lane.findIndex((x) => x.slot === 'amp');
-  lane.forEach((x, n) => {
-    if (!rack && amp >= 0 && x.slot !== 'amp') x.slot = n < amp ? 'pre' : 'post';
-    x.order = n;
-  });
-  delete g.at; // it stands square in its new place
-  d.gear = orderedGear(d);
+  closeShelf(false);
+  edit(() => {
+    const amp = lane.findIndex((x) => x.slot === 'amp');
+    lane.forEach((x, n) => {
+      if (!rack && amp >= 0 && x.slot !== 'amp') x.slot = n < amp ? 'pre' : 'post';
+      x.order = n;
+    });
+    delete g.at; // it stands square in its new place
+    d.gear = orderedGear(d);
+    T.block = d.gear.indexOf(g);
+  }, { draw: false });
   T.block = d.gear.indexOf(g);
-  changed();
-  drawBoard();
-  drawPiece();
+  redraw();
 }
 
 /** The column beside the rig: the picked piece's knobs, and what every one of them does. */
@@ -833,7 +1190,7 @@ function drawPiece() {
   if (!side || !d) return;
   side.innerHTML = '';
   const g = d.gear[T.block];
-  if (!g) return void side.append(h('p.gb-none', { text: 'Nothing on the board yet. Open the rig and pick an amp.' }));
+  if (!g) return void side.append(h('p.gb-none', { text: 'Nothing on the board yet. Press Add gear and pick an amp.' }));
   const cab = g.slot === 'cab' && GEAR.find((it) => it.t === 'cab' && it.keys && Object.values(it.keys).includes(g.key));
   const name = cab ? cab.name : shortGearName(g.key);
   const head = h('div.tn-phead', null, h('div', null, h('small.te-kicker', { text: SLOT_WORDS[g.slot] || 'Pedal' }), h('h3', { text: name })));
@@ -842,29 +1199,46 @@ function drawPiece() {
     b.onclick = stomp;
     head.append(b);
   }
-  side.append(head);
+  const acts = h('div.tn-pacts');
+  const swap = h('button.btn.small.soft.tn-swap', { type: 'button', text: 'Swap', title: 'Try other pieces in this spot' });
+  swap.onclick = () => openShelf(T.block);
+  acts.append(swap);
+  if (g.slot !== 'amp' && g.slot !== 'cab') {
+    const off = h('button.btn.small.ghost.tn-off', { type: 'button', html: `${icon('trash')}<span>Take off</span>`, title: 'Take it off the board (Delete)' });
+    off.onclick = takeOff;
+    acts.append(off);
+  }
+  side.append(head, acts);
+  const about = () => {
+    if (g.key === LOOP_KEY) return;
+    const link = h('button.tn-gearlink', { type: 'button', html: `<span>More about it in Gear</span>${icon('chevronRight')}` });
+    link.onclick = () => {
+      T.keepDraft = true;
+      emit('gear-open', { key: g.key, knobs: { ...g.knobs } });
+      setPage('gear');
+    };
+    side.append(link);
+  };
   const word = g.slot !== 'amp' && g.slot !== 'cab' && placeLine(d, g, () => {
     const to = placeBack(d, T.block);
-    d.gear = to.gear;
+    edit(() => (d.gear = to.gear), { draw: false });
     T.block = to.i;
-    changed();
-    drawBoard();
-    drawPiece();
+    redraw();
   });
   if (word) side.append(word);
-  if (g.slot === 'cab') return cabPiece(d, g, cab);
-  if (g.key === LOOP_KEY) return void side.append(loopFace(), h('p.gb-reason', { text: 'Two loops, one footswitch. Which piece is in which loop is set in the rig.' }));
+  if (g.slot === 'cab') return void (cabPiece(d, g, cab), about());
+  if (g.key === LOOP_KEY) return void side.append(loopFace(), h('p.gb-reason', { text: 'Two loops, one footswitch. Which piece is in which loop is set in The Lab.' }));
   const strip = gearStrip(g, {
     gel: TYPE_GELS[g.slot] || '#ff4d8d',
     onKnob: (key, v) => {
-      g.knobs = { ...(g.knobs || {}), [key]: v };
-      changed();
+      edit(() => (g.knobs = { ...(g.knobs || {}), [key]: v }), { key: `${T.block}:${key}`, draw: false });
     },
   });
   const sheet = aboutCard({ key: g.key, t: g.slot, name }, g.key);
   const unlink = linkSheet(side, sheet);
   pieceOff = () => (unlink(), strip.dispose());
   side.append(h('div.gb-strip-wrap', null, strip.el), sheetFold(sheet));
+  about();
 }
 
 /** The cabinet: a recording matched to the amp, a mic you place yourself, or a cabinet file of your own. */
@@ -872,9 +1246,8 @@ function cabPiece(d, g, family) {
   const whole = !!resolveCapture(d)?.fullRig;
   const how = d.ir ? 'file' : d.autoCab !== false ? 'auto' : 'mic';
   const go = (fn) => {
-    fn();
-    changed();
-    drawPiece();
+    edit(fn, { draw: false });
+    redraw();
   };
   const pickFile = async () => {
     const p = await api.dialog.pickFile({ title: 'Pick a cabinet file (an impulse response, WAV)', filters: [{ name: 'Cabinet file', extensions: ['wav'] }] });
@@ -895,10 +1268,11 @@ function cabPiece(d, g, family) {
     side.append(
       micPanel(g, family || null, {
         on: (p) => {
-          if (p.key) g.key = p.key;
-          if (p.knobs) g.knobs = p.knobs;
-          changed();
-          if (p.key) (drawBoard(), drawPiece());
+          edit(() => {
+            if (p.key) g.key = p.key;
+            if (p.knobs) g.knobs = p.knobs;
+          }, { key: p.key ? '' : 'mic', draw: false });
+          if (p.key) redraw();
         },
       })
     );
@@ -921,18 +1295,38 @@ function pulseOn(on) {
 }
 
 // --------------------------------------------------------------- render --
-/** The big room: the same rig with the whole gear wall, to swap, add and take off pieces. */
-async function openEditRig() {
+/** The Lab: the same rig, big, with the whole gear wall. Your changes go there and come back. */
+async function openLab() {
   const d = T.draft;
   if (!d) return;
+  closeShelf(false);
   const { openRig } = await import('./rigroom.js');
-  const tone = { ...clone(d), id: d.mine ? d.id : null, slot: d.mine ? d.slot : null };
+  const was = soundOf(d);
+  clearTimeout(T.liveTimer);
   await openRig({
-    tone,
-    onSaved: (saved) => {
+    tone: { ...clone(d), id: d.mine ? d.id : null, slot: d.mine ? d.slot : null },
+    bench: {
+      saved: clone(T.saved),
+      onBack: (t) => {
+        const now = T.draft;
+        if (!now) return;
+        const sound = JSON.parse(soundOf(clone(t)));
+        const moved = differs(sound, JSON.parse(was));
+        if (moved) T.hist.push(was);
+        lay(sound);
+        if (!now.mine && t.name) now.name = t.name;
+        T.block = null;
+        T.ab = 'now';
+        if (dirty()) pushLive();
+        else hear(now);
+        render();
+      },
+    },
+    onSaved: (saved, { undone = false } = {}) => {
       T.sel = `mine:${saved.id}`;
-      T.draft = { ...clone(saved), id: saved.id, mine: true };
-      T.saved = clone(T.draft);
+      // an Undo of a save brings the old tone back; your changes stay, unsaved
+      if (!undone || !T.draft) T.draft = asDraft(saved);
+      T.saved = asDraft(saved);
       T.live = false;
       render();
     },
@@ -941,34 +1335,51 @@ async function openEditRig() {
 
 function render() {
   if (state.page !== 'tones') return;
+  tonelib.picked = T.draft && T.draft.mine ? T.draft.id : null;
   renderDeck();
   renderList();
   renderEditor();
 }
 
-on('tones-open', (o) => {
+on('tones-open', async (o) => {
   if (!o) return;
   if (o.id && byId(o.id)) {
     const t = byId(o.id);
+    T.mx = false;
+    if (o.add) {
+      const parked = T.parked && T.parked.id === o.id ? T.parked : null;
+      if (parked) (T.draft = parked), (T.parked = null); // (your changes are still there)
+      else if (!T.draft || T.draft.id !== o.id) {
+        if (dirty() && !(await okToDrop())) return;
+        take(mineItem(t));
+      }
+      tonelib.picked = t.id;
+      return fromGear(o.add);
+    }
     T.draft = null;
     select(mineItem(t), { audition: false });
   } else if (o.tone && o.tone.gear) {
     T.sel = null;
     T.draft = { ...clone(o.tone), id: null, name: o.tone.name || 'My tone', slot: null, from: o.tone.from || (o.tone.key ? { toneKey: o.tone.key } : null), mine: false };
     T.saved = clone(T.draft);
-    T.block = null;
+    fresh();
   }
 });
 
 /** Leaving Tones with unsaved changes: back to the saved tone (with a way back to the changes). */
 function leave() {
   stopDemo();
-  if (!dirty()) return;
-  const parked = T.draft;
+  closeShelf(false);
+  const stay = T.keepDraft;
+  T.keepDraft = false;
+  T.away = stay; // (they wait while you're in Gear, no further)
+  if (stay || !dirty()) return;
+  const parked = (T.parked = T.draft);
   T.draft = clone(T.saved);
   clearTimeout(T.liveTimer);
   if (T.live && rig.mode === 'live') hear(T.draft);
   T.live = false;
+  T.ab = 'now';
   toast({
     title: `Your changes to ${T.saved.name} weren’t saved`,
     message: 'It’s back to the saved tone.',
@@ -979,6 +1390,7 @@ function leave() {
         label: 'Back to my changes',
         onClick: () => {
           setPage('tones');
+          T.parked = null;
           T.draft = parked;
           pushLive();
           render();
@@ -991,7 +1403,14 @@ function leave() {
 on('page', () => {
   if (state.page === 'tones') {
     T.here = true;
+    T.away = false;
     pulseOn(true);
+    // saved or deleted somewhere else meanwhile: show it as it is now
+    if (T.draft && T.draft.mine && !dirty()) {
+      const now = byId(T.draft.id);
+      if (now) (T.draft = { ...asDraft(now), gel: T.draft.gel }), (T.saved = clone(T.draft));
+      else T.draft = T.saved = null;
+    }
     // what you're playing, or else the first of yours (picked to look at, not switched to)
     const t = !T.draft && ((rig.mode === 'preset' && byId(rig.toneId)) || (mineItems()[0] || {}).tone);
     if (t) select(mineItem(t), { audition: false });
@@ -1001,14 +1420,52 @@ on('page', () => {
     T.arm = false;
     pulseOn(false);
     leave();
+  } else if (T.away && state.page !== 'gear') {
+    // from Gear to somewhere else: the saved tone, once Gear has put the rig back
+    T.away = false;
+    setTimeout(() => state.page !== 'tones' && leave());
   }
 });
 on('tones', () => {
+  // renamed somewhere (here, the highway, The Lab): the editor says the new name
+  const d = T.draft;
+  const t = d && d.mine && d.id && byId(d.id);
+  if (t && T.saved && t.name !== T.saved.name) {
+    T.saved.name = d.name = t.name;
+    const box = editCol.querySelector('.te-name');
+    if (box) box.value = t.name;
+    if (T.live) pushLive();
+  }
   if (state.page !== 'tones') return;
   renderDeck();
   renderList();
+  markDirty();
   paintUse();
 });
+
+// Undo, Redo, Delete, F2 and Escape on the bench
+document.addEventListener(
+  'keydown',
+  (e) => {
+    if (state.page !== 'tones' || T.mx || !T.draft || document.querySelector('.modal-backdrop, .menu')) return;
+    const a = e.target;
+    const typing = a && (/^(TEXTAREA|SELECT)$/.test(a.tagName) || (a.tagName === 'INPUT' && a.type !== 'range') || a.isContentEditable);
+    const ctrl = e.ctrlKey || e.metaKey;
+    const k = e.key.toLowerCase();
+    let used = true;
+    if (e.key === 'Escape' && T.shelf) closeShelf();
+    else if (typing) return;
+    else if (ctrl && k === 'z') step(e.shiftKey ? 'redo' : 'undo');
+    else if (ctrl && k === 'y') step('redo');
+    else if (e.key === 'F2') {
+      const box = editCol.querySelector('.te-name');
+      if (box) (box.focus(), box.select());
+    } else if (e.key === 'Delete' && !(a && a.closest && a.closest('.rknob, .tn-deck, .tones-list'))) takeOff();
+    else used = false;
+    if (used) (e.preventDefault(), e.stopPropagation());
+  },
+  true
+);
 rig.addEventListener('change', () => state.page === 'tones' && paintUse());
 on('tones-library', () => state.page === 'tones' && T.find === 'songs' && renderList());
 

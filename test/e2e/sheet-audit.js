@@ -38,7 +38,7 @@ module.exports = async ({ page, outDir, check }) => {
   await page.locator('#page-gear .gear-sheet > summary').first().click();
   await page.waitForTimeout(200);
   check(await page.evaluate(() => localStorage.getItem('stagehand.sheetOpen') === '1'), 'opening it is remembered');
-  await page.locator('#page-gear .sr-shelf', { hasText: 'The Lab' }).first().click();
+  await page.locator('#page-gear .sr-shelf', { hasText: 'Lab pedals' }).first().click();
   await page.waitForTimeout(400);
   await page.locator('#page-gear .sr-grid .sr-card', { hasText: 'Fossil' }).first().click();
   await page.waitForTimeout(700);
@@ -52,7 +52,7 @@ module.exports = async ({ page, outDir, check }) => {
   // ---------------------------------------------------------- Create a tone
   await page.evaluate(async () => (await import('./js/rigroom.js')).openRig({ kind: 'guitar' }));
   await page.waitForTimeout(1500);
-  await page.locator('.rr-shelf', { hasText: 'The Lab' }).first().click();
+  await page.locator('.rr-shelf', { hasText: 'Lab pedals' }).first().click();
   await page.waitForTimeout(400);
   for (const [name, key] of [['Quack', 'Pedal_Quack'], ['Deja Vu', 'Pedal_DejaVu']]) {
     await page.locator('.rr-grid .rr-card', { hasText: name }).first().click();
