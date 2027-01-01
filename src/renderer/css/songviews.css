@@ -1,0 +1,138 @@
+/* 4.74: the Tab and Waveform views of the open song (tab.js, stage.js, songtools.js): one tool row for both,
+   the overview strip, lane heads, chord shapes, markers and the states. Loaded before the skins on purpose. */
+
+/* ------------------------------------------------------------ the tool row */
+.sv-tools { container-type:inline-size; display:flex; flex-wrap:wrap; align-items:center; row-gap:6px; column-gap:0; padding:7px 10px; background:var(--sv-bg, #1f1b17); border-bottom:1px solid var(--sc-line-2, #3d362e); min-width:0; }
+.sv-tools .grow { flex:1; }
+.sv-group { display:flex; flex-wrap:wrap; align-items:center; gap:2px; padding:0 8px; border-right:1px solid var(--sc-line, #5b5043); min-height:30px; }
+.sv-tools > .sv-group:first-child { padding-left:0; }
+.sv-tools > .sv-group:last-child, .sv-tools > .sv-group:has(+ .grow) { border-right:0; }
+.sv-tools > .sv-group:last-child { padding-right:0; margin-left:auto; }
+.sv-tool { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-width:30px; height:30px; padding:0 8px; border:1px solid transparent; border-radius:3px; background:transparent; color:var(--ink-2); font:inherit; font-size:12.5px; font-weight:750; white-space:nowrap; cursor:pointer; }
+.sv-tool svg { width:15px; height:15px; flex:none; }
+.sv-tool:hover { color:var(--ink); background:#ffffff0f; }
+.sv-tool[aria-pressed='true'] { color:var(--sc-gold-hi, #ffe4a0); background:#f1ce6822; border-color:#f1ce6866; box-shadow:inset 0 -2px 0 var(--sc-gold, #f1ce68); }
+.sv-tool:disabled { opacity:.38; cursor:default; background:transparent; }
+.sv-seg { display:flex; padding:2px; gap:2px; border:1px solid var(--sc-line, #5b5043); border-radius:4px; background:var(--sv-bg2, #14110e); }
+.sv-seg .sv-tool { height:26px; }
+.sv-seg .sv-tool[aria-pressed='true'] { color:var(--sc-gold-ink, #241c0d); background:linear-gradient(180deg,var(--sc-gold-hi, #ffe4a0),var(--sc-gold, #f1ce68)); border-color:#ffe9ac; box-shadow:0 2px 0 #000b; }
+@container (max-width: 900px) { .sv-w1 { display:none; } }
+@container (max-width: 560px) { .sv-w2, .sv-w3 { display:none; } }
+
+.sv-capo { display:inline-flex; align-items:center; gap:7px; height:30px; margin-right:6px; padding:0 9px; border:1px solid #ff9a5c; border-radius:3px; background:#ff9a5c22; color:#ff9a5c; font:inherit; font-size:12px; cursor:pointer; white-space:nowrap; }
+.sv-capo[hidden] { display:none; }
+.sv-capo b { font-weight:900; font-stretch:80%; font-size:14px; text-transform:uppercase; }
+.sv-capo span { color:var(--ink-2); }
+.sv-capo svg { width:12px; height:12px; }
+.sv-capo:hover { background:#ff9a5c3a; }
+
+.sv-mixes { display:flex; flex-wrap:wrap; align-items:center; gap:5px; padding:0 8px; border-right:1px solid var(--sc-line, #5b5043); }
+.sv-mixes[hidden] { display:none; }
+.sv-chip { height:26px; padding:0 9px; border:1px solid var(--sc-line, #5b5043); border-radius:13px; background:var(--sv-bg2, #221e1a); color:var(--ink-2); font:inherit; font-size:12px; font-weight:700; white-space:nowrap; cursor:pointer; }
+.sv-chip:hover { color:var(--ink); border-color:#8a7b66; }
+.sv-chip[aria-pressed='true'] { color:var(--sc-gold-ink, #241c0d); background:var(--sc-gold, #f1ce68); border-color:#ffe9ac; }
+
+/* one line: the Show button's little arrow */
+.sv-tool[aria-haspopup] svg:last-child { width:11px; height:11px; }
+
+/* --------------------------------------------------------------- more room */
+#stage .np-center { position:relative; }
+#stage.sv-wide .np-panel { display:none; }
+.sv-bringback { display:none; position:absolute; right:0; top:50%; z-index:6; transform:translateY(-50%); flex-direction:column; align-items:center; gap:6px; padding:12px 5px; border:1px solid #f1ce6888; border-right:0; border-radius:6px 0 0 6px; background:#2a2419; color:var(--sc-gold-hi, #ffe4a0); font:inherit; font-size:12px; font-weight:800; cursor:pointer; }
+.sv-bringback svg { width:16px; height:16px; }
+.sv-bringback span { writing-mode:vertical-rl; }
+.sv-bringback:hover { background:#3d3528; }
+#stage.sv-wide .sv-bringback { display:flex; }
+#app #stage .np-tabs button.sv-hidepanel { flex:0 0 34px; padding:0; color:var(--ink-3); }
+#app #stage .np-tabs button.sv-hidepanel svg { width:14px; height:14px; }
+#app #stage .np-tabs button.sv-hidepanel:hover { color:var(--sc-gold-hi, #ffe4a0); }
+
+/* ---------------------------------------------------------------- tab view */
+#stage .tab-view { display:flex; flex-direction:column; }
+#stage .tab-view[hidden] { display:none; }
+#stage .tab-view > * { flex:none; }
+#stage .tab-view > .tab-main { flex:1; min-height:0; margin-bottom:8px; }
+#stage .tab-view .tab-rep-row[hidden] { display:none; }
+#stage.sv-wide .np-main > .tab-view .tab-foot { display:flex; }
+#stage .tab-canvas { touch-action:none; }
+
+.sv-float { position:absolute; z-index:3; display:flex; gap:2px; padding:3px; border:1px solid #f1ce68aa; border-radius:4px; background:#221d15f5; box-shadow:3px 4px 0 #000a; white-space:nowrap; }
+.sv-float[hidden] { display:none; }
+.sv-float .sv-tool { height:28px; }
+.sv-float .sv-w3 { display:inline; }
+#app .sv-float .sv-tool { color:#cec4b1; }
+#app .sv-float .sv-tool[aria-pressed='true'] { color:#ffe4a0; }
+
+.sv-shapes { display:flex; gap:8px; margin:8px 14px 0; overflow:hidden; min-height:92px; align-items:stretch; }
+.sv-shapes[hidden] { display:none; }
+.sv-shape { display:flex; align-items:center; gap:6px; flex:0 0 auto; padding:4px 10px 4px 2px; border:1px solid var(--sc-line-2, #3d362e); border-radius:4px; background:#221e1a; color:#f5edda; font:inherit; text-align:left; cursor:pointer; }
+.sv-shape:hover { border-color:#8a7b66; }
+.sv-shape svg { width:72px; height:78px; }
+.sv-shape > span { display:flex; flex-direction:column; min-width:44px; }
+.sv-shape b { font-size:20px; font-weight:900; font-stretch:78%; line-height:1.15; }
+.sv-shape b.capo { color:#ff9a5c; }
+.sv-shape small { font-size:10.5px; color:#a3977f; white-space:nowrap; }
+.sv-shape.now { border-color:var(--sc-gold, #f1ce68); background:#2f2819; box-shadow:inset 0 -3px 0 var(--sc-gold, #f1ce68); }
+.sv-shape.now svg { width:84px; height:90px; }
+.sv-shape.now b { font-size:28px; }
+.sv-shapes-none { align-self:center; color:#a3977f; font-size:13px; }
+
+.sv-state { display:flex; flex-direction:column; align-items:center; gap:8px; max-width:420px; padding:26px 30px; border:1px solid var(--sc-line, #5b5043); border-radius:4px; background:#221e1a; box-shadow:5px 6px 0 #000a; }
+.sv-state-ico { display:grid; place-items:center; width:52px; height:52px; border-radius:50%; background:#f1ce681c; color:var(--sc-gold, #f1ce68); }
+.sv-state-ico svg { width:26px; height:26px; }
+.sv-state b { font-size:20px; font-weight:900; font-stretch:80%; color:#f5edda; }
+.sv-state > span:not(.sv-state-ico) { color:#cec4b1; font-size:13.5px; line-height:1.45; }
+.sv-state-do { display:flex; gap:8px; margin-top:6px; }
+
+/* ---------------------------------------------------------------- waveform */
+#stage .stage-body { grid-template-columns:272px minmax(0,1fr); grid-template-rows:auto 38px 40px minmax(54px,1.35fr) repeat(var(--stem-rows,6), minmax(46px,1fr)); overflow-y:auto; overflow-x:hidden; }
+#stage .stage-body[hidden] { display:none; }
+#stage .stage-body.no-stems { grid-template-rows:minmax(0,1fr); }
+#stage .stage-body[data-lanes='s'] { grid-template-rows:auto 38px 40px 48px repeat(var(--stem-rows,6), 36px); align-content:start; }
+#stage .stage-body[data-lanes='l'] { grid-template-rows:auto 38px 40px 130px repeat(var(--stem-rows,6), 108px); }
+#stage .sv-wtools { grid-column:1/-1; grid-row:1; position:sticky; top:0; z-index:5; align-self:start; }
+.sv-over-head, #stage .sv-over, #stage .stage-body .ruler-head, #stage .stage-body .ruler { position:sticky; z-index:4; }
+.sv-over-head { grid-column:1; grid-row:2; top:var(--sv-top,44px); display:flex; align-items:center; padding:0 12px; background:var(--sv-bg, #1d1a16); border-right:1px solid var(--sc-line-2, #3d362e); color:var(--ink-3); font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
+#stage .sv-over { grid-column:2; grid-row:2; top:var(--sv-top,44px); min-width:0; padding:4px 0; background:#15120f; border-bottom:1px solid var(--sc-line-2, #3d362e); cursor:pointer; }
+.sv-over canvas { width:100%; height:100%; display:block; }
+#stage .stage-body .ruler-head { grid-row:3; top:calc(var(--sv-top,44px) + 38px); }
+#stage .stage-body .ruler { grid-row:3; top:calc(var(--sv-top,44px) + 38px); background:#1d1a16; }
+#stage .stage-body .beam { grid-row:4/-1; }
+#stage .stage-body .stems-call { grid-row:5/-1; }
+.stems-call .box { padding:22px 26px; border:1px solid var(--sc-line, #5b5043); border-radius:4px; background:#221e1a; box-shadow:5px 6px 0 #000a; }
+#app .stems-call h3 { font-size:21px; font-weight:900; font-stretch:80%; }
+
+#stage .stage-body .lane-head.sv-head { display:flex; align-items:center; gap:10px; padding:2px 10px 2px 0; position:relative; container-type:size; }
+.sv-head .gel { flex:none; width:6px; height:calc(100% - 8px); min-height:18px; margin-left:4px; border-radius:2px; }
+.sv-lh { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
+.sv-lh-top { display:flex; align-items:baseline; justify-content:space-between; gap:8px; min-width:0; }
+.sv-head .lane-name { font-size:14px; font-weight:850; font-stretch:85%; overflow:hidden; text-overflow:ellipsis; }
+.sv-lh-bot { display:flex; align-items:center; gap:10px; min-width:0; }
+#stage .sv-head .fader { flex:1; min-width:0; }
+.sv-head .ms { flex:none; gap:3px; }
+.sv-head .ms button { height:21px; width:23px; border-radius:3px; }
+.sv-head .ms button.o { width:38px; }
+.sv-head .ms button.o[aria-pressed='true'] { background:var(--gel); border-color:var(--gel); color:#191714; }
+/* a short lane: name, level and buttons on one line */
+@container (max-height: 45px) {
+  .sv-lh { flex-direction:row; align-items:center; gap:8px; }
+  .sv-lh-top { flex:0 0 50px; }
+  .sv-lh-bot { flex:1; gap:6px; }
+  .sv-head .lane-db { display:none; }
+}
+
+/* ------------------------------------------------------------ light themes */
+/* the tools and the names turn to paper; the stage itself (tab, waves, chord boxes) stays dark */
+html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app #stage { --sv-bg:var(--L-panel); --sv-bg2:var(--L-panel-2); --sc-line:var(--L-line); --sc-line-2:var(--L-line); }
+html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app #stage :is(.sv-tools,.ruler-head,.sv-over-head) { background:var(--L-panel); color:var(--L-ink-2); }
+html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app #stage .stage-body .lane-head.sv-head { background:var(--L-panel); color:var(--L-ink); border-color:var(--L-line); }
+html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app #stage .sv-tools .sv-tool:hover { background:var(--L-panel-2); }
+html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app #stage :is(.sv-tools .sv-tool[aria-pressed='true'], .sv-chip[aria-pressed='true']) { background:var(--L-pick); color:var(--L-pick-ink); border-color:var(--L-pick); box-shadow:none; }
+html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app #stage .sv-capo { color:#8a3d0c; border-color:#b4561c; }
+html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app #stage .sv-capo span { color:var(--L-ink-2); }
+html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app #stage .stems-call .box { background:var(--L-panel); }
+html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app #stage .stems-call :is(h3,p) { color:var(--L-ink); }
+/* what stays dark round them keeps light words (they turned ink on a dark ground) */
+html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app #stage :is(.np-title,.timecode .now,.np-score,.np-score b,.stem-row .sn b,.lvl-card .lc-top b,.tab-rep-row *) { color:#f5edda; }
+html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app #stage :is(.timecode .total,.np-pane .sec-head,.np-pane .np-fine) { color:#a3977f; }
+html[data-look='opera']:is([data-skin='tweed'],[data-skin='daylight'],[data-skin='gigposter']) #app #stage .ruler-head .loop-tag { color:var(--L-ink); background:var(--L-panel-2); }

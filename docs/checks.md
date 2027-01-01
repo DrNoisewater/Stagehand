@@ -75,6 +75,10 @@ SH_AUDIT=test/e2e/piano-audit.js node test/e2e/ui3-chromium.js native/build/stag
 # the instrument selector (PART=1) and the mixer (PART=2); ten trips piano -> home -> guitar, with times and what's left running (CYCLES=, READ_MS=, NO_GHOST=1 without the scene)
 PART=1 SH_NO_PICS=1 SH_AUDIT=test/e2e/ghost-piano-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir>
 SH_NO_PICS=1 SH_AUDIT=test/e2e/ghost-watch-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir>
+# the Tab and Waveform views on a made-up capo song: tools, looping by dragging, markers, copy as text (about 30 s)
+SH_AUDIO_SECS=60 SH_AUDIT=test/e2e/songviews-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir>
+# a capo song on the highway (scene K): the shapes by it, then up the neck
+PLAYWRIGHT=playwright node test/hwlook/shoot.js <outDir> K:4 K:19.6
 PART=1 SH_NO_PICS=1 SH_AUDIT=test/e2e/mixer-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir>
 CYCLES=2 SH_NO_PICS=1 SH_AUDIT=test/e2e/piano-cycle-audit.js node test/e2e/ui3-chromium.js native/build/stagehand-audio-fake <outDir>
 # 4.65: drums on the highway in the full page: read, saved, joined in, scored, levels, repeat, back to the guitar (~45 s; PIC=1 for pictures, HWTHEME=neon for another style)

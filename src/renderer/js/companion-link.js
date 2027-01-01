@@ -220,6 +220,13 @@ function flags(n) {
 }
 /** The part the highway shows, made small: what the headset needs to draw it (sent once per song and part). */
 export function chartOf(song, tab, targets, { venue = null, lowTop = true } = {}) {
+  const A = tab.anchors || [];
+  // 4.74: by the capo a chord goes by the shape your hand makes (capo.js), as on the highway
+  const byCapo = (t) => {
+    let a = null;
+    for (const x of A) if (x.t <= t + 0.0001) a = x;
+    return !!(a && a.near);
+  };
   return {
     song: song.id,
     part: tab.type === 'combo' ? 'lead' : tab.type,
@@ -232,13 +239,13 @@ export function chartOf(song, tab, targets, { venue = null, lowTop = true } = {}
     lowTop,
     beats: (tab.beats || []).map((b) => [r3(b.t), b.m]),
     sections: (tab.sections || []).map((x) => [x.name, r3(x.start), r3(x.end)]),
-    anchors: (tab.anchors || []).map((a) => [r3(a.t), r3(a.end), a.fret, a.width]),
+    anchors: A.map((a) => (a.near ? [r3(a.t), r3(a.end), a.fret, a.width, 1] : [r3(a.t), r3(a.end), a.fret, a.width])),
     targets: targets.map((x) => ({
       i: x.id,
       t: r3(x.t),
       d: r3(x.sus),
       k: x.kind === 'chord' ? 'c' : x.kind === 'mute' ? 'm' : 'n',
-      c: x.name || '',
+      c: (x.capo && byCapo(x.t) ? x.capo.shape : x.name) || '',
       r: x.repeat ? 1 : 0,
       l: x.linked ? 1 : 0,
       p: x.linked ? x.parent : undefined,
@@ -296,7 +303,7 @@ function sendChart() {
   // the headset offers “Sing along” when the song has words and this computer can switch it
   const canSing = !!(hw.sing && hw.vocals && tab && tab.lyrics && tab.lyrics.length);
   const singOn = canSing && !!(hw.sing.active || hw.sing.karaoke);
-  const key = `${song.id}|${tab && tab.type}|${tab && tab.name}|${targets && targets.length}|${venue}|${lowTop}|${aside}|${lines.length}|${canSing}|${singOn}`;
+  const key = `${tab && tab.capo ? tab.capoHow || 'near' : ''}${song.id}|${tab && tab.type}|${tab && tab.name}|${targets && targets.length}|${venue}|${lowTop}|${aside}|${lines.length}|${canSing}|${singOn}`;
   if (key === chartKey && targets === chartTargets && piano === chartPiano && drums === chartDrums && sing === chartSing) return;
   chartKey = key;
   chartPiano = piano; // (the same one comes back until something about it changed)

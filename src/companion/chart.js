@@ -30,7 +30,7 @@ export function prepChart(ch) {
   let maxHold = 0;
   for (const x of targets) maxHold = Math.max(maxHold, holdOf(x));
   const beats = (ch.beats || []).map(([t, m]) => ({ t, m }));
-  const anchors = (ch.anchors || []).map(([t, end, fret, width]) => ({ t, end, fret, width })).sort((a, b) => a.t - b.t);
+  const anchors = (ch.anchors || []).map(([t, end, fret, width, near]) => (near ? { t, end, fret, width, near: true } : { t, end, fret, width })).sort((a, b) => a.t - b.t);
   const sections = (ch.sections || []).map(([name, start, end]) => ({ name, start, end }));
   return { ...ch, targets, beats, anchors, sections, maxHold, byId: new Map(targets.map((x) => [x.i, x])) };
 }
@@ -54,7 +54,9 @@ export function anchorAt(chart, t) {
   if (!A || !A.length) return { fret: 1, width: 4 };
   const i = Math.max(0, lower(A, t + 0.0001) - 1);
   const a = A[i];
-  return { fret: Math.max(1, a.fret || 1), width: Math.max(4, a.width || 4) };
+  const at = { fret: Math.max(1, a.fret || 1), width: Math.max(4, a.width || 4) };
+  if (a.near) at.near = true; // 4.74: by the capo: its frets are counted from it
+  return at;
 }
 
 /** Beat lines between `from` and `to` (m >= 0 starts a bar). out: a list to use again. */

@@ -795,16 +795,13 @@ export function hide({ force = false } = {}) {
  * the last release or two, so a fresh install isn't toured through history).
  */
 export const FEATURES = [
+  { id: '4.74-capo', at: '.nav-section[data-page="songs"]', acts: ['present'], open: 'songs', text: 'Songs with a <em>capo</em> make sense now. I show you where it goes, I wait, and chords by it look like the ones you know. It’s not cheating. It’s a nut with ambition.' },
+  { id: '4.74-watch', at: '.nav-section[data-page="songs"]', acts: ['nod'], open: 'songs', text: '<em>Watch</em> has a sign now, lit, big enough for a drummer. Start playing along and it asks if you want it counted. Press it and pick: the highway, or a <em>real guitar</em>.' },
+  { id: '4.74-views', at: '.nav-section[data-page="songs"]', acts: ['conduct'], open: 'songs', text: 'In a song, press <em>Tab</em> or <em>Waveform</em>. Drag over some bars to loop them, drop a <em>marker</em> on the hard bit, copy the tab for your friend. You know the one.' },
   { id: '4.73-bench', at: '.nav-section[data-page="tones"]', acts: ['conduct'], open: 'tones', text: 'Pick a tone, press <em>Add gear</em>, go wild. Nothing is kept until you say so. <em>Before</em> and <em>Now</em> settle the argument.' },
   { id: '4.73-goback', at: '.nav-section[data-page="tones"]', acts: ['nod'], open: 'tones', text: 'Saved a tone you shouldn’t have? <em>Go back to…</em> has the way it was, and the way it started. I wish my second album had that.' },
   { id: '4.73-lab', at: '.nav-section[data-page="tones"]', acts: ['present'], open: 'tones', text: '<em>The Lab</em> is the whole rig now, big, with every piece of gear on the wall. Bring a tone in, take it apart, bring it back alive.' },
-  { id: '4.73-ball', at: '.nav-section[data-page="songs"]', acts: ['conduct'], open: 'songs', text: 'Open a song, press the arrow by <em>Watch</em>, pick <em>Watch on real guitar</em>. Follow the bouncing <em>ball</em>. Like karaoke, but your fingers do the singing.' },
-  { id: '4.72-order', at: '.nav-section[data-page="tones"]', acts: ['present'], open: 'tones', text: 'Put a pedal on your rig and it finds <em>its own place</em>, plugged in and all. Want it somewhere else? Drag it. I’ve seen worse. I’ve toured with worse.' },
-  { id: '4.72-guitar', at: '.nav-section[data-page="tones"]', acts: ['nod'], open: 'tones', text: 'Your guitar stands at the start of your rig now. <em>Click it</em> and pick the one that looks like yours. Or the one you tell people you have.' },
-  { id: '4.72-endless', at: '.nav-section[data-page="gear"]', acts: ['conduct'], open: 'gear', text: 'New with the <em>Lab pedals</em>: <em>Endless</em>. One note, for as long as you like. Go and make a sandwich. It’ll be there.' },
-  { id: '4.71-guitars', at: '.nav-section[data-page="songs"]', acts: ['present'], open: 'songs', text: '<em>Watch on real guitar</em> has four guitars now. Tap a <em>pick</em> at the top to swap, mid-song. One has birds up the neck. Yes, you may shout for that song.' },
-  { id: '4.72.1-songs', at: '.nav-section[data-page="songs"]', acts: ['present'], open: 'songs', text: 'I tidied the <em>Songs</em> page. Whole titles, less clutter, same loud neighbors. Hit <em>Filter</em> to see only what you can play. Or what you can’t. I admire that.' },
-  { id: '4.72.1-sliders', at: '.nav-section[data-page="gear"]', acts: ['nod'], open: 'gear', text: 'Every <em>slider</em> on every pedal has exactly one slider now. We checked. Twice, which is how many there used to be.' },
+  { id: '4.73-ball', at: '.nav-section[data-page="songs"]', acts: ['conduct'], open: 'songs', text: 'Open a song, press <em>Watch</em>, pick <em>On a real guitar</em>. Follow the bouncing <em>ball</em>. Like karaoke, but your fingers do the singing.' },
 ];
 const FSEEN = 'stagehand.encoreFeatures';
 function seenSet() {

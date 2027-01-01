@@ -1,0 +1,88 @@
+/* 4.74: the capo card and its shapes, the Watching sign, and the stage at rest during a split (highway.js, capo.js) */
+
+/* ---- at rest: a small soft picture of the stage, nothing drawn live */
+.hw-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(7px) brightness(0.55); transform: scale(1.03); pointer-events: none; }
+.hw-still[hidden] { display: none; }
+.highway.hw-resting :is(.hw-gl, .hw-canvas) { visibility: hidden; }
+
+/* ---- the capo: where it goes, before the song starts */
+.hw-capo {
+  --copper: #ff9a5c;
+  position: absolute; left: 50%; top: 104px; transform: translateX(-50%); z-index: 5;
+  display: flex; align-items: center; gap: 24px; max-width: calc(100% - 40px); padding: 16px 26px 16px 18px; border-radius: 3px;
+  color: #f5edda; background: linear-gradient(180deg, #241c16f7, #14100df9); border: 1px solid #7d5236; border-top: 4px solid var(--copper);
+  box-shadow: 0 24px 60px #000c, inset 0 1px 0 #ffffff12; animation: hw-capo-in 0.34s cubic-bezier(0.2, 1.2, 0.4, 1);
+}
+.hw-capo[hidden] { display: none; }
+@keyframes hw-capo-in { from { opacity: 0; translate: 0 -18px; } }
+.hw-capo-pic { flex: none; width: 250px; }
+.hw-capo-pic svg { display: block; width: 100%; height: auto; }
+.hw-capo-say { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.hw-capo-say > b { font-weight: 900; font-stretch: 72%; font-size: 30px; line-height: 1.02; text-transform: uppercase; letter-spacing: 0.005em; color: var(--copper); text-shadow: 2px 2px 0 #000; }
+.hw-capo-say > span { font-size: 14.5px; font-weight: 600; color: #d2c7b2; }
+.hw-capo-acts { display: flex; gap: 8px; margin-top: 11px; }
+.hw-capo .btn { border-radius: 2px; }
+.highway .hw-capo .btn.hw-capo-go { position: relative; overflow: hidden; min-width: 128px; justify-content: center; color: #241006; background: var(--copper); border-color: #ffd2b0; box-shadow: 2px 3px 0 #080704; }
+.highway .hw-capo .btn.hw-capo-go:hover { background: #ffb283; border-color: #ffe3cd; color: #241006; }
+.hw-capo-go span { position: relative; z-index: 1; font-weight: 900; }
+/* the count runs down the button itself */
+.hw-capo-go i { position: absolute; inset: 0; background: #ffffff59; transform-origin: 0 50%; transform: scaleX(0); }
+.hw-capo.counting .hw-capo-go i { transform: scaleX(var(--left, 1)); transition: transform 0.1s linear; }
+@media (max-height: 720px), (max-width: 900px) { .hw-capo { top: 90px; gap: 16px; padding: 12px 18px 12px 12px; } .hw-capo-pic { width: 180px; } .hw-capo-say > b { font-size: 24px; } }
+
+.highway .hw-capo-chip { color: #ffb78a; border-color: #7d5236; }
+.hw-capo-chip svg { width: 15px; height: 15px; }
+/* a capo song on a smaller screen: the buttons you know by their picture give it room */
+@media (max-width: 1760px) { .hw-top:has(.hw-capo-chip:not([hidden])) :is(.hw-vr, .hw-voice, .hw-set-btn) > span { display: none; } }
+
+/* ---- the shapes: this chord and the next, in the dark behind the capo */
+.hw-shapes { position: absolute; left: 30px; top: 31vh; z-index: 2; display: flex; align-items: flex-start; gap: 12px; pointer-events: none; }
+.hw-shapes[hidden] { display: none; }
+.hw-shape { display: flex; flex-direction: column; align-items: center; width: clamp(112px, 8.4vw, 158px); padding: 8px 8px 9px; border-radius: 3px; background: #120e0bd1; border: 1px solid #7d523699; }
+.hw-shape small { align-self: flex-start; font: 700 10.5px 'Typewriter Stagehand', 'Courier New', monospace; text-transform: uppercase; letter-spacing: 0.1em; color: #a99e8c; }
+.hw-shape b { font-weight: 900; font-stretch: 78%; font-size: clamp(26px, 2.2vw, 38px); line-height: 1; color: #ff9a5c; text-shadow: 2px 2px 0 #000; }
+.hw-shape svg { width: 100%; height: auto; margin-top: 2px; }
+.hw-shape span { font-size: 12.5px; font-weight: 700; color: #d2c7b2; }
+.hw-shape.next { scale: 0.78; transform-origin: 0 0; opacity: 0.82; }
+.hw-shape.next:only-child { scale: 1; opacity: 1; }
+
+/* ---- watching: a lit sign and a thin frame, there for as long as it's on */
+.hw-watching {
+  position: absolute; left: 50%; top: 96px; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 12px; padding: 7px 8px 7px 14px;
+  border-radius: 3px; color: #dff6ff; background: linear-gradient(180deg, #10242cf2, #0a151bf5); border: 1px solid #58c6e6; box-shadow: 0 0 26px #38b6de59, 0 12px 30px #000a, inset 0 0 18px #38b6de26; transition: top 0.3s, padding 0.3s;
+}
+.hw-watching[hidden] { display: none; }
+.hw-watching-lamp { display: grid; place-items: center; width: 26px; height: 26px; color: #7fe0fb; filter: drop-shadow(0 0 7px #4fd0f5); animation: hw-lamp 2.6s ease-in-out infinite; }
+.hw-watching-lamp svg { width: 22px; height: 22px; }
+@keyframes hw-lamp { 50% { opacity: 0.5; } }
+.hw-watching-say { display: flex; flex-direction: column; line-height: 1.15; margin-right: 6px; }
+.hw-watching-say b { font-weight: 900; font-stretch: 76%; font-size: 18px; text-transform: uppercase; letter-spacing: 0.03em; color: #fff; }
+.hw-watching-say span { font-size: 12.5px; font-weight: 650; color: #a9d6e4; }
+.hw-watching .btn { border-radius: 2px; }
+.highway .hw-watching .btn.primary { color: #06222c; background: #7fe0fb; border-color: #c9f3ff; }
+.highway .hw-watching .btn.primary:hover { background: #a9ebfd; }
+.highway.hw-watch-on.hw-quiet .hw-watching { top: 14px; }
+.highway.hw-watch-on.hw-quiet { cursor: auto; }
+.highway.hw-watch-on::after { content: ''; position: absolute; inset: 0; z-index: 5; pointer-events: none; border: 3px solid #58c6e6b3; box-shadow: inset 0 0 44px #38b6de38; }
+/* on the piano its sheet music is up there: the sign goes low */
+.highway.hw-keys-on .hw-watching, .highway.hw-keys-on.hw-quiet .hw-watching { top: auto; bottom: 26px; }
+.highway.hw-repeating .hw-watching { top: 142px; }
+.highway.hw-repeating.hw-quiet .hw-watching { top: 14px; }
+.highway:has(.pk-watch:not([hidden])) .hw-watching { display: none; } /* (the ghost's own screen says it) */
+/* that's you playing: it grows, and asks */
+.hw-watching.asking { padding: 13px 14px 13px 20px; gap: 16px; animation: hw-ask 0.5s cubic-bezier(0.2, 1.6, 0.4, 1); box-shadow: 0 0 60px #38b6de99, 0 12px 30px #000a, inset 0 0 18px #38b6de40; }
+.hw-watching.asking b { font-size: 25px; }
+.hw-watching.asking span { font-size: 14.5px; }
+@keyframes hw-ask { from { scale: 0.86; } }
+@media (prefers-reduced-motion: reduce) { .hw-capo, .hw-watching-lamp, .hw-watching.asking { animation: none; } }
+
+/* ---- the ways to watch: a picture each (watchsign.js) */
+.menu.menu-pics { display: grid; grid-auto-flow: column; grid-auto-columns: 250px; gap: 10px; padding: 12px; }
+.menu.menu-pics button { display: flex; flex-direction: column; align-items: stretch; gap: 0; height: auto; padding: 0 0 10px; overflow: hidden; border: 2px solid #4a4034; border-radius: 4px; background: #17130f; text-align: left; }
+.menu.menu-pics button:is(:hover, :focus-visible) { border-color: #f1ce68; background: #221c15; }
+.menu-pic { display: block; aspect-ratio: 16 / 9; overflow: hidden; background: #0c0a08; }
+.menu-pic img { display: block; width: 100%; height: 100%; object-fit: cover; transition: scale 0.3s; }
+.menu-pics button:is(:hover, :focus-visible) .menu-pic img { scale: 1.05; }
+.menu.menu-pics button > span:nth-child(2) { padding: 10px 12px 0; font-size: 16px; font-weight: 850; color: #f5edda; }
+.menu.menu-pics .menu-sub { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 600; color: #a99e8c; white-space: normal; }
+.menu.menu-pics .hint { display: none; }

@@ -28,6 +28,7 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { FullScreenQuad } from '../vendor/three/addons/postprocessing/Pass.js';
 import { h, icon, esc } from './ui.js';
+import { COPPER, capoChord } from './capo.js';
 
 const KEY = 'stagehand.neckview';
 const K = 92 / 60; // the scene counts in beats at 92 per minute; the song's seconds are scaled to that
@@ -196,6 +197,7 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
   const DOTS = { plain: 'Dots: plain', finger: 'Dots: fingers', fret: 'Dots: frets' }; // what the dots of a chord show
   let dots = DOTS[loadPrefs().show] ? loadPrefs().show : 'plain';
   const data = prepare(tab, kind);
+  const CAP = tab.capo > 0 ? Math.min(12, tab.capo) : 0; // 4.74: the capo's on the neck too; open strings ring from it
   const texs = [];
   let closed = false, compiling = null;
 
@@ -802,6 +804,14 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
       return [P[i][0] + (P[i + 1][0] - P[i][0]) * t, P[i][1] + (P[i + 1][1] - P[i][1]) * t + crown(z) - (1 - end) * 0.05, z];
     }, M.bone, null, true);
 
+    if (CAP) {
+      // the capo: a rubber pad pressed on the strings just behind its fret, and a copper bar over it
+      const x = fx(CAP) - Math.min(1.05, 0.36 * (fx(CAP) - fx(CAP - 1))), w = wAt(x) + bw * 2, y = sh(x);
+      rbox(0.95, 0.42, w + 0.3, M.plastic, x, y + 0.14, 0, 0.16);
+      rbox(0.78, 0.5, w + 1.1, metal(0xe07a3c, 0.24), x, y + 0.56, 0.1, 0.22);
+      rbox(0.7, 1.5, 0.34, metal(0xe07a3c, 0.24), x, y - 0.1, w / 2 + 0.5, 0.14);
+    }
+
     // the headstock: the strings run straight to their posts, six (or four) in a line
     const six = n === 6, gap = six ? 2.5 : 3.6, first = six ? 4.1 : 5.4, HT = -0.62;
     const pair = six && !!LOOK.pair, out = (s) => (pair && s > 2 ? -1 : 1);
@@ -1171,7 +1181,7 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
     g.lineWidth = Math.max(1, sx * 0.07);
     for (let s = 0; s < n; s++) { g.beginPath(); g.moveTo(x + s * sx, top); g.lineTo(x + s * sx, top + rows * sy); g.stroke(); }
     for (let r = 0; r <= rows; r++) { g.beginPath(); g.moveTo(x, top + r * sy); g.lineTo(x + w, top + r * sy); g.stroke(); }
-    if (base === 1) { g.fillStyle = ink; g.fillRect(x - 1, top - sx * 0.24, w + 2, sx * 0.26); }
+    if (base === 1) { g.fillStyle = c.capo ? '#d9692c' : ink; g.fillRect(x - 1, top - sx * 0.24, w + 2, sx * 0.26); }
     else if (!o.noBase) { g.fillStyle = ink; g.font = F(Math.min(22, sx * 0.82), 800); g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillText(`${base}fr`, x - Math.min(18, sx * 0.65), top + sy * 0.5); }
     const R = Math.min(sx * 0.49, sy * 0.45), fy = (f) => top + (f - base + 0.5) * sy;
     const bs = barres(c), inBar = new Set();
@@ -1209,6 +1219,12 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
 
   function setupLook() {
     groups = chordGroups().map((c) => ({ ...c, t: c.t / K }));
+    if (CAP) for (const c of groups) {
+      // by the capo the card shows the shape you know, its frets counted from the capo (on the neck they're the guitar's own)
+      const a = data.anchorAt(c.t), sh2 = a && a.near !== false && a.fret <= CAP + 3 ? capoChord(c.name, c.frets, tab) : null;
+      if (!sh2) continue;
+      c.card = { ...c, name: sh2.shape, sounds: sh2.sounds, frets: c.frets.map((f) => (f > 0 ? Math.max(0, f - CAP) : f)), capo: CAP };
+    }
     const chordTimes = new Set(groups.map((c) => c.t.toFixed(3)));
     singles = data.notes.filter((n) => !chordTimes.has((n.t / K).toFixed(3))).map((n) => ({ raw: n, t: n.t / K, sus: n.d / K, s: n.s, f: n.f, key: `${n.s}:${n.f}` }));
     for (const n of singles) maxSus = Math.max(maxSus, n.sus);
@@ -1237,7 +1253,7 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
   // ----- the ball: it bounces from note to note, like the one over the words in a sing-along -----
   // It is worked out from the song's time alone, so any moment can be asked for: pause, seek and speed all follow
   let lands = []; // everything it lands on, in order: { t, sus, and n (a note) or c (a chord) }
-  const dotAt = (f) => (f <= 0 ? -0.25 : fx(f) - Math.max(0.3 * (fx(f) - fx(f - 1)), 0.55));
+  const dotAt = (f) => (f <= 0 ? (CAP ? fx(CAP) + 0.55 : -0.25) : fx(f) - Math.max(0.3 * (fx(f) - fx(f - 1)), 0.55));
   const xOf = (n) => dotAt(n.f) - (n.back ? 0.38 * (fx(n.f) - fx(n.f - 1)) : 0);
   // where it touches down: on the string at a note's dot, or in the middle of a chord's shape
   const spotOf = (e, held = null) => {
@@ -1318,7 +1334,7 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
     for (let i = 0; i < N; i++) {
       const T = i * dt;
       let lo = 99, hi = 0, open = false;
-      const see = (f) => { if (f === 0) open = true; else if (f > 0) { lo = Math.min(lo, f); hi = Math.max(hi, f); } };
+      const see = (f) => { if (f === 0 && CAP) f = CAP + 1; if (f === 0) open = true; else if (f > 0) { lo = Math.min(lo, f); hi = Math.max(hi, f); } };
       // about to jump: look only at what is before it; once under way: only at what is after
       const jp = jumps.find((j) => T < j.t + 0.3 && j.t - T < 1.6);
       const gliding = jp && T >= jp.from;
@@ -1334,7 +1350,8 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
       }
       if (hi || open) {
         if (!hi) { lo = 1; hi = 3; }
-        const nut = open || lo <= 2, a0 = nut ? 0 : lo - 1, a1 = Math.max(hi, a0 + span);
+        const nut = open || lo <= 2, a0 = nut ? 0 : CAP && lo <= CAP + 3 ? CAP - 1 : lo - 1, // (by the capo: the capo's in the picture)
+          a1 = Math.max(hi, a0 + span);
         const fits = (nut ? A0 === 0 : A0 <= lo - 1) && A1 >= hi;
         const tight = A1 - A0 <= a1 - a0 + 1 && Math.abs(A0 - a0) <= 1;
         loose = fits && !tight ? loose + dt : 0;
@@ -1912,14 +1929,15 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
     for (let k = 1; k <= I.frets; k++) {
       const x = (fx(k - 1) + fx(k)) / 2, p = P(x, -0.6, wAt(x) / 2 + 0.95);
       if (p[0] < 20 || p[0] > W - 335 || p[1] > H - 18 || p[1] < 14) continue;
-      const col = played[k], on = col || soon.has(k);
-      if (!on && !DOTTED.has(k)) continue; // the rest only where a neck has its dots
+      const capo = k === CAP, col = capo ? COPPER : played[k], on = col || soon.has(k);
+      if (k < CAP || (!on && !DOTTED.has(k))) continue; // the rest only where a neck has its dots
       og.font = F(on ? 22 : 14, on ? 850 : 650);
       og.textAlign = 'center'; og.textBaseline = 'middle';
       og.fillStyle = col || (on ? '#fff' : 'rgba(240,234,224,.5)');
-      og.lineJoin = 'round'; og.lineWidth = on ? 5 : 3; og.strokeStyle = 'rgba(10,7,9,.82)'; og.strokeText(String(k), p[0], p[1]);
-      og.fillText(String(k), p[0], p[1]);
-      if (on) taken.push([p[0] - 15, p[1] - 13, p[0] + 15, p[1] + 13]);
+      og.lineJoin = 'round'; og.lineWidth = on ? 5 : 3; og.strokeStyle = 'rgba(10,7,9,.82)'; const say = capo ? `Capo ${k}` : String(k), half = capo ? 36 : 15;
+      og.strokeText(say, p[0], p[1]);
+      og.fillText(say, p[0], p[1]);
+      if (on) taken.push([p[0] - half, p[1] - 13, p[0] + half, p[1] + 13]);
     }
 
     // about to jump: chevrons run up the neck from the chord, and say where to
@@ -2067,13 +2085,15 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
       torn(g, 268, big);
       g.fillStyle = '#1a140d'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
       if (chord) {
+        if (chord.card) chord = chord.card;
         // a chart with no chord names shows just the box, with more room for it
         if (chord.name) {
           g.font = F(chord.name.length > 4 ? 54 : chord.name.length > 2 ? 62 : 82);
           g.fillText(chord.name, 134, 86, 236);
         }
+        if (chord.capo) { g.font = F(15, 750); g.fillStyle = '#8a3d12'; g.fillText(`capo ${chord.capo} · sounds ${chord.sounds}`, 134, big - 14, 236); g.fillStyle = '#1a140d'; }
         const y = chord.name ? 108 : 34;
-        diagram(g, chord, 72, y, 136, big - y - 24, { ink: '#1a140d', line: 'rgba(26,20,13,.65)' });
+        diagram(g, chord, 72, y, 136, big - y - (chord.capo ? 42 : 24), { ink: '#1a140d', line: 'rgba(26,20,13,.65)' });
       } else {
         g.font = F(17, 700);
         g.fillText('Index finger', 134, 34);
@@ -2089,8 +2109,9 @@ function makeView({ engine, toggle, tab, title = '', sub = '', look, close, pick
       g.clearRect(0, 0, 230, 184);
       g.textAlign = 'left'; g.textBaseline = 'alphabetic';
       g.fillStyle = '#b6ad9e'; g.font = F(17, 700); g.fillText('Next', 14, 28);
-      g.fillStyle = '#f4efe4'; g.font = F(soon.name.length > 4 ? 22 : soon.name.length > 2 ? 27 : 34); g.fillText(soon.name, 14, 66, 100);
-      diagram(g, soon, 136, 30, 78, 140, {});
+      g.fillStyle = '#f4efe4'; const nx = soon.card || soon;
+      g.font = F(nx.name.length > 4 ? 22 : nx.name.length > 2 ? 27 : 34); g.fillText(nx.name, 14, 66, 100);
+      diagram(g, nx, 136, 30, 78, 140, {});
     }
     nextKey = nk;
     next.style.display = barBg.style.display = bar.style.display = soon ? 'block' : 'none';

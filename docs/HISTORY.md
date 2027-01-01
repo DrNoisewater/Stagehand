@@ -4,6 +4,19 @@ Everything that used to be in HANDOFF.md below its two newest releases, newest f
 **Search this file for what you need (e.g. "4.19" or a file name); never read it whole: it is very long.**
 The older reference parts near the bottom (Layout, Testing, Packaging from 1.x–3.x) are out of date; CLAUDE.md and the code win.
 
+# 4.73.0 — Tones you can play with, and a ball on the real guitar (2026-12-30; not tried on Windows)
+
+**Asked:** Watch on real guitar “extremely laggy”, the numbers in the dots “way too imposing”: “a little ball that flies around almost like it would on a sing along”, still showing the fret; lag on the piano song search; tones and gear “more closely tied”: click any tone, add or remove, rename any time, “go back to the default you started with” (they had saved a changed tone by mistake), the full rig easy to find, the advanced things in The Lab.
+**Changed:**
+- **Real guitar** (`neckview.js`): the 3D picture is redrawn only when the view or a string moves, about a quarter cheaper each time, at a size the PC keeps up with (steps down when pictures come late, remembered); the highway under it is hidden (`highway.js`). The ball (`ballAt`) is worked out from the song's time alone. Dots are plain; a small fret tag beside this note and the next; the Dots button still has fingers and frets.
+- **Piano search** (`pianopage.js`, `pianolibrary.js`): the letter is painted first, the results just after; cards are reused.
+- **Tones** (`tonespage.js`, new `rigedit.js`, `gearshelf.js`): Add gear, Swap, Take off, Undo/Redo on the board; the shelf takes the lists' place; New tags, “Not saved: …”, Before | Now, Drop changes, Save as new, Save over “X” with Undo; Go back to… (8 earlier versions, the way it started, Stagehand's or the song's own). A new name saves by itself and only the name.
+- **The Lab** is the big rig room now (`rigroom.js`): it takes the unsaved changes and hands them back. The strange pedals are “Lab pedals”. Gear has “Try it in <tone>”.
+- **Fixed:** the Junction's paths and a picked cabinet file were lost on saving.
+**Checked:** new tests `rigedit`, `tonestore`; `rigorder`, `loopswitch`, `jam311`; `test/e2e/tones-bench-audit.js`; `tools/realneck/swap.js` and pictures of guitar and bass. Search timed on 2500 made-up songs: a letter showed in 26 ms before, 4 after. Smoothness on a real graphics card isn't measured.
+**Not done / open:** the other e2e scripts touched for the new buttons weren't run. In a narrow window the Tones board scrolls sideways.
+**Ask the user:** is the real guitar smooth now; is the ball's bounce right; does anything about saving a tone still surprise them.
+
 # 4.72.1 — A tidier Songs page, and sliders with one slider (2026-12-30; not tried on Windows)
 
 **Asked:** “see if we can make it look better or clean it up a bit” (the Songs page; “it doesn't look awful”, better organized and laid out); on pedals “make it look like our slider is the only one that ever existed”.

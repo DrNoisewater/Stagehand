@@ -632,6 +632,16 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     mesh.frustumCulled = false;
     return mesh;
   };
+  // 4.74: the capo: a dark pad across the strings with a copper bar on it, just behind its fret
+  const capoBar = new THREE.Group();
+  {
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(FRET_W * 0.34, 1, 0.022), new THREE.MeshBasicMaterial({ color: 0x1c1410 }));
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(FRET_W * 0.18, 1, 0.01), new THREE.MeshBasicMaterial({ color: 0xff9a5c }));
+    bar.position.z = 0.015;
+    capoBar.add(pad, bar);
+    capoBar.visible = false;
+    neck.add(capoBar);
+  }
   const edge = numbers(FRETS + 1, 0.036);
   for (let f = 0; f <= FRETS; f++) edge.geometry.attributes.cell.array[f] = f;
   neck.add(edge);
@@ -2627,6 +2637,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
   const REST = Object.freeze({ fret: 1, width: 4 });
   const HAND_NUM = [1.25, 0.95, 0.42];
   const FAR_NUM = [0.28, 0.6, 0.68];
+  const CAPO_NUM = [1.3, 0.72, 0.42]; // counted from the capo: its own copper
   const ONES = [1, 1, 1];
   const DULL = [0.5, 0.5, 0.55];
   const flat0 = new THREE.Quaternion();
@@ -2656,7 +2667,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
     neck.position.x = neckX;
     const handX = (a.fret - 1) * FRET_W + wide / 2;
     const n = nStr();
-    const is = `${a.fret}|${a.width}|${n}|${ch && ch.lowTop}`;
+    const capo = (show && ch.capo) || 0;
+    const is = `${a.fret}|${a.width}|${n}|${ch && ch.lowTop}|${capo}|${a.near ? 1 : 0}`;
     if (is !== handIs) {
       handIs = is;
       hand.scale.x = laneMat.uniforms.width.value = wide;
@@ -2669,14 +2681,22 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       for (let f = 0; f <= FRETS; f++) {
         const inHand = f >= a.fret && f < a.fret + a.width;
         // gold and bigger under your hand; dim teal elsewhere
-        edge.setMatrixAt(f, m4.compose(v.set(fretX(f), 0.004, 0.115), numTilt, sc.setScalar(inHand ? 1.45 : 0.8)));
-        edge.geometry.attributes.tint.array.set(inHand ? HAND_NUM : FAR_NUM, f * 3);
+        // (4.74: by the capo they're counted from it, in its copper; none behind it)
+        edge.setMatrixAt(f, m4.compose(v.set(fretX(f), 0.004, 0.115), numTilt, sc.setScalar(a.near && f <= capo ? 0 : inHand ? 1.45 : 0.8)));
+        edge.geometry.attributes.cell.array[f] = a.near ? Math.max(0, f - capo) : f;
+        edge.geometry.attributes.tint.array.set(!inHand ? FAR_NUM : a.near ? CAPO_NUM : HAND_NUM, f * 3);
         // the posts at the hand's two ends shine white
         const end = f === a.fret - 1 || f === a.fret + a.width - 1;
         posts.setColorAt(f, end ? col.setRGB(1, 1, 1) : inHand ? col.setRGB(0.62, 0.66, 0.72) : col.setRGB(0.4, 0.43, 0.48));
       }
       edge.instanceMatrix.needsUpdate = true;
       edge.geometry.attributes.tint.needsUpdate = true;
+      edge.geometry.attributes.cell.needsUpdate = true;
+      capoBar.visible = capo > 0;
+      if (capo) {
+        capoBar.position.set(capo * FRET_W - FRET_W * 0.24, STR_H * (n - 1) * 0.5 + 0.03, 0);
+        capoBar.scale.y = STR_H * (n - 1) + 0.045;
+      }
       posts.instanceColor.needsUpdate = true;
     }
     // the beat: lines on the floor, and the sky breathes with it
@@ -2703,6 +2723,7 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
       const r = marks.get(x.l && x.p != null ? x.p : x.i);
       const z = -(x.t - now) * SPEED;
       const past = x.t < now;
+      const by = capo && anchorAt(ch, x.t).near ? capo : 0; // (its frets are counted from the capo)
       for (const nn of x.n) {
         if (gi >= MAX) break;
         const s = nn[0];
@@ -2729,8 +2750,8 @@ export function createStage({ canvas, getState, getChart, getSongs = () => [], g
           if (open) gemNums.setMatrixAt(gi, m4.makeScale(0, 0, 0));
           else {
             gemNums.setMatrixAt(gi, m4.compose(v.set(xx, y + 0.001, zz + 0.0125), flat0, sc.setScalar(0.62 * pop)));
-            gemNums.geometry.attributes.cell.array[gi] = fl & FLAG.mute ? 25 : f;
-            gemNums.geometry.attributes.tint.array.set(r === 0 ? DULL : ONES, gi * 3);
+            gemNums.geometry.attributes.cell.array[gi] = fl & FLAG.mute ? 25 : Math.max(0, f - by);
+            gemNums.geometry.attributes.tint.array.set(r === 0 ? DULL : by ? CAPO_NUM : ONES, gi * 3);
           }
           gi++;
         }

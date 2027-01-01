@@ -20,6 +20,7 @@ export const SHORTCUTS = [
   { id: 'tones2', keys: 'Shift 1 to 0', label: 'Tones 11 to 20', where: 'Anywhere' },
   { id: 'mute', keys: 'Ctrl 1 to 9', label: 'Mute a stem', where: 'Anywhere' },
   { id: 'solo', keys: 'Ctrl Alt 1 to 9', label: 'Solo a stem', where: 'Anywhere' },
+  { id: 'marker', keys: 'K', label: 'Drop a marker', where: 'Now playing' },
   { id: 'seek', keys: '← →', label: 'Back or on 5 seconds', where: 'Highway and Now playing' },
   { id: 'neckguitar', keys: 'G', label: 'Another guitar', where: 'Watch on real guitar' },
   { id: 'seekfar', keys: 'Shift ← →', label: 'Back or on 15 seconds', where: 'Now playing' },

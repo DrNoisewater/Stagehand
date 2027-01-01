@@ -130,12 +130,12 @@ module.exports = async ({ page, outDir, check }) => {
   await page.evaluate(async (id) => (await import('./js/actions.js')).playAlong(id, { autoplay: false }), id);
   await page.waitForFunction(() => { const r = document.querySelector('.highway'); return r && !r.hidden; }, null, { timeout: 30000 });
   await page.waitForTimeout(1500);
-  const notNow = page.locator('button', { hasText: 'Not now' });
+  const notNow = page.locator('button:visible', { hasText: 'Not now' });
   if (await notNow.count()) await notNow.first().click();
   await page.evaluate(async () => (await import('./js/stage.js')).engine.seek(0));
   await page.waitForTimeout(800);
   const note = await page.evaluate(() => { const c = document.querySelector('.hw-capo'); return c && !c.hidden ? c.textContent : null; });
-  check(note && /Requires capo/.test(note) && /Capo on 2nd fret/.test(note), `the highway says "Requires capo · Capo on 2nd fret" before the song starts (${note})`);
+  check(note && /Capo on the 2nd fret/.test(note) && /It’s on/.test(note), `the highway says where the capo goes before the song starts (${note})`);
   await page.screenshot({ path: path.join(outDir, 'highway-capo.png') });
   await page.evaluate(() => window.__shHighway.leave());
   check(!errs.length, `no errors on the page (${errs.join('; ')})`);

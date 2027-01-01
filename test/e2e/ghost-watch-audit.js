@@ -22,7 +22,7 @@ module.exports = async ({ page, outDir }) => {
   });
   await page.waitForFunction(() => { const h = document.querySelector('.highway'); return h && h.__hw && h.__hw.keys.state.arr && !h.__hw.keys.state.loading; }, null, { timeout: 25000 });
   await wait(600);
-  await page.click('button[aria-label="More ways to watch"]').catch(() => {});
+  await page.click('.hw-chip.hw-watch').catch(() => {}); // 4.74: one button, a picture for each way
   await wait(200);
   const items = await page.$$eval('.menu[role=menu] button', (b) => b.map((x) => x.textContent));
   ok(items.some((t) => /Watch the ghost play/.test(t)) && !items.some((t) => /real guitar/.test(t)), 'the Watch menu on the piano', items);

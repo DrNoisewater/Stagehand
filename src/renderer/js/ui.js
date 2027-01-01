@@ -267,7 +267,8 @@ function buildPanel(items, level) {
     }
     const b = h('button', { role: 'menuitem', type: 'button', class: it.danger ? 'danger' : '', disabled: it.disabled });
     if (it.title) b.title = it.title;
-    b.innerHTML = `${it.icon ? icon(it.icon) : '<span class="menu-gap"></span>'}<span>${esc(val(it.label))}${it.sub ? `<small class="menu-sub">${esc(val(it.sub))}</small>` : ''}</span>${it.submenu ? `<span class="hint">${icon('chevronRight')}</span>` : '<span class="hint"></span>'}`;
+    if (it.pic) menu.classList.add('menu-pics'); // a row that is a picture (the ways to watch)
+    b.innerHTML = `${it.pic ? `<span class="menu-pic">${it.pic}</span>` : it.icon ? icon(it.icon) : '<span class="menu-gap"></span>'}<span>${esc(val(it.label))}${it.sub ? `<small class="menu-sub">${esc(val(it.sub))}</small>` : ''}</span>${it.submenu ? `<span class="hint">${icon('chevronRight')}</span>` : '<span class="hint"></span>'}`;
     const hint = b.querySelector('.hint');
     if (it.submenu) {
       b.setAttribute('aria-haspopup', 'menu');

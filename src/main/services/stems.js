@@ -328,6 +328,30 @@ class StemService extends EventEmitter {
     if (list.length > 20) list.splice(0, list.length - 20);
   }
 
+  /**
+   * 4.74: the graphics card takes several pieces of the song at once, so the splitter's news comes in big steps (a
+   * three-minute song: 27%, 52%, 76%) and the bar stood still for seconds in between: it looked stuck at half way.
+   * Between two reports it moves on at the speed of the last ones, and stops just short of where the next should be:
+   * a split that really hangs still shows as one.
+   */
+  _step(job, value) {
+    const now = Date.now();
+    const s = job.step;
+    if (s && value > s.v) job.pace = { by: value - s.v, ms: Math.max(1, now - s.at) };
+    if (!s || value > s.v) job.step = { v: value, at: now };
+    return (job.shown = Math.max(job.shown || 0, value));
+  }
+  _glide(job) {
+    const s = job.step;
+    if (!s || !job.pace || job.finished || job.cancelled || job.requeue || s.v >= 0.99) return;
+    const shown = Math.min(0.985, s.v + job.pace.by * Math.min(0.9, (Date.now() - s.at) / job.pace.ms));
+    if (shown < (job.shown || 0) + 0.004) return;
+    const cur = this._cur(job);
+    if (cur.state !== 'running') return;
+    job.shown = shown;
+    this._put(job, { ...cur, progress: Math.round(shown * 1000) / 1000 }); // (the time left stays as the real reports say)
+  }
+
   /** Time left for a running split: from how fast it's going, smoothed. */
   _eta(job, song, progress) {
     // 4.4.1: only from how fast it's really going: a guess before it starts counted
@@ -397,7 +421,7 @@ class StemService extends EventEmitter {
 
   /** A running split's news, with its time left. */
   _running(job, song, st) {
-    this._put(job, { ...st, state: 'running', ...(job.upgrade ? {} : this._eta(job, song, st.progress || 0)) });
+    this._put(job, { ...st, state: 'running', ...(job.upgrade ? {} : this._eta(job, song, st.real ?? st.progress ?? 0)) });
   }
 
   /**
@@ -595,6 +619,9 @@ class StemService extends EventEmitter {
     if (this.current || !this.queue.length) return;
     const job = this.queue.shift();
     this.current = job;
+    this.emit('busy', true);
+    job.glide = setInterval(() => this._glide(job), 600);
+    if (job.glide.unref) job.glide.unref();
     try {
       await this._run(job);
     } catch (err) {
@@ -617,7 +644,9 @@ class StemService extends EventEmitter {
         this._put(job, { state: 'error', progress: 0, message: err.message, code: err.code });
       }
     } finally {
+      clearInterval(job.glide);
       this.current = null;
+      if (!this.queue.length) this.emit('busy', false);
       setImmediate(() => this._pump());
     }
   }
@@ -702,12 +731,14 @@ class StemService extends EventEmitter {
           const cur = this._cur(job);
           if (ev.event === 'progress') {
             if (!job.sepStart) job.sepStart = Date.now();
-            this._running(job, song, { ...cur, progress: ev.value, message: device ? `Separating on ${device}` : 'Separating', device: job.deviceKind, deviceName: device });
+            const real = ev.value;
+            this._running(job, song, { ...cur, progress: this._step(job, real), real, message: device ? `Separating on ${device}` : 'Separating', device: job.deviceKind, deviceName: device });
           } else if (ev.event === 'status') {
             if (/GPU|CPU/.test(ev.message)) note = ev.message;
             if (ev.message === 'Separating') job.sepStart = Date.now();
             this._running(job, song, { ...cur, message: ev.message, note });
           } else if (ev.event === 'device') {
+            if (ev.fallback) job.step = job.pace = job.shown = null; // (the processor starts that part again)
             job.deviceKind = ev.device;
             device = ev.device === 'cuda' ? ev.name || 'GPU' : 'CPU';
             this.log(
@@ -774,7 +805,7 @@ class StemService extends EventEmitter {
     this.doneAt.set(info.key, Date.now());
     const sec = (a, b) => (a && b ? `${((b - a) / 1000).toFixed(1)} s` : '?');
     this.log(
-      `Stems for ${song.title} took ${meta.seconds}s on ${device || meta.device}${doneEvent.atOnce ? ` (${doneEvent.atOnce.join(' and ')} pieces at once${doneEvent.half ? ', half precision' : ''})` : ''}. ` +
+      `Stems for ${song.title} took ${meta.seconds}s on ${device || meta.device}${doneEvent.atOnce ? ` (${doneEvent.atOnce.join(' and ')} pieces at once${doneEvent.half ? ', half precision' : ''}${doneEvent.eased && doneEvent.eased.some(Boolean) ? `, then ${doneEvent.eased.filter(Boolean).join(' and ')}: the card was full` : ''})` : ''}. ` +
         `Timing: decode ${sec(tm.start, tm.decoded)}, engine start ${sec(tm.sent, tm.first)}, ` +
         `model ${sec(tm.load, tm.device)}, separate ${sec(tm.sep, tm.write)}, write ${sec(tm.write, tm.done)}, save ${sec(tm.done, Date.now())}`
     );

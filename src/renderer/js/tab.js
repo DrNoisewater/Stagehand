@@ -7,9 +7,14 @@ import { did } from './rewards.js';
 import { api } from './api.js';
 import { state as store, on as onStore } from './store.js';
 import { h, icon, esc, showMenu, toast } from './ui.js';
-import { rig, openStrings, noteName, TONES } from './rig.js';
-import { describe } from './gearspec.js';
+import { rig, openStrings, noteName } from './rig.js';
 import { createRepeatBar } from './speedpop.js';
+import { createClickTrack } from './clicktrack.js';
+import { pianoSound } from './pianosound.js';
+import { chordPicture, COPPER } from './capo.js';
+import { tabText, barTimes, chordText } from './tabtext.js';
+import { markers, markerMenu, dropMarker } from './markers.js';
+import { toolRow, group, tool, segment, setOn, room } from './songtools.js';
 
 const STRING_COLORS = ['#ff4b55', '#ffcf3a', '#3da5ff', '#ff9a3c', '#45d07c', '#b67dff'];
 const GUITAR_NAMES = ['E', 'A', 'D', 'G', 'B', 'E'];
@@ -38,7 +43,8 @@ function load(key, fallback) {
   }
 }
 
-const prefs = load('stagehand.tab', { lowTop: true, layout: 'scroll', lyrics: true, zoom: 1, speed: 1, part: 'lead', playAlong: true, maxed: false, rigOpen: false, tuning: 'song', ref: 'song' });
+// 4.74: follow, chord names and shapes, fingers, the click and how capo songs count
+const prefs = load('stagehand.tab', { lowTop: true, layout: 'scroll', lyrics: true, zoom: 1, speed: 1, part: 'lead', playAlong: true, follow: true, chordNames: true, shapes: false, fingers: false, click: false, capoCount: 'capo' });
 // Per song: 'song' (follow its own tones) or a preset id.
 export const songToneChoice = load('stagehand.songTone', {});
 export const saveToneChoice = () => {
@@ -91,34 +97,83 @@ export function createTabView(host, stage) {
     visible: false,
     raf: 0,
     dirty: true,
-    systems: null,
-    sysKey: '',
     curSection: -1,
+    freeT: 0, // where you're looking when Follow is off
+    sel: null, // { start, end } picked by dragging or a double-click
+    rows: [], // what was painted, for clicks
+    flags: [],
+    runs: [], // chords in order, one per change
+    fingers: new Map(),
+    shapeKey: '',
   };
 
   // ---------------------------------------------------------------- DOM --
-  const bar = h('div.tab-bar');
   const partsBox = h('div.tab-parts', { role: 'group', 'aria-label': 'Part' });
-  const playAlongBtn = h('button.tab-toggle', { type: 'button' });
-  const optBtn = h('button.icon-btn', { type: 'button', title: 'Tab options', 'aria-label': 'Tab options', html: icon('sliders') });
-  const zOut = h('button.icon-btn', { type: 'button', title: 'Zoom out (-)', 'aria-label': 'Zoom out', html: icon('zoomOut') });
-  const zIn = h('button.icon-btn', { type: 'button', title: 'Zoom in (+)', 'aria-label': 'Zoom in', html: icon('zoomIn') });
-  const maxBtn = h('button.icon-btn', { type: 'button' });
-  const rigBtn = h('button.btn.small.rig-btn', { type: 'button' });
-  // Stagehand 3: part chips live in the Now playing header, speed in its footer, the rig on Play.
-  bar.append(h('span.grow'), zOut, zIn, optBtn);
+  const layoutSeg = segment(
+    'Layout',
+    [
+      { id: 'scroll', ico: 'next', text: 'Scroll', title: 'Scroll: the song slides past', level: 3 },
+      { id: 'page', ico: 'list', text: 'Page', title: 'Page: lines down the page, like a songbook', level: 3 },
+      { id: 'focus', ico: 'fit', text: 'Focus', title: 'Focus: a few bars, very large, to read from across the room', level: 3 },
+    ],
+    (id) => setPref('layout', id)
+  );
+  const toggle = (key, ico, text, title) => {
+    const b = tool({ ico, text, title, onClick: () => setPref(key, !prefs[key]), pressed: !!prefs[key] });
+    b.dataset.pref = key;
+    return b;
+  };
+  const followBtn = toggle('follow', 'target', 'Follow', 'Follow the song as it plays. Off: look around without moving the song');
+  // 4.74: what's on show sits behind one button, so the row stays on one line
+  const showBtn = tool({ ico: 'eye', text: 'Show', title: 'Lyrics, chord names, chord shapes, fingers and which string is on top', level: 2, onClick: (e) => showSwitches(e) });
+  showBtn.insertAdjacentHTML('beforeend', icon('chevron'));
+  showBtn.setAttribute('aria-haspopup', 'menu');
+  function showSwitches(e) {
+    const r = showBtn.getBoundingClientRect();
+    const row = (key, label, ico) => ({ label, icon: ico, keep: true, hint: () => (prefs[key] ? '✓' : ''), onClick: () => setPref(key, !prefs[key]) });
+    showMenu(r.left, r.bottom + 4, [row('lyrics', 'Lyrics', 'mic'), row('chordNames', 'Chord names', 'chords'), row('shapes', 'Chord shapes', 'grid'), row('fingers', 'Fingers', 'hand'), '-', row('lowTop', 'Low E on top', 'sortUp')]);
+    e.stopPropagation();
+  }
+  const clickBtn = toggle('click', 'metronome', 'Click', 'A metronome tick on every beat');
+  const playAlongBtn = tool({ ico: 'guitar', text: 'Play along', title: '', onClick: () => togglePlayAlong(), pressed: false });
+  const copyBtn = tool({ ico: 'copy', title: 'Copy as text: the picked bars, or the whole part, as text tab', onClick: () => copyText() });
+  const markBtn = tool({ ico: 'flag', title: 'Marker: drop one where the song is (K)', onClick: (e) => dropMarker(e.clientX, e.clientY + 20) });
+  const capoBtn = h('button.sv-capo', { type: 'button', hidden: true });
+  const zOut = tool({ ico: 'zoomOut', title: 'Zoom out (−)', onClick: () => zoom(-1) });
+  const zIn = tool({ ico: 'zoomIn', title: 'Zoom in (+)', onClick: () => zoom(1) });
+  const roomBtn = room.button('tab');
+  const optBtn = tool({ ico: 'sliders', title: 'Tab options' });
+  const bar = toolRow('Tab tools');
+  bar.classList.add('tab-bar');
+  bar.append(
+    group(layoutSeg),
+    group(followBtn, showBtn),
+    group(clickBtn, playAlongBtn, markBtn, copyBtn),
+    h('span.grow'),
+    group(capoBtn, zOut, zIn, roomBtn, optBtn)
+  );
 
   const sectionsBar = h('div.tab-sections', { title: 'Click a section to jump there. Double-click to repeat it, Shift+click to repeat several.' });
   // the repeat (one or several sections, its own speed), shared with the highway
   const repeat = stage.repeat || null;
   const repRow = repeat ? h('div.tab-rep-row', null, createRepeatBar(repeat, stage.engine, { cls: 'tab-rep-bar' })) : null;
+  const shapes = h('div.sv-shapes', { hidden: true, 'aria-label': 'Chords coming up' });
   const main = h('div.tab-main');
-  const canvas = h('canvas.tab-canvas', { 'aria-label': 'Tablature' });
+  const canvas = h('canvas.tab-canvas', { 'aria-label': 'Tablature. Drag to loop, click to go there.' });
   const msg = h('div.tab-msg', { hidden: true });
-  const panel = h('aside.rig-panel', { hidden: true, 'aria-label': 'Your guitar' });
-  main.append(canvas, msg, panel);
+  // the little bar that floats by what you picked
+  const floatLoop = tool({ ico: 'loop', text: 'Loop', title: 'Repeat the picked bars, or stop repeating', level: 3, onClick: () => toggleSelLoop(), pressed: true });
+  const float = h(
+    'div.sv-float',
+    { hidden: true, role: 'toolbar', 'aria-label': 'What you picked' },
+    floatLoop,
+    tool({ ico: 'play', text: 'Play from here', title: 'Play from the start of what you picked', level: 3, onClick: () => playFrom() }),
+    tool({ ico: 'copy', text: 'Copy', title: 'Copy what you picked as text tab', level: 3, onClick: () => copyText() }),
+    tool({ ico: 'x', text: 'Clear', title: 'Forget what you picked and stop repeating', level: 3, onClick: () => clearSel() })
+  );
+  main.append(canvas, msg, float);
   const foot = h('div.tab-foot');
-  host.append(bar, sectionsBar, ...(repRow ? [repRow] : []), main, foot);
+  host.append(bar, sectionsBar, ...(repRow ? [repRow] : []), shapes, main, foot);
   if (repeat) repeat.addEventListener('change', () => markLoop());
 
   // 4.2: the tuner is the Tuner tab in the right panel (nowpanel.js), never over the tab
@@ -135,18 +190,18 @@ export function createTabView(host, stage) {
     toggleTuner();
   });
   const clock = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
-  // 4.2: click the tab to go there; drag it (or use the wheel) to look back and ahead
+
+  // ------------------------------------------------------------- pointer --
+  // 4.74: drag across the tab to loop whole bars (Alt: exactly what you dragged). The strip above the staff still drags
+  // the song along, as dragging the tab used to.
   const songEnd = () => Math.max(V.tab ? V.tab.length || 0 : 0, stage.engine.duration || 0);
   const clampT = (t) => Math.max(0, Math.min(songEnd() || t, t));
+  const rowAt = (y) => V.rows.find((r) => y >= r.y0 && y < r.y1) || null;
   function timeAt(x, y) {
-    const m = V.hit;
-    if (!m || !V.tab || x < m.gutter) return null;
-    if (prefs.layout === 'page') {
-      const row = m.rows.find((r) => y >= r.y0 && y < r.y1);
-      if (!row) return null;
-      return clampT(Math.min(row.t1, row.t0 + Math.max(0, x - row.x0) / row.pps));
-    }
-    return clampT(stage.engine.position + (x - m.playX) / m.pps);
+    const row = rowAt(y);
+    if (!row || !V.tab || x < V.gutter) return null;
+    const t = row.t0 + (x - row.x0) / row.pps;
+    return clampT(row.paged ? Math.max(row.t0, Math.min(row.t1, t)) : t);
   }
   // a click lands on the note under it (if there's one close), a moment before
   function noteNear(t) {
@@ -158,77 +213,166 @@ export function createTabView(host, stage) {
     }
     return best ? best.t : t;
   }
-  const drag = { on: false, x: 0, at: 0, moved: false };
+  const bars = () => barTimes(V.tab, songEnd());
+  function barsAround(a, b) {
+    const B = bars();
+    let lo = 0;
+    while (lo < B.length - 2 && B[lo + 1] <= a + 0.01) lo++;
+    let hi = lo + 1;
+    while (hi < B.length - 1 && B[hi] < b - 0.01) hi++;
+    return { start: lo === 0 ? Math.min(B[0], a) : B[lo], end: B[hi], label: hi - lo > 1 ? `Bars ${lo + 1}–${hi}` : `Bar ${lo + 1}` };
+  }
+  const local = (e) => {
+    const r = canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  const flagAt = (p) => V.flags.find((f) => p.x >= f.x && p.x <= f.x + f.w && p.y >= f.y && p.y <= f.y + f.h);
+  const drag = { mode: null, x: 0, t: 0, at: 0, moved: false, pps: 190 };
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || !V.tab) return;
-    drag.on = true;
+    const p = local(e);
+    const row = rowAt(p.y);
+    const t = timeAt(p.x, p.y);
+    if (t === null) return;
     drag.moved = false;
     drag.x = e.clientX;
-    drag.at = stage.engine.position;
+    drag.t = t;
+    drag.pps = row.pps;
+    drag.at = prefs.follow ? stage.engine.position : V.freeT;
+    drag.mode = !row.paged && p.y < row.top - 14 ? 'pan' : 'select';
     canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener('pointermove', (e) => {
-    if (!drag.on) {
-      const r = canvas.getBoundingClientRect();
-      const t = timeAt(e.clientX - r.left, e.clientY - r.top);
-      canvas.style.cursor = t === null ? '' : prefs.layout === 'page' ? 'pointer' : 'grab';
+    const p = local(e);
+    if (!drag.mode) {
+      const row = rowAt(p.y);
+      canvas.style.cursor = !V.tab || timeAt(p.x, p.y) === null ? '' : flagAt(p) ? 'pointer' : !row.paged && p.y < row.top - 14 ? 'grab' : 'text';
       return;
     }
     const dx = e.clientX - drag.x;
     if (!drag.moved && Math.abs(dx) < 5) return;
-    if (prefs.layout === 'page') return; // pages don't slide
     drag.moved = true;
-    canvas.style.cursor = 'grabbing';
-    stage.seek(clampT(drag.at - dx / (V.hit ? V.hit.pps : 190)));
+    if (drag.mode === 'pan') {
+      canvas.style.cursor = 'grabbing';
+      look(drag.at - dx / drag.pps);
+      return;
+    }
+    const t = timeAt(p.x, p.y);
+    if (t === null) return;
+    const a = Math.min(drag.t, t);
+    const b = Math.max(drag.t, t);
+    V.sel = e.altKey ? { start: a, end: Math.max(b, a + 0.2), label: '' } : barsAround(a, b);
+    draw(true);
   });
   const endDrag = (e) => {
-    if (!drag.on) return;
-    drag.on = false;
+    if (!drag.mode) return;
+    const mode = drag.mode;
+    drag.mode = null;
     canvas.style.cursor = '';
-    if (drag.moved || e.type === 'pointercancel') return;
-    const r = canvas.getBoundingClientRect();
-    const t = timeAt(e.clientX - r.left, e.clientY - r.top);
+    if (e.type === 'pointercancel') return;
+    if (drag.moved) {
+      if (mode === 'select' && V.sel) loopSel();
+      return;
+    }
+    const p = local(e);
+    const flag = flagAt(p);
+    if (flag) return stage.seek(flag.m.t);
+    const t = timeAt(p.x, p.y);
     if (t !== null) stage.seek(Math.max(0, noteNear(t) - 0.4));
   };
   canvas.addEventListener('pointerup', endDrag);
   canvas.addEventListener('pointercancel', endDrag);
+  canvas.addEventListener('dblclick', (e) => {
+    if (!V.tab) return;
+    const p = local(e);
+    const t = timeAt(p.x, p.y);
+    if (t === null || flagAt(p)) return;
+    V.sel = barsAround(t, t + 0.02);
+    loopSel();
+    stage.seek(V.sel.start);
+  });
+  canvas.addEventListener('contextmenu', (e) => {
+    const f = flagAt(local(e));
+    if (!f || !V.song) return;
+    e.preventDefault();
+    markerMenu(V.song.id, f.m, e.clientX, e.clientY, (t) => stage.seek(t));
+  });
+  /** Moves what you're looking at: the song when Follow is on, only the page when it's off. */
+  function look(t) {
+    if (prefs.follow) stage.seek(clampT(t));
+    else {
+      V.freeT = clampT(t);
+      draw(true);
+    }
+  }
   canvas.addEventListener('wheel', (e) => {
     if (!V.tab) return;
     e.preventDefault();
     if (e.ctrlKey) return zoom(e.deltaY < 0 ? 1 : -1);
     const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
     const px = e.deltaMode === 1 ? d * 30 : d;
-    if (prefs.layout === 'page') {
-      // a wheel notch moves a row
-      const rows = V.systems || [];
-      const t = stage.engine.position;
-      const cur = rows.findIndex((r) => t >= r.t0 && t < r.t1);
-      const next = rows[Math.max(0, Math.min(rows.length - 1, cur + (px > 0 ? 1 : -1)))];
-      if (next) stage.seek(next.t0);
+    const from = prefs.follow ? stage.engine.position : V.freeT;
+    if (prefs.layout !== 'scroll') {
+      // a wheel notch moves a line
+      const lines = pages(geometry());
+      const cur = lineOf(lines, from);
+      const next = lines[Math.max(0, Math.min(lines.length - 1, cur + (px > 0 ? 1 : -1)))];
+      if (next) look(next.t0 + 0.001);
       return;
     }
-    stage.seek(clampT(stage.engine.position + px / (V.hit ? V.hit.pps : 190)));
+    look(from + px / (V.rows[0] ? V.rows[0].pps : 190));
   }, { passive: false });
-  zOut.onclick = () => zoom(-1);
-  zIn.onclick = () => zoom(1);
+
+  // ----------------------------------------------------------- the picked --
+  const loopIsSel = () => {
+    const l = stage.getLoop && stage.getLoop();
+    return !!(l && V.sel && Math.abs(l.start - V.sel.start) < 0.05 && Math.abs(l.end - V.sel.end) < 0.05);
+  };
+  function loopSel() {
+    if (!V.sel) return;
+    did('repeat');
+    stage.setLoop({ start: V.sel.start, end: V.sel.end, label: V.sel.label || undefined });
+    draw(true);
+  }
+  function toggleSelLoop() {
+    V.keepSel = true;
+    if (loopIsSel()) stage.setLoop(null);
+    else loopSel();
+    V.keepSel = false;
+    draw(true);
+  }
+  function playFrom() {
+    if (!V.sel) return;
+    stage.seek(V.sel.start);
+    if (!stage.engine.playing) stage.toggle();
+  }
+  function clearSel() {
+    if (loopIsSel()) stage.setLoop(null);
+    V.sel = null;
+    draw(true);
+  }
+  async function copyText() {
+    const tab = V.tab;
+    if (!tab) return;
+    const range = V.sel || (stage.getLoop && stage.getLoop());
+    const part = V.parts.find((p) => p.id === tab.id) || {};
+    const text = tabText(tab, { from: range ? range.start : 0, to: range ? range.end : Infinity, fromCapo: prefs.capoCount === 'capo', title: V.song.title, artist: V.song.artist, tuning: part.tuningName });
+    try {
+      await navigator.clipboard.writeText(text);
+      toast({ title: range ? `Copied ${(range.label || 'what you picked').toLowerCase()} as text` : 'Copied the whole part as text', message: 'Paste it into any notes or message.', kind: 'ok', timeout: 2800 });
+    } catch (_) {
+      toast({ title: 'Couldn’t copy', message: 'Windows didn’t let Stagehand use the clipboard. Try again.', kind: 'err' });
+    }
+  }
+
+  // --------------------------------------------------------------- tools --
   optBtn.onclick = (e) => {
     const r = optBtn.getBoundingClientRect();
-    const check = (on) => (on ? '✓' : '');
     showMenu(
       r.right,
       r.bottom + 4,
       [
         { label: tunerShowing() ? 'Hide the tuner' : 'Tuner', icon: 'tuning', hint: 'U', onClick: toggleTuner },
-        '-',
-        { heading: true, label: 'Strings' },
-        { label: 'Low E on top', icon: 'tuning', hint: check(prefs.lowTop), onClick: () => setPref('lowTop', true) },
-        { label: 'High e on top (standard tab)', icon: 'tuning', hint: check(!prefs.lowTop), onClick: () => setPref('lowTop', false) },
-        '-',
-        { heading: true, label: 'Layout' },
-        { label: 'Scrolling', icon: 'next', hint: check(prefs.layout === 'scroll'), onClick: () => setPref('layout', 'scroll') },
-        { label: 'Pages', icon: 'list', hint: check(prefs.layout === 'page'), onClick: () => setPref('layout', 'page') },
-        '-',
-        { label: 'Show lyrics', icon: 'music', hint: check(prefs.lyrics), onClick: () => setPref('lyrics', !prefs.lyrics) },
         '-',
         { heading: true, label: 'Keys' },
         { label: 'Play or pause', hint: 'Space', onClick: () => stage.toggle() },
@@ -236,49 +380,57 @@ export function createTabView(host, stage) {
         { label: 'Repeat this section', hint: 'L', onClick: () => stage.toggleSectionLoop && stage.toggleSectionLoop() },
         { label: 'Slower or faster', hint: '[ ]' },
         { label: 'Zoom out or in', hint: '− +' },
+        { label: 'Drop a marker', hint: 'K' },
         { label: 'The highway', hint: 'H', onClick: () => stage.openHighway && stage.openHighway() },
       ],
       { align: 'right' }
     );
     e.stopPropagation();
   };
-  maxBtn.onclick = () => setMaxed(!prefs.maxed);
-  rigBtn.onclick = () => {
-    prefs.rigOpen = !prefs.rigOpen;
-    savePrefs();
-    renderPanel();
-    renderBar();
+  capoBtn.onclick = (e) => {
+    const r = capoBtn.getBoundingClientRect();
+    const check = (on) => (on ? '✓' : '');
+    showMenu(
+      r.right,
+      r.bottom + 4,
+      [
+        { heading: true, label: 'Fret numbers' },
+        { label: 'From the capo, as printed tabs do', hint: check(prefs.capoCount === 'capo'), onClick: () => setPref('capoCount', 'capo') },
+        { label: 'The guitar’s own frets', hint: check(prefs.capoCount !== 'capo'), onClick: () => setPref('capoCount', 'guitar') },
+      ],
+      { align: 'right' }
+    );
+    e.stopPropagation();
   };
-  playAlongBtn.onclick = () => {
+  function togglePlayAlong() {
     if (!stage.stems().length) return;
     prefs.playAlong = !prefs.playAlong;
     savePrefs();
     applyPlayAlong();
     renderBar();
     renderFoot();
-  };
-
-  function setPref(k, v) {
-    prefs[k] = v;
-    savePrefs();
-    V.sysKey = '';
-    draw(true);
   }
 
-  function setMaxed(on) {
-    prefs.maxed = on;
+  function setPref(k, v) {
+    if (k === 'follow' && !v) V.freeT = stage.engine.position;
+    prefs[k] = v;
     savePrefs();
-    /* Stagehand 3: Now playing is always full size */
+    if (k === 'click') click.turn(v);
+    V.shapeKey = '';
     renderBar();
-    requestAnimationFrame(() => resize());
+    renderShapes(stage.engine.position);
+    draw(true);
   }
 
   function zoom(dir) {
     prefs.zoom = dir === 0 ? 1 : Math.max(0.5, Math.min(2.5, prefs.zoom * (dir > 0 ? 1.2 : 1 / 1.2)));
     savePrefs();
-    V.sysKey = '';
     draw(true);
   }
+
+  // the metronome ticks on the song's own beats (clicktrack.js, as on the highway)
+  const click = createClickTrack({ engine: stage.engine, beats: () => V.tab && V.tab.beats, tickAt: (at, strong) => pianoSound.tickAt(at, strong) });
+  click.turn(prefs.click);
 
   // ------------------------------------------------------------- data --
   function instrument() {
@@ -292,11 +444,14 @@ export function createTabView(host, stage) {
   }
 
   async function setSong(song) {
+    click.stop();
+    V.sel = null;
+    V.runs = [];
+    V.shapeKey = '';
     V.song = song;
     V.tab = null;
     V.parts = [];
     V.error = null;
-    V.sysKey = '';
     if (!song) return render();
     if (!V.visible) return render();
     await loadParts();
@@ -335,6 +490,9 @@ export function createTabView(host, stage) {
       V.tab = tab;
       tab.allNotes = buildEvents(tab);
       tab.lyrics = tab.lyrics || [];
+      indexChords(tab);
+      V.sel = null;
+      V.freeT = 0;
       if (remember) {
         prefs.part = tab.type === 'combo' ? 'lead' : tab.type;
         savePrefs();
@@ -346,7 +504,6 @@ export function createTabView(host, stage) {
       V.error = err.message;
     }
     V.loading = false;
-    V.sysKey = '';
     render();
   }
 
@@ -383,6 +540,31 @@ export function createTabView(host, stage) {
     } else if (rig.mode === 'song') rig.setTone(kind === 'bass' ? 'bass-clean' : 'crunch');
   }
 
+  /** The chords in order (one per change), and which finger frets what where the song says. */
+  function indexChords(tab) {
+    V.runs = [];
+    V.fingers = new Map();
+    V.shapeKey = '';
+    let prev = null;
+    for (const ce of tab.chordEvents || []) {
+      if (!prev || prev.chord !== ce.chord || ce.t - prev.t >= 2.5) V.runs.push({ t: ce.t, chord: ce.chord });
+      prev = ce;
+    }
+    const key = (t, s) => `${t}|${s}`;
+    const chordFingers = (c, s, f) => {
+      const ch = (tab.chords || [])[c];
+      return ch && ch.fingers && ch.frets && ch.frets[s] === f ? ch.fingers[s] : -1;
+    };
+    for (const ce of tab.chordEvents || []) for (const x of ce.strings) V.fingers.set(key(ce.t, x.s), chordFingers(ce.chord, x.s, x.f));
+    const shapesAt = tab.handShapes || [];
+    let i = 0;
+    for (const n of tab.notes || []) {
+      while (i < shapesAt.length && shapesAt[i].end <= n.t) i++;
+      const hs = shapesAt[i];
+      if (hs && n.t >= hs.start - 0.01) V.fingers.set(key(n.t, n.s), chordFingers(hs.chord, n.s, n.f));
+    }
+  }
+
   /** Flattens single notes and chord notes into one time-sorted list for drawing. */
   function buildEvents(tab) {
     const out = [];
@@ -405,6 +587,8 @@ export function createTabView(host, stage) {
   let H = 0;
   let dpr = 1;
   const ctx = canvas.getContext('2d');
+  let lineCache = null;
+  let lineKey = '';
 
   function resize() {
     const r = main.getBoundingClientRect();
@@ -415,59 +599,64 @@ export function createTabView(host, stage) {
     canvas.height = Math.floor(H * dpr);
     canvas.style.width = `${W}px`;
     canvas.style.height = `${H}px`;
-    V.sysKey = '';
     draw(true);
   }
   new ResizeObserver(() => V.visible && resize()).observe(main);
 
+  const GUTTER = 46;
   function geometry() {
     const tab = V.tab;
     const n = tab.strings;
-    const lyrics = prefs.lyrics && tab.lyrics.length;
-    const gutter = 44;
-    const pps = 190 * prefs.zoom;
+    const lyrics = prefs.lyrics && tab.lyrics.length > 0;
+    V.gutter = GUTTER;
     if (prefs.layout === 'page') {
-      const gap = n === 4 ? 24 : 20;
-      const sysH = 76 + gap * (n - 1) + (lyrics ? 50 : 28);
-      return { gutter, pps, gap, sysH, rows: Math.max(1, Math.floor((H - 8) / sysH)), lyrics };
+      const tight = n === 4 ? 25 : 21;
+      const base = 82 + (lyrics ? 52 : 30);
+      const rows = Math.max(1, Math.floor((H - 8) / (base + tight * (n - 1))));
+      // the lines share any height left over
+      const gap = Math.max(tight, Math.min(tight + 13, ((H - 8) / rows - base) / (n - 1)));
+      return { k: 1, gap, sysH: base + gap * (n - 1), rows, lyrics, pps: 190 * prefs.zoom };
     }
-    const top = 64;
+    if (prefs.layout === 'focus') {
+      // a few bars filling the width, as large as the height allows
+      const room = H - 110 - (lyrics ? 50 : 20);
+      const gap = Math.max(24, Math.min(n === 4 ? 100 : 72, (room * 0.72) / (n - 1)));
+      const k = Math.max(1.25, Math.min(2.2, gap / 30));
+      return { k, gap, lyrics, per: Math.max(1, Math.min(4, Math.round((W < 760 ? 1.4 : 2.2) / prefs.zoom))) };
+    }
+    const top = 104; // (room for the names above, and the little bar when you pick bars)
     const bottom = lyrics ? 58 : 34;
     const gap = Math.max(16, Math.min(n === 4 ? 62 : 50, (H - top - bottom) / (n - 1)));
     const used = gap * (n - 1);
     const staffTop = Math.max(top, Math.round((H - bottom - used + top) / 2) - 8);
-    return { gutter, pps, gap, staffTop, lyrics };
+    return { k: 1, gap, staffTop, lyrics, pps: 190 * prefs.zoom };
   }
 
-  /** Packs bars into page rows. */
-  function systems(g) {
-    const key = `${W}|${prefs.zoom}|${V.tab.id}`;
-    if (V.sysKey === key && V.systems) return V.systems;
-    const tab = V.tab;
-    const usable = W - g.gutter - 16;
-    const bars = tab.beats.filter((b) => b.m >= 0).map((b) => b.t);
-    const first = tab.beats.length ? tab.beats[0].t : 0;
-    if (!bars.length || bars[0] > first + 0.01) bars.unshift(first);
-    const end = Math.max(tab.length || 0, stage.engine.duration || 0);
-    bars.push(end);
-    const rows = [];
-    const startPre = 0;
-    let rowStart = startPre;
+  /** Bars packed into lines: by width for pages, a fixed few for Focus. */
+  function pages(g) {
+    const key = `${W}|${prefs.layout}|${prefs.zoom}|${V.tab.id}|${g.per || 0}|${Math.round(songEnd())}`;
+    if (key === lineKey && lineCache) return lineCache;
+    const bar = bars();
+    const first = V.tab.beats.length ? V.tab.beats[0].t : 0;
+    if (first < bar[0]) bar[0] = first;
+    const lines = [];
     let i = 0;
-    // Lead-in before the first bar goes on the first row.
-    while (i < bars.length) {
-      let j = i;
-      while (j + 1 < bars.length && (bars[j + 1] - rowStart) * g.pps <= usable) j++;
-      if (j === i) j = Math.min(bars.length - 1, i + 1);
-      rows.push({ t0: rowStart, t1: bars[j] });
-      rowStart = bars[j];
+    while (i < bar.length - 1) {
+      let j = i + 1;
+      if (prefs.layout === 'focus') j = Math.min(bar.length - 1, i + g.per);
+      else while (j + 1 < bar.length && (bar[j + 1] - bar[i]) * g.pps <= W - GUTTER - 16) j++;
+      lines.push({ t0: bar[i], t1: bar[j] });
       i = j;
-      if (j >= bars.length - 1) break;
     }
-    V.systems = rows;
-    V.sysKey = key;
-    return rows;
+    lineKey = key;
+    lineCache = lines;
+    return lines;
   }
+  const lineOf = (lines, t) => {
+    const i = lines.findIndex((l) => t >= l.t0 && t < l.t1);
+    if (i >= 0) return i;
+    return t < (lines[0] || { t0: 0 }).t0 ? 0 : Math.max(0, lines.length - 1);
+  };
 
   function draw(force) {
     if (force) V.dirty = true;
@@ -480,6 +669,7 @@ export function createTabView(host, stage) {
     if (!V.visible) return;
     // hidden under the full-screen highway: don't paint, just check back now and then
     if (document.getElementById('app').classList.contains('under-highway')) {
+      click.stop(); // the highway has its own
       setTimeout(() => draw(true), 300);
       return;
     }
@@ -490,16 +680,15 @@ export function createTabView(host, stage) {
     if (seen) {
       paint(t);
       updateSections(t);
-    }
-    if (rig.on) {
-      if (followsSong() && rig.mode === 'song') {
-        const tone = songToneAt(t);
-        if (tone && tone.key !== V.toneKey) {
-          V.toneKey = tone.key;
-          rig.setSongTone(tone);
-        }
+      renderShapes(t);
+      click.frame();
+    } else click.stop();
+    if (rig.on && followsSong() && rig.mode === 'song') {
+      const tone = songToneAt(t);
+      if (tone && tone.key !== V.toneKey) {
+        V.toneKey = tone.key;
+        rig.setSongTone(tone);
       }
-      if (seen) updateRig();
     }
     if (seen) updateFootLevels();
     if (live || rig.on || V.dirty) {
@@ -513,37 +702,69 @@ export function createTabView(host, stage) {
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = C.bg;
     ctx.fillRect(0, 0, W, H);
+    V.rows = [];
+    V.flags = [];
     const tab = V.tab;
-    if (!tab || V.loading || V.error) return;
+    if (!tab || V.loading || V.error) return placeFloat();
     const g = geometry();
-    const hit = [];
-    V.hit = { gutter: g.gutter, pps: g.pps, rows: hit, playX: 0, t };
-    if (prefs.layout === 'page') {
-      const rows = systems(g);
-      let cur = rows.findIndex((r) => t >= r.t0 && t < r.t1);
-      if (cur < 0) cur = t >= (rows[rows.length - 1] || { t1: 0 }).t1 ? rows.length - 1 : 0;
-      // Keep the playing row on top; the rows below let you read ahead.
-      for (let r = 0; r < g.rows && cur + r < rows.length; r++) {
-        const row = rows[cur + r];
-        const top = 4 + r * g.sysH;
-        const x0 = g.gutter + 6;
-        const x1 = x0 + (row.t1 - row.t0) * g.pps;
-        drawSystem({ t0: row.t0, t1: row.t1, x0, x1, staffTop: top + 70, gap: g.gap, t, lyrics: g.lyrics, playhead: r === 0, dim: r > 0 });
-        hit.push({ y0: top, y1: top + g.sysH, x0, t0: row.t0, t1: row.t1, pps: g.pps });
-        if (r > 0) {
+    const viewT = prefs.follow ? t : V.freeT;
+    if (prefs.layout === 'scroll') {
+      const playX = GUTTER + Math.min(260, (W - GUTTER) * 0.24);
+      const t0 = viewT - (playX - GUTTER) / g.pps;
+      const t1 = t0 + (W - GUTTER) / g.pps;
+      const X = (time) => playX + (time - viewT) * g.pps;
+      V.rows.push({ y0: 0, y1: H, top: g.staffTop, bottom: g.staffTop + g.gap * (tab.strings - 1), x0: GUTTER, t0, t1, pps: g.pps });
+      drawSystem({ t0, t1, x0: GUTTER, x1: W, X, staffTop: g.staffTop, gap: g.gap, k: g.k, t, lyrics: g.lyrics, playhead: true });
+      drawStringNames(g, [g.staffTop]);
+    } else {
+      const lines = pages(g);
+      const cur = lineOf(lines, viewT);
+      const tops = [];
+      const one = (line, staffTop, gap, k, y0, y1, dim) => {
+        const x0 = GUTTER + 22 * k;
+        const pps = prefs.layout === 'focus' ? (W - x0 - 18) / Math.max(0.2, line.t1 - line.t0) : g.pps;
+        const x1 = x0 + (line.t1 - line.t0) * pps;
+        const X = (time) => x0 + (time - line.t0) * pps;
+        V.rows.push({ y0, y1, top: staffTop, bottom: staffTop + gap * (tab.strings - 1), x0, t0: line.t0, t1: line.t1, pps, paged: true });
+        drawSystem({ t0: line.t0, t1: line.t1, x0, x1, X, staffTop, gap, k, t, lyrics: g.lyrics, playhead: t >= line.t0 && t < line.t1, dim });
+        tops.push(staffTop);
+      };
+      if (prefs.layout === 'page') {
+        // the line you're on stays on top; the ones below let you read ahead
+        for (let r = 0; r < g.rows && cur + r < lines.length; r++) {
+          const top = 4 + r * g.sysH;
+          one(lines[cur + r], top + 74, g.gap, 1, top, top + g.sysH, r > 0);
+          if (r > 0) {
+            ctx.fillStyle = 'rgba(98, 86, 71, 0.6)';
+            ctx.fillRect(12, top - 3, W - 24, 1);
+          }
+        }
+        drawStringNames(g, tops);
+      } else {
+        const used = g.gap * (tab.strings - 1);
+        const head = 66 * g.k;
+        const tail = (g.lyrics ? 52 : 30) * g.k;
+        const nextGap = Math.min(22, g.gap * 0.45);
+        const nextH = 56 + nextGap * (tab.strings - 1);
+        const withNext = lines[cur + 1] && H > head + used + tail + nextH + 10;
+        const staffTop = Math.max(head, (H - (used + tail + (withNext ? nextH : 0)) + head) / 2 - head / 3);
+        one(lines[cur], staffTop, g.gap, g.k, 0, withNext ? H - nextH : H, false);
+        drawStringNames(g, [staffTop]);
+        if (withNext) {
+          const top = H - nextH + 30;
           ctx.fillStyle = 'rgba(98, 86, 71, 0.6)';
-          ctx.fillRect(12, top - 3, W - 24, 1);
+          ctx.fillRect(12, H - nextH, W - 24, 1);
+          ctx.font = `800 11px ${FONT}`;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'alphabetic';
+          ctx.fillStyle = C.ink3;
+          ctx.fillText('NEXT', GUTTER + 10, H - nextH + 15);
+          one(lines[cur + 1], top, nextGap, 1, H - nextH, H, true);
+          drawStringNames({ gap: nextGap, k: 1 }, [top]);
         }
       }
-      drawStringNames(g, null);
-    } else {
-      const playX = g.gutter + Math.min(260, (W - g.gutter) * 0.24);
-      const t0 = t - (playX - g.gutter) / g.pps;
-      const t1 = t0 + (W - g.gutter) / g.pps;
-      V.hit.playX = playX;
-      drawSystem({ t0, t1, x0: g.gutter, x1: W, xAt: (time) => playX + (time - t) * g.pps, staffTop: g.staffTop, gap: g.gap, t, lyrics: g.lyrics, playhead: true, playX });
-      drawStringNames(g, g.staffTop);
     }
+    placeFloat();
   }
 
   function yOf(s, staffTop, gap) {
@@ -551,39 +772,64 @@ export function createTabView(host, stage) {
     return staffTop + (prefs.lowTop ? s : n - 1 - s) * gap;
   }
 
-  function drawStringNames(g, staffTop) {
+  function drawStringNames(g, tops) {
     const tab = V.tab;
     const names = tab.type === 'bass' ? BASS_NAMES : GUITAR_NAMES;
-    const opens = openStrings(tab);
-    ctx.fillStyle = '#14120f';
-    ctx.fillRect(0, 0, g.gutter, H);
+    // counted from the capo, the strings keep the names they have without one
+    const off = prefs.capoCount === 'capo' ? tab.capo || 0 : 0;
+    const opens = openStrings(tab).map((m) => m - off);
+    const k = g.k || 1;
+    ctx.save();
+    ctx.globalAlpha = 1;
     ctx.fillStyle = 'rgba(98, 86, 71, 0.85)';
-    ctx.fillRect(g.gutter - 1, 0, 1, H);
-    ctx.font = `700 12px ${FONT}`;
+    ctx.font = `800 ${Math.round(12 * Math.min(1.5, k))}px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const tops = prefs.layout === 'page' ? Array.from({ length: g.rows }, (_, r) => 4 + r * g.sysH + 70) : [staffTop];
     for (const top of tops) {
       for (let s = 0; s < tab.strings; s++) {
         const y = yOf(s, top, g.gap);
         ctx.fillStyle = STRING_COLORS[s];
         const changed = opens[s] !== (tab.type === 'bass' ? [28, 33, 38, 43] : [40, 45, 50, 55, 59, 64])[s];
-        ctx.fillText(changed ? noteName(opens[s]) : s === 5 ? 'e' : names[s], g.gutter / 2, y);
+        ctx.fillText(changed ? noteName(opens[s]) : s === 5 ? 'e' : names[s], GUTTER / 2, y);
       }
     }
+    ctx.restore();
   }
 
-  function drawSystem({ t0, t1, x0, x1, xAt, staffTop, gap, t, lyrics, playhead, playX, dim }) {
+  /** The fret as shown: counted from the capo, as printed tabs do, or the guitar's own. */
+  const shownFret = (f) => (V.tab.capo && prefs.capoCount === 'capo' && f > 0 ? Math.max(0, f - V.tab.capo) : f);
+
+  function drawSystem({ t0, t1, x0, x1, X, staffTop, gap, k, t, lyrics, playhead, dim }) {
     const tab = V.tab;
     const n = tab.strings;
-    const X = xAt || ((time) => x0 + (time - t0) * ((x1 - x0) / Math.max(0.001, t1 - t0)));
     const right = Math.min(W, Math.max(x1, x0));
     const staffBottom = staffTop + gap * (n - 1);
+    const base = dim ? 0.8 : 1;
+    const font = (weight, size, style = '') => `${style} ${weight} ${Math.round(size * k)}px ${FONT}`.trim();
     ctx.save();
+    // the strings' names sit left of x0: nothing is painted over them
     ctx.beginPath();
-    ctx.rect(x0 - 2, staffTop - 64, right - x0 + 4, staffBottom - staffTop + 140);
+    ctx.rect(x0 - (x0 > GUTTER ? 8 : 0), staffTop - 68 * k, right - x0 + 16, staffBottom - staffTop + 140 * k);
     ctx.clip();
-    if (dim) ctx.globalAlpha = 0.85;
+    ctx.globalAlpha = base;
+
+    // what you picked, and the stretch that repeats
+    const loop = stage.getLoop ? stage.getLoop() : null;
+    for (const [a, strong] of [[loop, false], [V.sel, true]]) {
+      if (!a || a.end < t0 || a.start > t1) continue;
+      const xa = X(Math.max(a.start, t0));
+      const xb = X(Math.min(a.end, t1));
+      ctx.fillStyle = strong ? 'rgba(255, 181, 71, 0.17)' : 'rgba(255, 181, 71, 0.08)';
+      ctx.fillRect(xa, staffTop - 16 * k, xb - xa, staffBottom - staffTop + 32 * k);
+      ctx.fillStyle = C.tungsten;
+      for (const [edge, dir] of [[a.start, 1], [a.end, -1]]) {
+        if (edge < t0 || edge > t1) continue;
+        const x = Math.round(X(edge));
+        ctx.fillRect(x - 1.5, staffTop - 16 * k, 3, staffBottom - staffTop + 32 * k);
+        ctx.fillRect(x - 1.5, staffTop - 16 * k, dir * 9, 3);
+        ctx.fillRect(x - 1.5, staffBottom + 16 * k - 3, dir * 9, 3);
+      }
+    }
 
     // beats and bars
     const bi = lowerBound(tab.beats, t0 - 0.01);
@@ -599,15 +845,15 @@ export function createTabView(host, stage) {
         ctx.fillStyle = C.bar;
         ctx.fillRect(x - 0.5, staffTop - 6, 1.5, staffBottom - staffTop + 12);
         ctx.fillStyle = C.barNum;
-        ctx.font = `500 10px ${FONT}`;
-        ctx.fillText(String(barNo), x + 4, staffTop - 10);
+        ctx.font = font(700, 10);
+        ctx.fillText(String(barNo), x + 4, staffTop - 8 * k);
       } else {
         ctx.fillStyle = C.beat;
         ctx.fillRect(x - 0.5, staffTop, 1, staffBottom - staffTop);
       }
     }
     // section names
-    ctx.font = `700 11px ${FONT}`;
+    ctx.font = font(800, 11);
     for (const sec of tab.sections) {
       if (sec.start > t1 || sec.end < t0) continue;
       const label = prettySection(sec.name).toUpperCase();
@@ -615,36 +861,51 @@ export function createTabView(host, stage) {
       const w = ctx.measureText(label).width + 14;
       if (sec.start < t0 && x + w > X(sec.end) - 4) continue;
       ctx.fillStyle = 'rgba(241, 206, 104, 0.16)';
-      roundRect(ctx, x, staffTop - 58, w, 18, 2);
+      roundRect(ctx, x, staffTop - 63 * k, w, 17 * k, 2);
       ctx.fill();
       ctx.fillStyle = C.tungstenHi;
-      ctx.fillText(label, x + 7, staffTop - 45);
+      ctx.fillText(label, x + 7, staffTop - 51 * k);
     }
     // tone switches
     const st = tab.songTones;
     if (st && st.changes.length) {
-      ctx.font = `italic 600 11px ${FONT}`;
-      ctx.textAlign = 'left';
+      ctx.font = font(600, 11, 'italic');
       for (const c of st.changes) {
         if (c.t < t0 - 1 || c.t > t1) continue;
         const tone = st.tones.find((x) => x.key === c.key);
         const x = X(c.t);
         ctx.fillStyle = 'rgba(51, 200, 224, 0.85)';
-        ctx.fillRect(Math.round(x), staffTop - 34, 1.5, 10);
-        ctx.fillText(`Tone: ${tone ? tone.name : c.key}`, x + 5, staffTop - 25);
+        ctx.fillRect(Math.round(x), staffTop - 40 * k, 1.5, 10 * k);
+        ctx.fillText(`Tone: ${tone ? tone.name : c.key}`, x + 5, staffTop - 32 * k);
+      }
+    }
+    // your markers
+    if (V.song) {
+      ctx.font = font(800, 11);
+      for (const m of markers.list(V.song.id)) {
+        if (m.t < t0 || m.t > t1) continue;
+        const x = Math.round(X(m.t));
+        const w = ctx.measureText(m.name).width + 12 * k;
+        const y = staffTop - 47 * k;
+        ctx.fillStyle = '#f1ce68';
+        ctx.fillRect(x - 1, y, 2, staffTop - y - 4);
+        roundRect(ctx, x, y, w, 16 * k, 2);
+        ctx.fill();
+        ctx.fillStyle = '#191714';
+        ctx.fillText(m.name, x + 6 * k, y + 12 * k);
+        V.flags.push({ x: x - 3, y, w: w + 6, h: 16 * k, m });
       }
     }
     // strings
     for (let s = 0; s < n; s++) {
       const y = Math.round(yOf(s, staffTop, gap)) + 0.5;
-      ctx.fillStyle = STRING_COLORS[s] + '4d';
-      ctx.fillRect(x0, y - 0.5, right - x0, n === 4 ? 2 : 1.25);
+      ctx.fillStyle = STRING_COLORS[s] + '52';
+      ctx.fillRect(x0, y - 0.5, right - x0, (n === 4 ? 2 : 1.25) * Math.min(1.8, k));
     }
 
     const ev = tab.allNotes;
     let i = lowerBound(ev, t0 - 4);
-    const techRow = staffBottom + 22;
-    const noteFont = `750 12px ${FONT}`;
+    const techRow = staffBottom + 22 * k;
     const items = [];
     for (; i < ev.length && ev[i].t <= t1 + 0.05; i++) {
       const e = ev[i];
@@ -656,83 +917,133 @@ export function createTabView(host, stage) {
         const ya = Math.min(...ys);
         const yb = Math.max(...ys);
         const past = e.t < t - 0.15;
-        ctx.fillStyle = past ? 'rgba(236, 238, 246, 0.03)' : 'rgba(236, 238, 246, 0.07)';
-        roundRect(ctx, x - 15, ya - 14, 30, yb - ya + 28, 8);
+        ctx.fillStyle = past ? 'rgba(236, 238, 246, 0.03)' : 'rgba(236, 238, 246, 0.08)';
+        roundRect(ctx, x - 15 * k, ya - 14 * k, 30 * k, yb - ya + 28 * k, 8);
         ctx.fill();
-        if (e.chordLabel) {
-          ctx.font = `700 13px ${FONT}`;
-          ctx.textAlign = 'center';
-          ctx.fillStyle = past ? C.ink3 : C.tungstenHi;
-          ctx.fillText(e.chordLabel, x, staffTop - 22);
+        if (e.chordLabel !== null && prefs.chordNames) {
+          // near the capo: the shape your hand makes, and what it sounds like beside it
+          const { name, sounds } = chordText(tab, e.chord);
+          if (name) {
+            ctx.font = font(850, 15);
+            ctx.textAlign = 'left';
+            const lx = x - ctx.measureText(name).width / 2;
+            ctx.fillStyle = past ? C.ink3 : sounds ? COPPER : C.tungstenHi;
+            ctx.fillText(name, lx, staffTop - 20 * k);
+            const w = ctx.measureText(name).width;
+            if (sounds) {
+              ctx.font = font(600, 10);
+              ctx.fillStyle = C.ink3;
+              ctx.fillText(`sounds ${sounds}`, lx + w + 5, staffTop - 20 * k);
+            }
+          }
         }
         continue;
       }
-      const sus = e.sus || 0;
-      if (x + sus * ((x1 - x0) / Math.max(0.001, t1 - t0)) < x0 - 20 && !xAt) continue;
+      if (X(e.t + (e.sus || 0)) < x0 - 20) continue;
       items.push(e);
     }
-    // sustains, slides, vibrato under the notes
+    // sustains, slides, vibrato and bends under the notes
+    ctx.lineCap = 'round';
     for (const e of items) {
       const x = X(e.t);
       const y = yOf(e.s, staffTop, gap);
       const col = STRING_COLORS[e.s];
       const past = e.t + (e.sus || 0) < t - 0.05;
-      if (e.sus > 0.05) {
-        const xe = X(e.t + e.sus);
-        ctx.globalAlpha = (dim ? 0.85 : 1) * (past ? 0.25 : 0.55);
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 5;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        if (e.slideTo !== undefined || e.slideUnpitchTo !== undefined) {
-          const to = e.slideTo !== undefined ? e.slideTo : e.slideUnpitchTo;
-          const dy = Math.max(-gap * 0.45, Math.min(gap * 0.45, (e.f - to) * 3));
-          ctx.moveTo(x + 12, y);
-          ctx.lineTo(xe, y + dy);
-        } else if (e.vibrato) {
-          ctx.moveTo(x + 12, y);
-          for (let xx = x + 12; xx < xe; xx += 3) ctx.lineTo(xx, y + Math.sin((xx - x) / 4) * 3);
-        } else if (e.bend) {
-          ctx.moveTo(x + 12, y);
-          ctx.quadraticCurveTo((x + xe) / 2, y, xe, y - Math.min(gap * 0.8, 8 + e.bend * 10) * (prefs.lowTop ? 1 : 1));
-        } else {
-          ctx.moveTo(x + 12, y);
-          ctx.lineTo(xe, y);
-        }
-        ctx.stroke();
-        ctx.globalAlpha = dim ? 0.85 : 1;
+      if (!(e.sus > 0.05)) continue;
+      const xe = X(e.t + e.sus);
+      ctx.globalAlpha = base * (past ? 0.28 : 0.65);
+      ctx.strokeStyle = col;
+      ctx.lineWidth = (e.bend || e.vibrato || e.slideTo !== undefined ? 3 : 5) * k;
+      ctx.beginPath();
+      if (e.slideTo !== undefined || e.slideUnpitchTo !== undefined) {
+        const to = e.slideTo !== undefined ? e.slideTo : e.slideUnpitchTo;
+        const dy = Math.max(-gap * 0.45, Math.min(gap * 0.45, (e.f - to) * 3));
+        ctx.moveTo(x + 12 * k, y);
+        ctx.lineTo(xe, y + dy);
+      } else if (e.vibrato) {
+        ctx.moveTo(x + 12 * k, y);
+        for (let xx = x + 12 * k; xx < xe; xx += 2) ctx.lineTo(xx, y + Math.sin((xx - x) / (4 * k)) * 3.5 * k);
+      } else if (e.bend) {
+        const rise = Math.min(gap * 0.85, (9 + e.bend * 9) * k);
+        const xr = x + Math.min(xe - x, 40 * k);
+        ctx.moveTo(x + 12 * k, y);
+        ctx.quadraticCurveTo(xr, y, xr, y - rise);
+        ctx.lineTo(xr - 4 * k, y - rise + 5 * k);
+        ctx.moveTo(xr, y - rise);
+        ctx.lineTo(xr + 4 * k, y - rise + 5 * k);
+        ctx.moveTo(xr, y);
+        ctx.lineTo(xe, y);
+      } else {
+        ctx.moveTo(x + 12 * k, y);
+        ctx.lineTo(xe, y);
       }
+      ctx.stroke();
+      ctx.globalAlpha = base;
     }
     // notes
-    ctx.font = noteFont;
-    ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const techLabels = [];
+    const lastOn = {};
+    let pm = null; // a run of palm-muted notes: one "P.M." and a dashed line over them
+    const pms = [];
     for (const e of items) {
       const x = X(e.t);
+      if (e.palmMute) {
+        if (pm && e.t - pm.last < 1.2) {
+          pm.last = e.t;
+          pm.x1 = x;
+        } else pms.push((pm = { x0: x, x1: x, last: e.t, past: e.t < t }));
+      } else if (pm && e.t > pm.last + 0.02) pm = null;
       if (x < x0 - 30 || x > right + 30) continue;
       const y = yOf(e.s, staffTop, gap);
       const col = STRING_COLORS[e.s];
       const now = e.t <= t + 0.03 && t < e.t + Math.max(0.12, e.sus || 0);
       const past = !now && e.t < t;
-      let txt = e.mute ? '×' : String(e.f);
-      if (e.harmonic) txt = `<${e.f}>`;
-      const w = Math.max(22, ctx.measureText(txt).width + 9);
-      ctx.globalAlpha = (dim ? 0.85 : 1) * (past ? 0.32 : 1);
+      let txt = e.mute ? '×' : String(shownFret(e.f));
+      if (e.harmonic) txt = `<${shownFret(e.f)}>`;
+      ctx.font = font(800, 13);
+      ctx.textAlign = 'center';
+      const w = Math.max(22 * k, ctx.measureText(txt).width + 9 * k);
+      // hammer-ons and pull-offs are tied to the note they come from
+      if ((e.hammerOn || e.pullOff) && lastOn[e.s] !== undefined && x - lastOn[e.s] < 160 * k) {
+        ctx.globalAlpha = base * (past ? 0.32 : 0.8);
+        ctx.strokeStyle = C.ink2;
+        ctx.lineWidth = 1.4 * k;
+        ctx.beginPath();
+        ctx.moveTo(lastOn[e.s] + 6 * k, y - 11 * k);
+        ctx.quadraticCurveTo((lastOn[e.s] + x) / 2, y - 19 * k, x - 6 * k, y - 11 * k);
+        ctx.stroke();
+      }
+      lastOn[e.s] = x;
+      ctx.globalAlpha = base * (past ? 0.34 : 1);
       if (now) {
         ctx.shadowColor = col;
-        ctx.shadowBlur = 16;
+        ctx.shadowBlur = 18;
       }
-      roundRect(ctx, x - w / 2, y - 10, w, 20, 6);
+      roundRect(ctx, x - w / 2, y - 10 * k, w, 20 * k, 6 * k);
       ctx.fillStyle = now ? col : C.noteBg;
       ctx.fill();
       ctx.shadowBlur = 0;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2 * Math.min(1.6, k);
       ctx.strokeStyle = col;
       ctx.stroke();
       ctx.fillStyle = now ? C.noteBg : C.ink;
       ctx.fillText(txt, x, y + 0.5);
-      ctx.globalAlpha = dim ? 0.85 : 1;
+      if (prefs.fingers) {
+        const f = V.fingers.get(`${e.t}|${e.s}`);
+        if (f >= 0 && e.f > 0) {
+          const fx = x + w / 2;
+          const fy = y + 8 * k;
+          ctx.beginPath();
+          ctx.arc(fx, fy, 6.5 * k, 0, 7);
+          ctx.fillStyle = '#f5edda';
+          ctx.fill();
+          ctx.fillStyle = '#191714';
+          ctx.font = font(900, 9);
+          ctx.fillText(f === 0 ? 'T' : String(f), fx, fy + 0.5);
+        }
+      }
+      ctx.globalAlpha = base;
       // technique marks
       const above = [];
       if (e.hammerOn) above.push('h');
@@ -740,43 +1051,51 @@ export function createTabView(host, stage) {
       if (e.tap) above.push('T');
       if (e.slap) above.push('S');
       if (e.pop) above.push('P');
-      if (e.slideTo !== undefined) above.push(e.slideTo > e.f ? `/${e.slideTo}` : `\\${e.slideTo}`);
+      if (e.slideTo !== undefined) above.push(e.slideTo > e.f ? `/${shownFret(e.slideTo)}` : `\\${shownFret(e.slideTo)}`);
       if (e.bend) above.push(`↑${({ 0.5: '¼', 1: '½', 1.5: '¾', 2: 'full', 3: '1½', 4: '2' })[e.bend] || e.bend / 2}`);
       if (e.accent) above.push('>');
       if (e.tremolo) above.push('≋');
-      if (above.length) techLabels.push({ x, y: y - 17, text: above.join(' '), past });
-      const below = [];
-      if (e.palmMute) below.push('PM');
-      if (e.pinchHarmonic) below.push('P.H.');
-      if (below.length) techLabels.push({ x, y: techRow, text: below.join(' '), past, below: true });
+      if (above.length) techLabels.push({ x, y: y - 16 * k, text: above.join(' '), past });
+      if (e.pinchHarmonic) techLabels.push({ x, y: techRow, text: 'P.H.', past });
     }
-    ctx.font = `italic 650 11px ${FONT}`;
+    ctx.font = font(700, 11, 'italic');
+    ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
-    let lastBelow = -Infinity;
     for (const l of techLabels) {
-      if (l.below) {
-        if (l.x - lastBelow < 24) continue;
-        lastBelow = l.x;
-      }
-      ctx.fillStyle = l.past ? C.ink3 : C.ink2;
+      ctx.fillStyle = l.past ? C.ink3 : C.ink;
       ctx.fillText(l.text, l.x, l.y);
+    }
+    for (const p of pms) {
+      ctx.fillStyle = p.past && p.x1 < X(t) ? C.ink3 : C.ink2;
+      ctx.textAlign = 'left';
+      ctx.fillText('P.M.', p.x0 - 9 * k, techRow);
+      if (p.x1 - p.x0 > 34 * k) {
+        ctx.strokeStyle = ctx.fillStyle;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(p.x0 + 18 * k, techRow - 4 * k);
+        ctx.lineTo(p.x1, techRow - 4 * k);
+        ctx.lineTo(p.x1, techRow - 9 * k);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
     }
 
     // lyrics
     if (lyrics) {
       const ly = tab.lyrics;
-      let k = lowerBound(ly, t0 - 2);
-      const y = staffBottom + 46;
-      ctx.font = `500 13px ${FONT}`;
+      let j = lowerBound(ly, t0 - 2);
+      const y = staffBottom + 46 * k;
+      ctx.font = font(550, 13);
       ctx.textAlign = 'left';
       let lastEnd = -Infinity;
-      for (; k < ly.length && ly[k].t <= t1; k++) {
-        const w0 = ly[k];
+      for (; j < ly.length && ly[j].t <= t1; j++) {
+        const w0 = ly[j];
         const raw = w0.w.replace(/\+$/, '');
         const joined = raw.endsWith('-');
         const word = joined ? raw.slice(0, -1) : raw;
-        let x = X(w0.t);
-        if (x < lastEnd + (joined ? 0 : 0)) x = lastEnd;
+        const x = Math.max(X(w0.t), lastEnd);
         const width = ctx.measureText(word).width;
         const on = t >= w0.t && t < w0.t + Math.max(0.2, w0.d);
         ctx.fillStyle = on ? C.tungstenHi : w0.t < t ? C.ink3 : C.ink2;
@@ -787,21 +1106,74 @@ export function createTabView(host, stage) {
 
     // playhead
     if (playhead) {
-      const px = playX !== undefined ? playX : X(t);
+      const px = X(t);
       if (px >= x0 - 1 && px <= right + 1) {
-        const grad = ctx.createLinearGradient(px - 40, 0, px, 0);
+        const grad = ctx.createLinearGradient(px - 40 * k, 0, px, 0);
         grad.addColorStop(0, 'rgba(255, 181, 71, 0)');
-        grad.addColorStop(1, 'rgba(255, 181, 71, 0.10)');
+        grad.addColorStop(1, 'rgba(255, 181, 71, 0.12)');
         ctx.fillStyle = grad;
-        ctx.fillRect(px - 40, staffTop - 14, 40, staffBottom - staffTop + 28);
+        ctx.fillRect(px - 40 * k, staffTop - 14, 40 * k, staffBottom - staffTop + 28);
         ctx.fillStyle = C.tungstenHi;
         ctx.shadowColor = C.tungsten;
         ctx.shadowBlur = 12;
-        ctx.fillRect(px - 1, staffTop - 20, 2, staffBottom - staffTop + 40);
+        ctx.fillRect(px - 1.5, staffTop - 18 * k, 3, staffBottom - staffTop + 36 * k);
+        ctx.beginPath();
+        ctx.moveTo(px - 6 * k, staffTop - 24 * k);
+        ctx.lineTo(px + 6 * k, staffTop - 24 * k);
+        ctx.lineTo(px, staffTop - 16 * k);
+        ctx.fill();
         ctx.shadowBlur = 0;
       }
     }
     ctx.restore();
+  }
+
+  /** The floating bar sits by what you picked; it only moves, it's never made again. */
+  function placeFloat() {
+    const s = V.sel;
+    const row = s && V.rows.find((r) => s.end > r.t0 && s.start < r.t1);
+    if (!row) {
+      if (!float.hidden) float.hidden = true;
+      return;
+    }
+    float.hidden = false;
+    setOn(floatLoop, loopIsSel());
+    const w = float.offsetWidth;
+    const x = row.x0 + (Math.max(s.start, row.t0) - row.t0) * row.pps;
+    const left = `${Math.round(Math.max(GUTTER + 4, Math.min(W - w - 8, x)))}px`;
+    // above the names when there's room, under the words when there isn't
+    const over = row.top - 104;
+    const top = `${Math.round(over >= 2 ? over : Math.min(H - float.offsetHeight - 6, row.bottom + 58))}px`;
+    if (float.style.left !== left) float.style.left = left;
+    if (float.style.top !== top) float.style.top = top;
+  }
+
+  // -------------------------------------------------------- chord shapes --
+  /** The chord now and the next few, as chord boxes. Made again only when the chord changes. */
+  function renderShapes(t) {
+    const tab = V.tab;
+    const show = prefs.shapes && !!tab && !V.loading && !V.error;
+    if (shapes.hidden === show) shapes.hidden = !show;
+    if (!show) return;
+    let i = 0;
+    while (i + 1 < V.runs.length && V.runs[i + 1].t <= t + 0.05) i++;
+    const key = `${tab.id}|${V.runs.length ? i : -1}`;
+    if (key === V.shapeKey) return;
+    V.shapeKey = key;
+    shapes.innerHTML = '';
+    if (!V.runs.length) {
+      shapes.append(h('span.sv-shapes-none', { text: 'No chords in this part: it’s all single notes.' }));
+      return;
+    }
+    V.runs.slice(i, i + 7).forEach((run, n) => {
+      const c = tab.chords[run.chord];
+      if (!c) return;
+      const { name, sounds } = chordText(tab, run.chord);
+      const card = h(`button.sv-shape${n === 0 ? '.now' : ''}`, { type: 'button', title: 'Go to this chord' });
+      card.innerHTML = `${chordPicture(c.frets, c.fingers, { capo: tab.capo || 0, strings: tab.strings })}<span><small>${n === 0 ? 'Now' : n === 1 ? 'Next' : clock(run.t)}</small><b${sounds ? ' class="capo"' : ''}>${esc(name || '–')}</b>${sounds ? `<small>sounds ${esc(sounds)}</small>` : ''}</span>`;
+      card.onclick = () => stage.seek(Math.max(0, run.t - 0.4));
+      shapes.append(card);
+    });
   }
 
   // -------------------------------------------------------- sections bar --
@@ -926,18 +1298,20 @@ export function createTabView(host, stage) {
       b.onclick = () => !on && loadPart(p.id);
       partsBox.append(b);
     }
+    layoutSeg.set(prefs.layout);
+    for (const b of [followBtn, clickBtn]) setOn(b, prefs[b.dataset.pref]);
     const hasStems = stage.stems().length > 0;
     const inst = instrument();
     playAlongBtn.disabled = !hasStems || !V.tab;
-    playAlongBtn.setAttribute('aria-pressed', String(hasStems && prefs.playAlong));
-    playAlongBtn.title = hasStems ? `Mute the ${inst} in the song so you can play it yourself` : 'Split stems first, so Stagehand can take your part out of the song';
-    playAlongBtn.innerHTML = `<span class="sw"><i></i></span>Play along<span class="sub">${hasStems ? (prefs.playAlong ? `${inst} muted` : `hear the ${inst}`) : 'needs stems'}</span>`;
-    maxBtn.innerHTML = icon(prefs.maxed ? 'chevron' : 'fit');
-    maxBtn.title = prefs.maxed ? 'Show the song list again' : 'Hide the song list (more room for the tab)';
-    maxBtn.setAttribute('aria-label', maxBtn.title);
-    rigBtn.classList.toggle('on', rig.on);
-    rigBtn.setAttribute('aria-pressed', String(prefs.rigOpen));
-    rigBtn.innerHTML = `${icon('amp')}<span>Your guitar</span>${rig.on ? `<span class="live-dot" title="Input on"></span>` : ''}`;
+    setOn(playAlongBtn, hasStems && prefs.playAlong);
+    playAlongBtn.title = hasStems ? `Play along: the ${inst} in the recording is ${prefs.playAlong ? 'muted, so you play it' : 'heard'}` : 'Play along needs the song split into instruments first';
+    const capo = (V.tab && V.tab.capo) || 0;
+    capoBtn.hidden = !capo;
+    if (capo) {
+      capoBtn.innerHTML = `<b>Capo ${capo}</b><span class="sv-w1">${prefs.capoCount === 'capo' ? 'from the capo' : 'guitar frets'}</span>${icon('chevron')}`;
+      capoBtn.title = prefs.capoCount === 'capo' ? 'Fret numbers are counted from the capo. Click to change' : 'Fret numbers are the guitar’s own. Click to change';
+    }
+    for (const b of [zOut, zIn, copyBtn, markBtn]) b.disabled = !V.tab;
   }
 
   // ------------------------------------------------------------- foot --
@@ -998,226 +1372,45 @@ export function createTabView(host, stage) {
     }
   }
 
-  // ------------------------------------------------------------ rig panel --
-  const rigEls = {};
-  function renderPanel() {
-    // Stagehand 3: the rig and tuner moved to the Play page.
-    prefs.rigOpen = false;
-    panel.hidden = !prefs.rigOpen || !V.visible;
-    main.classList.toggle('with-panel', !panel.hidden);
-    if (panel.hidden) return;
-    panel.innerHTML = '';
-    const close = h('button.icon-btn', { type: 'button', title: 'Close', 'aria-label': 'Close', html: icon('x') });
-    close.onclick = () => {
-      prefs.rigOpen = false;
-      savePrefs();
-      renderPanel();
-      renderBar();
-    };
-    const power = h(`button.btn.small${rig.on ? '' : '.primary'}`, { type: 'button', text: rig.on ? 'Turn off' : 'Turn on' });
-    power.onclick = async () => {
-      if (rig.on) rig.stop();
-      else {
-        power.disabled = true;
-        power.textContent = 'Starting…';
-        rig.setSink(stage.engine.sinkId);
-        await rig.start();
-        if (rig.on) applySongToneChoice();
-      }
-      renderPanel();
-      renderBar();
-      draw(true);
-    };
-    const how = !rig.on
-      ? 'Plug in your Rocksmith cable'
-      : `On · ${rig.kind === 'native' ? (rig.info && rig.info.mode === 'exclusive' ? 'direct to your output' : 'shared output') : 'in-app engine'}${rig.latencyMs ? ` · about ${rig.latencyMs} ms` : ''}`;
-    panel.append(h('div.rig-head', null, h('div', null, h('b', { text: 'Your guitar' }), h('span.rig-status', { text: how })), power, close));
-    if (rig.error) panel.append(h('div.rig-error', { text: rig.error }));
-    else if (rig.notice) panel.append(h('div.rig-note', { text: rig.notice }));
-    if (!rig.error && rig.outputWarning) panel.append(h('div.rig-note', { text: rig.outputWarning }));
-
-    const sel = h('select.input.small', { 'aria-label': 'Input' });
-    sel.append(h('option', { value: '', text: 'Finding inputs…' }));
-    const outSel = h('select.input.small', { 'aria-label': 'Output' });
-    const outRow = h('label.rig-row', { hidden: true }, h('span', { text: 'Output' }), outSel);
-    rig.devices().then((list) => {
-      sel.innerHTML = '';
-      if (!list.length) sel.append(h('option', { value: '', text: 'No inputs found' }));
-      for (const d of list) {
-        const o = h('option', { value: d.id, text: d.rocksmith ? `${d.label} (Rocksmith cable)` : d.label });
-        if (d.id === rig.deviceId) o.selected = true;
-        sel.append(o);
-      }
-      const outs = list.outputs || [];
-      if (outs.length) {
-        outSel.innerHTML = '';
-        const def = outs.find((o) => o.isDefault);
-        outSel.append(h('option', { value: '', text: def ? `Windows default (${def.label})` : 'Windows default' }));
-        for (const d of outs) {
-          const o = h('option', { value: d.id, text: d.label });
-          if (d.id === rig.outputId) o.selected = true;
-          outSel.append(o);
-        }
-        outRow.hidden = false;
-      }
-    });
-    sel.onchange = async () => {
-      await rig.setDevice(sel.value);
-      renderPanel();
-    };
-    outSel.onchange = async () => {
-      await rig.setOutput(outSel.value);
-      renderPanel();
-    };
-    rigEls.inMeter = h('i');
-    rigEls.clip = h('span.clip', { text: 'Clip', hidden: true });
-    rigEls.outMeter = h('i');
-    const calib = h('button.btn.small', { type: 'button', text: rig.calibrating ? 'Strum hard…' : 'Set level', title: 'Strum as hard as you play for 4 seconds; Stagehand sets the input level, like Rocksmith’s calibration', disabled: !rig.on || rig.calibrating });
-    calib.onclick = async () => {
-      calib.disabled = true;
-      const r = await rig.calibrate(4, (p) => (calib.textContent = `Strum hard… ${Math.max(1, Math.ceil(4 - p * 4))}`));
-      if (!r) toast({ title: 'Didn’t hear anything', message: 'Check the cable is plugged in, then strum hard while it counts down.', kind: 'info' });
-      else toast({ title: 'Input level set', message: `Your hardest strum peaked at ${Math.round(r.peakDb)} dB.`, kind: 'ok' });
-      renderPanel();
-    };
-    panel.append(
-      h('label.rig-row', null, h('span', { text: 'Input' }), sel),
-      outRow,
-      h('div.rig-meters', null, h('span', { text: 'In' }), h('span.meter', null, rigEls.inMeter), rigEls.clip, h('span', { text: 'Out' }), h('span.meter', null, rigEls.outMeter)),
-      h('div.rig-calib', null, h('span', { text: 'Rocksmith-style calibration' }), calib)
-    );
-
-    // Sound engine: fastest (takes over the output), shared, or in-app.
-    const engSel = h('select.input.small', { 'aria-label': 'Sound engine' });
-    const cur = rig.engineChoice === 'web' ? 'web' : rig.exclusive ? 'fast' : 'shared';
-    for (const [v, label] of [
-      ['fast', 'Fastest (takes over your output)'],
-      ['shared', 'Shared (other apps keep playing)'],
-      ['web', 'In-app (if the others don’t work)'],
-    ])
-      engSel.append(h('option', { value: v, text: label, selected: v === cur }));
-    const bufSel = h('select.input.small', { 'aria-label': 'Buffer' });
-    for (const [v, label] of [
-      [0, 'Smallest delay'],
-      [1, 'Small delay'],
-      [2, 'Safe (if it crackles)'],
-    ])
-      bufSel.append(h('option', { value: String(v), text: label, selected: v === rig.buffer }));
-    const engRow = h('div.rig-engine', { hidden: true }, h('label.rig-row', null, h('span', { text: 'Engine' }), engSel), h('label.rig-row', null, h('span', { text: 'Buffer' }), bufSel));
-    rig.nativeAvailable().then((ok) => (engRow.hidden = !ok));
-    engSel.onchange = async () => {
-      const v = engSel.value;
-      await rig.setEngine(v === 'web' ? { engine: 'web' } : { engine: 'auto', exclusive: v === 'fast' });
-      renderPanel();
-      renderBar();
-    };
-    bufSel.onchange = async () => {
-      await rig.setEngine({ buffer: Number(bufSel.value) });
-      renderPanel();
-    };
-    panel.append(engRow);
-
-    const kind = V.tab && V.tab.type === 'bass' ? 'bass' : 'guitar';
-    const grid = h('div.tone-grid');
-    const st = V.tab && V.tab.songTones;
-    if (st) {
-      const cur = rig.mode === 'song' && rig.songTone ? rig.songTone : songToneAt(stage.engine.position);
-      const gear = cur ? (cur.gear && cur.gear.length ? describe(cur) : [cur.amp, ...cur.pedals].filter(Boolean).join(' · ')) : '';
-      const b = h('button.tone.song', { type: 'button', 'aria-pressed': String(rig.mode === 'song'), title: 'Use the tones this song comes with, switching when the song does' });
-      b.innerHTML = `<b>Song tone</b><span>${esc(cur ? cur.name : '')}${st.tones.length > 1 ? ` · ${st.tones.length} tones, switches with the song` : ''}</span>${gear ? `<span class="gear">${esc(gear)}</span>` : ''}`;
-      b.onclick = () => {
-        songToneChoice[V.song.id] = 'song';
-        saveToneChoice();
-        applySongToneChoice();
-        renderPanel();
-      };
-      grid.append(b);
-    }
-    // Every tone works on either instrument; this one's tones just come first.
-    for (const t of [...TONES.filter((x) => x.kind === kind), ...TONES.filter((x) => x.kind !== kind)]) {
-      const b = h('button.tone', { type: 'button', 'aria-pressed': String(rig.mode !== 'song' && rig.toneId === t.id), title: t.desc });
-      b.innerHTML = `<b>${esc(t.name)}</b><span>${esc(t.desc)}</span>${t.chain ? `<span class="gear">${esc(t.chain)}</span>` : ''}`;
-      b.onclick = () => {
-        if (V.song) {
-          songToneChoice[V.song.id] = t.id;
-          saveToneChoice();
-        }
-        rig.setTone(t.id);
-        renderPanel();
-      };
-      grid.append(b);
-    }
-    panel.append(h('div.rig-label', { text: 'Tone' }), grid);
-
-    const knobs = h('div.knobs');
-    const k = (name, label) => {
-      const v = name === 'gain' ? rig.knobs.gain ?? rig.tone.gain : rig.knobs[name];
-      const input = h('input.fader', { type: 'range', min: '0', max: '1', step: '0.01', value: String(v), 'aria-label': label });
-      const out = h('span.v', { text: name === 'gain' || name === 'fx' || name === 'volume' || name === 'input' ? String(Math.round(v * 10)) : `${v >= 0.5 ? '+' : ''}${Math.round((v - 0.5) * 24)} dB` });
-      input.oninput = () => {
-        rig.setKnob(name, input.value);
-        const x = Number(input.value);
-        out.textContent = name === 'gain' || name === 'fx' || name === 'volume' || name === 'input' ? String(Math.round(x * 10)) : `${x >= 0.5 ? '+' : ''}${Math.round((x - 0.5) * 24)} dB`;
-      };
-      input.ondblclick = () => {
-        input.value = name === 'gain' ? String(rig.tone.gain) : name === 'volume' ? '0.7' : '0.5';
-        input.dispatchEvent(new Event('input'));
-      };
-      knobs.append(h('label.knob', null, h('span', { text: label }), input, out));
-    };
-    k('gain', 'Gain');
-    k('bass', 'Bass');
-    k('mid', 'Mid');
-    k('treble', 'Treble');
-    k('fx', 'Effects');
-    k('volume', 'Volume');
-    k('input', 'Input level');
-    panel.append(h('div.rig-label', { text: 'Amp' }), knobs);
-    panel.append(h('p.fine', { text: 'Use headphones or speakers on this PC. If you hear yourself twice, turn off “Listen to this device” for the cable in Windows sound settings.' }));
-  }
-
-  function updateRig() {
-    if (panel.hidden || !rigEls.inMeter) return;
-    const l = rig.levels();
-    rigEls.inMeter.style.width = `${Math.min(100, l.input * 300)}%`;
-    rigEls.outMeter.style.width = `${Math.min(100, l.output * 300)}%`;
-    rigEls.clip.hidden = !l.clip;
-  }
-
-  rig.addEventListener('change', () => {
-    renderBar();
-    if (V.visible) renderPanel();
-    draw(true);
-  });
-
   // ------------------------------------------------------------ render --
+  function message(ico, title, line, ...buttons) {
+    msg.hidden = false;
+    msg.innerHTML = '';
+    msg.append(h('div.sv-state', null, h('span.sv-state-ico', { html: ico }), h('b', { text: title }), line ? h('span', { text: line }) : null, buttons.length ? h('div.sv-state-do', null, ...buttons) : null));
+  }
   function render() {
     renderBar();
     renderFoot();
     renderSections();
-    renderPanel();
-    if (V.loading) {
-      msg.hidden = false;
-      msg.innerHTML = '<div class="spin"></div><span>Reading the tab…</span>';
-    } else if (V.error) {
-      msg.hidden = false;
-      msg.innerHTML = `<b>No tab to show</b><span>${esc(V.error)}</span>`;
-    } else if (!V.song) {
-      msg.hidden = false;
-      msg.innerHTML = '<b>Pick a song</b><span>Its guitar or bass part shows here as tab.</span>';
-    } else msg.hidden = true;
+    V.shapeKey = '';
+    renderShapes(stage.engine.position);
+    if (V.loading) message('<span class="spin"></span>', 'Reading the tab…');
+    else if (V.error) {
+      const again = h('button.btn.small.primary', { type: 'button', text: 'Try again', onclick: () => loadParts() });
+      const wave = h('button.btn.small.soft', { type: 'button', text: 'Open the waveform', onclick: () => stage.showView('wave') });
+      message(icon('tuning'), 'No tab to show', V.error, again, wave);
+    } else if (!V.song) message(icon('tuning'), 'Pick a song', 'Its guitar or bass part shows here as tab.');
+    else if (V.tab && !V.tab.allNotes.length) message(icon('tuning'), 'Nothing to play in this part', 'Pick another part at the top.');
+    else msg.hidden = true;
     draw(true);
   }
 
   stage.engine.addEventListener('state', () => draw(true));
   stage.engine.addEventListener('seek', () => draw(true));
   onStore('page', () => draw(true));
+  // a loop taken off somewhere else (Esc, L) takes what you picked with it
+  onStore('stage-loop', (l) => {
+    if (!l && V.sel && !V.keepSel) V.sel = null;
+    draw(true);
+  });
+  markers.onChange(() => draw(true));
   stage.engine.addEventListener('mix', () => {
     if (!V.visible) return;
     renderBar();
     // Don't rebuild the stem row under a volume slider that's being dragged.
     if (!(document.activeElement && document.activeElement.classList.contains('stem-vol') && foot.contains(document.activeElement))) renderFoot();
   });
+  rig.addEventListener('change', () => draw(true));
 
   return {
     get visible() {
@@ -1227,7 +1420,7 @@ export function createTabView(host, stage) {
       did('tab');
       V.visible = true;
       host.hidden = false;
-      
+      room.use('tab');
       resize();
       if (V.song && !V.tab && !V.loading) await loadParts();
       else render();
@@ -1236,7 +1429,10 @@ export function createTabView(host, stage) {
     hide() {
       V.visible = false;
       host.hidden = true;
-      
+      click.stop();
+      room.use('wave');
+      // 4.74: your part no longer stays muted behind the waveform's back
+      if (!document.getElementById('app').classList.contains('under-highway')) applyPlayAlong();
     },
     setSong,
     async selectPart(id) {
