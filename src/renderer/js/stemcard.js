@@ -83,10 +83,20 @@ export function stemCard({ song, jobKey, onPlay }) {
   el.append(host, said);
   let rig;
   try {
-    rig = window.Unmixer.mount(host, { onPlayFullMix: () => onPlay && onPlay() });
+    rig = window.Unmixer.mount(host, { onPlayFullMix: () => onPlay && onPlay(), manual: true });
   } catch (_) {
     return null;
   }
+  // 4.74: 30 pictures a second are plenty for him, and the graphics card is the splitter's while he's up
+  let raf = 0;
+  let drawn = 0;
+  const tick = (ts) => {
+    raf = requestAnimationFrame(tick);
+    if (ts - drawn < 30) return;
+    drawn = ts;
+    rig.draw(ts / 1000);
+  };
+  raf = requestAnimationFrame(tick);
   const jobId = `stems-${jobKey || ''}-${++jobs}`;
   const songId = String((song && song.id) || 'song');
   let seq = 0;
@@ -120,6 +130,7 @@ export function stemCard({ song, jobKey, onPlay }) {
       rig.update({ jobId, songId, sequence: ++seq, ...e });
     },
     destroy() {
+      cancelAnimationFrame(raf);
       try {
         rig.destroy();
       } catch (_) {}

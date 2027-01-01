@@ -7,6 +7,7 @@ import { did } from './rewards.js';
 import './api.js';
 import { state, on, emit, setPage, splitFirst } from './store.js';
 import { h, icon, esc, toast } from './ui.js';
+import { room } from './songtools.js';
 import { rig } from './rig.js';
 import * as stage from './stage.js';
 import { practice } from './practice.js';
@@ -200,6 +201,8 @@ function tabsEl() {
     b.onclick = () => setTab(id);
     t.append(b);
   }
+  // 4.74: the panel can be put away for more room; each view remembers
+  t.append(h('button.sv-hidepanel', { type: 'button', title: 'Hide this panel for more room', 'aria-label': 'Hide this panel', html: icon('chevronRight'), onclick: () => room.set(true) }));
   return t;
 }
 

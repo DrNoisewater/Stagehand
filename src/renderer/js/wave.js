@@ -205,19 +205,25 @@ export class WaveLane {
 }
 
 /** The tungsten "follow-spot" playhead drawn across every lane. */
-export function drawBeam(canvas, x, level, hoverX, colors, loop = null) {
+export function drawBeam(canvas, x, level, hoverX, colors, loop = null, grid = null) {
   const ctx = canvas.getContext('2d');
   const W = canvas.width;
   const H = canvas.height;
   const dpr = window.devicePixelRatio || 1;
   ctx.clearRect(0, 0, W, H);
+  // 4.74: bar lines (and beats, zoomed well in) behind the playhead
+  if (grid)
+    for (const g of grid) {
+      ctx.fillStyle = g.bar ? 'rgba(236, 226, 205, 0.17)' : 'rgba(236, 226, 205, 0.07)';
+      ctx.fillRect(Math.round(g.x), 0, Math.max(1, Math.round(dpr)), H);
+    }
   if (loop) {
     const [l0, l1] = loop;
     ctx.fillStyle = 'rgba(255,181,71,0.05)';
     ctx.fillRect(l0, 0, l1 - l0, H);
-    ctx.fillStyle = 'rgba(255,181,71,0.35)';
-    ctx.fillRect(Math.round(l0), 0, Math.max(1, dpr), H);
-    ctx.fillRect(Math.round(l1) - Math.max(1, dpr), 0, Math.max(1, dpr), H);
+    ctx.fillStyle = 'rgba(255,181,71,0.7)';
+    ctx.fillRect(Math.round(l0) - dpr, 0, 2 * dpr, H);
+    ctx.fillRect(Math.round(l1) - dpr, 0, 2 * dpr, H);
   }
   if (hoverX !== null && hoverX >= 0 && hoverX <= W) {
     ctx.fillStyle = colors.hover;
@@ -252,13 +258,13 @@ export function fmtTime(sec, tenths = false) {
 }
 
 /** Time ruler with Rocksmith sections and the loop region. */
-export function drawRuler(canvas, { view, sections, loop, hoverSection, t, colors, duration }) {
+export function drawRuler(canvas, { view, sections, loop, hoverSection, t, colors, duration, bars = [], markers = [] }) {
   const ctx = canvas.getContext('2d');
   const W = canvas.width;
   const H = canvas.height;
   const dpr = window.devicePixelRatio || 1;
   ctx.clearRect(0, 0, W, H);
-  if (!duration) return [];
+  if (!duration) return { sections: [], flags: [] };
   const span = view.end - view.start;
   const X = (s) => ((s - view.start) / span) * W;
   const secH = Math.round(18 * dpr);
@@ -296,20 +302,46 @@ export function drawRuler(canvas, { view, sections, loop, hoverSection, t, color
     ctx.fillStyle = colors.loopEdge;
     ctx.fillRect(x0, secH, Math.max(1, dpr * 1.5), H - secH);
     ctx.fillRect(x1 - Math.max(1, dpr * 1.5), secH, Math.max(1, dpr * 1.5), H - secH);
+    // grips: the edges can be dragged
+    ctx.fillRect(x0 - 4 * dpr, secH, 8 * dpr, 7 * dpr);
+    ctx.fillRect(x1 - 4 * dpr, secH, 8 * dpr, 7 * dpr);
   }
 
-  // Ticks
+  // Ticks: bar numbers when there's room for them, the time otherwise
+  ctx.textBaseline = 'alphabetic';
+  for (const b of bars) {
+    const x = Math.round(X(b.t));
+    ctx.fillStyle = colors.tick;
+    ctx.fillRect(x, H - 10 * dpr, Math.max(1, dpr), 10 * dpr);
+    ctx.fillStyle = colors.tickText;
+    ctx.fillText(String(b.n), x + 4 * dpr, H - 4 * dpr);
+  }
   const step = niceStep(span, W / dpr);
   ctx.fillStyle = colors.tick;
   ctx.textBaseline = 'alphabetic';
   const first = Math.ceil(view.start / step) * step;
-  for (let s = first; s <= view.end + 1e-9; s += step) {
+  for (let s = first; !bars.length && s <= view.end + 1e-9; s += step) {
     const x = Math.round(X(s));
     ctx.fillRect(x, H - 5 * dpr, Math.max(1, dpr), 5 * dpr);
     ctx.fillStyle = colors.tickText;
     const label = step < 1 ? fmtTime(s, true) : fmtTime(s);
     ctx.fillText(label, x + 4 * dpr, H - 4 * dpr);
     ctx.fillStyle = colors.tick;
+  }
+  // Your markers
+  const flags = [];
+  ctx.font = `800 ${Math.round(10 * dpr)}px Archivo, "Segoe UI", sans-serif`;
+  ctx.textBaseline = 'middle';
+  for (const m of markers) {
+    const x = Math.round(X(m.t));
+    if (x < -2 || x > W) continue;
+    const w = ctx.measureText(m.name).width + 10 * dpr;
+    ctx.fillStyle = '#f1ce68';
+    ctx.fillRect(x, secH, 2 * dpr, H - secH);
+    ctx.fillRect(x, secH + 2 * dpr, w, 13 * dpr);
+    ctx.fillStyle = '#191714';
+    ctx.fillText(m.name, x + 5 * dpr, secH + 9 * dpr);
+    flags.push({ x0: x / dpr - 3, x1: (x + w) / dpr, m });
   }
   // Playhead marker
   const px = X(t);
@@ -322,7 +354,54 @@ export function drawRuler(canvas, { view, sections, loop, hoverSection, t, color
     ctx.closePath();
     ctx.fill();
   }
-  return hits;
+  return { sections: hits, flags };
+}
+
+/** 4.74: the whole song in one thin strip, with the part you're looking at lit and framed. */
+const OVERVIEWS = new WeakMap();
+export function drawOverview(canvas, { peaks, duration, view, t, loop, markers = [] }) {
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width;
+  const H = canvas.height;
+  const dpr = window.devicePixelRatio || 1;
+  ctx.clearRect(0, 0, W, H);
+  let c = OVERVIEWS.get(canvas);
+  if (peaks && (!c || c.peaks !== peaks || c.img.width !== W || c.img.height !== H)) {
+    const img = makeCanvas(W, H);
+    const g = img.getContext('2d');
+    const bins = overview(peaks, Math.max(40, Math.round(W / (3 * dpr))));
+    const n = bins.length / 2;
+    g.fillStyle = '#cbb99a';
+    for (let i = 0; i < n; i++) {
+      const v = Math.max(0.04, bins[i * 2 + 1]) * H * 0.92;
+      g.fillRect((i * W) / n, (H - v) / 2, Math.max(1, W / n - dpr), v);
+    }
+    c = { peaks, img };
+    OVERVIEWS.set(canvas, c);
+  }
+  const X = (s) => (s / duration) * W;
+  const a = X(view.start);
+  const b = X(view.end);
+  if (peaks && c) {
+    ctx.globalAlpha = 0.28;
+    ctx.drawImage(c.img, 0, 0);
+    ctx.globalAlpha = 0.95;
+    ctx.drawImage(c.img, a, 0, Math.max(1, b - a), H, a, 0, Math.max(1, b - a), H);
+    ctx.globalAlpha = 1;
+  }
+  if (loop) {
+    ctx.fillStyle = 'rgba(255,181,71,0.28)';
+    ctx.fillRect(X(loop.start), 0, X(loop.end) - X(loop.start), H);
+  }
+  ctx.fillStyle = '#f1ce68';
+  for (const m of markers) ctx.fillRect(X(m.t) - dpr, 0, 2 * dpr, H * 0.45);
+  if (view.end - view.start < duration - 0.01) {
+    ctx.strokeStyle = '#ffc978';
+    ctx.lineWidth = 2 * dpr;
+    ctx.strokeRect(a + dpr, dpr, Math.max(4, b - a - 2 * dpr), H - 2 * dpr);
+  }
+  ctx.fillStyle = '#fff6e6';
+  ctx.fillRect(X(t) - dpr, 0, 2 * dpr, H);
 }
 
 /** Compact log-frequency spectrum, drawn as a row of stage-light bars. */

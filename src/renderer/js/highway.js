@@ -40,7 +40,10 @@ import { tuningGuide, checkTuning } from './tuning-check.js';
 import { vrChip } from './vrbutton.js';
 import { goToButton, openJump } from './jumpbox.js';
 import { dropSection, dropInUse } from './dropui.js';
-import { capoLabel } from './songbadges.js';
+import { capoOf } from './songbadges.js';
+import { COPPER, markCapo, fretText, capoChord } from './capo.js';
+import { createCapoCard, shapeRun } from './capocard.js';
+import { createWatchSign, watchMenu } from './watchsign.js';
 import { createTuner } from './tuner.js';
 import { breakdown, cheer } from './scorecard.js';
 import { cameo } from './cameo.js';
@@ -93,6 +96,9 @@ function load() {
       saved.scored423 = 1;
     }
     // 4.2: always 4 seconds ahead (the user: "it should always look 4 seconds ahead")
+    // 4.74: Watch is for the song you turn it on for. It was kept with the settings, and opening the real guitar turned
+    // it on too: songs played on for days with nothing scored and no word about it
+    delete saved.watch;
     return { ...base, ...saved, flow: 1, ahead: 4, v: 36 };
   } catch (_) {
     return base;
@@ -107,7 +113,7 @@ const venueRotation = new VenueRotation({ storage: artStorage });
 const appearance = () => { try { return JSON.parse(localStorage.getItem('stagehand.appearance.v1') || '{}') || {}; } catch (_) { return {}; } };
 const save = () => {
   try {
-    localStorage.setItem('stagehand.highway', JSON.stringify(prefs));
+    localStorage.setItem('stagehand.highway', JSON.stringify({ ...prefs, watch: undefined }));
   } catch (_) {}
 };
 
@@ -190,18 +196,17 @@ export function createHighway(stage) {
   // Watch: sit back with the song; every note lights up as if played, nothing is scored
   // your own part or riff on screen: fix its chart (charteditor.js), and the highway picks up the changes
   const editBtn = h('button.hw-chip', { type: 'button', title: 'Check and fix this chart', html: `${icon('edit')}<span>Edit chart</span>`, hidden: true });
-  const watchBtn = h('button.hw-chip.hw-watch', { type: 'button', title: 'Watch: every note lights up as it’s played, nothing is scored', html: `${icon('eye')}<span>Watch</span>` });
-  // the little arrow beside Watch: Play song on highway (the usual Watch) or Watch on real guitar (the 3D neck)
-  const watchMore = h('button.hw-chip.hw-more', { type: 'button', title: 'More ways to watch', 'aria-label': 'More ways to watch', 'aria-haspopup': 'menu', html: icon('chevron') });
-  const watchBox = h('div.hw-split', null, watchBtn, watchMore);
+  // 4.74: one button: it shows the ways to watch, a picture each (the highway, a real guitar). While you watch, it stops it
+  const watchBtn = h('button.hw-chip.hw-watch', { type: 'button', 'aria-haspopup': 'menu' });
+  const watchBox = h('div.hw-split', null, watchBtn);
   // Stagehand 3: the whole song plays; take your part out in the Mix panel instead.
   playAlong.style.display = 'none';
   // your guitar: one pill, a mute button and the tone (with REAL when a real amp plays)
   const guitarBtn = h('button.hw-rig-mute', { type: 'button' });
   const toneBtn = h('button.hw-chip.hw-rig-tone', { type: 'button', title: 'Tone for your guitar' });
   const rigBox = h('div.hw-rig', null, guitarBtn, toneBtn);
-  // the gear at the top right opens the quick menu and keeps it there (ghostmenu.js, quickmenu.js); a mouse heading for
-  // the right edge brings the same menu up for a moment
+  // the gear at the top right opens the quick menu (ghostmenu.js, quickmenu.js), as does a mouse heading for the right
+  // edge; it goes away again by itself unless you pin it
   const mixBtn = h('button.hw-chip.hw-set-btn', { type: 'button', title: 'Quick menu: sound, practice, what you play, how it looks', 'aria-expanded': 'false', html: `${icon('gear')}<span>Settings</span>` });
   let mixOpen = false; // the quick menu is pinned open
   // 4.29: every change to the mix or the guitar (each stem as it loads, a song tone) rebuilt the top
@@ -223,6 +228,21 @@ export function createHighway(stage) {
     return b;
   };
   views.append(viewBtn('tab', 'Tab', 'tuning', 'Tab view (T)'), viewBtn('hw', 'Highway', 'play', 'Note highway'), viewBtn('wave', 'Waveform', 'split', 'Waveforms and stem lanes'));
+  // 4.74: the capo: its card before the song starts, its chip in the bar, its chord boxes (capocard.js)
+  const capo = createCapoCard({
+    stage,
+    prefs,
+    setPref: (k, v) => setPref(k, v),
+    want: () => capoWant(),
+    here: () => (H.tab && H.tab.capo > 0 && !aside() && !H.training && !H.preview ? H.tab.capo : 0),
+    recount: () => {
+      if (!H.tab) return;
+      markCapo(H.tab, prefs.capoCount);
+      H.warmed = H.capoOf = null;
+    },
+  });
+  H.capo = capo; // tests
+  const watchSign = createWatchSign({ root, play: () => setWatch(false), real: () => openNeck() });
   const sections = h('div.hw-sections');
   const bottom = h('div.hw-bottom', { hidden: true }); // 3.9: everything lives in the top bar now
   const playBtn = h('button.hw-play', { type: 'button', title: 'Play / pause (Space)' });
@@ -233,19 +253,17 @@ export function createHighway(stage) {
   const rep = stage.repeat || createRepeat({ engine: stage.engine, setLoop: (l) => stage.setLoop(l), getLoop: () => (stage.getLoop ? stage.getLoop() : null) });
   speedChip.onclick = () => openSpeedPopover(speedChip, { engine: stage.engine, repeat: rep });
   const transport = h('div.hw-transport', null, playBtn, time, speedChip);
-  top.append(back, goBtn, titleBox, transport, h('span.grow'), score, h('span.grow'), views, instBox, voiceBox, editBtn, watchBox, vrChip(), playAlong, rigBox);
+  top.append(back, goBtn, titleBox, capo.chip, transport, h('span.grow'), score, h('span.grow'), views, instBox, voiceBox, editBtn, watchBox, vrChip(), playAlong, rigBox);
   const msg = h('div.hw-msg', { hidden: true });
   // what the song is doing when it isn't playing yet: loading, waiting for stems, or failed (with a way out)
   const statusBox = h('div.hw-status', { hidden: true, role: 'status' });
-  // 4.26: a song that needs a capo says so before it starts: "Requires capo · Capo on 2nd fret"
-  const capoBox = h('div.hw-capo', { hidden: true, role: 'status' });
   const fpsBox = h('div.hw-fps', { hidden: true });
   // the lyrics: under the title, or between the sheet music and the falling notes on the piano (lyricstage.js)
   const lyricStage = createLyricStage();
   const lyricsBox = lyricStage.el;
   // the repeat bar hangs under the section strip
   const repBar = createRepeatBar(rep, stage.engine, { cls: 'hw-rep-bar' });
-  root.append(glCanvas, canvas, top, sections, repBar, bottom, msg, statusBox, capoBox, fpsBox, lyricsBox);
+  root.append(glCanvas, canvas, top, sections, repBar, bottom, capo.shapes, msg, statusBox, capo.el, watchSign.el, fpsBox, lyricsBox);
   // a click on the words: the song waits while you change their look (lyriclook.js)
   watchLyricClicks(root, lyricsBox, [glCanvas, canvas, root], () => {
     const was = stage.engine.playing;
@@ -278,7 +296,7 @@ export function createHighway(stage) {
     singerTrack: (song, opts) => singerTrack(song, stage.engine, opts),
     readerPace,
     watching: () => !!prefs.watch, // 4.51: Watch plays the piano part for you
-    watch: () => watchOn(),
+    watch: () => setWatch(true),
     onShow: (on) => {
       root.classList.toggle('hw-keys-on', on);
       asideChanged();
@@ -445,7 +463,7 @@ export function createHighway(stage) {
     add('Mixer: volumes and speakers', 'volume', ['volume', 'speakers', 'headphones', 'louder', 'quieter', 'output'], () => mixer.setOpen(true), 'Sound');
     if (!voiceBox.hidden && !voiceBtn.hidden) add('Vocals on or off', 'mic', ['sing', 'microphone', 'mic', 'karaoke'], () => voiceBtn.click(), 'This song');
     if (!watchBox.hidden) {
-      add(prefs.watch ? 'Stop watching and play' : 'Watch the song play', 'eye', ['watch', 'demo', 'show me'], () => watchBtn.click(), 'This song');
+      add(prefs.watch ? 'Stop watching and play' : 'Watch the song play', 'eye', ['watch', 'demo', 'show me'], () => setWatch(!prefs.watch), 'This song');
       if (!keys.active && !drumming()) add('Watch on real guitar', 'neck', ['watch', 'neck', 'fingers', 'fretboard'], openNeck, 'This song');
     }
     if (H.tab && H.tab.mine) add('Edit chart', 'edit', ['fix notes', 'chart editor'], () => editBtn.click(), 'This song');
@@ -520,49 +538,42 @@ export function createHighway(stage) {
     const done = await openEditor({ songId, partId: tab.partId });
     if (done && done.saved && H.open) await loadSong(song, tab.id).then(() => (H.cam.ready = false));
   };
-  watchBtn.onclick = () => {
-    prefs.watch = !prefs.watch;
-    save();
+  /** Watching is for the song you turn it on for, and only until you say so (or the next song). */
+  function setWatch(on) {
+    if (!!prefs.watch === !!on) return;
+    prefs.watch = !!on;
     resetJudge();
     applyPlayAlong();
     renderControls();
-    toast({ title: prefs.watch ? 'Watching' : 'Playing', message: prefs.watch ? 'Every note lights up as it’s played. Nothing is scored.' : 'Back to scoring what you play.', kind: 'info' });
-  };
-  const watchOn = () => {
-    if (prefs.watch) return;
-    prefs.watch = true;
-    save();
-    resetJudge();
-    applyPlayAlong();
-    renderControls();
-  };
+    if (!on && H.open) toast({ title: 'You’re on', message: 'Every note counts again.', kind: 'info', timeout: 2200 });
+  }
   let neck = null;
   /** Watch on real guitar: Watch goes on (nothing is scored) and the 3D neck opens over the highway. */
   function openNeck() {
     if (!H.tab || !H.song || neckOpen()) return;
-    watchOn();
+    const was = !!prefs.watch; // (closing it puts Watch back as it was: it used to stay on, and nothing was scored after)
+    setWatch(true);
     neck = openNeckView({
       engine: stage.engine,
       toggle: () => stage.toggle(),
       tab: H.tab,
       title: H.song.title,
       sub: `${H.song.artist || ''}${H.tab.name ? ` · ${H.tab.name}` : ''}`,
-      onClose: () => { neck = null; H.drawnAt = 0; root.style.visibility = ''; },
+      onClose: () => { neck = null; H.drawnAt = 0; root.style.visibility = ''; if (!was) setWatch(false); },
     });
     if (neck) root.style.visibility = 'hidden'; // nothing under it is painted meanwhile
+    else if (!was) setWatch(false);
   }
-  watchMore.onclick = () => {
-    const r = watchBox.getBoundingClientRect();
-    if (keys.active) {
-      return showMenu(r.left, r.bottom + 6, [
-        { label: 'Watch the notes play', sub: 'Every key lights up as it’s played', icon: 'eye', hint: prefs.watch && !keys.ghosting ? '✓' : '', onClick: () => (watchOn(), keys.watchGhost(false)) },
-        { label: 'Watch the ghost play', sub: 'Its hands play the song on the Ghost Piano', icon: 'piano', hint: keys.ghosting ? '✓' : '', onClick: () => keys.watchGhost(true) },
-      ]);
-    }
-    if (drumming()) return showMenu(r.left, r.bottom + 6, [{ label: 'Watch the drums play', sub: 'Every drum lights up as it’s played', icon: 'eye', hint: prefs.watch ? '✓' : '', onClick: watchOn }]);
-    showMenu(r.left, r.bottom + 6, [
-      { label: 'Play song on highway', sub: 'Every note lights up as it’s played', icon: 'eye', onClick: watchOn },
-      { label: 'Watch on real guitar', sub: 'The neck seen from above, with finger numbers', icon: 'neck', onClick: openNeck },
+  watchBtn.onclick = () => {
+    if (prefs.watch) return setWatch(false);
+    if (drumming()) return setWatch(true);
+    const bass = instrument() === 'bass';
+    watchMenu(watchBtn, keys.active ? [
+      { pic: 'keys.webp', label: 'Watch the notes play', sub: 'Every key lights up as it’s played', onClick: () => (setWatch(true), keys.watchGhost(false)) },
+      { pic: 'ghost.webp', label: 'Watch the ghost play', sub: 'Its hands, on the Ghost Piano', onClick: () => keys.watchGhost(true) },
+    ] : [
+      { pic: 'highway.webp', label: 'On the highway', sub: 'Every note lights up as it’s played', onClick: () => setWatch(true) },
+      { pic: bass ? 'bass.webp' : 'guitar.webp', label: bass ? 'On a real bass' : 'On a real guitar', sub: 'Where each finger goes, on the neck', onClick: openNeck },
     ]);
   };
   playAlong.onclick = () => {
@@ -1453,7 +1464,7 @@ export function createHighway(stage) {
 
   // --------------------------------------------------------- quick menu --
   function setMixOpen(on, page = '') {
-    if (on) ghost.pin(page);
+    if (on) ghost.open(page);
     else ghost.hide(true);
   }
   // 4.2: the tuner, on the quick menu's You page (it was a floating box from the Tools menu).
@@ -1476,8 +1487,12 @@ export function createHighway(stage) {
     renderTunerSec();
   }
   H.toggleTuner = () => {
-    if (mixOpen && tunerOn && ghost.pages.page === 'you') return setTunerOpen(false);
-    setMixOpen(true, 'you');
+    if (ghost.shown && tunerOn && ghost.pages.page === 'you') {
+      setTunerOpen(false);
+      if (ghost.held) ghost.hide(true); // it only came for the tuner
+      return;
+    }
+    ghost.open('you', true);
     setTunerOpen(true);
     tunerSec.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   };
@@ -1486,7 +1501,7 @@ export function createHighway(stage) {
     if (tunerOn && H.open && ghost.shown && ghost.pages.page === 'you') hwTuner.show();
     else hwTuner.hide();
   }
-  mixBtn.onclick = () => setMixOpen(!mixOpen);
+  mixBtn.onclick = () => ghost.press();
   const mine = () => (drumming() ? 'drums' : instrument());
   const click = createClickTrack({ engine: stage.engine, beats: () => H.tab && H.tab.beats, tickAt: (at, strong) => pianoSound.tickAt(at, strong) });
   H.click = click; // tests
@@ -1582,11 +1597,15 @@ export function createHighway(stage) {
       return [song, H.lyricLines ? H.lyricLines.length : 0].join('|');
     },
     shows: () => hearTuner(),
+    gear: mixBtn,
+    rolling: () => !!stage.engine.playing,
     pinned(yes) {
       mixOpen = yes;
       mixBtn.setAttribute('aria-pressed', String(yes));
-      mixBtn.setAttribute('aria-expanded', String(yes));
       syncDropPop();
+    },
+    changed() {
+      mixBtn.setAttribute('aria-expanded', String(ghost.shown));
       hearTuner();
     },
     // never while a check or lesson, the neck view, a menu or a dialog is up (look: worth a proper look round)
@@ -1691,6 +1710,7 @@ export function createHighway(stage) {
   async function open(song) {
     if (!song) return toast({ title: 'Pick a song first', message: 'Double-click a song, then open the highway.', kind: 'info' });
     H.open = true;
+    H.openedAt = performance.now();
     root.hidden = false;
     document.getElementById('app').classList.add('under-highway');
     api.app.fullscreen(true).catch(() => {});
@@ -1742,6 +1762,7 @@ export function createHighway(stage) {
       const left = { done: stage.engine.position / stage.engine.duration, level: mode.level(), easier };
       import('./clues.js').then((c) => c.leftSong(left)).catch(() => {});
     }
+    prefs.watch = false; // (you came back to play)
     if (neck) neck.close();
     closeTraining();
     H.open = false;
@@ -1761,6 +1782,7 @@ export function createHighway(stage) {
     root.hidden = true;
     cancelAnimationFrame(H.raf);
     H.raf = 0;
+    wake();
     document.getElementById('app').classList.remove('under-highway');
     api.app.fullscreen(false).catch(() => {});
     stage.onHighwayClosed && stage.onHighwayClosed();
@@ -1779,6 +1801,7 @@ export function createHighway(stage) {
     if (venueLock(H.decorVenue)) H.decorVenue = 'warehouse';
     if (isRiff(song)) playingAs({ i: 'lead' }); // never on the drums or the piano, whatever you last picked
     else if (isRiff(H.song) && H.open) playingAs(null);
+    if (prefs.watch && H.song && H.song.id !== song.id) prefs.watch = false; // (each song is played until you say you're watching)
     H.song = song;
     root.classList.toggle('hw-piece', !!song.piece); // 4.61: sheet music: only the piano shows (no guitar parts, no singing)
     H.tab = null;
@@ -1945,7 +1968,22 @@ export function createHighway(stage) {
   }
 
   /** Gems and chords for drawing, with a flag for repeated chords (drawn as a frame only, like Rocksmith). */
+  /** The capo this song wants as you play it now ({ id, capo, kind }), or null when it isn't a guitar's business. */
+  function capoWant() {
+    if (!H.open || H.preview || H.training || trainSnap || aside() || prefs.watch || !H.song || H.song.piece || isRiff(H.song)) return null;
+    const kind = instrument();
+    if (H.tab) return { id: H.song.id, capo: H.tab.capo > 0 ? H.tab.capo : 0, kind };
+    const c = capoOf(state.songs.get(H.song.id) || H.song); // (its notes are still being read)
+    return c ? { id: H.song.id, capo: c.fret, kind } : null;
+  }
+  /** 4.74: a chord with a capo on: the shape your hand makes and the chord you hear. */
+  const shapeOf = (tab, i) => {
+    const c = tab.chords[i];
+    return c.capo !== undefined ? c.capo : (c.capo = capoChord(c.name, c.frets, tab));
+  };
   function buildTargets(tab) {
+    H.cap = tab.capo > 0 ? tab.capo : 0;
+    markCapo(tab, prefs.capoCount);
     const t = targetsFromTab(tab);
     let prev = null;
     for (const x of t) {
@@ -1954,6 +1992,7 @@ export function createHighway(stage) {
         x.repeat = isChordRepeat(prev, x, !!shape && prev?.shape === shape);
         x.shape = shape;
         x.name = x.chord !== undefined && tab.chords[x.chord] ? tab.chords[x.chord].name : '';
+        if (tab.capo && x.chord !== undefined && tab.chords[x.chord]) x.capo = shapeOf(tab, x.chord);
         prev = x;
       } else if (x.notes.length === 1) prev = null;
     }
@@ -2024,6 +2063,7 @@ export function createHighway(stage) {
   }
 
   function listen(songT) {
+    if (prefs.watch && !H.training && rig.on && stage.engine.playing && !aside()) hearWatching(songT);
     if (!H.judge || !scoreOn() || !rig.on || !stage.engine.playing || aside()) return;
     const buf = rig.samples(analyzer.buf);
     if (!buf) return;
@@ -2038,6 +2078,15 @@ export function createHighway(stage) {
     if (H.ear) hearHow(t, buf, f.rms);
     if (H.training && onset === 'attack') trainingPick(t, buf); // the timing check
   }
+
+  /** 4.74: you're watching, but that's you playing along: the sign asks. */
+  function hearWatching(t) {
+    const buf = rig.samples(analyzer.buf);
+    if (!buf) return;
+    if (!analyzer.an || analyzer.an.sr !== rig.sampleRate) analyzer.an = new Analyzer(rig.sampleRate);
+    if (analyzer.on.update(t, analyzer.an.frame(buf)) === 'attack') watchSign.heard(t);
+  }
+  on('hands', (kind) => prefs.watch && stage.engine.playing && (kind === 'piano' ? keys.active : kind === 'drums' && drumming()) && watchSign.heard(H.clock, true));
 
   /** 4.61: a held note's light follows what's heard: steady while it rings, dull once you let go (hitfx.js). */
   const holdHow = { alone: true, bend: 0, shift: 0 };
@@ -2254,11 +2303,67 @@ export function createHighway(stage) {
     H.perf = { avg, glow: R3.glow, scale: R3.scale, effects: lookBudget };
   }
 
+  // 4.74: while a song waits for its split, nothing is drawn here: the graphics card is the splitter's (the user: “it
+  // seemed to go faster if I returned to the main menu”). A small, soft picture of the stage stays behind the card, and
+  // the big pictures' memory is handed back. It all returns the moment the stems are in, or you play or open the menu.
+  const still = h('canvas.hw-still', { hidden: true, 'aria-hidden': 'true' });
+  root.prepend(still);
+  function shouldRest(eng) {
+    if (H.preview || H.training || neck || eng.playing || !mixer.el.hidden || !H.tab) return false;
+    const i = stage.loadInfo ? stage.loadInfo() : null;
+    const st = i && ((i.split && i.waiting) || (((keys.active && keys.state.loading) || (drumming() && drums.loading)) && i.coming));
+    return !!st && (st.state === 'running' || st.state === 'queued');
+  }
+  function rest(now) {
+    if (now - (H.openedAt || 0) < 1500) return; // (the venue's photo is still on its way)
+    applyScale();
+    draw(H.vis ?? 0, 0.016);
+    still.width = 480;
+    still.height = Math.max(1, Math.round((480 * HH) / W));
+    const g = still.getContext('2d');
+    g.fillStyle = '#0c0a08';
+    g.fillRect(0, 0, still.width, still.height);
+    try { g.drawImage(glCanvas, 0, 0, still.width, still.height); } catch (_) {}
+    still.hidden = false;
+    H.resting = { scale: R3.scale };
+    R3.setScale(0.1, Math.min(dpr, 1.5));
+    draw(H.vis ?? 0, 0.016); // (drawn once this small: the big ones are let go)
+    visuals.drop();
+    dropFluid();
+    root.classList.add('hw-resting');
+  }
+  function wake() {
+    if (!H.resting) return;
+    clearTimeout(H.restTimer);
+    R3.setScale(H.resting.scale, Math.min(dpr, 1.5));
+    H.resting = null;
+    H.cam.ready = false;
+    H.drawnAt = 0;
+    still.hidden = true;
+    root.classList.remove('hw-resting');
+  }
+  const wakeNow = () => H.resting && H.open && !shouldRest(stage.engine) && loop();
+  stage.engine.addEventListener('state', wakeNow);
+  on('stage-phase', wakeNow);
+
   function loop() {
     cancelAnimationFrame(H.raf);
+    clearTimeout(H.restTimer);
     const step = (now) => {
       if (!H.open) return;
       H.stepStart = performance.now();
+      if (shouldRest(stage.engine)) {
+        if (!H.resting) rest(now);
+        if (H.resting) {
+          H.last = H.lastNow = now;
+          H.vclock = H.holdAt = H.clock = H.lastClock = stage.engine.position;
+          updateHud(H.clock);
+          if (keys.active) keys.frame(H.clock, H.clock, false, 1);
+          if (drumming()) drums.frame(H.clock, H.clock, false, 1);
+          H.restTimer = setTimeout(() => H.open && H.resting && (H.raf = requestAnimationFrame(step)), 200);
+          return;
+        }
+      } else wake();
       const dt = Math.min(0.1, (now - H.last) / 1000);
       H.last = now;
       // The song clock (engine.position) follows the speakers, but it arrives
@@ -2331,10 +2436,14 @@ export function createHighway(stage) {
       if (fpsBox.hidden !== !prefs.showFps) fpsBox.hidden = !prefs.showFps;
       if (now - (H.quietAt || 0) > 250) {
         H.quietAt = now;
-        root.classList.toggle('hw-quiet', eng.playing && now - lastInteraction > 2500 && !mixOpen && !document.querySelector('.menu[role="menu"]') && !root.querySelector(':focus-visible'));
+        root.classList.toggle('hw-quiet', eng.playing && now - lastInteraction > (ghost.shown ? 5000 : 2500) && !ghost.kept && !mixOpen && !document.querySelector('.menu[role="menu"]') && !root.querySelector(':focus-visible'));
       }
-      // the capo notice stays until the song is under way
-      capoBox.hidden = !(capoBox.firstChild && H.tab && H.tab.capo > 0 && !H.training && !aside() && !eng.playing && H.clock < 1.5 && statusBox.hidden);
+      if (H.capoOf !== H.targets) {
+        H.capoOf = H.targets;
+        H.capoRun = H.cap && H.tab && !H.training ? shapeRun(H.tab, H.targets, anchorAt) : null;
+        capo.reset();
+      }
+      capo.frame(H.tab, H.capoRun, H.clock);
       updateHud(H.clock);
       ghost.frame();
       if (H.training) click.stop();
@@ -2397,7 +2506,7 @@ export function createHighway(stage) {
   const nY = (L) => G.hl + L * G.gy;
   const strH = (s) => nY(level(s));
   const zOf = (time) => approachDepth(time, G.t, prefs.flow ?? 1);
-  const anX0 = (an) => XF(an.fret - 1);
+  const anX0 = (an) => XF(an.near ? Math.max(an.fret - 1, Math.min(H.cap, an.fret + 1)) : an.fret - 1); // (by the capo it starts at the capo)
   const anX1 = (an) => XF(an.fret - 1 + (an.width || 4));
   const noteX = (nt, a) => (nt.f === 0 ? (anX0(a) + anX1(a)) / 2 : laneC(nt.f));
   // 4.31: each style's own floor, rails, light and hit effect (hwstyle.js; Classic draws none of it)
@@ -2426,7 +2535,7 @@ export function createHighway(stage) {
     },
   });
   instBox.append(drums.chip);
-  if (stage.setGate) stage.setGate(() => drums.holds() || sing.holds());
+  if (stage.setGate) stage.setGate(() => drums.holds() || sing.holds() || capo.holds());
   // the kit at the front of the road can be played by touch or mouse too
   root.addEventListener('pointerdown', (e) => {
     if (!H.open || !drumming() || (e.target !== canvas && e.target !== glCanvas) || (e.button && e.pointerType === 'mouse')) return;
@@ -2503,12 +2612,14 @@ export function createHighway(stage) {
       lo = c - MIN / 2;
       hi = c + MIN / 2;
     }
-    if (lo < -2.5) {
-      hi += -2.5 - lo;
-      lo = -2.5;
+    // 4.74: by the capo it stands where the nut does on any other song, and the frets behind it stay out of the way
+    const wall = H.cap && !H.preview ? H.cap - 2.2 : -2.5;
+    if (lo < wall) {
+      hi += wall - lo;
+      lo = wall;
     }
     if (hi > 24.8) {
-      lo = Math.max(-2.5, lo - (hi - 24.8));
+      lo = Math.max(wall, lo - (hi - 24.8));
       hi = 24.8;
     }
     return { lo, hi };
@@ -2655,6 +2766,7 @@ export function createHighway(stage) {
     if (LK.sig.rails !== 'tube') styleFx.ambient(LK, P, a);
 
     buildNeck(t, a, f0, f1);
+    if (H.cap) buildCapo(a);
     drawStreak(a);
     buildApproach(t, a);
     buildNotes(t, a);
@@ -2749,6 +2861,7 @@ export function createHighway(stage) {
       g.strokeStyle = 'rgba(5, 8, 15, 0.85)';
       g.strokeText(text, cx, cy);
       if (style === 'gold') g.fillStyle = grad('#ffe9a8', '#f3a51f');
+      else if (style === 'capo') g.fillStyle = grad('#ffdcc2', '#ff8a45');
       else if (style === 'grey') g.fillStyle = grad('#a0a4b4', '#6a6f82');
       else if (style === 'chord') g.fillStyle = grad('#ffffff', '#c9d2e6');
       else if (style === 'streakHot' || style === 'streakCool') {
@@ -2806,6 +2919,12 @@ export function createHighway(stage) {
       if (INLAYS.includes(f)) for (const [style, w] of [['plain', 700], ['rgba(90, 210, 220, 0.8)', 800]]) glyph(s, style, w);
     }
     for (let f = 1; f <= 4; f++) glyph(String(f), 'disc', 800);
+    if (H.cap) {
+      // a capo song: its own numbers and names
+      for (const f of frets) if (f > H.cap) (glyph(String(f - H.cap), 'capo', 900), glyph(String(f), 'plain', 700));
+      for (const s of ['CAPO', String(H.cap), '×']) glyph(s, 'capo', 900);
+      for (const tg of H.targets || []) if (tg.capo && R3.text.used < 0.6) (glyph(tg.capo.shape, 'capo', 900), glyph(`sounds ${tg.capo.sounds}`, '#f4e6cf', 800));
+    }
     for (let d = 0; d < 10; d++) for (const style of ['streakCool', 'streakHot']) glyph(String(d), style, 900);
     for (const [s, style, w] of [['IN A ROW', '#aae6ff', 800], ['IN A ROW', '#ffb070', 800], ['ON FIRE', '#ffb070', 800], ['MISS', '#aacdd7', 900], ['EARLY', '#9fe6ff', 900], ['LATE', '#ffd38a', 900], ['×', 'gold', 900], ['×', '#ffffff', 900]]) glyph(s, style, w);
     for (const b of bends) glyph(`↑${b}`, '#fff3d6', 900);
@@ -2823,7 +2942,7 @@ export function createHighway(stage) {
       const fs = Math.round(Math.max(l.min || 10, Math.min(l.max || 36, (l.size || 0.4) * sc)));
       if (fs < (l.hide || 0)) continue;
       const y = sy + (l.dy || 0) * fs;
-      const style = l.pill ? `pill:${l.color || '#ffe2b0'}` : l.gold ? (l.grey ? 'grey' : 'gold') : l.color || '#ffffff';
+      const style = l.pill ? `pill:${l.color || '#ffe2b0'}` : l.capo ? (l.grey ? 'grey' : 'capo') : l.gold ? (l.grey ? 'grey' : 'gold') : l.color || '#ffffff';
       txt(l.text, style, l.weight || 900, sx, y, fs, l.base || 'middle', l.alpha ?? 1);
     }
     labels.length = 0;
@@ -3004,7 +3123,8 @@ export function createHighway(stage) {
         const inA = (f) => f >= an.fret && f < an.fret + (an.width || 4);
         for (let f = Math.max(1, an.fret - 4); f <= Math.min(24, an.fret + (an.width || 4) + 4); f++) {
           if (!inA(f) && !INLAYS.includes(f)) continue;
-          label(String(f), laneC(f), 0, za - 0.35, { size: 0.42 * laneW(f), min: 9, max: 26, weight: 800, color: inA(f) ? '#ffffff' : 'rgba(90, 210, 220, 0.8)', alpha: Math.max(0, Math.min(1, (zF - za) / (zF * 0.45))) });
+          if (an.near && f <= H.cap) continue;
+          label(String(fretText(f, an, H.cap)), laneC(f), 0, za - 0.35, { size: 0.42 * laneW(f), min: 9, max: 26, weight: an.near ? 900 : 800, capo: an.near, color: inA(f) ? '#ffffff' : 'rgba(90, 210, 220, 0.8)', alpha: Math.max(0, Math.min(1, (zF - za) / (zF * 0.45))) });
         }
       }
     }
@@ -3172,6 +3292,33 @@ export function createHighway(stage) {
       glow.upSoft(x - 0.15, x + 0.15, yb, yt, -0.085, col(P.postA, 0.22), col(P.postB, 0.18));
     }
     solid.muted = false;
+  }
+
+  /** Where the capo sits: just behind its fret wire, as on a real neck. → left edge, right edge, middle */
+  function capoX() {
+    const wire = XF(H.cap);
+    const w = Math.min(0.46, laneW(H.cap) * 0.5);
+    return [wire - 0.1 - w, wire - 0.1, wire - 0.1 - w / 2];
+  }
+  /**
+   * 4.74: the capo itself: a rubber pad across the strings with a copper bar on it. Behind it the neck goes dark (those
+   * strings don't sound), and a copper line runs up the road from it, so a shape by the capo is seen from where it starts.
+   */
+  function buildCapo(a) {
+    const { solid, alpha, glow, floor } = R3.L;
+    const [x0, x1, xm] = capoX();
+    const yb = -0.25;
+    const yt = G.yTop + 0.32;
+    const back = XF(Math.max(-3, H.cap - 6));
+    const k = a.near ? 1 : 0.55;
+    alpha.up(back, x0, yb, yt, -0.12, col('#070504', 0.66), col('#070504', 0.66));
+    floor.q(back, 0.005, 0.1, x1, 0.005, 0.1, x1, 0.005, G.zF, back, 0.005, G.zF, col('#050403', 0.5 * k), col('#050403', 0.5 * k), col('#050403', 0), col('#050403', 0));
+    floor.bar([x1, 0.01, 0.1], [x1, 0.01, G.zF * 0.9], 0.045, col(COPPER, 0.75 * k), col(COPPER, 0.05));
+    solid.box(x0, x1, yb + 0.03, yt + 0.02, -0.16, 0.1, col('#1c1612'), col('#3a2e25'), col('#0d0a08'));
+    const p = (x1 - x0) * 0.22;
+    solid.box(x0 + p, x1 - p, yb, yt + 0.07, -0.2, -0.15, mix('#a5562a', COPPER, 0.75, 1, 1.1), col('#ffd9bd', 1, 1.1), col('#7a3c1c'));
+    glow.upSoft(xm - p * 0.5, xm + p * 0.5, yb + 0.04, yt + 0.02, -0.206, col('#ffe7d4', 0.5), col('#ffe7d4', 0.25));
+    glow.upSoft(x0 - 0.16, x1 + 0.16, yb, yt, -0.11, col(COPPER, 0.2 * k), col(COPPER, 0.12 * k));
   }
 
   // 4.17: how the strings you just hit sway: a small, slow swing around the fret, gone in half a second
@@ -3390,7 +3537,24 @@ export function createHighway(stage) {
       if (x < 14 || x > W - 14) continue;
       const big = inA(f);
       const fs = Math.round(Math.max(14, Math.min(big ? 48 : 30, sc * (big ? 0.42 : 0.3) * laneW(f))));
+      if (a.near) {
+        // by the capo: counted from it, in its copper; the guitar's own fret small underneath
+        if (f <= H.cap) continue;
+        const top = Math.round(fs * 0.86);
+        txt(String(f - H.cap), 'capo', 900, x, y0 + 4, top, 'top', big ? 1 : 0.5);
+        if (big) txt(String(f), 'plain', 700, x, y0 + 6 + top * 0.98, Math.max(12, fs * 0.36), 'top', 0.9);
+        continue;
+      }
       blit(String(f), big ? 'glow' : 'plain', big ? 900 : 700, x, y0 + 6, fs, 'top');
+    }
+    if (H.cap) {
+      // the capo's own name, under it
+      const [x, y0, sc] = R3.project(capoX()[2], yb, -0.1);
+      if (x > 20 && x < W - 20) {
+        const fs = Math.max(12, Math.min(19, sc * 0.2));
+        txt('CAPO', 'capo', 900, x, y0 + 5, fs, 'top', a.near ? 1 : 0.7);
+        txt(String(H.cap), 'capo', 900, x, y0 + 5 + fs * 1.05, fs * 1.5, 'top', a.near ? 1 : 0.7);
+      }
     }
     // finger numbers on the neck: the coming chord's, or the shape you're holding
     const fingers = new Map();
@@ -3426,12 +3590,16 @@ export function createHighway(stage) {
     if (prefs.chordNames !== false) {
       for (let i = lower(T, t - 0.05); i < T.length && T[i].t < t + 1.6; i++) {
         const tg = T[i];
-        if (tg.kind !== 'chord' || !tg.name) continue;
+        if (tg.kind !== 'chord' || !(tg.name || tg.capo)) continue;
         const k = Math.min(1, (1.6 - (tg.t - t)) / 0.4);
         const an = anchorAt(tg.t);
         const [x, y, sc] = R3.project(anX0(an), G.yTop + G.gy * 1.3, -0.1);
         const fs = Math.round(Math.max(18, Math.min(30, sc * 0.42)));
-        txt(tg.name, 'chord', 900, x - 12, y, fs, 'bottom', Math.max(0, k), 'right');
+        if (an.near && tg.capo) {
+          // the shape you know, in the capo's copper, and the chord it sounds
+          txt(tg.capo.shape, 'capo', 900, x - 12, y - fs * 0.62, fs * 1.2, 'bottom', Math.max(0, k), 'right');
+          txt(`sounds ${tg.capo.sounds}`, '#f4e6cf', 800, x - 12, y, fs * 0.58, 'bottom', Math.max(0, k), 'right');
+        } else txt(tg.name, 'chord', 900, x - 12, y, fs, 'bottom', Math.max(0, k), 'right');
         break;
       }
     }
@@ -3772,7 +3940,7 @@ export function createHighway(stage) {
       // a thin stem down to the floor, a mark in the lane, and the fret number there
       alpha.up(x - 0.012, x + 0.012, 0, y - hh, z + DEPTH * 0.5, col(hex, 0.75));
       alpha.flat(x - lw * 0.32, x + lw * 0.32, z - 0.05, z + 0.09, 0.012, col(hex, 0.55));
-      label(mute || nt.mute ? '×' : String(nt.f), x, 0, z - 0.3, { size: 0.42 * lw, min: 11, max: 36, gold: true, grey: missed });
+      label(mute || nt.mute ? '×' : String(fretText(nt.f, an, H.cap)), x, 0, z - 0.3, { size: 0.42 * lw, min: 11, max: 36, gold: true, grey: missed, capo: an.near });
     }
     // the block: dark glass front, lit top, darker sides
     if (hdG) {
@@ -3945,10 +4113,11 @@ export function createHighway(stage) {
     if (tg.kind === 'mute') label('×', (xa + xb) / 2, yT / 2, z, { size: 0.5, min: 12, max: 40 });
     if (tg.repeat) return; // the same chord again: just its frame, so the rhythm reads at a glance
     if (z > G.zs * 0.15) {
-      for (const f of [...new Set(tg.notes.filter((n) => n.f > 0).map((n) => n.f))]) label(String(f), laneC(f), 0, z - 0.3, { size: 0.32, min: 8, max: 28, hide: 9, weight: 800, color: '#f4cf75' });
+      for (const f of [...new Set(tg.notes.filter((n) => n.f > 0).map((n) => n.f))]) label(String(fretText(f, an, H.cap)), laneC(f), 0, z - 0.3, { size: 0.32, min: 8, max: 28, hide: 9, weight: an.near ? 900 : 800, capo: an.near, color: '#f4cf75' });
     }
     for (const nt of tg.notes) buildGem(nt, z, an, missed, tg.kind === 'mute', true, [xa, xb], flare);
-    if (tg.name && z > 0.2 && prefs.chordLabels) label(tg.name, xa + 0.6, yT + G.gy * 0.5, z, { size: 0.24, min: 11, max: 22, hide: 11, weight: 800, pill: true, color: '#ffffff' });
+    const named = an.near && tg.capo ? tg.capo.shape : tg.name;
+    if (named && z > 0.2 && prefs.chordLabels) label(named, xa + 0.6, yT + G.gy * 0.5, z, { size: 0.24, min: 11, max: 22, hide: 11, weight: 800, pill: true, color: '#ffffff' });
   }
 
   // --------------------------------------------------------- hit feel --
@@ -4322,12 +4491,15 @@ export function createHighway(stage) {
   function renderControls() {
     if (H.open) renderDropPop();
     const t = H.tab;
-    setHtml(titleBox, 'title', H.song ? `<b>${esc(H.song.title)}</b><span>${esc(H.song.artist)}${t ? ` · ${esc(t.tuningName || '')}${t.capo ? `, capo ${t.capo}` : ''}` : ''}</span>` : '');
-    setHtml(capoBox, 'capo', t && t.capo > 0 ? `<b>Requires capo</b><span>${esc(capoLabel(t.capo))}${t.name ? ` · ${esc(t.name)}` : ''}</span>` : '');
+    setHtml(titleBox, 'title', H.song ? `<b>${esc(H.song.title)}</b><span>${esc(H.song.artist)}${t ? ` · ${esc(t.tuningName || '')}` : ''}</span>` : '');
+    capo.look();
     paintModes();
     const hasStems = stage.stems().length > 0;
-    watchBtn.setAttribute('aria-pressed', String(!!prefs.watch));
-    watchMore.setAttribute('aria-pressed', String(!!prefs.watch));
+    const w = !!prefs.watch && !sing.karaoke;
+    watchBtn.setAttribute('aria-pressed', String(w));
+    setHtml(watchBtn, 'watch', `${icon('eye')}<span>${w ? 'Stop watching' : 'Watch'}</span>${w || drumming() ? '' : icon('chevron')}`);
+    watchBtn.title = w ? 'Stop watching and play it yourself' : 'See how it’s played. Nothing is scored';
+    watchSign.paint(w && H.open && !H.training && !H.preview && !!H.tab, !keys.active && !drumming());
     editBtn.hidden = !(t && t.mine && t.partId);
     const pa = hasStems && (prefs.playAlong ?? true);
     playAlong.setAttribute('aria-pressed', String(pa));
@@ -4478,7 +4650,7 @@ export function createHighway(stage) {
         return;
       }
       if (e.key === 'Escape') {
-        if (mixOpen) setMixOpen(false);
+        if (ghost.used) setMixOpen(false);
         else if (keys.ghosting) keys.watchGhost(false);
         else leave();
         e.preventDefault();

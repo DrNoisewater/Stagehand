@@ -1128,7 +1128,7 @@ function registerIpc() {
     if (on && awake === null) awake = powerSaveBlocker.start('prevent-display-sleep');
     else if (!on && awake !== null) awake = (powerSaveBlocker.stop(awake), null);
     stems.setPlaying(on);
-    drumParts.setPlaying(on);
+    drumParts.setPlaying(on || !!stems.current);
   });
   handle('stems:note', (text) => log(`Stems: ${String(text).slice(0, 300)}`));
   handle('stems:cancel', (songId) => stems.cancel(songId));
@@ -1515,7 +1515,7 @@ app.whenReady().then(async () => {
     songs: () => Object.values(library.data.songs || {}),
     parts: (song) => tabs.list(song),
     read: (song, id) => withFileRead(song.path, () => tabs.notes(song, id)),
-    quiet: () => !stems.playing && !(rigAudio && rigAudio.inUse()), // never while a song plays, or you do
+    quiet: () => !stems.playing && !stems.current && !(rigAudio && rigAudio.inUse()), // never while a song plays or is being split, or you play
     slow: () => rigAudio && rigAudio.state !== 'idle', // your guitar's on: further apart
     log,
   });
@@ -1663,6 +1663,8 @@ app.whenReady().then(async () => {
   drumParts.on('update', (p) => send('drumparts:update', p));
   drumCharts.on('update', (job) => send('drumcharts:update', job));
   stems.on('update', (p) => send('stems:update', p));
+  // 4.74: a split has the PC to itself: reading another song's drums goes gently meanwhile
+  stems.on('busy', (on) => drumParts.setPlaying(on || !!stems.playing));
   stems.on('done', (p) => send('stems:done', p));
   stems.on('upgrade', (p) => send('stems:upgrade', p));
 

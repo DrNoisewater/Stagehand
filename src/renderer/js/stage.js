@@ -5,12 +5,15 @@ import { state, on, emit, upsertSongs, setPage, splitFirst, leaveSong, songFromN
 import { h, icon, esc, toast, stemsLeft } from './ui.js';
 import { stemCard, loadUnmixer, unmixerReady } from './stemcard.js';
 import { AudioEngine, loadTrackData, STEM_ORDER } from './audio-engine.js';
-import { WaveLane, drawBeam, drawRuler, drawSpectrum, fmtTime, overview, drawBars } from './wave.js';
+import { WaveLane, drawBeam, drawRuler, drawSpectrum, drawOverview, fmtTime, overview, drawBars } from './wave.js';
 import * as actions from './actions.js';
 import { createTabView } from './tab.js';
 import { createHighway } from './highway.js';
 import { createRepeat } from './repeat.js';
 import { rig } from './rig.js';
+import { markers, markerMenu, dropMarker } from './markers.js';
+import { barTimes } from './tabtext.js';
+import { toolRow, group, tool, segment, setOn, room } from './songtools.js';
 
 const STEM_LABEL = { guitar: 'Guitar', bass: 'Bass', drums: 'Drums', vocals: 'Vocals', piano: 'Keys', other: 'Other' };
 const GEL = {
@@ -244,6 +247,124 @@ let beamCanvas;
 let stemsCall;
 let hoverLabel;
 let loopTag;
+let overCanvas;
+let flagHits = [];
+markers.bind({ time: () => engine.position, songId: () => S.song && S.song.id });
+markers.onChange(() => requestDraw());
+
+// ----------------------------------------------- the waveform's own tools --
+// 4.74: lane height, quick mixes, snap, follow and zoom in one row above the lanes
+const WAVE_KEY = 'stagehand.wave';
+const wavePrefs = (() => {
+  const d = { size: 'm', snap: true, follow: true };
+  try {
+    return { ...d, ...(JSON.parse(localStorage.getItem(WAVE_KEY) || '{}') || {}) };
+  } catch (_) {
+    return d;
+  }
+})();
+function waveSet(k, v) {
+  wavePrefs[k] = v;
+  try {
+    localStorage.setItem(WAVE_KEY, JSON.stringify(wavePrefs));
+  } catch (_) {}
+  paintTools();
+  body.dataset.lanes = wavePrefs.size;
+  layout();
+}
+const sizeSeg = segment(
+  'Lane height',
+  [
+    { id: 's', text: 'S', title: 'Small lanes: every part in view' },
+    { id: 'm', text: 'M', title: 'Medium lanes: they share the height' },
+    { id: 'l', text: 'L', title: 'Large lanes: see the detail' },
+  ],
+  (id) => waveSet('size', id)
+);
+const mixChips = h('div.sv-mixes', { role: 'group', 'aria-label': 'Quick mixes' });
+const snapBtn = tool({ ico: 'magnet', text: 'Snap', title: 'A dragged loop lands on bars and beats (hold Alt to drag exactly)', onClick: () => waveSet('snap', !wavePrefs.snap) });
+const followBtn = tool({
+  ico: 'target',
+  text: 'Follow',
+  title: 'Follow the song when you’re zoomed in',
+  onClick: () => {
+    const on = !(wavePrefs.follow && S.follow);
+    S.follow = on;
+    waveSet('follow', on);
+  },
+});
+const markBtn = tool({ ico: 'flag', title: 'Marker: drop one where the song is (K)', onClick: (e) => dropMarker(e.clientX, e.clientY + 20) });
+const waveTools = toolRow('Waveform tools');
+waveTools.classList.add('sv-wtools');
+waveTools.append(
+  group(sizeSeg),
+  mixChips,
+  group(snapBtn, followBtn, markBtn),
+  h('span.grow'),
+  group(tool({ ico: 'zoomOut', title: 'Zoom out (−)', onClick: () => zoomBy(1.6) }), tool({ ico: 'zoomIn', title: 'Zoom in (+)', onClick: () => zoomBy(1 / 1.6) }), tool({ ico: 'fit', title: 'Show the whole song (Ctrl+0)', onClick: () => fit() }), room.button('wave'))
+);
+let followShown = null;
+function paintTools() {
+  sizeSeg.set(wavePrefs.size);
+  setOn(snapBtn, wavePrefs.snap);
+  followShown = wavePrefs.follow && S.follow;
+  setOn(followBtn, followShown);
+}
+
+const loadedTrack = (n) => engine.tracks[trackIndex(n)] || {};
+const soloed = () => S.stems.filter((n) => loadedTrack(n).solo);
+const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+/** Hear just these, without changing what you keep muted for other songs. */
+function onlyThese(names) {
+  for (const n of S.stems) {
+    const want = names.includes(n);
+    if (want && loadedTrack(n).muted) engine.setTrack(trackIndex(n), { muted: false });
+    setStem(n, { solo: want });
+  }
+}
+function quickMixes() {
+  const have = (n) => S.stems.includes(n);
+  const clear = () => {
+    for (const n of S.stems) if (loadedTrack(n).solo) setStem(n, { solo: false });
+  };
+  const plain = (off) => !soloed().length && S.stems.every((n) => !!loadedTrack(n).muted === (n === off));
+  const without = (off) => {
+    clear();
+    for (const n of S.stems) if (!!loadedTrack(n).muted !== (n === off)) setStem(n, { muted: n === off });
+  };
+  const just = (names) => ({ on: () => sameSet(soloed(), names), go: () => onlyThese(names) });
+  const mine = S.kind || 'guitar';
+  return [
+    { text: 'Everything', title: 'Every part, nothing muted or soloed', on: () => plain(null), go: () => without(null) },
+    have('guitar') && { text: 'No guitar', title: 'The guitar stays off until you turn it back on', on: () => plain('guitar'), go: () => without('guitar') },
+    have('bass') && { text: 'No bass', title: 'The bass stays off until you turn it back on', on: () => plain('bass'), go: () => without('bass') },
+    have('drums') && have('bass') && { text: 'Drums and bass', title: 'Just the drums and bass', ...just(['drums', 'bass']) },
+    have('vocals') && { text: 'Just the singer', title: 'Only the voice', ...just(['vocals']) },
+    have(mine) && { text: 'Just my part', title: `Only the ${mine} from the recording, to hear how it goes`, ...just([mine]) },
+  ].filter(Boolean);
+}
+let mixList = [];
+let mixKey = '';
+function paintMixes() {
+  const key = `${S.stems.join()}|${S.kind || ''}`;
+  if (key !== mixKey) {
+    mixKey = key;
+    mixList = S.stems.length ? quickMixes() : [];
+    mixChips.hidden = !mixList.length;
+    mixChips.replaceChildren(
+      ...mixList.map((m) => {
+        m.el = h('button.sv-chip', { type: 'button', text: m.text, title: m.title });
+        m.el.onclick = () => {
+          setMode('stems');
+          m.go();
+          requestDraw();
+        };
+        return m.el;
+      })
+    );
+  }
+  for (const m of mixList) setOn(m.el, m.on());
+}
 
 function trackIndex(name) {
   return name === 'mix' ? 0 : 1 + STEM_ORDER.indexOf(name);
@@ -277,27 +398,27 @@ function buildBody() {
   S.stemNames = names;
   body.classList.remove('no-stems');
   body.style.setProperty('--stem-rows', String(names.length));
+  body.dataset.lanes = wavePrefs.size;
 
+  mixKey = '';
+  paintTools();
+  paintMixes();
+  const overHead = h('div.sv-over-head', null, h('span', { text: 'Whole song' }));
+  const over = h('div.sv-over', { title: 'The whole song. Drag to move along it, wheel to scroll.' });
+  overCanvas = h('canvas');
+  over.append(overCanvas);
+  wireOverview(over);
   const rh = h('div.ruler-head');
   rh.append(h('span', { text: S.song.sections && S.song.sections.length ? 'Sections' : 'Timeline' }));
   loopTag = h('span.loop-tag', { hidden: true });
   rh.append(loopTag);
-  const zoom = h('div.zoom');
-  const zOut = h('button.icon-btn', { type: 'button', title: 'Zoom out (-)', html: icon('zoomOut') });
-  const zIn = h('button.icon-btn', { type: 'button', title: 'Zoom in (+)', html: icon('zoomIn') });
-  const zFit = h('button.icon-btn', { type: 'button', title: 'Show whole song (Ctrl+0)', html: icon('fit') });
-  zOut.onclick = () => zoomBy(1.6);
-  zIn.onclick = () => zoomBy(1 / 1.6);
-  zFit.onclick = () => fit();
-  zoom.append(zOut, zIn, zFit);
-  rh.append(zoom);
-  ruler = h('div.ruler', { title: 'Click a section to jump there. Double-click to loop it. Drag to loop any range.' });
+  ruler = h('div.ruler', { title: 'Click a section to jump there. Double-click to loop it. Drag to loop any stretch, then drag its edges.' });
   rulerCanvas = h('canvas');
   ruler.append(rulerCanvas);
-  body.append(rh, ruler);
+  body.append(waveTools, overHead, over, rh, ruler);
 
-  addLane('mix', 2);
-  names.forEach((n, i) => addLane(n, 3 + i));
+  addLane('mix', 4);
+  names.forEach((n, i) => addLane(n, 5 + i));
 
   const beam = h('div.beam');
   beamCanvas = h('canvas');
@@ -308,6 +429,7 @@ function buildBody() {
   hoverLabel = h('div.hover-time', { hidden: true });
   body.append(hoverLabel);
   wireTimeline();
+  wireRuler();
   updateLoopTag();
   layout();
 }
@@ -315,20 +437,20 @@ function buildBody() {
 function addLane(name, row) {
   const isMix = name === 'mix';
   const index = trackIndex(name);
-  const headEl = h(`div.lane-head${isMix ? '.mix' : ''}`, { style: { gridRow: String(row) } });
+  const headEl = h(`div.lane-head.sv-head${isMix ? '.mix' : ''}`, { style: { gridRow: String(row), '--gel': isMix ? 'var(--tungsten)' : GEL[name][1] } });
   const gel = h('span.gel');
   gel.style.setProperty('--gel', isMix ? 'var(--tungsten)' : GEL[name][1]);
   const label = h('span.lane-name', { text: isMix ? 'Full mix' : STEM_LABEL[name] });
   const lane = h(`div.lane${isMix ? '.mix' : ''}`, { style: { gridRow: String(row) } });
   lane.style.setProperty('--gel', isMix ? '#ffb547' : GEL[name][1]);
-  lane.style.setProperty('--delay', `${(row - 3) * -0.32}s`);
+  lane.style.setProperty('--delay', `${(row - 5) * -0.32}s`);
   const canvas = h('canvas');
   lane.append(canvas);
   const wave = new WaveLane(canvas, isMix ? MIX_PALETTE : stemPalette(name));
   const rec = { name, index, head: headEl, lane, canvas, wave, gel };
   if (isMix) {
     rec.note = h('div.mix-note', { text: 'The original song audio' });
-    headEl.append(gel, h('div.lbl', null, label, rec.note));
+    headEl.append(gel, h('div.sv-lh', null, h('div.sv-lh-top', null, label), rec.note));
   } else {
     const pref = stemPref(name);
     const t = engine.tracks[index] || {};
@@ -336,10 +458,18 @@ function addLane(name, row) {
     const ms = h('div.ms');
     const m = h('button.m', { type: 'button', text: 'M', title: `Mute ${STEM_LABEL[name]}`, 'aria-pressed': String(!!pref.muted) });
     const s = h('button.s', { type: 'button', text: 'S', title: `Solo ${STEM_LABEL[name]}`, 'aria-pressed': String(!!pref.solo) });
-    ms.append(m, s);
+    const only = h('button.o', { type: 'button', text: 'Only', title: `Only this: hear just the ${STEM_LABEL[name].toLowerCase()} (click again for everything)`, 'aria-pressed': 'false' });
+    only.onclick = () => {
+      if (!S.stems.includes(name)) return;
+      setMode('stems');
+      if (sameSet(soloed(), [name])) for (const n of S.stems) setStem(n, { solo: false });
+      else onlyThese([name]);
+    };
+    rec.only = only;
+    ms.append(m, s, only);
     const fader = h('input.fader', { type: 'range', min: '0', max: '1', step: '0.001', value: String(volume), 'aria-label': `${STEM_LABEL[name]} volume` });
     const db = h('span.lane-db');
-    headEl.append(gel, h('div.lbl', null, label, db), fader, ms);
+    headEl.append(gel, h('div.sv-lh', null, h('div.sv-lh-top', null, label, db), h('div.sv-lh-bot', null, fader, ms)));
     rec.fader = fader;
     rec.db = db;
     rec.m = m;
@@ -399,6 +529,7 @@ function refreshLane(rec) {
   const solo = !!(t.solo ?? pref.solo);
   rec.m.setAttribute('aria-pressed', String(muted));
   rec.s.setAttribute('aria-pressed', String(solo));
+  rec.only.setAttribute('aria-pressed', String(solo && soloed().length === 1));
   if (Number(rec.fader.value) !== volume) rec.fader.value = String(volume);
   const loaded = S.stems.includes(rec.name);
   const audible = loaded && engine.effectiveGain(rec.index) > 0;
@@ -415,7 +546,10 @@ function layout() {
   for (const rec of lanes.values()) rec.wave.resize();
   if (rulerCanvas) sizeCanvas(rulerCanvas);
   if (beamCanvas) sizeCanvas(beamCanvas);
+  if (overCanvas) sizeCanvas(overCanvas);
   sizeCanvas(spectrum);
+  // the tools, overview and ruler stay put while large lanes scroll
+  if (waveTools.offsetHeight) body.style.setProperty('--sv-top', `${waveTools.offsetHeight}px`);
   requestDraw();
 }
 
@@ -431,6 +565,8 @@ function sizeCanvas(c) {
 }
 
 new ResizeObserver(() => layout()).observe(root);
+new ResizeObserver(() => layout()).observe(body); // More room gives the lanes the panel's width
+new ResizeObserver(() => layout()).observe(waveTools);
 
 // ------------------------------------------------------------ timeline --
 function span() {
@@ -467,6 +603,74 @@ function seek(t) {
   requestDraw();
 }
 
+// ------------------------------------------------------------ bars --
+let practiceNow = null;
+import('./practice.js').then((m) => (practiceNow = m.practice));
+/** The part's beats, for bar lines and snapping. */
+function beats() {
+  const p = practiceNow;
+  if (p && p.tab && p.song && S.song && p.song.id === S.song.id) return p.tab.beats || [];
+  return (tabView && tabView.tab && tabView.tab.beats) || [];
+}
+/** A dragged stretch, widened to whole bars (beats when zoomed well in). Alt or Snap off: as dragged. */
+function snapped(a, b, exact) {
+  const list = beats();
+  if (exact || !wavePrefs.snap || !list.length || !ruler) return { start: a, end: b };
+  const px = ruler.clientWidth / span();
+  const beat = list.length > 1 ? (list[list.length - 1].t - list[0].t) / (list.length - 1) : 0.5;
+  const fine = beat * px > 40;
+  const at = fine ? list.map((x) => x.t) : barTimes({ beats: list, length: S.duration }, S.duration);
+  let lo = at[0] <= a ? at[0] : 0;
+  let hi = S.duration;
+  for (const t of at) {
+    if (t <= a + (fine ? beat / 2 : 0.01)) lo = t;
+    if (t >= b - (fine ? beat / 2 : 0.01)) {
+      hi = t;
+      break;
+    }
+  }
+  if (hi <= lo) hi = at.find((t) => t > lo) || S.duration;
+  return { start: lo, end: Math.min(S.duration, hi) };
+}
+const nearEdge = (clientX) => {
+  const r = (lanes.get('mix') || {}).lane?.getBoundingClientRect();
+  if (!S.loop || !r) return null;
+  const x = (t) => r.left + ((t - S.view.start) / span()) * r.width;
+  if (Math.abs(clientX - x(S.loop.start)) < 7) return 'start';
+  if (Math.abs(clientX - x(S.loop.end)) < 7) return 'end';
+  return null;
+};
+/** Drag one end of the loop. */
+function dragEdge(edge) {
+  const other = edge === 'start' ? S.loop.end : S.loop.start;
+  S.dragging = 'edge';
+  const move = (e) => {
+    const t = Math.max(0, Math.min(S.duration, timeAtX(e.clientX)));
+    const s = snapped(t, t, e.altKey);
+    // one end at a time: the start snaps back to a bar, the end on to one
+    const v = edge === 'start' ? s.start : s.end;
+    if (Math.abs(v - other) > 0.2) setLoop({ start: Math.min(v, other), end: Math.max(v, other) });
+  };
+  const up = () => {
+    S.dragging = null;
+    window.removeEventListener('mousemove', move);
+    window.removeEventListener('mouseup', up);
+  };
+  window.addEventListener('mousemove', move);
+  window.addEventListener('mouseup', up);
+}
+const sectionAt = (t) => (S.song && S.song.sections ? S.song.sections : []).find((s) => t >= s.start && t < s.end);
+function loopSection(t) {
+  const sec = sectionAt(t);
+  if (!sec) return;
+  setLoop({ start: sec.start, end: sec.end, label: sec.label });
+  seek(sec.start);
+}
+function panBy(d) {
+  setView(S.view.start + d, S.view.end + d);
+  S.follow = false;
+}
+
 let wired = false;
 /** Once: `body` stays when its contents are made again for each song (these used to pile up, four more every song). */
 function wireTimeline() {
@@ -483,14 +687,16 @@ function wireTimeline() {
       }
       return;
     }
-    const r = lanes.get('mix').lane.getBoundingClientRect();
-    const x = e.clientX - r.left;
+    const mixLane = lanes.get('mix').lane;
+    const x = e.clientX - mixLane.getBoundingClientRect().left;
     S.hoverX = x;
     const t = timeAtX(e.clientX);
     hoverLabel.hidden = false;
     hoverLabel.textContent = fmtTime(t, true);
-    hoverLabel.style.left = `${236 + x}px`;
+    hoverLabel.style.left = `${mixLane.offsetLeft + x}px`;
+    hoverLabel.style.top = `${ruler.offsetTop + ruler.offsetHeight + 3}px`;
     if (S.dragging === 'seek') seek(t);
+    else if (onLaneArea(e)) onLaneArea(e).style.cursor = nearEdge(e.clientX) ? 'ew-resize' : '';
     requestDraw();
   });
   col.addEventListener('mouseleave', () => {
@@ -500,6 +706,8 @@ function wireTimeline() {
   });
   col.addEventListener('mousedown', (e) => {
     if (e.button !== 0 || !onLaneArea(e)) return;
+    const edge = nearEdge(e.clientX);
+    if (edge) return dragEdge(edge);
     S.dragging = 'seek';
     seek(timeAtX(e.clientX));
     const up = () => {
@@ -508,28 +716,35 @@ function wireTimeline() {
     };
     window.addEventListener('mouseup', up);
   });
+  col.addEventListener('dblclick', (e) => onLaneArea(e) && loopSection(timeAtX(e.clientX)));
   col.addEventListener(
     'wheel',
     (e) => {
       if (!onLaneArea(e) && !e.target.closest('.ruler')) return;
-      if (e.ctrlKey) {
-        e.preventDefault();
-        zoomBy(e.deltaY > 0 ? 1.25 : 0.8, timeAtX(e.clientX));
-        S.follow = false;
-      } else if (span() < S.duration - 0.01 && (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY))) {
-        e.preventDefault();
-        const d = (e.deltaX || e.deltaY) / 600;
-        setView(S.view.start + d * span(), S.view.end + d * span());
-        S.follow = false;
+      e.preventDefault();
+      if (!e.ctrlKey && (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY))) {
+        if (span() < S.duration - 0.01) panBy(((e.deltaX || e.deltaY) / 600) * span());
+        return;
       }
+      zoomBy(e.deltaY > 0 ? 1.25 : 0.8, timeAtX(e.clientX));
+      if (engine.position < S.view.start || engine.position > S.view.end) S.follow = false;
     },
     { passive: false }
   );
+}
 
-  // Ruler: sections, loop dragging
+/** The ruler: sections, markers, and dragging a loop. Made again with each song, so wired each time. */
+function wireRuler() {
+  const el = ruler;
   let rulerDrag = null;
-  ruler.addEventListener('mousemove', (e) => {
-    const r = ruler.getBoundingClientRect();
+  const flagAt = (e) => {
+    const r = el.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    const y = e.clientY - r.top;
+    return y > 17 ? flagHits.find((f) => x >= f.x0 && x <= f.x1) : null;
+  };
+  el.addEventListener('mousemove', (e) => {
+    const r = el.getBoundingClientRect();
     const x = e.clientX - r.left;
     const y = e.clientY - r.top;
     const hit = y <= 18 ? S.sectionHits.find((s) => x >= s.x0 && x <= s.x1) : null;
@@ -538,24 +753,27 @@ function wireTimeline() {
       S.hoverSection = idx;
       requestDraw();
     }
-    if (rulerDrag) {
-      const t = timeAtX(e.clientX);
-      const a = Math.min(rulerDrag.t0, t);
-      const b = Math.max(rulerDrag.t0, t);
-      if (Math.abs(e.clientX - rulerDrag.x0) > 4) {
-        rulerDrag.moved = true;
-        setLoop({ start: a, end: b });
-      }
-    }
+    el.style.cursor = !rulerDrag && nearEdge(e.clientX) ? 'ew-resize' : flagAt(e) ? 'pointer' : '';
   });
-  ruler.addEventListener('mouseleave', () => {
+  el.addEventListener('mouseleave', () => {
     S.hoverSection = null;
     requestDraw();
   });
-  ruler.addEventListener('mousedown', (e) => {
+  el.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
-    rulerDrag = { t0: timeAtX(e.clientX), x0: e.clientX, moved: false, y: e.clientY - ruler.getBoundingClientRect().top };
+    const flag = flagAt(e);
+    if (flag) return seek(flag.m.t);
+    const edge = nearEdge(e.clientX);
+    if (edge) return dragEdge(edge);
+    rulerDrag = { t0: timeAtX(e.clientX), x0: e.clientX, moved: false, y: e.clientY - el.getBoundingClientRect().top };
+    const move = (ev) => {
+      if (!rulerDrag || (!rulerDrag.moved && Math.abs(ev.clientX - rulerDrag.x0) <= 4)) return;
+      rulerDrag.moved = true;
+      const t = Math.max(0, Math.min(S.duration, timeAtX(ev.clientX)));
+      setLoop(snapped(Math.min(rulerDrag.t0, t), Math.max(rulerDrag.t0, t), ev.altKey));
+    };
     const up = () => {
+      window.removeEventListener('mousemove', move);
       window.removeEventListener('mouseup', up);
       const d = rulerDrag;
       rulerDrag = null;
@@ -563,16 +781,51 @@ function wireTimeline() {
       const hit = d.y <= 18 && S.hoverSection !== null ? S.song.sections[S.hoverSection] : null;
       seek(hit ? hit.start : d.t0);
     };
+    window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', up);
   });
-  ruler.addEventListener('dblclick', (e) => {
-    const t = timeAtX(e.clientX);
-    const sec = (S.song.sections || []).find((s) => t >= s.start && t < s.end);
-    if (sec) {
-      setLoop({ start: sec.start, end: sec.end, label: sec.label });
-      seek(sec.start);
-    }
+  el.addEventListener('dblclick', (e) => !flagAt(e) && loopSection(timeAtX(e.clientX)));
+  el.addEventListener('contextmenu', (e) => {
+    const flag = flagAt(e);
+    if (!flag) return;
+    e.preventDefault();
+    markerMenu(S.song.id, flag.m, e.clientX, e.clientY, (t) => seek(t));
   });
+}
+
+/** The overview strip: press outside the window to jump it there, drag to move along the song. */
+function wireOverview(el) {
+  const at = (clientX) => {
+    const r = el.getBoundingClientRect();
+    return ((clientX - r.left) / Math.max(1, r.width)) * S.duration;
+  };
+  el.addEventListener('mousedown', (e) => {
+    if (e.button !== 0 || !S.duration) return;
+    const whole = span() >= S.duration - 0.01;
+    const t = at(e.clientX);
+    const inside = !whole && t >= S.view.start && t <= S.view.end;
+    const grab = inside ? t - S.view.start : span() / 2;
+    const move = (ev) => {
+      if (whole) return seek(at(ev.clientX));
+      setView(at(ev.clientX) - grab, at(ev.clientX) - grab + span());
+      S.follow = false;
+    };
+    if (!inside) move(e);
+    const up = () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  });
+  el.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      if (span() < S.duration - 0.01) panBy(((e.deltaX || e.deltaY) / 600) * span());
+    },
+    { passive: false }
+  );
 }
 
 function setLoop(loop) {
@@ -660,10 +913,14 @@ function frame() {
     return;
   }
 
-  if (playing && S.follow && span() < S.duration - 0.01) {
+  if (playing && S.follow && wavePrefs.follow && span() < S.duration - 0.01) {
     const s = span();
     if (t < S.view.start || t > S.view.start + s * 0.62) setView(t - s * 0.3, t - s * 0.3 + s);
   }
+
+  S.kind = practiceNow && practiceNow.tab ? practiceNow.kind : 'guitar';
+  paintMixes();
+  if (followShown !== (wavePrefs.follow && S.follow)) paintTools();
 
   const master = smoothLevel('master', engine.masterLevel());
   for (const rec of lanes.values()) {
@@ -677,10 +934,10 @@ function frame() {
     const x = S.duration ? ((t - S.view.start) / span()) * W : null;
     const dpr = window.devicePixelRatio || 1;
     const loopPx = S.loop ? [((S.loop.start - S.view.start) / span()) * W, ((S.loop.end - S.view.start) / span()) * W] : null;
-    drawBeam(beamCanvas, x, playing ? master : 0, S.hoverX === null ? null : S.hoverX * dpr, BEAM_COLORS, loopPx);
+    drawBeam(beamCanvas, x, playing ? master : 0, S.hoverX === null ? null : S.hoverX * dpr, BEAM_COLORS, loopPx, gridLines(W / dpr, dpr));
   }
   if (rulerCanvas) {
-    S.sectionHits = drawRuler(rulerCanvas, {
+    const drawn = drawRuler(rulerCanvas, {
       view: S.view,
       sections: S.song.sections,
       loop: S.loop,
@@ -688,8 +945,13 @@ function frame() {
       t,
       colors: RULER_COLORS,
       duration: S.duration,
+      bars: barMarks(rulerCanvas.clientWidth),
+      markers: markers.list(S.song.id),
     });
+    S.sectionHits = drawn.sections;
+    flagHits = drawn.flags;
   }
+  if (overCanvas && S.duration) drawOverview(overCanvas, { peaks: S.mixPeaks, duration: S.duration, view: S.view, t, loop: S.loop, markers: markers.list(S.song.id) });
   if (drawSpectrum(spectrum, playing ? engine.spectrum() : null, engine.sampleRate || 48000, S.spectrum, SPECTRUM_COLORS)) animating = true;
 
   const tc = fmtTime(t, true);
@@ -698,6 +960,32 @@ function frame() {
     S.lastTimecode = tc;
   }
   if (playing || animating || S.dragging) requestDraw();
+}
+
+/** Bar starts in view, once they're far enough apart to read. */
+function barMarks(width) {
+  const list = beats();
+  if (!list.length || !width) return [];
+  const bars = list.filter((b) => b.m >= 0);
+  if (bars.length < 2 || ((bars[bars.length - 1].t - bars[0].t) / (bars.length - 1)) * (width / span()) < 26) return [];
+  const out = [];
+  bars.forEach((b, i) => b.t >= S.view.start && b.t <= S.view.end && out.push({ t: b.t, n: i + 1 }));
+  return out;
+}
+/** Bar and beat lines over the lanes, in canvas pixels. */
+function gridLines(width, dpr) {
+  const list = beats();
+  if (!list.length || !width) return null;
+  const px = width / span();
+  const beat = list.length > 1 ? (list[list.length - 1].t - list[0].t) / (list.length - 1) : 0.5;
+  if (beat * px * 4 < 26) return null;
+  const out = [];
+  for (const b of list) {
+    if (b.t < S.view.start || b.t > S.view.end) continue;
+    if (b.m < 0 && beat * px < 26) continue;
+    out.push({ x: (b.t - S.view.start) * px * dpr, bar: b.m >= 0 });
+  }
+  return out;
 }
 
 // ------------------------------------------------------------- scrubber --
@@ -1201,7 +1489,7 @@ function showDecoderPrompt(song, autoplay) {
   mix.lane.classList.remove('scanning');
   mix.note.textContent = '';
   stemsCall.hidden = false;
-  stemsCall.style.gridRow = '2 / -1';
+  stemsCall.style.gridRow = '4 / -1';
   stemsCall.innerHTML = '';
   const box = h('div.box');
   box.append(
@@ -1519,8 +1807,23 @@ export function setStageView(v) {
   requestDraw();
 }
 
+/** T: the Tab view of the open song from anywhere, and on that page, Tab and Waveform in turn. */
 export function toggleTab() {
+  if (!S.song) return;
+  if (state.page !== 'now') return openView('tab');
   setStageView(stageView === 'tab' ? 'wave' : 'tab');
+}
+/** 4.74: Tab or Waveform, because you asked for it. They show on no other occasion. */
+export function openView(v) {
+  setStageView(v);
+  setPage('now');
+}
+/** 4.74: back to the open song (the bar at the bottom, H): always the highway. */
+export function openSong() {
+  if (!S.song) return;
+  const open = openHighway();
+  setPage('now');
+  return open;
 }
 
 waveViewBtn.onclick = () => setStageView('wave');
@@ -1610,6 +1913,7 @@ tabView = createTabView(tabHost, {
   trackIndex: (name) => trackIndex(name),
   gel: (name) => (GEL[name] || GEL.other)[1],
   label: (name) => STEM_LABEL[name] || name,
+  showView: (v) => setStageView(v),
 });
 setStageView(stageView);
 
@@ -1694,7 +1998,7 @@ function makeHighway() {
       giveBack: (snap) => giveBack(snap),
       // back to where you came from: Songs (the list, search and place), or the Piano, Drums or Coach page you started it on
       goBack: () => leaveSong(),
-      showView: (v) => setStageView(v),
+      showView: (v) => openView(v),
       onHighwayClosed: () => {
         if (tabView && tabView.visible) tabView.stemsChanged();
         else engine.setPlayAlong(null);

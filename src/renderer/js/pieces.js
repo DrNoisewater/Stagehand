@@ -105,7 +105,7 @@ export function matching(all, q) {
   const words = plain(q).split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   const out = [];
-  all.forEach((p, i) => {
+  (all || []).forEach((p, i) => {
     const t = plain(p.title);
     const b = plain(p.by);
     const k = plain(p.know); // (“wedding”, “tom and jerry”: what people know it from)

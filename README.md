@@ -48,7 +48,9 @@ Plug in the Rocksmith cable and your guitar is live straight away, no song neede
 Double-click a song, or press **Play along**.
 
 - **Note highway.** A smooth 3D Rocksmith-style highway, with lyrics, chord names, and a camera that follows your hands.
-- **Tab and Waveform views** of the same song (**T** switches).
+- **Songs with a capo**: Stagehand shows you where it goes and waits while you put it on. Chords by the capo read like the shapes you know, with a chord box beside the road; further up the neck it's your guitar's own frets.
+- **Watch** the song played for you, on the highway or on a real-looking guitar. A lit sign says it's on, and asks if you start playing along.
+- **Tab and Waveform views** of the same song (**T** switches): drag over bars to loop them, drop markers (**K**), copy the tab as text, hear just one part, and more.
 - **Scoring** as you play, with streaks, early/late feedback and a **score card** at the end: each section, what went best, and what to work on.
 - **Riff repeater** with a speed trainer that starts at 60% and adds 5% after each clean pass.
 - **Mix panel:** your level, the song, and every stem with a slider. **Take my part out** removes your part from the song.
@@ -217,6 +219,7 @@ Yes. Stagehand only changes the details you edit, checks the new file before usi
 
 ## What's new
 
+- **4.74.0:** Songs with a capo tell you where it goes, wait for you, and show chords by it as the shapes you know. Watch has a lit sign so you can't miss it, and shows its real guitar right away. Splitting a song no longer fights the highway for your graphics card, and its progress moves steadily. Back goes where you came from, not to the Tab view. The Tab and Waveform views are rebuilt: loops by dragging, markers, chord boxes, quick mixes, copy as text. The quick menu gets out of the way by itself, and has a pin for when you want it to stay.
 - **4.73.1:** Fast songs and songs full of chords run smoothly: no more little hitches as you hit notes or new chords come up. And if your PC can't keep the notes even, Stagehand notices within seconds and lightens the picture just enough.
 - **4.73.0:** Play around with any tone right on the Tones page: add, swap or take off gear, hear before and after, undo, rename in place, and go back to how it was or how it started. The Lab is now the whole rig, big. Watch on real guitar runs much lighter, and a little ball bounces from note to note. Searching piano songs no longer lags.
 - **4.72.1:** The Songs page is tidier: whole titles, with artist, album and year right under them, one Filter button, and the last song you played ready to go again. Sliders on pedals move for real: the painted one underneath is gone.

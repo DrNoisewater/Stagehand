@@ -80,7 +80,23 @@ function songC() {
   for (const f of [5, 7, 8, 5, 7]) { notes.push({ t, s: 2, f, sus: 0 }); t += b / 2; }
   return { strings: 6, notes, chordEvents: [], anchors, beats, chords: [], sections: [{ name: 'solo', start: 2, end: 20 }], type: 'lead', tuningName: 'E Standard', length: 30, handShapes: [] };
 }
-const tab = scene.startsWith('R') ? (await (await fetch('/' + (q.get('file') || 'real.json'))).json())[q.get('part') || (scene === 'RB' ? 'bass' : 'lead')] : { A: songA, B: songB, C: songC, T: songT }[scene]();
+function songK() {
+  // 4.74: a capo on 2: strummed open shapes by it (G D Em C, written as the guitar's own frets), then a run up the neck
+  const SH = { A: [[5, 4, 0, 0, 0, 5], [2, 1, -1, -1, -1, 3]], E: [[-1, -1, 0, 4, 5, 4], [-1, -1, -1, 1, 3, 2]], 'F#m': [[0, 4, 4, 0, 0, 0], [-1, 2, 3, -1, -1, -1]], D: [[-1, 5, 4, 0, 3, 0], [-1, 3, 2, -1, 1, -1]] };
+  const b = 0.6, notes = [], chordEvents = [], beats = [], handShapes = [];
+  for (let i = 0; i < 200; i++) beats.push({ t: 1 + i * b, m: i % 4 === 0 ? i / 4 : -1 });
+  const names = Object.keys(SH);
+  for (let bar = 0; bar < 8; bar++) {
+    const c = bar % 4;
+    const t = 1 + bar * 4 * b;
+    handShapes.push({ chord: c, start: t, end: t + 4 * b - 0.05 });
+    for (const beat of [0, 1, 2, 2.5, 3]) chordEvents.push({ t: t + beat * b, chord: c, sus: 0, strings: SH[names[c]][0].map((f, s) => ({ s, f })).filter((x) => x.f >= 0) });
+  }
+  const t1 = 1 + 32 * b;
+  [7, 9, 10, 9, 12, 10, 9, 7].forEach((f, i) => notes.push({ t: t1 + (i * b) / 2, s: 4, f, sus: 0 }));
+  return { strings: 6, capo: 2, tuning: [0, 0, 0, 0, 0, 0], notes, chordEvents, beats, handShapes, anchors: [{ t: 0, end: t1, fret: 3, width: 4 }, { t: t1, end: 60, fret: 7, width: 4 }], chords: names.map((name) => ({ name, frets: SH[name][0], fingers: SH[name][1] })), sections: [{ name: 'verse', start: 1, end: t1 }, { name: 'solo', start: t1, end: 30 }], type: 'lead', tuningName: 'E Standard', length: 40 };
+}
+const tab = scene.startsWith('R') ? (await (await fetch('/' + (q.get('file') || 'real.json'))).json())[q.get('part') || (scene === 'RB' ? 'bass' : 'lead')] : { A: songA, B: songB, C: songC, T: songT, K: songK }[scene]();
 tab.id = 'p1';
 // sing=1: lyrics with a note for every syllable. sing=words: the words only, no notes.
 // sing=stem: no notes in the chart, but a vocals stem (a made-up singer) to read them from.

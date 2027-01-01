@@ -95,8 +95,8 @@ function paintVol() {
 const empty = h('div.nb-empty', { text: 'Nothing playing. Pick a song in Songs, or just play: your guitar is live.' });
 bar.append(art, text, playBtn, prog, sVolBox, openBtn, empty);
 
-text.onclick = () => N.song && setPage('now');
-openBtn.onclick = () => N.song && setPage('now');
+text.onclick = () => N.song && stage.openSong();
+openBtn.onclick = () => N.song && stage.openSong();
 playBtn.onclick = () => stage.toggle();
 wave.addEventListener('mousemove', (e) => {
   const r = wave.getBoundingClientRect();

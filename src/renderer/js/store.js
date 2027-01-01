@@ -373,6 +373,8 @@ export function clearSearch() {
 }
 function remember() {
   if (goingBack) return;
+  // 4.74: the song page isn't somewhere Back goes: the highway had closed by then, so you landed in the Tab view
+  if (state.page === 'now') return;
   const cur = here();
   if (same(trail[trail.length - 1], cur)) return;
   trail.push(cur);

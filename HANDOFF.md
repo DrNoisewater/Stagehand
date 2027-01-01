@@ -54,6 +54,20 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 
 ## Latest releases
 
+### 4.74.0 — Capo songs, Watch you can't miss, lighter splitting, new Tab and Waveform (2027-01-01; not tried on Windows)
+
+**Asked:** say when a song has a capo, and a layout by it that's easy to read (“normal frets” once you move away); songs “pausing at 50% when splitting”; Back landing in the Tab view; clean up Tab and Waveform with “as many features as we can”; Watch “keeps getting toggled on” with nothing scored, and nobody knows about the real guitar behind its arrow.
+**Changed:**
+- **Capo** (`capo.js` the rules and pictures, `capocard.js`): a card with the neck on it before the song starts; the start waits up to 12 s (“It's on”, Space, “Hold on”); nothing when it's already on from the last song, “Take the capo off” when the next has none. Up to 3 frets above the capo, frets and chords are counted from it in copper with the shape's name and “sounds A” (`anchor.near`); further up, the guitar's own. “Capo 2” in the bar has the choices (near, always, never; chord boxes; the wait). The same in the headset (`vr.js`), the Tab view and the real guitar. `sng.js`: a note written on the capo's own fret is an open string.
+- **Watch** (`watchsign.js`): one button with a picture for each way; a lit sign and frame while it's on; 8 picks in 7 s and it asks to count you in. *Why it kept coming on:* opening the real guitar turned it on and closing never turned it off, and it was saved for every song. It's never saved now and ends with the song.
+- **Splitting** (`engine/stagehand_stems.py`, `stems.js`, `stemcard.js`, `highway.js` `rest`/`wake`): 8 pieces at once filled an 11 GB card, which then crawls instead of failing, and the count moved only after each group (27, 52, 76%). Now 4 at once, halved again by itself when a group crawls; the count glides between reports; the highway isn't drawn meanwhile (a soft still), the drum reader and waysbook wait.
+- **Back** (`store.js`, `stage.js`): leaving the highway no longer leaves the song page in the trail. “Open song” and H open the highway.
+- **Quick menu** (`ghostmenu.js`; asked after: it “sometimes gets pinned and stays visible, especially on the look section”, “we should be able to pin it”): the gear and U pinned it every time; its size was only measured as it opened, so a shorter page (or a fold on Look) kept it up with the mouse well below; leaving the window was never noticed. Now only the pin in its corner keeps it (until unpinned, closed or the song left). The gear waits 6 s for you, U stays while you tune and goes when the song starts, a mouse left on it while you play lets it go after 5 s.
+- **Tab and Waveform** (`tab.js`, `stage.js`, `songtools.js`, `markers.js`, `tabtext.js`, `css/songviews.css`): one row of tools, drag to loop, markers (K), copy as text, chord boxes, Focus, quick mixes, lane sizes, snap, More room.
+**Checked:** `capo`, `tabtext` (new, in `npm test`), `tab`, `stems-queue`, `engine_check`, `companion-vr`, `companion-frames`, the ghost and songviews page checks; the quick menu's comings and goings with a real pointer (15 steps); pictures of the capo highway, card, sign, menu and real guitar.
+**Not done / open:** the splitter itself can't run here (no PyTorch, no graphics card): the group size is reasoned, not measured. The flat highway still shows a capo's frets the old way. Skins Tweed and Gig Poster not looked at in the new views.
+**Ask the user:** does a split get past half steadily, and how long it takes now; is a capo song readable; is the sign enough.
+
 ### 4.73.1 — Fast songs and chord songs stay smooth (2026-12-30; not tried on Windows)
 
 **Asked:** The Trooper was choppy (“At that speed it just wasn't smooth”), then “it's actually laggy, on a lot of songs with a lot of chords”.
@@ -66,16 +80,3 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 **Checked:** the same chord song before and after: 9 slow pictures in 10 s → none, 259 labels drawn while playing → 0; the picture looks the same; `evenpace` (new, in `npm test`), `hwlooks`; the Auto code on a pretend screen (32% late → 1%); a moving background before and after easing.
 **Not done / open:** no real graphics card here, so how smooth it is on the user's PC isn't measured. The drum road's `SAME ×n` labels still draw as they come.
 **Ask the user:** are The Trooper and the chord songs smooth now; if not, what the counter says (Settings › Highway › Show frame rate) and the screen's Hz.
-
-### 4.73.0 — Tones you can play with, and a ball on the real guitar (2026-12-30; not tried on Windows)
-
-**Asked:** Watch on real guitar “extremely laggy”, the numbers in the dots “way too imposing”: “a little ball that flies around almost like it would on a sing along”, still showing the fret; lag on the piano song search; tones and gear “more closely tied”: click any tone, add or remove, rename any time, “go back to the default you started with” (they had saved a changed tone by mistake), the full rig easy to find, the advanced things in The Lab.
-**Changed:**
-- **Real guitar** (`neckview.js`): the 3D picture is redrawn only when the view or a string moves, about a quarter cheaper each time, at a size the PC keeps up with (steps down when pictures come late, remembered); the highway under it is hidden (`highway.js`). The ball (`ballAt`) is worked out from the song's time alone. Dots are plain; a small fret tag beside this note and the next; the Dots button still has fingers and frets.
-- **Piano search** (`pianopage.js`, `pianolibrary.js`): the letter is painted first, the results just after; cards are reused.
-- **Tones** (`tonespage.js`, new `rigedit.js`, `gearshelf.js`): Add gear, Swap, Take off, Undo/Redo on the board; the shelf takes the lists' place; New tags, “Not saved: …”, Before | Now, Drop changes, Save as new, Save over “X” with Undo; Go back to… (8 earlier versions, the way it started, Stagehand's or the song's own). A new name saves by itself and only the name.
-- **The Lab** is the big rig room now (`rigroom.js`): it takes the unsaved changes and hands them back. The strange pedals are “Lab pedals”. Gear has “Try it in <tone>”.
-- **Fixed:** the Junction's paths and a picked cabinet file were lost on saving.
-**Checked:** new tests `rigedit`, `tonestore`; `rigorder`, `loopswitch`, `jam311`; `test/e2e/tones-bench-audit.js`; `tools/realneck/swap.js` and pictures of guitar and bass. Search timed on 2500 made-up songs: a letter showed in 26 ms before, 4 after. Smoothness on a real graphics card isn't measured.
-**Not done / open:** the other e2e scripts touched for the new buttons weren't run. In a narrow window the Tones board scrolls sideways.
-**Ask the user:** is the real guitar smooth now; is the ball's bounce right; does anything about saving a tone still surprise them.

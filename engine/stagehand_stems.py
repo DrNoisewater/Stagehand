@@ -534,7 +534,10 @@ def load_roformer(path, spec=None):
 # back and mixed in, then get the next: about half the card's time went by idle. Now several pieces go in at once
 # (as many as its memory has room for) and the next ones are lined up before the last are done. While a song
 # plays it goes back to one piece at a time, so the highway stays smooth.
-GPU_BATCH_LIMIT = 8  # more at once hardly helps, and a cancel would take longer
+# 4.74: 4 (was 8). The card's time goes into the sums either way, but 8 took twice the card's memory, and a card that is
+# full doesn't fail on Windows: it swaps and crawls. Together with the highway's own pictures that stopped a split half way.
+GPU_BATCH_LIMIT = 4
+CRAWL = 1.6  # a group this much slower per piece than one piece on its own: the card has run out of room
 
 
 def is_oom(e):
@@ -579,6 +582,8 @@ def feed(count, launch, take, device, batch=1, stop=None, gentle=None, grow=Fals
     cuda = str(device).startswith("cuda") and torch.cuda.is_available()
     waiting = collections.deque()
     done = 0
+    size = 1 if grow else max(1, batch)
+    pace = {"at": time.time(), "one": None, "slow": 0}  # seconds for one piece, and groups in a row that crawled
 
     def settle(left):
         nonlocal done
@@ -589,9 +594,29 @@ def feed(count, launch, take, device, batch=1, stop=None, gentle=None, grow=Fals
             take(pieces, host)
             waiting.popleft()
             done += len(pieces)
+            watch(len(pieces))
+
+    def watch(n):
+        """4.74: several at once must be quicker than one by one. When they crawl instead, the card is full (the app's
+        own pictures need room too): give back what isn't used and take fewer at a time."""
+        nonlocal size
+        now = time.time()
+        each = (now - pace["at"]) / n
+        pace["at"] = now
+        if not cuda or not grow or (gentle and gentle()):
+            pace["slow"] = 0  # (one at a time on purpose: its speed says nothing)
+            return
+        if pace["one"] is None or each < pace["one"]:
+            pace["one"] = each
+        pace["slow"] = pace["slow"] + 1 if n > 1 and each > max(0.15, pace["one"] * CRAWL) else 0
+        if pace["slow"] >= 2 and size > 1:
+            size = max(1, size // 2)
+            pace["slow"] = 0
+            free_gpu()
+            if info is not None:
+                info["eased"] = size
 
     i = 0
-    size = 1 if grow else max(1, batch)
     measure = grow and cuda
     while i < count:
         if stop and stop():
@@ -1073,7 +1098,8 @@ def separate(args, stop=None, keep=False):
 
     emit("progress", value=1.0)
     emit("done", stems=names, sampleRate=sr, frames=int(frames), seconds=round(time.time() - t0, 1), device=device,
-         **({"atOnce": [used["singer"].get("batch", 0), used["demucs"].get("batch", 0)], "half": bool(used["singer"].get("half"))} if cuda else {}))
+         **({"atOnce": [used["singer"].get("batch", 0), used["demucs"].get("batch", 0)], "half": bool(used["singer"].get("half")),
+            "eased": [used["singer"].get("eased", 0), used["demucs"].get("eased", 0)]} if cuda else {}))
     return 0
 
 

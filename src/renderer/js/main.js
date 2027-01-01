@@ -205,7 +205,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'ArrowRight') stage.seekBy(e.shiftKey ? 15 : 5);
   else if (e.key === 'm' || e.key === 'M') stage.toggleMode();
   else if ((e.key === 't' || e.key === 'T') && !ctrl) stage.toggleTab();
-  else if ((e.key === 'h' || e.key === 'H') && !ctrl) stage.openHighway();
+  else if ((e.key === 'h' || e.key === 'H') && !ctrl) stage.current() ? stage.openSong() : stage.openHighway();
   else if (e.key === 'l' || e.key === 'L') stage.toggleSectionLoop();
   else if ((e.key === 'd' || e.key === 'D') && !ctrl) {
     rig.setDrop({ on: !rig.drop.on });

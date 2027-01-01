@@ -4,7 +4,7 @@
  * and one press puts it back and switches this off (Settings › Guitar, piano and more).
  */
 import { h, toast } from './ui.js';
-import { state, on } from './store.js';
+import { state, on, emit } from './store.js';
 import * as stage from './stage.js';
 import { rig } from './rig.js';
 import { keyboard } from './midi.js';
@@ -77,6 +77,7 @@ function stopped() {
 
 function played(kind, note, t = performance.now()) {
   if (!hands.hear(kind, note, t)) return;
+  emit('hands', kind); // (watching a song and playing along: watchsign.js asks)
   const song = stopped();
   const at = want().i;
   const to = kind === 'guitar' ? lastGuitar : kind;

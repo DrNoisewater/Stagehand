@@ -857,7 +857,10 @@ class FakePortMain extends EventEmitter {
       await page.mouse.up();
       await page.waitForTimeout(200);
       const t2 = await pos();
-      check(Math.abs(t2 - t1 - 1) < 0.35, `dragging the tab left by a second's width moves a second ahead (${t1.toFixed(2)} → ${t2.toFixed(2)})`);
+      // 4.74: dragging across the tab loops whole bars (Clear takes it off again)
+      const picked = await page.evaluate(async () => (await import('./js/stage.js')).loop());
+      check(picked && picked.end > picked.start, `dragging across the tab loops bars (${JSON.stringify(picked)})`);
+      await page.locator('.sv-float [title^="Forget"]').click();
       await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
       await page.mouse.wheel(0, 380);
       await page.waitForTimeout(200);
@@ -1079,6 +1082,10 @@ class FakePortMain extends EventEmitter {
   check(await page.locator('.nowbar .nb-text').isVisible(), 'bottom bar shows the song');
   await page.locator('.nowbar .btn:has-text("Open song")').click();
   await page.waitForTimeout(1500);
+  // 4.74: “Open song” is the highway; Tab and Waveform only come when you ask for them
+  check(await page.evaluate(() => !document.querySelector('.highway').hidden), '“Open song” opens the highway');
+  await page.keyboard.press('t');
+  await page.waitForTimeout(1200);
   await shot('5-now');
   check(await page.locator('.stem-row').count() >= 5, 'Mix panel lists the stems');
   await page.locator('.np-panel .btn:has-text("Take my part out")').click();

@@ -294,6 +294,9 @@ function toTab(sng, { type = 'lead', tuning = null, capo = null, name = '', full
   const chordEvents = [];
   const anchors = [];
   const fullShapes = [];
+  // 4.74: a string played at the capo is an open string: a few charts write the capo's own fret there instead of 0
+  const cap = capo !== null ? capo : Math.max(0, sng.meta.capo);
+  const open = (f) => (cap > 0 && f > 0 && f <= cap ? 0 : f);
   sng.phraseIterations.forEach((pi, idx) => {
     const phrase = sng.phrases[pi.phraseId];
     if (fullDifficulty && (!phrase || !byDiff.has(phrase.maxDifficulty))) throw new Error('Missing authored phrase difficulty');
@@ -317,7 +320,7 @@ function toTab(sng, { type = 'lead', tuning = null, capo = null, name = '', full
           const bend = cn && cn.bends[s].length ? Math.max(...cn.bends[s].map((b) => b.step)) : 0;
           strings.push({
             s,
-            f: fret,
+            f: open(fret),
             ...techFromMask(mask | (n.mask & (M.PALM_MUTE | M.FRET_HAND_MUTE | M.ACCENT)), {
               slideTo: cn ? cn.slideTo[s] : -1,
               slideUnpitchTo: cn ? cn.slideUnpitchTo[s] : -1,
@@ -332,7 +335,7 @@ function toTab(sng, { type = 'lead', tuning = null, capo = null, name = '', full
         notes.push({
           t: round(n.time),
           s: n.string,
-          f: n.fret,
+          f: open(n.fret),
           sus: round(n.sustain),
           ...techFromMask(n.mask, { slideTo: n.slideTo, slideUnpitchTo: n.slideUnpitchTo, vibrato: n.vibrato, bend: n.maxBend, bends: n.bends }),
         });
@@ -350,11 +353,11 @@ function toTab(sng, { type = 'lead', tuning = null, capo = null, name = '', full
     type,
     strings: isBass ? 4 : 6,
     tuning: Array.from({ length: 6 }, (_, i) => Number(t[i]) || 0),
-    capo: capo !== null ? capo : Math.max(0, sng.meta.capo),
+    capo: cap,
     length: round(sng.meta.songLength),
     beats: sng.beats.map((b) => ({ t: round(b.time), m: b.mask & 1 ? b.measure : -1 })), // m >= 0 starts a bar
     sections: sng.sections.map((s) => ({ name: s.name, n: s.number, start: round(s.start), end: round(s.end) })),
-    chords: sng.chords.map((c) => ({ name: c.name, frets: c.frets, fingers: c.fingers, arpeggio: !!(c.mask & 1) })),
+    chords: sng.chords.map((c) => ({ name: c.name, frets: c.frets.map(open), fingers: c.fingers, arpeggio: !!(c.mask & 1) })),
     notes,
     chordEvents,
     anchors,
