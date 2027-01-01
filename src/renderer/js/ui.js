@@ -41,6 +41,7 @@ const ICONS = {
   external: '<path d="M14 5h5v5M19 5l-8 8"/><path d="M17 14v4a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 5 18V8.5A1.5 1.5 0 0 1 6.5 7H10"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  pin: '<path d="M8.5 3h7l-1.2 6.6 3.9 3.9H5.8l3.9-3.9z"/><path d="M12 13.5V21"/>',
   alert: '<path d="M12 4l9 15.5H3z"/><path d="M12 10v4M12 17h.01"/>',
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>',
   chevron: '<path d="M6 9l6 6 6-6"/>',

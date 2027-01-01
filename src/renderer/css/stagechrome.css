@@ -393,10 +393,15 @@ body.hw-showing.hw-showing .menu :is(button,.menu-item):hover { background:#3a33
 .qm-foot .qm-btn { min-height:34px; padding:2px 5px; }
 .qm-btn.gold { color:var(--sc-gold-ink); background:var(--sc-gold); border-color:#ffe9ac; }
 .qm-btn.gold:hover { background:var(--sc-gold-hi); }
-.qm-x { display:none; position:absolute; right:-1px; top:-31px; width:30px; height:30px; place-items:center; padding:0; border:1px solid var(--sc-line); border-bottom:0; border-radius:3px 3px 0 0; background:#191613f2; color:var(--sc-ink-2); cursor:pointer; }
-.qm-x svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; }
-.qm-x:hover { color:#fff; }
-.hw-ghost.pinned .qm-x { display:grid; }
+/* its pin and its close, at the end of the tabs. Lying down: it leaves when you do. Standing up, gold: it stays */
+.hw-ghost .qm-tabs { margin-right:39px; }
+.qm-ends { position:absolute; right:10px; top:10px; width:34px; height:58px; display:grid; gap:4px; }
+.qm-ends button { display:grid; place-items:center; padding:0; border:1px solid var(--sc-line-2); border-radius:2px; background:#2a2622cc; color:var(--sc-ink-2); cursor:pointer; }
+.qm-ends button:hover { border-color:#8a7a62; color:#fff; }
+.qm-ends svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
+.qm-pin svg { transform:rotate(45deg); transition:transform .18s var(--ease, ease); }
+.qm-ends .qm-pin[aria-pressed='true'] { background:var(--sc-gold); border-color:#ffe9ac; color:var(--sc-gold-ink); }
+.qm-pin[aria-pressed='true'] svg { transform:none; fill:currentColor; }
 /* the glance box: streak and accuracy beside the strings, only while the quick menu covers the right side */
 .highway .hw-glance {
   position:absolute; left:50%; top:53%; z-index:2; width:92px; margin-left:calc(-21vw - 104px); display:grid; justify-items:end; gap:5px; pointer-events:none;

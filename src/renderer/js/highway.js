@@ -205,8 +205,8 @@ export function createHighway(stage) {
   const guitarBtn = h('button.hw-rig-mute', { type: 'button' });
   const toneBtn = h('button.hw-chip.hw-rig-tone', { type: 'button', title: 'Tone for your guitar' });
   const rigBox = h('div.hw-rig', null, guitarBtn, toneBtn);
-  // the gear at the top right opens the quick menu and keeps it there (ghostmenu.js, quickmenu.js); a mouse heading for
-  // the right edge brings the same menu up for a moment
+  // the gear at the top right opens the quick menu (ghostmenu.js, quickmenu.js), as does a mouse heading for the right
+  // edge; it goes away again by itself unless you pin it
   const mixBtn = h('button.hw-chip.hw-set-btn', { type: 'button', title: 'Quick menu: sound, practice, what you play, how it looks', 'aria-expanded': 'false', html: `${icon('gear')}<span>Settings</span>` });
   let mixOpen = false; // the quick menu is pinned open
   // 4.29: every change to the mix or the guitar (each stem as it loads, a song tone) rebuilt the top
@@ -1464,7 +1464,7 @@ export function createHighway(stage) {
 
   // --------------------------------------------------------- quick menu --
   function setMixOpen(on, page = '') {
-    if (on) ghost.pin(page);
+    if (on) ghost.open(page);
     else ghost.hide(true);
   }
   // 4.2: the tuner, on the quick menu's You page (it was a floating box from the Tools menu).
@@ -1487,8 +1487,12 @@ export function createHighway(stage) {
     renderTunerSec();
   }
   H.toggleTuner = () => {
-    if (mixOpen && tunerOn && ghost.pages.page === 'you') return setTunerOpen(false);
-    setMixOpen(true, 'you');
+    if (ghost.shown && tunerOn && ghost.pages.page === 'you') {
+      setTunerOpen(false);
+      if (ghost.held) ghost.hide(true); // it only came for the tuner
+      return;
+    }
+    ghost.open('you', true);
     setTunerOpen(true);
     tunerSec.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   };
@@ -1497,7 +1501,7 @@ export function createHighway(stage) {
     if (tunerOn && H.open && ghost.shown && ghost.pages.page === 'you') hwTuner.show();
     else hwTuner.hide();
   }
-  mixBtn.onclick = () => setMixOpen(!mixOpen);
+  mixBtn.onclick = () => ghost.press();
   const mine = () => (drumming() ? 'drums' : instrument());
   const click = createClickTrack({ engine: stage.engine, beats: () => H.tab && H.tab.beats, tickAt: (at, strong) => pianoSound.tickAt(at, strong) });
   H.click = click; // tests
@@ -1593,11 +1597,15 @@ export function createHighway(stage) {
       return [song, H.lyricLines ? H.lyricLines.length : 0].join('|');
     },
     shows: () => hearTuner(),
+    gear: mixBtn,
+    rolling: () => !!stage.engine.playing,
     pinned(yes) {
       mixOpen = yes;
       mixBtn.setAttribute('aria-pressed', String(yes));
-      mixBtn.setAttribute('aria-expanded', String(yes));
       syncDropPop();
+    },
+    changed() {
+      mixBtn.setAttribute('aria-expanded', String(ghost.shown));
       hearTuner();
     },
     // never while a check or lesson, the neck view, a menu or a dialog is up (look: worth a proper look round)
@@ -2428,7 +2436,7 @@ export function createHighway(stage) {
       if (fpsBox.hidden !== !prefs.showFps) fpsBox.hidden = !prefs.showFps;
       if (now - (H.quietAt || 0) > 250) {
         H.quietAt = now;
-        root.classList.toggle('hw-quiet', eng.playing && now - lastInteraction > 2500 && !mixOpen && !document.querySelector('.menu[role="menu"]') && !root.querySelector(':focus-visible'));
+        root.classList.toggle('hw-quiet', eng.playing && now - lastInteraction > (ghost.shown ? 5000 : 2500) && !ghost.kept && !mixOpen && !document.querySelector('.menu[role="menu"]') && !root.querySelector(':focus-visible'));
       }
       if (H.capoOf !== H.targets) {
         H.capoOf = H.targets;
@@ -4642,7 +4650,7 @@ export function createHighway(stage) {
         return;
       }
       if (e.key === 'Escape') {
-        if (mixOpen) setMixOpen(false);
+        if (ghost.used) setMixOpen(false);
         else if (keys.ghosting) keys.watchGhost(false);
         else leave();
         e.preventDefault();
