@@ -310,6 +310,8 @@ contextBridge.exposeInMainWorld('stagehand', {
   },
   discover: {
     search: (q) => call('discover:search', q),
+    hear: (song) => call('discover:hear', song),
+    hearClip: (url) => call('discover:hearClip', url),
     recent: () => call('discover:recent'),
     clearRecent: () => call('discover:clearRecent'),
     artist: (opts) => call('discover:artist', opts),

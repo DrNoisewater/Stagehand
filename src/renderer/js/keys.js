@@ -16,7 +16,7 @@ import { savedPart, keepPart, chartMark, hasPart, setPartState, takeAgain, listP
 import { api } from './api.js';
 import { on } from './store.js';
 import { want } from './pick.js';
-import { h, stemsLeft, toast } from './ui.js';
+import { h, icon, showMenu, stemsLeft, toast } from './ui.js';
 import { keyboard } from './midi.js';
 import { pianoSound, SOUNDS, FUNNY, SOUND_GROUPS } from './pianosound.js';
 import { songSync } from './songsync.js';
@@ -135,7 +135,7 @@ const isBlack = (m) => [1, 3, 6, 8, 10].includes(((m % 12) + 12) % 12);
  * parts { lead, rhythm, bass, lyrics, beats, length }; onShow(on): the
  * highway steps the neck aside (on) or brings it back.
  */
-export function createKeys({ root, stage, parts, onShow, singerTrack, readerPace = () => {}, watching = () => false, watch = () => {} }) {
+export function createKeys({ root, stage, parts, onShow, singerTrack, readerPace = () => {}, watching = () => false, watch = () => {}, more = () => {} }) {
   listParts();
   // 4.61: sheet music (a piece) has a level of its own: as written unless you pick an easier one
   const isPiece = () => !!(S.song && S.song.piece);
@@ -529,8 +529,30 @@ export function createKeys({ root, stage, parts, onShow, singerTrack, readerPace
     paintBadge('Stopped: there’s no piano part for this song yet.', { label: 'Create it', onClick: () => prepare() });
   };
 
+  // 4.75: how hard it is, on the button beside Piano (as the drums have it), while you play and while you watch
+  const chip = h('button.hw-chip.hw-more.hw-level-chip', { type: 'button', hidden: true, 'aria-haspopup': 'menu', title: 'Difficulty: how much of the song you play, or watch' });
+  function paintChip() {
+    const p = prefs();
+    chip.hidden = !S.on;
+    chip.innerHTML = `<span>${levelName(p.level)}${p.hands === 'R' ? ' · right' : p.hands === 'L' ? ' · left' : ''}</span>${icon('chevron')}`;
+  }
+  chip.onclick = () => {
+    const r = chip.getBoundingClientRect();
+    const tick = (k, v) => () => (prefs()[k] === v ? '✓' : '');
+    showMenu(r.left, r.bottom + 6, [
+      { heading: true, label: 'Difficulty' },
+      ...Object.entries(KEYS_LEVELS).map(([id, l]) => ({ label: levelName(id), sub: isPiece() ? '' : l.hint, hint: tick('level', id), keep: true, onClick: () => control('level', id) })),
+      '-',
+      { heading: true, label: 'Hands' },
+      ...HANDS.map(([id, label]) => ({ label, hint: tick('hands', id), keep: true, onClick: () => control('hands', id) })),
+      '-',
+      { label: 'More for the piano…', icon: 'piano', onClick: more },
+    ]);
+  };
+
   /** What's on screen: the part, the level and the version; it pulses while being written. */
   function paintNow() {
+    paintChip();
     dials.paint(pianoSound.on || watching() || isPiece() ? '' : 'Your piano makes its own sound now: use the buttons on it. These work when Stagehand makes the sound (Piano tab), and in Watch.');
     const lvl = levelName(prefs().level);
     now.dataset.id = isPiece() ? 'piece' : KIND;
@@ -829,6 +851,7 @@ go('open');
       if (S.job && S.loading) (S.token++, dropJob(), (S.loading = false));
       end();
     }
+    paintChip();
     if (S.on) api.app.activity && api.app.activity(`Piano: ${S.song.title}`).catch(() => {});
   }
 
@@ -1138,7 +1161,7 @@ go('open');
       const pick = (k, list) => list.map(([v, label, title]) => ({ label, title: title || '', on: String(p[k]) === String(v), press: () => control(k, v) }));
       const flag = (k, label, title, now = !!p[k]) => ({ label, title, on: now, press: () => control(k, !now) });
       return [
-        { head: 'How much to play', items: pick('level', Object.entries(KEYS_LEVELS).map(([id, l]) => [id, levelName(id), isPiece() ? '' : l.hint])) },
+        { head: 'Difficulty', items: pick('level', Object.entries(KEYS_LEVELS).map(([id, l]) => [id, levelName(id), isPiece() ? '' : l.hint])) },
         { head: 'Hands', items: pick('hands', HANDS.map(([id, label]) => [id, { both: 'Both', R: 'Right', L: 'Left' }[id], label])) },
         { items: [flag('wait', 'Wait for me', 'The song stops at each note until you’ve played it, then goes on. Good for learning; it isn’t scored')] },
         { head: 'Show', items: pick('look', KEYS_LOOKS.map(([id, label]) => [id, { both: 'Both', fall: 'Falling notes', sheet: 'Sheet music' }[id], label])) },
@@ -1667,6 +1690,7 @@ go('open');
     waiting: () => !!(live() && S.stuck),
     control,
     level: () => prefs().level,
+    chip,
     setSong(song) {
       if (S.song && song && S.song.id === song.id) return;
       release(false); // a new song plays (or not) by itself

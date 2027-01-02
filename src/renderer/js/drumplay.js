@@ -63,7 +63,7 @@ export async function drumPartState(songId) {
 /** beats(): the song's beats [{ t, m }]. watching(): Watch is on. onShow(on): drums came on or went away. calm(): less movement. */
 export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () => false, onShow = () => {}, calm = () => false }) {
   const road = createDrumRoad({ R3, HX, calm });
-  const chip = h('button.hw-chip.hw-more.hw-drums-chip', { type: 'button', hidden: true, 'aria-haspopup': 'menu', title: 'Your drums: level, hands and feet, reading, sound, kit' });
+  const chip = h('button.hw-chip.hw-more.hw-drums-chip', { type: 'button', hidden: true, 'aria-haspopup': 'menu', title: 'Your drums: difficulty, hands and feet, reading, sound, kit' });
   const title = h('b', { text: 'Reading the drums' });
   const says = h('span');
   const fill = h('i');
@@ -759,7 +759,7 @@ export function createDrums({ root, stage, R3, HX, repeat, beats, watching = () 
     const tick = (f) => () => (f() ? '✓' : '');
     const flip = (k, label, about = '') => ({ label, hint: tick(() => !!prefs[k]), keep: true, title: about, onClick: () => setPref(k, !prefs[k]) });
     showMenu(r.left, r.bottom + 6, [
-      { heading: true, label: 'How much to play' },
+      { heading: true, label: 'Difficulty' },
       ...LEVELS.map((l) => ({ label: l.name, title: l.hint, hint: tick(() => prefs.level === l.id), keep: true, onClick: () => setPref('level', l.id) })),
       { label: 'Hands and feet', submenu: LIMBS.map(([id, label]) => ({ label, hint: tick(() => prefs.limbs === id), keep: true, onClick: () => setPref('limbs', id) })) },
       '-',

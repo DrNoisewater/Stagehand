@@ -129,7 +129,7 @@ export function leftSong({ done, level: lv, easier }) {
   early = done < 0.4 && done > 0.03 ? early + 1 : 0;
   if (early < 3) return;
   early = 0;
-  offer({ id: 'easier', at: '.highway.hw-keys-on .hw-set-btn, .highway.hw-drums-on .hw-drums-chip', text: 'This door’s heavy. There’s a <em>lighter one</em>: the same song on Easy.', options: [{ label: 'Easy it is', cheer: true, go: easier }, { label: 'I like it heavy', alt: true }] });
+  offer({ id: 'easier', at: '.highway.hw-keys-on .hw-level-chip, .highway.hw-drums-on .hw-drums-chip', text: 'This door’s heavy. There’s a <em>lighter one</em>: the same song on Easy.', options: [{ label: 'Easy it is', cheer: true, go: easier }, { label: 'I like it heavy', alt: true }] });
 }
 
 /** Starts him watching (main.js, once). */

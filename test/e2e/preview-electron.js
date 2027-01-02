@@ -51,7 +51,7 @@ fs.writeFileSync(o,b);
   await page.evaluate(async () => (await import('./js/store.js')).setPage('songs'));
   await page.waitForTimeout(800);
   for (let i = 0; i < 3; i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(250); }
-  await page.evaluate(() => document.querySelectorAll('#overlays .gs').forEach((e) => e.remove())); // Getting started
+  await page.evaluate(() => document.querySelectorAll('#overlays .modal-backdrop:has(.sck)').forEach((e) => e.remove())); // Getting started
   await page.evaluate(async () => {
     const pv = await import('./js/preview.js');
     window.__pv = () => pv.previewState();

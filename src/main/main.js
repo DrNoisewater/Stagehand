@@ -29,6 +29,7 @@ const { QuestApp } = require('./services/questapp'); // puts the Quest app on a 
 const { Organizer } = require('./services/organize');
 const { RsProfiles } = require('./services/rsprofiles');
 const { MusicBrainz } = require('./services/musicbrainz');
+const { HearIt } = require('./services/hearit'); // hear a song on Discover before getting it
 const { OfficialList } = require('./services/officiallist');
 const officialList = new OfficialList();
 const { Discover, IGNITION } = require('./services/discover');
@@ -96,6 +97,7 @@ let organizer;
 let rsprofiles;
 let rigAudio;
 let mb;
+let hearIt = null;
 let artistTags = null; // 4.37: the styles of your library's artists, for the Coach
 let discover;
 let importer;
@@ -1246,6 +1248,8 @@ function registerIpc() {
 
   // Discover: MusicBrainz search, artist pages, collection gaps, wanted songs.
   handle('discover:search', (q) => discover.search(String(q || '').slice(0, 200)));
+  handle('discover:hear', (song) => hearIt.find(song || {}));
+  handle('discover:hearClip', (url) => hearIt.clip(String(url || '').slice(0, 2000)));
   handle('discover:recent', () => discover.data.recent);
   handle('discover:clearRecent', () => {
     discover.data.recent = [];
@@ -1611,6 +1615,7 @@ app.whenReady().then(async () => {
   };
   mb = new MusicBrainz({ cacheDir: D.musicbrainz, fetchImpl: politeFetch, userAgent, log });
   covers = new Covers({ dir: D.covers, fetchImpl: politeFetch, userAgent, log });
+  hearIt = new HearIt({ fetchImpl: politeFetch, userAgent, log });
   discover = new Discover({ file: path.join(D.roaming, 'discover.json'), mb, library, log, official: officialList });
   artistTags = new ArtistTags({ file: path.join(D.roaming, 'artist-tags.json'), mb, log });
   artistTags.load().catch(() => {});

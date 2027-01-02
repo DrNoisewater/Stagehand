@@ -228,3 +228,16 @@ test('Totality cut gems fit the existing timing plane and note bounds', async ()
   g.dispose();
   def.room.geometry.dispose();
 });
+
+test('the boxes round chords never look like a string, on a streak or not (the G string got lost in an orange box)', () => {
+  const STRING = ['#ff4b55', '#ffcf3a', '#3da5ff', '#ff9a3c', '#45d07c', '#b67dff'];
+  const rgb = (x) => [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16));
+  const far = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
+  for (const th of L.THEMES) {
+    const box = rgb(L.resolveLook(L.clean({ theme: th.id })).pal.box);
+    for (const heat of [0, 0.25, 0.5, 0.75, 1]) {
+      const c = box.map((v) => v + (255 - v) * 0.8 * heat);
+      for (const s of STRING) assert.ok(far(c, rgb(s)) > 48, `${th.id}: the box at heat ${heat} is too near ${s}`);
+    }
+  }
+});

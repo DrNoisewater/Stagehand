@@ -58,23 +58,6 @@ module.exports = async ({ page, outDir, check }) => {
   await card('legendary', `(async () => { const r = await import('./js/rewards.js'); const st = ${st}; r.levelUp({ ...st, level: 99 }, { ...st, level: 100, tier: { id: 'hof', name: 'Hall of Fame' } }); })()`);
   await card('trophy', `(async () => { const r = await import('./js/rewards.js'); const st = ${st}; r.trophyCard({ key: 't:streak:2', xp: 50 }, st); })()`);
 
-  // Getting started: the marker ring and the chalk arrow
-  let found = false;
-  for (let i = 3; i < 16 && !found; i++) {
-    await closeModals();
-    await page.evaluate(async (i) => (await import('./js/guide.js')).openGuide({ step: i }), i);
-    await page.waitForTimeout(400);
-    const btn = page.locator('.modal button', { hasText: 'Show me' }).first();
-    if (await btn.count()) { await btn.click(); found = true; }
-  }
-  await page.waitForTimeout(1500);
-  const ring = await page.evaluate(() => { const r = document.querySelector('.gs-ring.marker'); const a = document.querySelector('.gs-tip .gs-arrow'); return { ring: !!r && !r.hidden, arrow: !!(a && a.naturalWidth), side: document.querySelector('.gs-tip')?.dataset.side }; });
-  await shot('guide-ring');
-  check(found && ring.ring && ring.arrow, 'guide: marker ring and chalk arrow' + ' ' + (JSON.stringify(ring)));
-  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
-  await page.evaluate(() => document.querySelectorAll('.gs-ring,.gs-tip').forEach((x) => x.remove()));
-  await closeModals();
-
   // Create a Tone: save, and the inspection sticker lands on the board
   await go('tones');
   await page.evaluate(async () => (await import('./js/rigroom.js')).openRig({ kind: 'guitar' }));

@@ -17,6 +17,7 @@ import { h, icon, esc, toast, showMenu, fmtDuration, fmtDate, fmtDateTime, modal
 import * as actions from './actions.js';
 import { readingView, libraryHas, sameArtist } from './discover-reading.js';
 import { addSheets, isSheet } from './pieces.js';
+import { hearButton, paintHear } from './hearit.js';
 
 const root = document.getElementById('discover');
 const D = {
@@ -849,8 +850,26 @@ function rowActions(t, item) {
   return box;
 }
 
-function songRow(t, item, { showArtist = true, num = null, quietMissing = false } = {}) {
-  const row = h(`div.dv-row${t.have ? '.have' : ''}`);
+// `hear`: the album a Hear button goes by ({ album, year, art }); rows you own keep the space
+function songRow(t, item, { showArtist = true, num = null, quietMissing = false, hear = null } = {}) {
+  const row = h(`div.dv-row${t.have ? '.have' : ''}${hear ? '.hi-row' : ''}`);
+  if (hear) {
+    const cell = h('div.c-hear');
+    if (!t.have) {
+      cell.append(
+        hearButton({
+          artist: item.artist,
+          title: t.title,
+          album: hear.album || '',
+          year: hear.year || null,
+          length: t.length || null,
+          cover: () => cover(hear.art, hear.album || t.title),
+          get: t.official ? null : () => collect([item]),
+        })
+      );
+    }
+    row.append(cell);
+  }
   const sel = h('div.c-sel');
   if (t.official && !t.have) sel.append(h('span.tick.off', { html: icon('music'), title: 'Official DLC' }));
   else if (!t.have) {
@@ -1086,8 +1105,8 @@ function renderSearch(page) {
       render();
     };
     const table = h('div.dv-table.songs.card');
-    table.append(h('div.dv-row.head', null, h('div'), h('div', { text: 'Song' }), h('div', { text: 'Artist' }), h('div', { text: 'Time' }), h('div', { text: 'Status' }), h('div')));
-    for (const s of sortSongs(r.songs)) table.append(songRow(s, s));
+    table.append(h('div.dv-row.head.hi-row', null, h('div'), h('div'), h('div', { text: 'Song' }), h('div', { text: 'Artist' }), h('div', { text: 'Time' }), h('div', { text: 'Status' }), h('div')));
+    for (const s of sortSongs(r.songs)) table.append(songRow(s, s, { hear: { album: s.album, year: s.year, art: s.albumId } }));
     const by = r.best && !/\s[-–—]\s|\sby\s/i.test(q) ? r.artists[0].name : null;
     page.append(h('section.dv-section.sec-songs', null, h('h3', null, h('span.sec-ic', { html: icon('music') }), h('span', { text: by ? `Songs by ${by}` : 'Songs' }), h('span.hint', { text: `${r.songs.length} · ${missing.length} not in your library` }), sort, getAll), table));
   }
@@ -1309,7 +1328,7 @@ function renderArtist(page) {
     list.style.setProperty('--rows', String(Math.ceil(tracks.length / 2)));
     al.tracks.forEach((t, i) => {
       if (!shows(t)) return;
-      list.append(songRow(t, { artist: a.name, title: t.title, album: '', year: null }, { showArtist: false, num: i + 1, quietMissing: true }));
+      list.append(songRow(t, { artist: a.name, title: t.title, album: '', year: null }, { showArtist: false, num: i + 1, quietMissing: true, hear: { album: al.title, year: al.year, art: al.id } }));
     });
     card.append(list);
     page.append(card);
@@ -2477,6 +2496,7 @@ export function render() {
   scroll.replaceChildren(page);
   scroll.scrollTop = keepScroll;
   syncPicks();
+  paintHear();
 }
 
 on('view', () => {
@@ -2604,16 +2624,28 @@ async function onResults(e) {
   emit('discover-wanted');
   toast({
     title: status === 'unavailable' ? `Not on CustomsForge: ${w.title}` : `Official DLC: ${w.title}`,
-    message: status === 'unavailable' ? `Moved to Not available. You can try it again later.${current && !e.pause ? ' On to the next song.' : ''}` : `A paid Rocksmith song, so it moved to Official DLC.${current ? ' On to the next song.' : ''}`,
+    message: status === 'unavailable' ? `Moved to Not available. You can try it again later.${current && !e.pause ? ' The next song comes up in a moment.' : ''}` : `A paid Rocksmith song, so it moved to Official DLC.${current ? ' On to the next song.' : ''}`,
     kind: 'info',
     timeout: 5000,
   });
   if (current) {
     D.run[status] = (D.run[status] || 0) + 1;
     // 4.26: the brake: after three in a row the finder asks first (Keep going / Stop)
-    if (!e.pause) await runNext();
+    if (!e.pause) nextInAMoment(w.id, status);
   }
   if (sub() === 'wanted') render();
+}
+
+/** 4.75: a song that wasn't found stays up a few seconds (Undo is in the finder's bar) before the next one. */
+const LINGER = 5000;
+function nextInAMoment(id, status) {
+  const run = D.run;
+  setTimeout(() => {
+    const now = D.wanted.find((x) => x.id === id);
+    // (undone, skipped or stopped meanwhile: the run is already somewhere else)
+    if (D.run !== run || !run.current || run.current.id !== id || !now || now.status !== status) return;
+    runNext().catch(() => {});
+  }, LINGER);
 }
 
 /** 4.26: the player marked a song in the finder: Not available (the run moves on), or Undo (back on Wanted). */

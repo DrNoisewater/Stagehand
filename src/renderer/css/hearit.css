@@ -1,0 +1,76 @@
+/* Discover: hear a song before you get it (hi-) */
+
+#app #discover .dv-row.hi-row { position: relative; grid-template-columns: 30px 28px minmax(0, 2.2fr) minmax(0, 1.3fr) 48px 150px 128px; }
+#app #discover .album .tracks .dv-row.hi-row { grid-template-columns: 30px 22px 22px minmax(0, 1fr) 40px 150px 116px; }
+@container (max-width: 980px) {
+  #app #discover .dv-row.hi-row { grid-template-columns: 30px 28px minmax(0, 2fr) minmax(0, 1fr) 0 128px 120px; }
+  #app #discover .album .tracks .dv-row.hi-row { grid-template-columns: 30px 22px 22px minmax(0, 1fr) 40px 150px 116px; }
+}
+#app #discover .dv-row.hi-on { background: #f1ce6817; }
+#app #discover .dv-row.hi-unsure { background: #c98a2421; }
+
+#app #discover .hi-play {
+  display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border-radius: 50%;
+  border: 1px solid #a88d5799; background: transparent; color: var(--ink); cursor: pointer;
+  transition: transform .15s, background .2s, color .2s;
+}
+#app #discover .hi-play svg { width: 11px; height: 11px; }
+#app #discover .hi-play:hover { transform: scale(1.1); border-color: #f1ce68; }
+#app #discover .hi-play.on { background: #f3ead8; border-color: #f3ead8; color: #1a130c; }
+#app #discover .hi-play:focus-visible,
+#app #discover .hi-card button:focus-visible { outline: 3px solid #ffb547; outline-offset: 2px; }
+#app #discover .hi-play.finding { border-color: #ffb547; border-top-color: transparent; background: transparent; color: var(--ink); animation: hi-turn .8s linear infinite; }
+#app #discover .hi-play.finding svg { visibility: hidden; }
+@keyframes hi-turn { to { transform: rotate(360deg); } }
+
+.hi-line { position: absolute; left: 0; bottom: -1px; width: 0; height: 2px; background: #f1ce68; pointer-events: none; }
+
+#app #discover .hi-card {
+  position: fixed; right: 24px; bottom: 24px; z-index: 30; box-sizing: border-box; width: 360px; max-height: calc(100vh - 110px); overflow: auto;
+  display: flex; flex-direction: column; gap: 14px; padding: 18px;
+  border: 1px solid #a88d57; border-radius: 12px; background: #1a1714; color: #f3ead8;
+  box-shadow: 0 24px 60px #000b; animation: hi-in .35s cubic-bezier(.2, .7, .2, 1);
+}
+#app #discover .hi-card[hidden], #app #discover .hi-card [hidden] { display: none; }
+#app #discover:has(.dv-selbar:not([hidden])) .hi-card { bottom: 150px; max-height: calc(100vh - 230px); }
+#app #discover .hi-card.unsure { border-color: #c98a24; }
+@keyframes hi-in { from { opacity: 0; transform: translateX(60px); } }
+.hi-card .hi-top { display: flex; align-items: center; gap: 14px; padding-right: 30px; }
+#app #discover .hi-card .hi-cover { flex: 0 0 86px; width: 86px; height: 86px; }
+#app #discover .hi-card .hi-cover .cover { width: 86px; height: 86px; margin: 0; }
+.hi-card .hi-who { min-width: 0; overflow-wrap: anywhere; }
+.hi-card .hi-title { font-size: 25px; font-weight: 900; font-stretch: 70%; line-height: 1; text-transform: uppercase; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.hi-card .hi-artist { margin-top: 6px; font-size: 14px; font-weight: 700; }
+.hi-card .hi-album { font-size: 13px; color: #bdb3a1; }
+#app #discover .hi-card .hi-x { position: absolute; right: 8px; top: 8px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #f3ead8; cursor: pointer; }
+#app #discover .hi-card .hi-x:hover { background: #ffffff14; }
+.hi-card .hi-x svg { width: 16px; height: 16px; }
+
+.hi-card .hi-transport { display: flex; align-items: center; gap: 12px; }
+#app #discover .hi-card .hi-toggle { flex: 0 0 44px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: #f3ead8; color: #1a130c; cursor: pointer; }
+.hi-card .hi-toggle svg { width: 15px; height: 15px; }
+.hi-card .hi-bar { flex: 1; height: 4px; border-radius: 2px; background: #3a332b; overflow: hidden; }
+.hi-card .hi-bar i { display: block; width: 0; height: 100%; background: #f1ce68; }
+.hi-card .hi-time { font-family: var(--sc-mono, monospace); font-size: 12px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.hi-card .hi-say { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 1px solid #4a4239; border-radius: 8px; font-size: 14px; font-weight: 700; line-height: 1.4; }
+.hi-card .hi-say svg { flex: 0 0 18px; width: 18px; height: 18px; margin-top: 1px; }
+.hi-card .hi-say.yes { background: #14261a; border-color: #4f8f5a; color: #a8e6ae; }
+.hi-card .hi-say.no { background: #2b1f0c; border-color: #c98a24; color: #ffcf7a; }
+.hi-card .hi-say.wait { color: #bdb3a1; }
+.hi-card .hi-spin { flex: 0 0 12px; width: 12px; height: 12px; margin: 2px 3px 0; border: 2px solid #ffb547; border-top-color: transparent; border-radius: 50%; animation: hi-turn .8s linear infinite; }
+
+.hi-card .hi-acts { display: flex; gap: 10px; }
+#app #discover .hi-card .hi-get { padding: 0 26px; height: 44px; border: 0; border-radius: 6px; background: #ffb547; color: #1a130c; font: 900 18px var(--font); font-stretch: 72%; text-transform: uppercase; letter-spacing: .02em; cursor: pointer; }
+#app #discover .hi-card .hi-get:hover { background: #f1ce68; }
+#app #discover .hi-card .hi-get:disabled { background: #3a332b; color: #bdb3a1; cursor: default; }
+#app #discover .hi-card .hi-yt { flex: 1; height: 44px; border: 1px solid #4a4239; border-radius: 6px; background: transparent; color: #f3ead8; font: 600 14px var(--font); cursor: pointer; }
+#app #discover .hi-card .hi-yt:hover { border-color: #a88d57; }
+#app #discover .hi-card .hi-from { align-self: flex-end; margin: -6px 0 -4px; padding: 2px 0; border: 0; background: none; color: #bdb3a1; font: 600 12px var(--font); text-decoration: underline; cursor: pointer; }
+
+@media (prefers-reduced-motion: reduce) {
+  #app #discover .hi-card, #app #discover .hi-play, #app #discover .hi-play.finding, .hi-card .hi-spin { animation: none; transition: none; }
+}
+
+/* the card takes Encore's corner while it's open: he steps out until it's closed */
+body.hi-open :is(.enc, .enc-bubble, .enc-fx) { opacity: 0 !important; visibility: hidden; pointer-events: none; }

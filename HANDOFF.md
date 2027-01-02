@@ -50,9 +50,33 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 
 **Still open from the chart editor:** editing a song's *own* parts (a fix to an official part needs its overlay on `tab:load`). Which string a bass note was on: only guessed from how the hand moves (`stiffness.js` has no bass measured).
 
-**Open from 4.37.0 (the user hasn't tried any of it yet):** Encore, the App tour, and the lessons' backing sound.
+**Open from 4.37.0 (the user hasn't tried any of it yet):** Encore and the lessons' backing sound.
 
 ## Latest releases
+
+### 4.75.0 — New App tour, sound check, credits, hear it first, a smarter song finder (2027-01-01; not tried on Windows)
+
+**Asked:** Getting started and App tour short and current, every feature driven home; cleaner credits with hours and lines of code; hear a song on Discover first, and it must be the right one; the song finder skips obvious songs; where's piano difficulty, also while watching; the Rock on button is small; on a streak the chord boxes look like the G string.
+**Changed:**
+- **App tour** (`tour.js`, `tourstops.js` the words and pictures, `css/tour.css`, `art/tour/`): six stops as a newspaper page with a big picture, features lighting up; Take me there opens the real page and earns the stop's stamp (`stagehand.tour`); the last page is a front page with every feature. *Decided by the user:* **the highway is the main feature**, Tab and Waveform are basics; **each instrument is shown off**; wind instruments aren't pushed for now (more are planned); **no Ghost Piano** anywhere (they may take it out of the app: not decided, don't remove it unasked).
+- **Getting started** (`guide.js`, `css/soundcheck.css`): one screen, three lights: what you play, plugged in (really heard), a song. The old pages are gone but for “How to read the highway”.
+- **Credits** (`credits.js`, `creditsbook.js` data, `css/credits.css`): numbers that count up, four groups, every name and licence. Before a release, after the version bump: `node tools/count-credits.js --history <full copy>` (a cloud clone is shallow: `git clone --bare --filter=blob:none` one).
+- **Hear it first** (`core/hearmatch.js` the rules, `services/hearit.js`, `hearit.js`, `css/hearit.css`): Deezer's open search, no key, 30 s clips. Same artist, title and kind (live, cover, remix…), same album preferred, length within 6 s (3 s on another album); anything less is “not sure” and silent, with a YouTube search instead. Clips come through the main process, never kept.
+- **Song finder** (`finder/results.js`, `services/finder.js`): the cause was spelling (curly apostrophes, special hyphens). `tidy()` types plain ones, `searchPlan()` tries up to four searches 1.8 s apart; whole words only (Queen isn't Queens of the Stone Age); `close` and `unsure` never go to Not available. More searches per missing song than before (4, was 2): see the CustomsForge note in HISTORY 4.47.
+- **Piano difficulty** (`keys.js` `chip`): a button beside Piano in the top bar, playing or watching. “Difficulty” everywhere now.
+- **Chord boxes** (`highway.js` `boxCol`, palette colour `box` in `hwlooks.js`): white-hot on a streak, never a string's colour; the old hot colour was the G string's own orange.
+- **Level up:** big gold Rock on (`.lvup-go`). **Drums:** Classic left guitar strings across the drum road when you came from guitar; fixed.
+**Checked:** in the pretend app: the tour (`test/e2e/tour-audit.js`, 28 steps, four window sizes), Getting started (`guide-audit.js`, 45), the previews with made-up answers, piano difficulty; `hearit`, `finder`, `hwlooks`, `settingsmap`. Previews for real: 12 songs asked of Deezer, 10 sure, 2 kept quiet, 0 wrong (by title, album and length, not by ear); saved answers 26 of 26 right, 0 wrong from 672 look-alikes.
+**To do next (the user asked for this list, 2027-01-01):**
+- *Previews:* fetching and hearing a real clip was never tried (the clip's address, `*.dzcdn.net`, is blocked from cloud sessions). If nothing plays on the PC, start in `services/hearit.js` `clip()`. Toasts can still cover the card's corner. The mockup's “Hear it anyway” and a YouTube video inside the app were left out (a button opens a YouTube search instead).
+- *Getting started:* how loud counts as “I hear you” is a guess for the cable and the mic (`guide.js`, the `tick` timer: 0.012 and 0.02). The real-app checks (`guide-electron.js`, `finder-electron.js`) were updated and not run.
+- *Not looked at on screen:* white chord boxes on a streak, the big Rock on button, Encore stepping out while a preview card is open.
+- *Tour, small:* not seen by eye: the ring on Lab pedals, the note moving up on the MX-50, the folded tab over the highway and the Jam, real full screen. Drums, Piano, Progress, Backstage and Discover have no ring; the Go to box covers the way back until Esc.
+- *Tour pictures:* capo, parts, speed, watch and riff had the song's top bar painted out for the mockup; retake them from the app when something changes.
+- *Seen, not looked into:* `piano-audit` “access.addEventListener is not a function”; `mixer-audit` waits for `.hw-mixer-chip`; a warning at `drumgrab.js:42`.
+- *Ideas offered, not chosen:* a gold ring round the song finder's best version; hearing a CustomsForge song before downloading it.
+- *Waiting on the user:* whether the Ghost Piano goes. Licences that matter only if Stagehand is ever sold: DrumSep and MDB Drums are non-commercial, the Shift Line cabs personal use, viperx's singer model states none (all in `creditsbook.js`).
+**Ask the user:** is the wrong clip ever played; does “I hear you” come on with the cable, piano, kit and mic; are chord boxes clear on a streak; does Get songs find ones it used to skip (Try all again).
 
 ### 4.74.0 — Capo songs, Watch you can't miss, lighter splitting, new Tab and Waveform (2027-01-01; not tried on Windows)
 
@@ -67,16 +91,3 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 **Checked:** `capo`, `tabtext` (new, in `npm test`), `tab`, `stems-queue`, `engine_check`, `companion-vr`, `companion-frames`, the ghost and songviews page checks; the quick menu's comings and goings with a real pointer (15 steps); pictures of the capo highway, card, sign, menu and real guitar.
 **Not done / open:** the splitter itself can't run here (no PyTorch, no graphics card): the group size is reasoned, not measured. The flat highway still shows a capo's frets the old way. Skins Tweed and Gig Poster not looked at in the new views.
 **Ask the user:** does a split get past half steadily, and how long it takes now; is a capo song readable; is the sign enough.
-
-### 4.73.1 — Fast songs and chord songs stay smooth (2026-12-30; not tried on Windows)
-
-**Asked:** The Trooper was choppy (“At that speed it just wasn't smooth”), then “it's actually laggy, on a lot of songs with a lot of chords”.
-**Found:** every label (chord name, fret number, and the streak's number on *every hit*) was drawn and sent to the graphics card the moment it first showed, onto one 1024 sheet. When full it was wiped and all redone mid-song: 7 times in 14 s on a made-up chord song with a streak, 9 pictures in 10 s took 3 to 5 times as long. Also: Auto only acted under about 38 pictures a second and kept its extra sharpness (1.5x) through a choppy song. *Not the cause:* note detection (hearing 1 ms, matching 1.6 ms at worst, chords too), the bend listener (skips chords), the song clock (even to 0.06 ms in Chromium).
-**Changed:**
-- **Labels** (`highway.js` `warmLabels`, `count`; `highway3d.js` TextLayer): a song's labels are drawn before it starts; the streak is put together from ten digits; the sheet is 2048 and starts empty when a new song needs room. A new label that shows while playing belongs in `warmLabels`.
-- **Held chords** (`buildTrail`): a plain ribbon has a third of the points. `mix` makes no text.
-- **Auto** (`evenpace.js`, new; `easeOff`): counts late pictures while a song plays (not those the app itself held up) and gives up one thing at a time until it's even: extra sharpness (remembered 30 days), a finer moving background (`visuals.light`), effects, every second beat on a 120 Hz or faster screen, a softer picture last. If nothing helps, all but the extra sharpness comes back. Graphics you picked yourself stay.
-- The frame rate counter says how many pictures are late, whether the app was busy, and what was eased.
-**Checked:** the same chord song before and after: 9 slow pictures in 10 s → none, 259 labels drawn while playing → 0; the picture looks the same; `evenpace` (new, in `npm test`), `hwlooks`; the Auto code on a pretend screen (32% late → 1%); a moving background before and after easing.
-**Not done / open:** no real graphics card here, so how smooth it is on the user's PC isn't measured. The drum road's `SAME ×n` labels still draw as they come.
-**Ask the user:** are The Trooper and the chord songs smooth now; if not, what the counter says (Settings › Highway › Show frame rate) and the screen's Hz.

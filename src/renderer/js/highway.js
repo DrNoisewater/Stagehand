@@ -297,12 +297,14 @@ export function createHighway(stage) {
     readerPace,
     watching: () => !!prefs.watch, // 4.51: Watch plays the piano part for you
     watch: () => setWatch(true),
+    more: () => setMixOpen(true, 'piano'),
     onShow: (on) => {
       root.classList.toggle('hw-keys-on', on);
       asideChanged();
       renderStatus();
     },
   });
+  instBox.append(keys.chip);
   H.keys = keys; // tests
   // 4.65: drums, on a road of their own in the same room (drumplay.js; made once the graphics are, further down)
   var drums = null; // var: asked about before it's made
@@ -466,6 +468,8 @@ export function createHighway(stage) {
       add(prefs.watch ? 'Stop watching and play' : 'Watch the song play', 'eye', ['watch', 'demo', 'show me'], () => setWatch(!prefs.watch), 'This song');
       if (!keys.active && !drumming()) add('Watch on real guitar', 'neck', ['watch', 'neck', 'fingers', 'fretboard'], openNeck, 'This song');
     }
+    const lv = keys.active ? keys.chip : drumming() ? drums.chip : null;
+    if (lv) add('Difficulty', 'sliders', ['level', 'easier', 'harder', 'easy', 'medium', 'hard', 'expert', 'simple', 'how much to play'], () => lv.click(), 'This song');
     if (H.tab && H.tab.mine) add('Edit chart', 'edit', ['fix notes', 'chart editor'], () => editBtn.click(), 'This song');
     if (H.song) {
       add(extras.recording() ? 'Stop and save the clip' : 'Record a video clip', 'record', ['record', 'video', 'clip', 'film'], () => extras.record());
@@ -2705,6 +2709,7 @@ export function createHighway(stage) {
   /** Drums: their own camera and road, in the same room with the same look. */
   function drawDrums(t, dt) {
     life.rest();
+    steel.hide(); // (coming from the guitar, its last strings lay across the drums)
     drums.road.size(W, HH);
     drums.road.feel = hitFeel(prefs);
     drums.road.look(LK);
@@ -3073,6 +3078,10 @@ export function createHighway(stage) {
   /** Cyan edges that warm to orange as you heat up. */
   // 4.30: the floor and stage colours come from the highway look (Classic: the same as always)
   const railCol = (a, k = 1) => mix(P.rail, P.railHot, G.heat || 0, a, k);
+  // 4.75: the boxes round chords and round your hand never take a string's colour (on a streak they went the
+  // orange of the G string, and an open G got lost in them): they go white-hot, as no string is white
+  const boxHex = () => mixHex(P.box, '#ffffff', 0.8 * (G.heat || 0), 8);
+  const boxCol = (a, k = 1) => mix(P.box, '#ffffff', 0.8 * (G.heat || 0), a, k);
   const BLANK = col('#000000', 0); // no light (the soft edge of a glow)
   // ------------------------------------------------------------ floor --
   function buildFloor(t, a, f0, f1) {
@@ -3118,8 +3127,8 @@ export function createHighway(stage) {
       }
       // a new hand position: a light bar across its front edge and its fret numbers on the floor
       if (za > G.zs * 0.3 && za < zF * 0.9) {
-        floor.bar([xa, 0.008, za], [xb, 0.008, za], 0.07, railCol(0.8, 1.2));
-        glow.bar([xa, 0.01, za], [xb, 0.01, za], 0.25, railCol(0.2));
+        floor.bar([xa, 0.008, za], [xb, 0.008, za], 0.07, boxCol(0.8, 1.2));
+        glow.bar([xa, 0.01, za], [xb, 0.01, za], 0.25, boxCol(0.2));
         const inA = (f) => f >= an.fret && f < an.fret + (an.width || 4);
         for (let f = Math.max(1, an.fret - 4); f <= Math.min(24, an.fret + (an.width || 4) + 4); f++) {
           if (!inA(f) && !INLAYS.includes(f)) continue;
@@ -3493,12 +3502,12 @@ export function createHighway(stage) {
       const z = -0.06;
       const zg = z - 0.004;
       const lit = Math.min(1, 0.55 * k + 0.35 * hot);
-      const g0 = railCol(0);
+      const g0 = boxCol(0);
       // top and bottom: a thin bright core and a soft glow fading away from it
-      const core = mix(P.rail, '#ffffff', 0.08 + 0.15 * hot, Math.min(1, 0.3 + lit), 0.9 + 0.5 * lit);
+      const core = mix(boxHex(), '#ffffff', 0.08 + 0.15 * hot, Math.min(1, 0.3 + lit), 0.9 + 0.5 * lit);
       const th = 0.028; // line half-width
       const R = 0.2 + 0.08 * hot;
-      const gc = railCol(0.3 * lit, 1.1);
+      const gc = boxCol(0.3 * lit, 1.1);
       for (const y of [y0, y1]) {
         glow.up(xa - th, xb + th, y - th, y + th, zg - 0.002, core);
         glow.quad([xa - R * 0.4, y - R, zg], [xb + R * 0.4, y - R, zg], [xb + R * 0.4, y, zg], [xa - R * 0.4, y, zg], g0, g0, gc, gc);
@@ -3515,12 +3524,12 @@ export function createHighway(stage) {
         glow.quad([x, y0, zg], [x + Rs, y0, zg], [x + Rs, y1, zg], [x, y1, zg], pg, p0, p0, pg);
         // a small bright corner where the side meets the top
         const cR = 0.11 + 0.05 * hot;
-        const cc = mix(P.rail, '#ffffff', 0.4, Math.min(0.9, 0.35 * lit + 0.3 * hot), 1.4);
+        const cc = mix(boxHex(), '#ffffff', 0.4, Math.min(0.9, 0.35 * lit + 0.3 * hot), 1.4);
         glow.quad([x - cR, y1 - cR, zg - 0.003], [x + cR, y1 - cR, zg - 0.003], [x + cR, y1, zg - 0.003], [x - cR, y1, zg - 0.003], g0, g0, cc, cc);
         glow.quad([x - cR, y1, zg - 0.003], [x + cR, y1, zg - 0.003], [x + cR, y1 + cR, zg - 0.003], [x - cR, y1 + cR, zg - 0.003], cc, cc, g0, g0);
       }
       // only a breath of light inside, a little more as it lands
-      alpha.up(xa, xb, y0, y1, z + 0.02, railCol(0.015 + 0.04 * hot), railCol(0.01 + 0.02 * hot));
+      alpha.up(xa, xb, y0, y1, z + 0.02, boxCol(0.015 + 0.04 * hot), boxCol(0.01 + 0.02 * hot));
     }
   }
 
@@ -4067,7 +4076,7 @@ export function createHighway(stage) {
     const yT = nY(topL) + G.gy * 0.55;
     const DZ = 0.3;
     const accent = tg.notes.some((x) => x.accent);
-    const ec = missed ? col('#6e748c', 0.9) : railCol(1, 0.85 + 2 * flare);
+    const ec = missed ? col('#6e748c', 0.9) : boxCol(1, 0.85 + 2 * flare);
     const w = 0.04;
     // 4.2.1c: at the neck the box there takes over; drawing this frame too showed a second,
     // smaller box inside it. Its notes still land.
@@ -4080,7 +4089,7 @@ export function createHighway(stage) {
     const cg = HX.chordGlass();
     alpha.up(xa, xb, 0, yT, z, missed ? col('#3a3e4c', 0.3) : col(cg ? cg[0] : '#0b2a36', 0.42), missed ? col('#3a3e4c', 0.3) : col(cg ? cg[1] : '#103a48', 0.42));
     alpha.flat(xa, xb, z, z + DZ, yT, missed ? col('#5a6078', 0.25) : col(cg ? cg[1] : '#0e3646', 0.6));
-    const bc = missed ? col('#6e748c', 0.4) : railCol(0.5, 0.9);
+    const bc = missed ? col('#6e748c', 0.4) : boxCol(0.5, 0.9);
     for (const [p, q] of [[[xa, 0, z + DZ], [xa, yT, z + DZ]], [[xb, 0, z + DZ], [xb, yT, z + DZ]], [[xa, yT, z + DZ], [xb, yT, z + DZ]]]) alpha.bar(p, q, w * 0.7, bc, bc, 'z');
     alpha.bar([xa, yT, z], [xa, yT, z + DZ], w, bc);
     alpha.bar([xb, yT, z], [xb, yT, z + DZ], w, bc);
@@ -4088,7 +4097,7 @@ export function createHighway(stage) {
     const hdG = HX.owns('gem');
     if (hdG) {
       R3.mute(true);
-      const fh = missed ? '#6e748c' : mixHex(P.rail, P.railHot, G.heat || 0, 8);
+      const fh = missed ? '#6e748c' : boxHex();
       HX.gem(2, xa, (yT + w) / 2, z - w, w, (yT + w) / 2, 2 * w, w * 0.9, fh, missed, 0, flare, 1, 0);
       HX.gem(2, xb, (yT + w) / 2, z - w, w, (yT + w) / 2, 2 * w, w * 0.9, fh, missed, 0, flare, 1, 0);
       HX.gem(2, (xa + xb) / 2, yT, z - w, (xb - xa) / 2 + w, w, 2 * w, w * 0.9, fh, missed, 0, flare, 1, 0);
@@ -4097,7 +4106,7 @@ export function createHighway(stage) {
     solid.box(xb - w, xb + w, 0, yT + w, z - w, z + w, ec);
     solid.box(xa - w, xb + w, yT - w, yT + w, z - w, z + w, ec);
     if (!missed) {
-      const gc = railCol(0.1 + 0.3 * flare);
+      const gc = boxCol(0.1 + 0.3 * flare);
       glow.up(xa - 0.12, xa + 0.12, 0, yT + 0.1, z - 0.01, gc);
       glow.up(xb - 0.12, xb + 0.12, 0, yT + 0.1, z - 0.01, gc);
       glow.up(xa - 0.12, xb + 0.12, yT - 0.1, yT + 0.12, z - 0.01, gc);

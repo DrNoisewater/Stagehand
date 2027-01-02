@@ -24,6 +24,7 @@ const CLASSIC_PAL = {
   laneMid: '#3c8cb4', laneMidA: 0.16, // the lit strip down each lane
   laneLine: '#78e6ff', laneLineA: 0.55, // the lines between its lanes
   rail: '#50e8ff', railHot: '#ff963c', // its edges (warming up on a streak)
+  box: '#50e8ff', // the boxes round chords and your hand: never near a string's colour (white-hot on a streak)
   beat: '#a0ebff', beatA: 0.45, // beat lines (bars brighter)
   wash: '#46c8ff', // the hand position, faintly lit on the neck
   inlay: '#7fdce4', inlayEdge: '#4fb8c4', inlayA: 0.42, // inlay dots outside the hand position
@@ -101,7 +102,7 @@ export const THEMES = [
     bloom: [0.36, 0.5, 0.8],
     reflK: 0.26,
     shadows: false,
-    pal: { line: '#40c8ff', lineA: 0.08, laneA: '#06142a', laneB: '#040f20', laneFill: 0.92, laneMid: '#2a6cc4', laneMidA: 0.14, laneLine: '#6ad8ff', laneLineA: 0.38, rail: '#48d8ff', railHot: '#d8f4ff', beat: '#9ad8ff', beatA: 0.36, wash: '#3a8cff', inlay: '#a2d8ff', inlayEdge: '#5a8cd6', inlayA: 0.4, postA: '#6ae0ff', postB: '#7a8cff' },
+    pal: { line: '#40c8ff', lineA: 0.08, laneA: '#06142a', laneB: '#040f20', laneFill: 0.92, laneMid: '#2a6cc4', laneMidA: 0.14, laneLine: '#6ad8ff', laneLineA: 0.38, rail: '#48d8ff', box: '#48d8ff', railHot: '#d8f4ff', beat: '#9ad8ff', beatA: 0.36, wash: '#3a8cff', inlay: '#a2d8ff', inlayEdge: '#5a8cd6', inlayA: 0.4, postA: '#6ae0ff', postB: '#7a8cff' },
     swatch: ['#02050d', '#071a30', '#06142a', '#48d8ff'],
   },
   {
@@ -118,7 +119,7 @@ export const THEMES = [
     bloom: [0.34, 0.45, 0.78],
     reflK: 0.26,
     shadows: false,
-    pal: { line: '#ff4fa8', lineA: 0.12, laneA: '#160a30', laneB: '#120826', laneFill: 0.9, laneMid: '#7a2a9a', laneMidA: 0.12, laneLine: '#3ee6ff', laneLineA: 0.42, rail: '#3ee6ff', railHot: '#ffb347', beat: '#ff7ac8', beatA: 0.4, wash: '#ff4fa8', inlay: '#ff9ad0', inlayEdge: '#c24f9a', inlayA: 0.4, postA: '#ff4fa8', postB: '#3ee6ff' },
+    pal: { line: '#ff4fa8', lineA: 0.12, laneA: '#160a30', laneB: '#120826', laneFill: 0.9, laneMid: '#7a2a9a', laneMidA: 0.12, laneLine: '#3ee6ff', laneLineA: 0.42, rail: '#3ee6ff', box: '#3ee6ff', railHot: '#ffb347', beat: '#ff7ac8', beatA: 0.4, wash: '#ff4fa8', inlay: '#ff9ad0', inlayEdge: '#c24f9a', inlayA: 0.4, postA: '#ff4fa8', postB: '#3ee6ff' },
     swatch: ['#1c0a3a', '#ff4fa8', '#160a30', '#3ee6ff'],
   },
   {
@@ -135,7 +136,7 @@ export const THEMES = [
     bloom: [0.55, 0.5, 0.72],
     reflK: 0.2,
     shadows: false,
-    pal: { line: '#ff7a2a', lineA: 0.06, laneA: '#1a100c', laneB: '#150c09', laneFill: 0.94, laneMid: '#6a2a10', laneMidA: 0.14, laneLine: '#ff9a4a', laneLineA: 0.36, rail: '#ff8a2a', railHot: '#ffd36a', beat: '#ffb070', beatA: 0.3, wash: '#ff7a2a', inlay: '#ffc890', inlayEdge: '#c0703a', inlayA: 0.38, postA: '#ff7a2a', postB: '#ffc060' },
+    pal: { line: '#ff7a2a', lineA: 0.06, laneA: '#1a100c', laneB: '#150c09', laneFill: 0.94, laneMid: '#6a2a10', laneMidA: 0.14, laneLine: '#ff9a4a', laneLineA: 0.36, rail: '#ff8a2a', box: '#ffe6d6', railHot: '#ffd36a', beat: '#ffb070', beatA: 0.3, wash: '#ff7a2a', inlay: '#ffc890', inlayEdge: '#c0703a', inlayA: 0.38, postA: '#ff7a2a', postB: '#ffc060' },
     swatch: ['#160403', '#4a1206', '#1a100c', '#ff8a2a'],
   },
   {
@@ -152,7 +153,7 @@ export const THEMES = [
     bloom: [0.26, 0.4, 0.8],
     reflK: 0.32,
     shadows: true,
-    pal: { line: '#dff4ff', lineA: 0.1, laneA: '#46708c', laneB: '#2e5470', laneFill: 0.93, laneMid: '#e8f8ff', laneMidA: 0.06, laneLine: '#ffffff', laneLineA: 0.4, rail: '#e8f8ff', railHot: '#ffc070', beat: '#ffffff', beatA: 0.36, wash: '#dff4ff', inlay: '#e8f8ff', inlayEdge: '#9cc8e4', inlayA: 0.42, postA: '#ffffff', postB: '#9fe0ff' },
+    pal: { line: '#dff4ff', lineA: 0.1, laneA: '#46708c', laneB: '#2e5470', laneFill: 0.93, laneMid: '#e8f8ff', laneMidA: 0.06, laneLine: '#ffffff', laneLineA: 0.4, rail: '#e8f8ff', box: '#e8f8ff', railHot: '#ffc070', beat: '#ffffff', beatA: 0.36, wash: '#dff4ff', inlay: '#e8f8ff', inlayEdge: '#9cc8e4', inlayA: 0.42, postA: '#ffffff', postB: '#9fe0ff' },
     swatch: ['#0a1a2e', '#4a6e8e', '#46708c', '#e8f8ff'],
   },
   {
@@ -169,7 +170,7 @@ export const THEMES = [
     bloom: [0.24, 0.5, 0.78],
     reflK: 0.2,
     shadows: true,
-    pal: { line: '#7ff0ff', lineA: 0.08, laneA: '#06404c', laneB: '#04303a', laneFill: 0.92, laneMid: '#2aa8b8', laneMidA: 0.06, laneLine: '#bff8ff', laneLineA: 0.45, rail: '#7ff0ff', railHot: '#ffd27a', beat: '#bff8ff', beatA: 0.34, wash: '#7ff0ff', inlay: '#bff8ff', inlayEdge: '#5ac8d4', inlayA: 0.4, postA: '#7ff0ff', postB: '#3ad0e8' },
+    pal: { line: '#7ff0ff', lineA: 0.08, laneA: '#06404c', laneB: '#04303a', laneFill: 0.92, laneMid: '#2aa8b8', laneMidA: 0.06, laneLine: '#bff8ff', laneLineA: 0.45, rail: '#7ff0ff', box: '#7ff0ff', railHot: '#ffd27a', beat: '#bff8ff', beatA: 0.34, wash: '#7ff0ff', inlay: '#bff8ff', inlayEdge: '#5ac8d4', inlayA: 0.4, postA: '#7ff0ff', postB: '#3ad0e8' },
     swatch: ['#013040', '#0a6a7a', '#06323c', '#7ff0ff'],
   },
   {
@@ -186,7 +187,7 @@ export const THEMES = [
     bloom: [0, 0, 1], // glow drawn directly in material shaders
     reflK: 0.16,
     shadows: false,
-    pal: { line: '#adcde3', lineA: 0.09, laneA: '#162d40', laneB: '#071120', laneFill: 0.94, laneMid: '#60b7cc', laneMidA: 0.11, laneLine: '#9acada', laneLineA: 0.38, rail: '#ffcb77', railHot: '#fff2ce', beat: '#ffda9e', beatA: 0.38, wash: '#539abb', inlay: '#f4ce8e', inlayEdge: '#bb8649', inlayA: 0.45, postA: '#ffc472', postB: '#fff2c5' },
+    pal: { line: '#adcde3', lineA: 0.09, laneA: '#162d40', laneB: '#071120', laneFill: 0.94, laneMid: '#60b7cc', laneMidA: 0.11, laneLine: '#9acada', laneLineA: 0.38, rail: '#ffcb77', box: '#e6eff7', railHot: '#fff2ce', beat: '#ffda9e', beatA: 0.38, wash: '#539abb', inlay: '#f4ce8e', inlayEdge: '#bb8649', inlayA: 0.45, postA: '#ffc472', postB: '#fff2c5' },
     swatch: ['#08101b', '#213d50', '#c87936', '#ffe9ad'],
   },
 ];

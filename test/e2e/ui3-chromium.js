@@ -1693,12 +1693,11 @@ class FakePortMain extends EventEmitter {
   await page.keyboard.press('ArrowDown');
   check((await page.evaluate(() => getComputedStyle(document.querySelector('.scroller')).outlineStyle)) === 'none', 'the song list has no outline box when you use the keys');
 
-  // 4.1.6 (pages as of 4.17.1): Getting started opens with its first pages; guide-audit.js checks every page and Show me
+  // 4.75: Getting started is one screen with three lights; guide-audit.js checks all of it
   await page.evaluate(async () => (await import('./js/guide.js')).openGuide());
   await page.waitForTimeout(600);
-  const pages = await page.locator('.gs-step span').allTextContents();
-  check(['Welcome', 'Your guitar', 'Get songs', 'Tune up'].every((t) => pages.includes(t)), `Getting started opens with its first pages: ${pages.join(' / ')}`);
-  await shot('40-guide-welcome');
+  check((await page.locator('.sck-card').count()) === 3, 'Getting started is one screen with three cards');
+  await shot('40-guide');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(300);
 
