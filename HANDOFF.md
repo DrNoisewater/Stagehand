@@ -64,6 +64,8 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 
 **Not done / open:** the rest waits on the user's pick from the mockups (canvas "Stagehand tour mockups"). Songs the old finder skipped are still under Not available: Try all again. More searches per missing song than before (4, was 2): see the CustomsForge note in HISTORY 4.47.
 
+**Discover preview, tried out, not built:** Deezer's open search (no key, 30 s clips in `preview`) with `"artist title"`, then: same artist (`looseArtist`), same title, no live/acoustic/remix/cover word that only one side has, same album preferred, length within 6 s (3 s on another album); anything else is "not sure" and doesn't play. 26 of 26 well-known songs right (both Hurts, both Ones, About a Girl from Bleach and Unplugged), 0 wrong plays from 781 look-alikes. Lengths were typed in by hand (MusicBrainz was busy); rare songs and playing the clip itself not tried. Apple's search refuses after a few quick requests: a spare at most.
+
 **Ask the user:** run Get songs on ones it used to skip.
 
 ### 4.74.0 — Capo songs, Watch you can't miss, lighter splitting, new Tab and Waveform (2027-01-01; not tried on Windows)
