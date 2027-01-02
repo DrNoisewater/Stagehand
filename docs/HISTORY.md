@@ -4,6 +4,19 @@ Everything that used to be in HANDOFF.md below its two newest releases, newest f
 **Search this file for what you need (e.g. "4.19" or a file name); never read it whole: it is very long.**
 The older reference parts near the bottom (Layout, Testing, Packaging from 1.x–3.x) are out of date; CLAUDE.md and the code win.
 
+# 4.73.1 — Fast songs and chord songs stay smooth (2026-12-30; not tried on Windows)
+
+**Asked:** The Trooper was choppy (“At that speed it just wasn't smooth”), then “it's actually laggy, on a lot of songs with a lot of chords”.
+**Found:** every label (chord name, fret number, and the streak's number on *every hit*) was drawn and sent to the graphics card the moment it first showed, onto one 1024 sheet. When full it was wiped and all redone mid-song: 7 times in 14 s on a made-up chord song with a streak, 9 pictures in 10 s took 3 to 5 times as long. Also: Auto only acted under about 38 pictures a second and kept its extra sharpness (1.5x) through a choppy song. *Not the cause:* note detection (hearing 1 ms, matching 1.6 ms at worst, chords too), the bend listener (skips chords), the song clock (even to 0.06 ms in Chromium).
+**Changed:**
+- **Labels** (`highway.js` `warmLabels`, `count`; `highway3d.js` TextLayer): a song's labels are drawn before it starts; the streak is put together from ten digits; the sheet is 2048 and starts empty when a new song needs room. A new label that shows while playing belongs in `warmLabels`.
+- **Held chords** (`buildTrail`): a plain ribbon has a third of the points. `mix` makes no text.
+- **Auto** (`evenpace.js`, new; `easeOff`): counts late pictures while a song plays (not those the app itself held up) and gives up one thing at a time until it's even: extra sharpness (remembered 30 days), a finer moving background (`visuals.light`), effects, every second beat on a 120 Hz or faster screen, a softer picture last. If nothing helps, all but the extra sharpness comes back. Graphics you picked yourself stay.
+- The frame rate counter says how many pictures are late, whether the app was busy, and what was eased.
+**Checked:** the same chord song before and after: 9 slow pictures in 10 s → none, 259 labels drawn while playing → 0; the picture looks the same; `evenpace` (new, in `npm test`), `hwlooks`; the Auto code on a pretend screen (32% late → 1%); a moving background before and after easing.
+**Not done / open:** no real graphics card here, so how smooth it is on the user's PC isn't measured. The drum road's `SAME ×n` labels still draw as they come.
+**Ask the user:** are The Trooper and the chord songs smooth now; if not, what the counter says (Settings › Highway › Show frame rate) and the screen's Hz.
+
 # 4.73.0 — Tones you can play with, and a ball on the real guitar (2026-12-30; not tried on Windows)
 
 **Asked:** Watch on real guitar “extremely laggy”, the numbers in the dots “way too imposing”: “a little ball that flies around almost like it would on a sing along”, still showing the fret; lag on the piano song search; tones and gear “more closely tied”: click any tone, add or remove, rename any time, “go back to the default you started with” (they had saved a changed tone by mistake), the full rig easy to find, the advanced things in The Lab.

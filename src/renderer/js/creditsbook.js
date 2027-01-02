@@ -2,7 +2,7 @@
  * The credits, as data only (credits.js draws them). The numbers are worked out and rewritten by
  * tools/count-credits.js before a release. A new model, sound, picture or font gets its line here.
  */
-export const NUMBERS = { hours: 220, lines: 209425, versions: 132, upTo: '4.75' };
+export const NUMBERS = { hours: 220, lines: 211034, versions: 132, upTo: '4.75' };
 
 /** The front: four groups, [who, what for, licence]. */
 export const FRONT = [

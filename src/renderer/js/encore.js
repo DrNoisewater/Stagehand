@@ -795,6 +795,8 @@ export function hide({ force = false } = {}) {
  * the last release or two, so a fresh install isn't toured through history).
  */
 export const FEATURES = [
+  { id: '4.75-hear', at: '.nav-section[data-page="discover"]', acts: ['present'], open: 'discover', text: 'Hear a song <em>before you get it</em>. Open an artist on Discover and press play on a row. Not sure it’s the right song? Then I keep quiet. It’s new for me too.' },
+  { id: '4.75-tour', at: '.nav-section[data-page="songs"]', acts: ['horns'], run: () => import('./tour.js').then((t) => t.startTour()), text: 'There’s a new <em>App tour</em>. Six stops, a stamp for each one, and I made the front page. It’s in Settings, under About and help.' },
   { id: '4.75-boxes', at: '.nav-section[data-page="songs"]', acts: ['nod'], open: 'songs', text: 'On a streak, the boxes round your <em>chords</em> go white-hot now. They used to go orange, like the G string. Nobody needs a second G string.' },
   { id: '4.75-finder', at: '.nav-section[data-page="discover"]', acts: ['nod'], open: 'discover', text: 'The <em>song finder</em> learned to spell. It tries a few ways before it gives up. Some under <em>Not available</em> may turn up now: press <em>Try all again</em>.' },
   { id: '4.75-piano-level', at: '.nav-section[data-page="songs"]', acts: ['present'], open: 'songs', text: 'On piano, the <em>difficulty</em> sits right beside the word Piano now. Easy to Expert, even while you <em>watch</em>. It was hiding in a menu. So was I.' },
