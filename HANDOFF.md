@@ -66,6 +66,8 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 
 **Discover preview, tried out, not built:** Deezer's open search (no key, 30 s clips in `preview`) with `"artist title"`, then: same artist (`looseArtist`), same title, no live/acoustic/remix/cover word that only one side has, same album preferred, length within 6 s (3 s on another album); anything else is "not sure" and doesn't play. 26 of 26 well-known songs right (both Hurts, both Ones, About a Girl from Bleach and Unplugged), 0 wrong plays from 781 look-alikes. Lengths were typed in by hand (MusicBrainz was busy); rare songs and playing the clip itself not tried. Apple's search refuses after a few quick requests: a spare at most.
 
+**The tour, decided so far (2027-01-01):** the setlist tour (six stops, big pictures, features lighting up) printed as a newspaper page, with a stamp per stop earned only by going there; the last page is a front page with every feature. **The highway is the main feature:** anything musical (capo, loops, parts, riffs) is shown on the highway; Tab and Waveform are basics, off the tour, a small name on the last page. **Each instrument is shown off** on the second stop: guitar, bass, drums, piano, singing. Wind instruments aren't pushed for now (more are planned): a small name on the last page, not in Getting started.
+
 **Ask the user:** run Get songs on ones it used to skip.
 
 ### 4.74.0 — Capo songs, Watch you can't miss, lighter splitting, new Tab and Waveform (2027-01-01; not tried on Windows)
