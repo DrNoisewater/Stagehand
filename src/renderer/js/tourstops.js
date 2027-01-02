@@ -53,7 +53,7 @@ export const STOPS = [
     short: 'Make something', head: [['MAKE', 108, 125], ['SOMETHING', 101, 62]], line: 'No chart. No rules. Just volume.', word: 'JAMMED', encore: 'present', rows: [1, 1, 2, 1],
     features: [
       ['Record a riff', 'Play it once. It comes back as a highway.', 'road-riff', 'riff'],
-      ['Drums and looper', 'Seventeen beats that never rush.', 'page-play', 'looper'],
+      ['Drums and looper', 'Sixteen beats that never rush.', 'page-play', 'looper'],
       ['Play over a song', 'Their band, your solo.', 'road-synthwave', 'backing'],
       ['Record a video', 'You, the highway and the sound, in one clip.', 'road-frozen', 'songs'],
       ['Backstage', 'Show a clip, steal a tone. Politely.', 'page-greenroom', 'backstage'],
@@ -77,7 +77,7 @@ export const BILL = [
   [40, 70, '★', ['Piano', 'Any song for two hands, plus 601 free pieces.', 'piano', 1], ['Singing', 'Any microphone. Auto-tune if you need it. You might.', 'karaoke', 1]],
   [26, 70, '•', ['Coach', 'Picks today’s practice from how you’ve been playing.', 'coach', 2], ['Stems', 'Split a song and mute the guitarist. You’re the guitarist now.', 'songs', 0], ['Tones', 'Every song brings its own. Keep the good ones.', 'tones', 3], ['Jam', 'No chart. No rules. Just volume.', 'jam', 4], ['Quest', 'The highway in your room. Mind the furniture.', 'quest', 5]],
   [23, 70, '•', ['Record a riff', 'Play it once. It comes back as a highway.', 'riff', 4], ['Real amps', 'Recordings of the real thing, one press each.', 'amps', 3], ['Lab pedals', 'Fifty-eight strange ones. One does nothing at all.', 'lab', 3]],
-  [19, 70, '•', ['watch on a real guitar', 'See it played on a real guitar, finger by finger.', 'songs', 0], ['capo songs', 'It shows you where, waits, and keeps the chords you know.', 'songs', 0], ['looper', 'Seventeen beats that never rush.', 'looper', 4], ['MX-50', 'Ready-made sounds for when you just want to play.', 'mx50', 3]],
+  [19, 70, '•', ['watch on a real guitar', 'See it played on a real guitar, finger by finger.', 'songs', 0], ['capo songs', 'It shows you where, waits, and keeps the chords you know.', 'songs', 0], ['looper', 'Sixteen beats that never rush.', 'looper', 4], ['MX-50', 'Ready-made sounds for when you just want to play.', 'mx50', 3]],
   [19, 70, '•', ['the Drop', 'Play E♭ and drop D songs without retuning.', 'drop', 2], ['tuner', 'Press U. Trust me.', 'tuner', 0], ['score attack', 'Full speed, a multiplier, a top ten with only you in it.', 'songs', 0], ['riff repeater', 'The hard bit, slower, until it isn’t.', 'songs', 2], ['the Lab', 'The whole rig, big. Nothing’s kept until you say so.', 'tones', 3]],
   [19, 70, '•', ['discover', 'Finds the songs you’re missing and fetches them.', 'discover', 5], ['backstage', 'Show a clip, steal a tone. Politely.', 'backstage', 4], ['progress', 'Levels, streaks and trophies for turning up.', 'progress', 2], ['sheet music', '601 free pieces, first steps to Liszt.', 'piano', 1], ['karaoke', 'The singer’s out. You’re in.', 'karaoke', 1]],
   [19, 70, '•', ['auto-tune', 'Any microphone. Auto-tune if you need it. You might.', 'karaoke', 1], ['looks', 'Twenty-two coats of paint. No smell.', 'looks', 5], ['go to', 'Ctrl K. Type anything. You’re there.', 'goto', 5], ['ocarina', 'Nineteen Zelda songs, finger by finger.', 'ocarina', 4], ['tab and waveform', 'Drag over the hard bars and they loop.', 'songs', 0]],

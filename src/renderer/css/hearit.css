@@ -73,4 +73,4 @@
 }
 
 /* the card takes Encore's corner while it's open: he steps out until it's closed */
-body:has(#discover .hi-card:not([hidden])) :is(.enc, .enc-bubble, .enc-fx) { opacity: 0 !important; visibility: hidden; pointer-events: none; }
+body.hi-open :is(.enc, .enc-bubble, .enc-fx) { opacity: 0 !important; visibility: hidden; pointer-events: none; }

@@ -71,6 +71,7 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 - *Previews:* fetching and hearing a real clip was never tried (the clip's address, `*.dzcdn.net`, is blocked from cloud sessions). If nothing plays on the PC, start in `services/hearit.js` `clip()`. Toasts can still cover the card's corner. The mockup's “Hear it anyway” and a YouTube video inside the app were left out (a button opens a YouTube search instead).
 - *Getting started:* how loud counts as “I hear you” is a guess for the cable and the mic (`guide.js`, the `tick` timer: 0.012 and 0.02). The real-app checks (`guide-electron.js`, `finder-electron.js`) were updated and not run.
 - *Not looked at on screen:* white chord boxes on a streak, the big Rock on button, Encore stepping out while a preview card is open.
+- *Tour, small:* not seen by eye: the ring on Lab pedals, the note moving up on the MX-50, the folded tab over the highway and the Jam, real full screen. Drums, Piano, Progress, Backstage and Discover have no ring; the Go to box covers the way back until Esc.
 - *Tour pictures:* capo, parts, speed, watch and riff had the song's top bar painted out for the mockup; retake them from the app when something changes.
 - *Seen, not looked into:* `piano-audit` “access.addEventListener is not a function”; `mixer-audit` waits for `.hw-mixer-chip`; a warning at `drumgrab.js:42`.
 - *Ideas offered, not chosen:* a gold ring round the song finder's best version; hearing a CustomsForge song before downloading it.

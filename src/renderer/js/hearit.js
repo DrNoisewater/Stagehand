@@ -165,6 +165,7 @@ export function stopHear() {
   clearInterval(watch);
   cur = null;
   if (card) card.hidden = true;
+  document.body.classList.remove('hi-open');
   paintHear();
 }
 
@@ -281,6 +282,7 @@ function show() {
     ui.get.textContent = 'Get it';
   }
   card.hidden = false;
+  document.body.classList.add('hi-open'); // Encore steps out of its corner
   const sure = !!cur.sound;
   const unsure = status === 'note';
   card.classList.toggle('unsure', unsure);
