@@ -8,7 +8,7 @@
  * a table (Artist, Title, Album, Tuning, Creator), an Official DLC row with a cart button, "No matching
  * CDLC", ads, pop-ups, and a My Library › Updated CDLC tab. Checked:
  *  - the late search box is waited for (and typed once); results read: match, some, official, none
- *    (with the one simpler second search), and a second search that finds it;
+ *    (after the song's other spellings, at most four searches), and a title with extras;
  *  - pop-ups are dropped, never sent to the browser; a clicked outside link is offered instead;
  *  - ads stopped (by host) and hidden (by their boxes), the song table never;
  *  - the Roadie follows the real state (never In Songs before the import says so), a new download
@@ -278,11 +278,11 @@ const site = http.createServer((req, res) => {
   check((await events('blocked')).map((e) => e.host).includes('store.steampowered.com'), `a page that moves itself to another site is stopped (${JSON.stringify((await events('blocked')).map((e) => e.host))})`);
   check((await external()).length === 1 && !String(await siteJs('location.href')).includes('steampowered'), 'and isn’t offered or opened');
 
-  // ---- 4. results: some, official, none (after one simpler search), a second search that finds it
+  // ---- 4. results: some, official, none (after its other spellings), a title with extras
   const verdictFor = async (item) => {
     const n = (await events('results')).length;
     await open(item);
-    return waitFor(async () => { const r = await events('results'); return r.length > n ? r[r.length - 1] : null; }, 30000);
+    return waitFor(async () => { const r = await events('results'); return r.length > n ? r[r.length - 1] : null; }, 45000);
   };
   const before = searches.length;
   let v = await verdictFor({ id: 'w2', artist: 'Integration', title: 'Xylophone' });
@@ -295,13 +295,13 @@ const site = http.createServer((req, res) => {
   v = await verdictFor({ id: 'w4', artist: 'Ghost Band', title: 'Nothing Here (Live)' });
   const tried = searches.slice(before);
   check(v && v.verdict === 'none', `nothing: “none” (${v && v.verdict})`);
-  check(tried.includes('Ghost Band Nothing Here (Live)') && tried.includes('Nothing Here'), `after one simpler second search, the title alone (${JSON.stringify(tried)})`);
+  check(['Ghost Band Nothing Here', 'Nothing Here', 'Ghost Band'].every((q) => tried.includes(q)), `after the song, the title alone and the artist alone (${JSON.stringify(tried)})`);
   check(/Not on CustomsForge/.test(await msg()), `the bar says “Not on CustomsForge” (“${await msg()}”)`);
   const rn = await roadie();
   check(rn && rn.actual === 'failed' && /keyframe-15/.test(rn.still) && !rn.on, `the Roadie shows the still picture (${rn && rn.actual}, ${rn && rn.still})`);
   await shoot('none');
   v = await verdictFor({ id: 'w5', artist: 'Integration', title: 'The Test - Remastered 2011' });
-  check(v && v.verdict === 'match' && searches.includes('The Test'), `a title with extras is found by the second search (${v && v.verdict}; ${JSON.stringify(searches.slice(-2))})`);
+  check(v && v.verdict === 'match' && searches.includes('Integration The Test'), `a title with extras is found without them (${v && v.verdict}; ${JSON.stringify(searches.slice(-2))})`);
 
   // ---- 4b. 4.26: a Wanted run on a site that answers some searches slowly and keeps the old page meanwhile
   // (the bug: each search read the last one's "No matching CDLC" and marked song after song Not available)
@@ -327,7 +327,7 @@ const site = http.createServer((req, res) => {
   const nAll = (await events('results')).length;
   await page.evaluate(async () => { const d = await import('./js/discover.js'); await d.init(); await d.startRun(); });
   // A: not there: marked by itself, the run moves on; the bar offers Undo
-  const rA = await waitFor(async () => (await resultsFor('Nowhere Song'))[0], 30000);
+  const rA = await waitFor(async () => (await resultsFor('Nowhere Song'))[0], 45000);
   check(rA && rA.verdict === 'none' && /^s\d+$/.test(rA.search), `a song that isn't there: “none”, with its search id (${rA && rA.verdict}, ${rA && rA.search})`);
   check(await waitFor(async () => (await statusOf('Nowhere Song')) === 'unavailable', 5000), 'and it moves to Not available');
   const undoShown = await waitFor(() => barJs("!document.getElementById('undoBtn').hidden && document.getElementById('undoBtn').textContent"), 3000, 100);
@@ -345,7 +345,7 @@ const site = http.createServer((req, res) => {
   check((await resultsFor('Late Bloomer')).length === 1 && !(await searchedFor('Empty Road')).length, 'one answer, and the run waits on it for the player');
   // C, D, E: not there, nobody touching anything: the third stops the run and asks
   check(await barAct('skip'), 'Next song pressed');
-  const rE = await waitFor(async () => (await resultsFor('Last Light'))[0], 60000);
+  const rE = await waitFor(async () => (await resultsFor('Last Light'))[0], 120000);
   check(rE && rE.verdict === 'none' && rE.pause === true, `three in a row: the third says “pause” (${JSON.stringify(rE && { v: rE.verdict, pause: rE.pause })})`);
   const marked = [];
   for (const t of ['Empty Road', 'Quiet Room', 'Last Light']) marked.push(await waitFor(async () => (await statusOf(t)) === 'unavailable', 5000));
@@ -370,7 +370,7 @@ const site = http.createServer((req, res) => {
   // Undo (the run is on another song now): back on Wanted, the run goes back to it, and it isn't marked again
   check(await barAct('undo'), 'Undo pressed');
   check(await waitFor(async () => (await statusOf('Lost Cause')) === 'wanted', 5000), 'Undo puts it back on Wanted');
-  const reF = await waitFor(async () => (await resultsFor('Lost Cause'))[0], 30000);
+  const reF = await waitFor(async () => (await resultsFor('Lost Cause'))[0], 45000);
   check(reF && reF.verdict === 'none', `the run went back to it and searched again (${reF && reF.verdict})`);
   await wait(1500);
   check((await statusOf('Lost Cause')) === 'wanted', 'a song put back with Undo isn’t marked again by itself');

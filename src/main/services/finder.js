@@ -8,8 +8,8 @@
  *    Find (once per press, the same as typing it; 4.25: it waits for the box when
  *    the site draws it late);
  *  - 4.25: reads the results page you are looking at, once it settles, to say whether
- *    the song is there, not there, or official DLC (one simpler second search when the
- *    first finds nothing); and the Updated CDLC list when it is on screen. It never
+ *    the song is there, not there, or official DLC (4.75: up to three other ways of writing
+ *    it, at a person's pace, when the first finds nothing); and the Updated CDLC list when it is on screen. It never
  *    crawls the site and never downloads by itself;
  *  - takes what you download (.psarc or .zip) straight into your library;
  *  - keeps the window to CustomsForge and the file sites songs are shared on.
@@ -22,7 +22,7 @@ const fsp = fs.promises;
 const { isAdHost, AD_CSS } = require('../finder/adblock');
 const { FILE_WARN_JS } = require('../finder/filewarn');
 const { LOOK_JS, downloadFor } = require('../finder/autoget');
-const { readPage, markPage, settler, clickText, verdict, simplerSearch } = require('../finder/results');
+const { readPage, markPage, settler, clickText, verdict, nearest, searchPlan, otherLetters } = require('../finder/results');
 
 const HOME = 'https://ignition4.customsforge.com/';
 /** Sites a song can be on or downloaded from (and the sign-ins they use). */
@@ -97,7 +97,8 @@ const fillBox = (text) => `((text) => {
 
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 const BOX_WAIT = 20000; // the site can draw its search box late: look for it this long
-const SETTLE_MAX = 15000; // results: read them once they stop changing, at most this long after Enter
+const SETTLE_MAX = 20000; // results: read them once they stop changing, at most this long after Enter
+const TRY_GAP = 1800; // 4.75: between two searches for one song: time to see what the page says
 const CLOSE_AFTER = 3500; // the run is over: the window closes this long after (the Roadie's celebration)
 const UNDO_FOR = 10000; // 4.26: how long the bar offers Undo after a song was marked Not available
 const BRAKE = 3; // 4.26: this many songs in a row marked Not available with nobody touching anything: stop and ask
@@ -231,12 +232,15 @@ function createFinder(o) {
   /**
    * Types the wanted song into the site's search box and presses Enter (one search, as you would).
    * 4.25: waits for the box (up to 20 s), then reads the results once they settle.
-   * 4.26: each song's search has an id (`search`, in its events; the simpler second search keeps the
+   * 4.75: with no words of its own it takes the first of the song's searches (results.js searchPlan); `at`
+   * is which one this is, `plan` the list, `cut` what the lists before it left unseen.
+   * 4.26: each song's search has an id (`search`, in its events; the searches after the first keep the
    * first one's), and the wanted song it was for travels with it, so a late answer can't be taken
    * for another song's.
    */
-  async function find({ query, second = false, chain = '', w = want } = {}) {
-    const t = query || text();
+  async function find({ plan = searchPlan(want), at = 0, cut = {}, chain = '', w = want } = {}) {
+    const t = (plan[at] && plan[at].text) || text();
+    const second = at > 0;
     if (!t || !site) return false;
     const my = ++searchSeq;
     const job = `s${my}`;
@@ -276,18 +280,18 @@ function createFinder(o) {
     site.webContents.focus();
     ownKeysUntil = Date.now() + 150;
     for (const type of ['keyDown', 'char', 'keyUp']) site.webContents.sendInputEvent({ type, keyCode: type === 'char' ? '\r' : 'Return' });
-    say(second ? `Nothing for that. Searched for “${t}” instead…` : `Searched for “${t}”. Pick the song and press its download button.`);
+    say(second ? `Not under that spelling. Trying “${t}” (${at + 1} of ${plan.length})…` : `Searched for “${t}”. Pick the song and press its download button.`);
     o.onEvent({ type: 'searched', want: w, text: t, search, second });
-    watchResults({ my, t, before, second, w, search, others }).catch((err) => log(`Finder: reading results: ${err.message}`));
+    watchResults({ my, t, before, plan, at, cut, w, search, others }).catch((err) => log(`Finder: reading results: ${err.message}`));
     return true;
   }
 
   /**
-   * Reads the results the player is looking at, once they settle; one simpler search when there are none.
+   * Reads the results the player is looking at, once they settle; the song's next search when it isn't there.
    * 4.26: only results that are surely this search's count (results.js settler); when nothing like that
    * shows in time the verdict is "unsure" (never "none"): nothing is marked, the bar says it couldn't tell.
    */
-  async function watchResults({ my, t, before, second, w, search, others }) {
+  async function watchResults({ my, t, before, plan, at, cut, w, search, others }) {
     const start = Date.now();
     const job = `s${my}`;
     const judge = settler({ before: before ? before.sig : null, text: t, marked: !!before, others });
@@ -310,17 +314,18 @@ function createFinder(o) {
       return;
     }
     const rows = got;
-    if (!second) {
-      const nothing = verdict(w, rows) === 'none';
-      const simpler = nothing && simplerSearch(w, t);
-      if (simpler) {
-        say(`Nothing for “${t}”. Trying “${simpler}”…`);
-        await nap(400); // (at a person's pace)
-        if (my === searchSeq) await find({ query: simpler, second: true, chain: search, w });
-        return;
-      }
+    const kind = (plan[at] && plan[at].kind) || 'full';
+    let v = verdict(w, rows, kind);
+    cut[kind] = rows.length > 0 && judge.more;
+    if (v === 'none' && w && plan[at + 1]) {
+      say(`Nothing for “${t}”. Trying another way of writing it…`);
+      await nap(TRY_GAP); // (at a person's pace)
+      if (my === searchSeq) await find({ plan, at: at + 1, cut, chain: search, w });
+      return;
     }
-    const v = verdict(w, rows, second);
+    // 4.75: "not there" only when the lists were seen whole (a title like "Home" fills pages) and could be read
+    const hidden = v === 'none' && ((cut.title && cut.artist !== false) || otherLetters(w));
+    if (hidden) v = 'unsure';
     const ev = { type: 'results', want: w, search, verdict: v, rows: rows.slice(0, 40).map((r) => ({ artist: r.artist, title: r.title, official: !!r.official })) };
     // 4.26: the brake: songs marked Not available by themselves, in a row, with nobody touching anything
     const marks = v === 'none' && !!w && w.mode !== 'update' && !kept.has(keyOfWant(w));
@@ -334,11 +339,18 @@ function createFinder(o) {
     log(`Finder: “${t}”: ${v} (${rows.length} rows)${ev.pause ? ', paused to ask' : ''}`);
     if (v === 'none') {
       if (marks) offerUndo(w);
-      say(`Not on CustomsForge: nothing for “${name}”.${marks ? ' Moved to Not available.' : ''}`, 'warn');
+      say(`Not on CustomsForge: looked for “${name}” ${plan.length === 1 ? 'once' : `${plan.length} ways`}.${marks ? ' Moved to Not available. Wrong? Press Undo.' : ''}`, 'warn');
       if (mine) setView('failed', job);
     } else if (v === 'official') {
       say(`“${name}” is official DLC (sold in the Rocksmith store): it can’t be downloaded here.`, 'warn');
       if (mine) setView('failed', job);
+    } else if (hidden) {
+      say(`Can’t be sure about “${name}”: there’s more than this page shows. Have a look, or press Not available.`, 'warn');
+      if (mine) setView('idle', job);
+    } else if (v === 'close') {
+      const r = nearest(w, rows);
+      say(`The nearest to “${name}” is “${r ? r.title : t}”. If that’s the one, press its download button.`, 'good');
+      if (mine) setView('found', job);
     } else if (v === 'match') {
       say(`Found “${name}”. Press its download button.`, 'good');
       if (mine) setView('found', job);

@@ -2604,16 +2604,28 @@ async function onResults(e) {
   emit('discover-wanted');
   toast({
     title: status === 'unavailable' ? `Not on CustomsForge: ${w.title}` : `Official DLC: ${w.title}`,
-    message: status === 'unavailable' ? `Moved to Not available. You can try it again later.${current && !e.pause ? ' On to the next song.' : ''}` : `A paid Rocksmith song, so it moved to Official DLC.${current ? ' On to the next song.' : ''}`,
+    message: status === 'unavailable' ? `Moved to Not available. You can try it again later.${current && !e.pause ? ' The next song comes up in a moment.' : ''}` : `A paid Rocksmith song, so it moved to Official DLC.${current ? ' On to the next song.' : ''}`,
     kind: 'info',
     timeout: 5000,
   });
   if (current) {
     D.run[status] = (D.run[status] || 0) + 1;
     // 4.26: the brake: after three in a row the finder asks first (Keep going / Stop)
-    if (!e.pause) await runNext();
+    if (!e.pause) nextInAMoment(w.id, status);
   }
   if (sub() === 'wanted') render();
+}
+
+/** 4.75: a song that wasn't found stays up a few seconds (Undo is in the finder's bar) before the next one. */
+const LINGER = 5000;
+function nextInAMoment(id, status) {
+  const run = D.run;
+  setTimeout(() => {
+    const now = D.wanted.find((x) => x.id === id);
+    // (undone, skipped or stopped meanwhile: the run is already somewhere else)
+    if (D.run !== run || !run.current || run.current.id !== id || !now || now.status !== status) return;
+    runNext().catch(() => {});
+  }, LINGER);
 }
 
 /** 4.26: the player marked a song in the finder: Not available (the run moves on), or Undo (back on Wanted). */

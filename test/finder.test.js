@@ -19,7 +19,7 @@ for (const h of keep) assert.ok(!isAdHost(h), `not an ad host: ${h}`);
 assert.ok(/ins\.adsbygoogle/.test(AD_CSS) && /:has\(table/.test(AD_CSS) && !/\[class\*="ad-slot"/.test(AD_CSS), 'ad boxes hidden, never one holding the song table, never "download-slot"');
 
 // 4.25: what a results page says about the wanted song
-const { verdict, simplerSearch, plainTitle } = require('../src/main/finder/results');
+const { verdict, searchPlan, plainTitle, otherLetters } = require('../src/main/finder/results');
 const want = { artist: 'The Rolling Stones', title: 'Paint It Black (Remastered 2011)' };
 const row = (artist, title, official = false) => ({ artist, title, official });
 assert.strictEqual(verdict(want, []), 'none');
@@ -28,19 +28,57 @@ assert.strictEqual(verdict(want, [row('Rolling Stones', 'Paint It Black', true)]
 assert.strictEqual(verdict(want, [row('Rolling Stones', 'Paint It Black', true), row('Rolling Stones', 'Paint It Black')]), 'match', 'a custom one beside the official one');
 assert.strictEqual(verdict(want, [row('Rolling Stones', 'Angie')]), 'some', 'the artist, another song');
 assert.strictEqual(verdict(want, [row('Rolling Stones', 'Angie', true), row('The Rolling Stones', 'Start Me Up', true)]), 'official', 'everything shown is their official DLC');
-assert.strictEqual(verdict(want, [row('Metallica', 'Paint It Black')], true), 'none', 'second search: another artist does not count');
-assert.strictEqual(verdict(want, [row('Metallica', 'Paint It Black'), row('Rolling Stones', 'Paint It Black')], true), 'match');
-assert.strictEqual(verdict({ artist: 'U2', title: 'One' }, [row('U2', 'One Tree Hill')]), 'some', 'a short title must match whole');
+assert.strictEqual(verdict(want, [row('Metallica', 'Paint It Black')], 'title'), 'none', 'second search: another artist does not count');
+assert.strictEqual(verdict(want, [row('Metallica', 'Paint It Black'), row('Rolling Stones', 'Paint It Black')], 'title'), 'match');
+assert.strictEqual(verdict({ artist: 'U2', title: 'One' }, [row('U2', 'One Tree Hill')]), 'close', 'a short title inside a longer one: the player looks');
 assert.strictEqual(plainTitle('Song 2 - Remastered 2011'), 'Song 2');
 assert.strictEqual(plainTitle('Thing (Live at Wembley) feat. Someone'), 'Thing');
-assert.strictEqual(simplerSearch(want, 'The Rolling Stones Paint It Black (Remastered 2011)'), 'Paint It Black', 'the title without its extras');
-assert.strictEqual(simplerSearch({ artist: 'Blur', title: 'Up' }, 'Blur Up'), 'Blur', 'too short a title: the artist');
-assert.strictEqual(simplerSearch({ artist: 'Sufjan Stevens', title: 'The Predatory Wasp of the Palisades Is Out to Get Us!' }, 'x'), 'Sufjan Stevens', 'a very long title: the artist');
-assert.strictEqual(simplerSearch({ artist: '', title: 'Hello' }, 'Hello'), null, 'nothing simpler');
 console.log('finder 4.25 (ads, results): ok');
 
+// 4.75: songs are found however they are spelled. Left: as MusicBrainz writes them (what Wanted keeps);
+// right: as people type them. The pretend site is the strictest kind: every word must be there, letter for letter.
+const SPELLED = [
+  ['Guns N’ Roses', 'Sweet Child o’ Mine', "Guns N' Roses", "Sweet Child O' Mine"],
+  ['Journey', 'Don’t Stop Believin’', 'Journey', "Don't Stop Believin'"],
+  ['AC/DC', 'Dirty Deeds Done Dirt Cheap', 'ACDC', 'Dirty Deeds Done Dirt Cheap'],
+  ['Simon & Garfunkel', 'Mrs. Robinson', 'Simon and Garfunkel', 'Mrs Robinson'],
+  ['Mötley Crüe', 'Kickstart My Heart', 'Motley Crue', 'Kickstart My Heart'],
+  ['blink‐182', 'What’s My Age Again?', 'Blink 182', 'Whats My Age Again'],
+  ['Led Zeppelin', 'D’yer Mak’er', 'Led Zeppelin', "D'yer Mak'er"],
+  ['Pink Floyd', 'Another Brick in the Wall, Part 2', 'Pink Floyd', 'Another Brick In The Wall (Part II)'],
+  ['The Beatles', 'Sgt. Pepper’s Lonely Hearts Club Band', 'Beatles', 'Sgt Peppers Lonely Hearts Club Band'],
+  ['Tom Petty and the Heartbreakers', 'American Girl', 'Tom Petty', 'American Girl'],
+  ['Beyoncé', 'Déjà Vu (feat. Jay‐Z)', 'Beyonce', 'Deja Vu'],
+  ['R.E.M.', 'Losing My Religion', 'REM', 'Losing My Religion'],
+  ['U2', 'One', 'U2', 'One'],
+  ['Lynyrd Skynyrd', 'Free Bird', 'Lynyrd Skynyrd', 'Freebird'],
+  ['Chicago', '25 or 6 to 4', 'Chicago', '25 Or 6 To 4'],
+];
+const site = (q, words) => q.toLowerCase().split(/\s+/).every((w) => words.toLowerCase().includes(w));
+for (const [artist, title, a, t] of SPELLED) {
+  const song = { artist, title };
+  const plan = searchPlan(song);
+  assert.ok(plan.length >= 1 && plan.length <= 4, `a handful of searches at most: ${title}`);
+  const hit = plan.find((p) => site(p.text, `${a} ${t}`));
+  assert.ok(hit, `${title}: found by one of ${JSON.stringify(plan.map((p) => p.text))}`);
+  assert.strictEqual(verdict(song, [row(a, t)], hit.kind), 'match', `${title}: known for what it is`);
+}
+// …and a song that isn't it is never called a match
+const NOT = [
+  ['Queen', 'Under Pressure', 'Queens of the Stone Age', 'Under Pressure'],
+  ['Pink Floyd', 'Another Brick in the Wall, Part 2', 'Pink Floyd', 'Another Brick in the Wall (Part 1)'],
+  ['Metallica', 'The Unforgiven', 'Metallica', 'The Unforgiven II'],
+  ['Heart', 'Alone', 'Radiohead', 'Alone'],
+  ['Led Zeppelin', 'Black Dog', 'Led Zeppelin', 'Black Mountain Side'],
+  ['Van Halen', 'Jump', 'Van Halen', 'Jump Around'],
+];
+for (const [artist, title, a, t] of NOT) assert.notStrictEqual(verdict({ artist, title }, [row(a, t)]), 'match', `${title} is not ${a} – ${t}`);
+assert.strictEqual(verdict({ artist: 'Led Zeppelin', title: 'Black Dog' }, [row('Led Zeppelin', 'Kashmir')], 'artist'), 'none', "all the artist's songs, and not this one: not there");
+assert.ok(otherLetters({ artist: 'X', title: '残酷な天使のテーゼ' }) && !otherLetters({ artist: 'Mötley Crüe', title: '1979' }), 'names in other letters are never called missing');
+console.log('finder 4.75 (spellings): ok');
+
 // 4.26: a search's results only count once they are surely its own (the chain of false "Not available")
-const { settler, STEADY } = require('../src/main/finder/results');
+const { settler, STEADY, EMPTY_STEADY } = require('../src/main/finder/results');
 const EMPTY = JSON.stringify([true, []]);
 const page = (o) => ({ empty: false, rows: [], fresh: false, box: null, ...o, sig: o.sig || JSON.stringify([!!o.empty, (o.rows || []).map((r) => `${r.artist}|${r.title}|`)]) });
 /** Feeds readings every 300 ms for up to 15 s; returns what it settled on (or null: couldn't tell) and when. */
@@ -60,10 +98,15 @@ assert.ok(r.rows && r.rows.length === 1 && r.t >= 2500 + STEADY, `the slow answe
 assert.strictEqual(verdict(song, r.rows), 'match');
 // a slow site with nothing either: a fresh "No matching CDLC" counts, after it shows
 r = run({ before: EMPTY, text: 'Ghost' }, (t) => (t < 2500 ? oldEmpty : page({ empty: true, fresh: true })));
-assert.ok(r.rows && r.rows.length === 0 && r.t >= 2500 + STEADY, `a new "No matching CDLC" counts (${r.t} ms)`);
+assert.ok(r.rows && r.rows.length === 0 && r.t >= 2500 + EMPTY_STEADY, `a new "No matching CDLC" counts (${r.t} ms)`);
 // the site reuses its message (same tag) but shows "Loading…" between: that change is the evidence
 r = run({ before: EMPTY, text: 'Ghost' }, (t) => (t < 900 ? oldEmpty : t < 2000 ? page({ sig: 'loading' }) : oldEmpty));
 assert.ok(r.rows && r.rows.length === 0 && r.t >= 2000 + STEADY, `a change since Enter counts (${r.t} ms)`);
+// 4.75: a page that shows the message first and its songs a moment later: the songs count, not the message
+r = run({ before: EMPTY, text: 'Ghost' }, (t) => (t < 1800 ? page({ empty: true, fresh: true }) : page({ rows: [{ artist: 'Ghost', title: 'Cirice' }], fresh: true })));
+assert.ok(r.rows && r.rows.length === 1, 'an early "No matching CDLC" is waited out');
+r = run({ before: EMPTY, text: 'Ghost' }, (t) => (t < 4500 ? page({ empty: true, fresh: true, busy: true }) : page({ rows: [{ artist: 'Ghost', title: 'Cirice' }], fresh: true })));
+assert.ok(r.rows && r.rows.length === 1, 'longer still while the page says it is loading');
 // "Loading…" (no rows, no message) never counts by itself
 assert.strictEqual(run({ before: EMPTY, text: 'Ghost' }, () => page({ sig: 'loading', fresh: true })).rows, null, 'a page with neither rows nor the message: couldn\'t tell');
 // the old rows of another search, still: never; the box holding someone else's words: not ours

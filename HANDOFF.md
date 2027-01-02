@@ -54,6 +54,18 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 
 ## Latest releases
 
+### 4.75.0 — in progress (2027-01-01; on the work branch, not released, not tried on Windows)
+
+**Asked:** the song finder is sometimes too fast or skips obvious songs; Getting started and App tour short and current; cleaner credits with hours and lines of code; hear a song on Discover before getting it, and it must be the right song.
+
+**Song finder, changed** (`finder/results.js`, `services/finder.js`, `discover.js`): the cause was spelling. Wanted keeps MusicBrainz's curly apostrophes and special hyphens (“Don’t”, “blink‐182”), which were typed as they are; the one second search was the title with the same marks, so a strict site had nothing and the song went to Not available. Now `tidy()` types plain ones and `searchPlan()` tries up to four searches (whole, only the words everyone spells alike, title, artist), 1.8 s apart. "No matching CDLC" must hold 2.5 s (6 s while the page says it's loading). Names are compared by whole words (Queen isn't Queens of the Stone Age; Part 2 isn't Part 1); new verdict `close` names the nearest and waits. A list that goes on past the page, or names in other letters, is `unsure`, never Not available. The next song waits 5 s after a miss.
+
+**Checked:** `test/finder.test.js` (15 spellings, look-alikes, slow pages). `test/e2e/finder-electron.js` was updated for it and not run.
+
+**Not done / open:** the rest waits on the user's pick from the mockups (canvas "Stagehand tour mockups"). Songs the old finder skipped are still under Not available: Try all again. More searches per missing song than before (4, was 2): see the CustomsForge note in HISTORY 4.47.
+
+**Ask the user:** run Get songs on ones it used to skip.
+
 ### 4.74.0 — Capo songs, Watch you can't miss, lighter splitting, new Tab and Waveform (2027-01-01; not tried on Windows)
 
 **Asked:** say when a song has a capo, and a layout by it that's easy to read (“normal frets” once you move away); songs “pausing at 50% when splitting”; Back landing in the Tab view; clean up Tab and Waveform with “as many features as we can”; Watch “keeps getting toggled on” with nothing scored, and nobody knows about the real guitar behind its arrow.

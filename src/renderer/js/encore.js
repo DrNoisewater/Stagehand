@@ -795,6 +795,7 @@ export function hide({ force = false } = {}) {
  * the last release or two, so a fresh install isn't toured through history).
  */
 export const FEATURES = [
+  { id: '4.75-finder', at: '.nav-section[data-page="discover"]', acts: ['nod'], open: 'discover', text: 'The <em>song finder</em> learned to spell. It tries a few ways before it gives up. Some under <em>Not available</em> may turn up now: press <em>Try all again</em>.' },
   { id: '4.74-capo', at: '.nav-section[data-page="songs"]', acts: ['present'], open: 'songs', text: 'Songs with a <em>capo</em> make sense now. I show you where it goes, I wait, and chords by it look like the ones you know. It’s not cheating. It’s a nut with ambition.' },
   { id: '4.74-watch', at: '.nav-section[data-page="songs"]', acts: ['nod'], open: 'songs', text: '<em>Watch</em> has a sign now, lit, big enough for a drummer. Start playing along and it asks if you want it counted. Press it and pick: the highway, or a <em>real guitar</em>.' },
   { id: '4.74-pin', at: '.nav-section[data-page="songs"]', acts: ['nod'], open: 'songs', text: 'The <em>quick menu</em> knows when to leave the stage now. Want it up all night? Press the <em>pin</em> in its corner. Drummers, that one’s for you.' },
