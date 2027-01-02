@@ -297,12 +297,14 @@ export function createHighway(stage) {
     readerPace,
     watching: () => !!prefs.watch, // 4.51: Watch plays the piano part for you
     watch: () => setWatch(true),
+    more: () => setMixOpen(true, 'piano'),
     onShow: (on) => {
       root.classList.toggle('hw-keys-on', on);
       asideChanged();
       renderStatus();
     },
   });
+  instBox.append(keys.chip);
   H.keys = keys; // tests
   // 4.65: drums, on a road of their own in the same room (drumplay.js; made once the graphics are, further down)
   var drums = null; // var: asked about before it's made
@@ -466,6 +468,8 @@ export function createHighway(stage) {
       add(prefs.watch ? 'Stop watching and play' : 'Watch the song play', 'eye', ['watch', 'demo', 'show me'], () => setWatch(!prefs.watch), 'This song');
       if (!keys.active && !drumming()) add('Watch on real guitar', 'neck', ['watch', 'neck', 'fingers', 'fretboard'], openNeck, 'This song');
     }
+    const lv = keys.active ? keys.chip : drumming() ? drums.chip : null;
+    if (lv) add('Difficulty', 'sliders', ['level', 'easier', 'harder', 'easy', 'medium', 'hard', 'expert', 'simple', 'how much to play'], () => lv.click(), 'This song');
     if (H.tab && H.tab.mine) add('Edit chart', 'edit', ['fix notes', 'chart editor'], () => editBtn.click(), 'This song');
     if (H.song) {
       add(extras.recording() ? 'Stop and save the clip' : 'Record a video clip', 'record', ['record', 'video', 'clip', 'film'], () => extras.record());

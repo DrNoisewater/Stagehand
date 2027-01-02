@@ -219,7 +219,7 @@ export function createQuickPages(on, { busy = () => {}, away = () => {} } = {}) 
       const lv = on.levels();
       const side = h('div.qm-side');
       if (secs.length) side.append(head('Repeat'), h('div.qm-secs', null, ...secs.map((s) => flip(s.label, null, s.on, s.flip, s.on ? 'Stop repeating' : 'Play this part round and round'))));
-      if (lv) side.append(head('Level'), row('', ...lv.list.map((l) => flip(l.name, null, l.id === lv.now, () => lv.set(l.id), l.title || ''))));
+      if (lv) side.append(head('Difficulty'), row('', ...lv.list.map((l) => flip(l.name, null, l.id === lv.now, () => lv.set(l.id), l.title || ''))));
       side.append(head('While you play'), h('div.qm-two', null,
         flip('Metronome', 'metronome', on.click(), on.flipClick, 'A tick on every beat of the song'),
         flip('No score', 'eye', !on.scored(), on.flipScore, 'Just play: nothing is counted'),
