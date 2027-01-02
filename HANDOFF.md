@@ -70,6 +70,8 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 
 **Drums, a fault found on the way:** going from guitar to drums in the Classic style left the guitar's last strings lying across the drum road (`drawDrums` never hid them). Fixed, seen gone in pictures.
 
+**Chord boxes on a streak (asked 2027-01-01: “can’t tell if that’s actually the G string”):** the boxes round chords and the hand warmed to `railHot` (#ff963c), the G string's own orange (#ff9a3c). They now go white-hot, from a new palette colour `box` (Inferno's and Totality's were near a string's colour even cold). Rails, flames and the streak's light still warm up. `test/hwlooks.test.mjs` keeps every look's box away from every string's colour. Not looked at here.
+
 **Level up (asked: the Rock on button is “a little small”):** big and gold now (`.lvup-go`), as is Nice on a trophy; it was the small button, in a colour from an old look. Not looked at here.
 
 **The tour, decided so far (2027-01-01):** the setlist tour (six stops, big pictures, features lighting up) printed as a newspaper page, with a stamp per stop earned only by going there; the last page is a front page with every feature. **The highway is the main feature:** anything musical (capo, loops, parts, riffs) is shown on the highway; Tab and Waveform are basics, off the tour, a small name on the last page. **Each instrument is shown off** on the second stop: guitar, bass, drums, piano, singing. Wind instruments aren't pushed for now (more are planned): a small name on the last page, not in Getting started. **No Ghost Piano** anywhere in the tour: the user may take it out of the app (not decided; don't remove it unasked).

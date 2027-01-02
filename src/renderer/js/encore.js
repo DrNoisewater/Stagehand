@@ -795,6 +795,7 @@ export function hide({ force = false } = {}) {
  * the last release or two, so a fresh install isn't toured through history).
  */
 export const FEATURES = [
+  { id: '4.75-boxes', at: '.nav-section[data-page="songs"]', acts: ['nod'], open: 'songs', text: 'On a streak, the boxes round your <em>chords</em> go white-hot now. They used to go orange, like the G string. Nobody needs a second G string.' },
   { id: '4.75-finder', at: '.nav-section[data-page="discover"]', acts: ['nod'], open: 'discover', text: 'The <em>song finder</em> learned to spell. It tries a few ways before it gives up. Some under <em>Not available</em> may turn up now: press <em>Try all again</em>.' },
   { id: '4.75-piano-level', at: '.nav-section[data-page="songs"]', acts: ['present'], open: 'songs', text: 'On piano, the <em>difficulty</em> sits right beside the word Piano now. Easy to Expert, even while you <em>watch</em>. It was hiding in a menu. So was I.' },
   { id: '4.74-capo', at: '.nav-section[data-page="songs"]', acts: ['present'], open: 'songs', text: 'Songs with a <em>capo</em> make sense now. I show you where it goes, I wait, and chords by it look like the ones you know. It’s not cheating. It’s a nut with ambition.' },
