@@ -485,7 +485,7 @@ async function aboutPage(el, close) {
   mark(ups[0], 'updates');
   el.append(...ups);
   el.append(row('decoder', 'Audio decoder', vg.path ? esc(vg.path) : 'Not installed yet. It installs the first time you play a song.', h('span', { class: `status-pill ${vg.path ? 'ok' : 'warn'}`, text: vg.path ? 'Installed' : 'Missing' })));
-  el.append(row('credits', 'Credits', 'Audio decoding by vgmstream. Stem separation by Demucs (Meta AI). Sheet music from PDMX (CC BY 4.0), written out by the MuseScore community. Guitar in tone demos from Guitar-TECHS by Pedroza, Abreu, Corey, Roman and Taheri (CC BY 4.0, trimmed and levelled); bass from Karoryfer Samples (CC0). Riffs are heard with Xavier Riley’s guitar model (MIT) and Spotify’s Basic Pitch (Apache-2.0), and placed on the neck with what GuitarSet’s players do (Xi, Bittner, Pauwels, Ye and Bello, CC BY 4.0). Artist and album data from MusicBrainz; album covers from the Cover Art Archive. Interface set in Archivo by Omnibus-Type.'));
+  el.append(row('credits', 'Credits', 'Who made what, and how long it took.', btn('Roll credits', () => import('./credits.js').then((c) => c.openCredits()))));
   const logBtn = h('button.btn.small', { type: 'button', text: 'Show log' });
   logBtn.onclick = async () => {
     const lines = await api.app.log();
@@ -495,8 +495,15 @@ async function aboutPage(el, close) {
   };
   el.append(row('log', 'Troubleshooting', 'Recent errors and saves, useful when something does not work.', logBtn));
   el.append(sub('sec-help', 'Help'));
-  el.append(row('getting-started', 'Getting started', 'How everything works, a page at a time.', btn('Open', () => (close(), import('./guide.js').then((g) => g.openGuide())))));
-  el.append(row('app-tour', 'App tour', 'Encore walks you round the app.', btn('Start', () => (close(), import('./tour.js').then((t) => t.startTour())))));
+  el.append(row('getting-started', 'Getting started', 'Three lights and you’re on.', btn('Open', () => (close(), import('./guide.js').then((g) => g.openGuide())))));
+  el.append(
+    row(
+      'app-tour',
+      'App tour',
+      'Six stops, about a minute. Collect the stamps.',
+      h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'flex-end' } }, btn('Start', () => (close(), import('./tour.js').then((t) => t.startTour()))), btn('The front page', () => (close(), import('./tour.js').then((t) => t.startTour({ page: 'last' })))))
+    )
+  );
 }
 
 const PANES = {

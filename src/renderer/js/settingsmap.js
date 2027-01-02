@@ -124,10 +124,10 @@ const ROWS = {
     ['version', 'Version', 'Which Stagehand this is.', 'about noisewater', true],
     ['updates', 'Updates', 'Look for a newer version.', 'upgrade new version check'],
     ['decoder', 'Audio decoder', 'What reads song audio.', 'vgmstream'],
-    ['credits', 'Credits', 'Who made what.', 'licences thanks'],
+    ['credits', 'Credits', 'Who made what, and how long it took.', 'licences thanks names roll credits'],
     ['log', 'Troubleshooting', 'The log of recent errors.', 'log error problem bug show log'],
-    ['getting-started', 'Getting started', 'How everything works, a page at a time.', 'help guide how to new tutorial'],
-    ['app-tour', 'App tour', 'Encore shows you around.', 'help tour walk through encore'],
+    ['getting-started', 'Getting started', 'Three lights and you’re on.', 'help guide how to new tutorial sound check highway'],
+    ['app-tour', 'App tour', 'Six stops, about a minute.', 'help tour walk through encore stamps front page'],
   ],
 };
 

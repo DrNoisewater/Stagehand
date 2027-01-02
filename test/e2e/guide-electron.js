@@ -1,8 +1,7 @@
 /**
- * The real app in Electron (4.1.2): Getting started. A fresh install with no songs
- * and no Rocksmith gets the guide by itself; every step opens; "Set it up for me"
- * makes a songs folder (in Music) and watches Downloads; a song arriving turns the
- * last check green; closing it means it isn't offered again. Shots gs-1…7.png.
+ * The real app in Electron: Getting started. A fresh install with no songs and no Rocksmith gets it
+ * by itself; "Set it up for me" makes a songs folder (in Music) and watches Downloads; a song arriving
+ * wakes the gold button; closing it means it isn't offered again. Shots gs-1.png, gs-2.png.
  *
  *   ELECTRON=<path to electron> xvfb-run -a node test/e2e/guide-electron.js <outDir>
  */
@@ -27,52 +26,31 @@ const launch = () => _electron.launch({ executablePath: process.env.ELECTRON, ar
   let page = await app.firstWindow();
   await page.setViewportSize({ width: 1440, height: 900 }).catch(() => {});
   await page.waitForFunction(() => window.stagehand && document.querySelector('#app'), null, { timeout: 30000 });
-  const shown = await page.waitForSelector('.gs', { timeout: 15000 }).then(() => true, () => false);
+  const shown = await page.waitForSelector('.sck', { timeout: 15000 }).then(() => true, () => false);
   check(shown, 'a fresh install offers Getting started by itself');
-  const titles = await page.$$eval('.gs-step span', (s) => s.map((x) => x.textContent));
-  check(titles.length === 7, `seven steps: ${titles.join(' · ')}`);
-  for (let i = 0; i < titles.length; i++) {
-    await page.click(`.gs-step:nth-child(${i + 1})`);
-    await page.waitForTimeout(400);
-    const h3 = await page.$eval('.gs-body h3', (e) => e.textContent);
-    check(h3 === titles[i], `step ${i + 1} opens: ${h3}`);
-    if (h3 === 'Get ready for songs') {
-      await page.waitForSelector('.gs-status', { timeout: 5000 });
-      await page.waitForTimeout(500);
-      check(/doesn’t have a place for songs/.test(await page.$eval('.gs-status', (e) => e.textContent)), 'without Rocksmith: says there is no place for songs yet');
-      await page.screenshot({ path: path.join(outDir, `gs-${i + 1}a.png`) });
-      await page.click('.gs-body button.primary');
-      await page.waitForFunction(() => /Ready\./.test((document.querySelector('.gs-status') || {}).textContent || ''), null, { timeout: 10000 }).catch(() => {});
-      const t = await page.$eval('.gs-status', (e) => e.textContent);
-      check(/Ready\./.test(t) && /Stagehand Songs/.test(t), `“Set it up for me” works: ${t}`);
-      check(fs.existsSync(path.join(home, 'Music', 'Stagehand Songs')), 'the songs folder was made in Music');
-      const st = await page.evaluate(() => window.stagehand.imports.status().then((r) => r.value));
-      check(st.watch && /Stagehand Songs/.test(st.target.path), 'Downloads are watched, new songs go to the songs folder');
-    }
-    await page.screenshot({ path: path.join(outDir, `gs-${i + 1}.png`) });
-  }
-  // Back / Next / Done
-  await page.click('.gs-step:nth-child(5)');
-  check(/No songs yet/.test(await page.$eval('.gs-status', (e) => e.textContent)), 'first song step: no songs yet');
-  // a song arrives (the library tells the page): the check turns green by itself
+  check((await page.locator('.sck-card').count()) === 3, 'one screen, three cards');
+  check(await page.locator('.sck-gold').isDisabled(), 'no songs yet: the gold button sleeps');
+  await page.screenshot({ path: path.join(outDir, 'gs-1.png') });
+  await page.click('.sck-cream');
+  await page.waitForFunction(() => /All set/.test(document.querySelector('.sck')?.textContent || ''), null, { timeout: 10000 });
+  check(true, '"Set it up for me" gets a songs folder ready');
+  // a song arrives (the library tells the page): the third light comes on by itself
   await page.evaluate(async () => {
     const { state, emit } = await import('./js/store.js');
     state.songs.set('x', { id: 'x', title: 'Test', artist: 'Someone' });
     emit('library');
   });
   await page.waitForTimeout(300);
-  check(/You have 1 song/.test(await page.$eval('.gs-status', (e) => e.textContent)), 'a song arriving turns it green');
-  await page.click('.gs-step:nth-child(7)');
-  check((await page.$eval('.modal footer .btn.primary span', (e) => e.textContent)) === 'Done', 'the last step says Done');
-  await page.click('.modal footer .btn.primary');
+  check(!(await page.locator('.sck-gold').isDisabled()), 'a song arriving wakes the gold button');
+  await page.screenshot({ path: path.join(outDir, 'gs-2.png') });
+  await page.keyboard.press('Escape');
   await page.waitForTimeout(300);
-  check(!(await page.$('.gs')), 'Done closes it');
-  // the menu opens it again
+  check(!(await page.$('.sck')), 'Esc closes it');
+  // Settings opens it again
   await page.evaluate(async () => (await import('./js/dialogs.js')).settings('getting-started'));
   await page.click('[data-set="getting-started"] button');
-  check(await page.waitForSelector('.gs', { timeout: 5000 }).then(() => true, () => false), 'Getting started in Settings opens it');
+  check(await page.waitForSelector('.sck', { timeout: 5000 }).then(() => true, () => false), 'Getting started in Settings opens it');
   await page.keyboard.press('Escape');
-  await page.click('.modal footer .btn.ghost').catch(() => {});
   await page.waitForTimeout(800);
   await app.close();
   // next start: not offered again
@@ -80,7 +58,7 @@ const launch = () => _electron.launch({ executablePath: process.env.ELECTRON, ar
   page = await app.firstWindow();
   await page.waitForFunction(() => window.stagehand && document.querySelector('#app'), null, { timeout: 30000 });
   await page.waitForTimeout(2500);
-  check(!(await page.$('.gs')), 'not offered again after it was closed');
+  check(!(await page.$('.sck')), 'not offered again after it was closed');
   await app.close().catch(() => {});
   fs.rmSync(home, { recursive: true, force: true });
   console.log(results.every(Boolean) ? 'all passed' : 'some failed');

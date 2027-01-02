@@ -57,7 +57,7 @@ const check = (ok, msg) => {
   await page.setViewportSize({ width: 1440, height: 900 }).catch(() => {});
   await page.waitForFunction(() => window.stagehand && document.querySelector('#app'), null, { timeout: 30000 });
   // Getting started offers itself on a fresh install: close it
-  await page.waitForSelector('.gs', { timeout: 8000 }).then(() => page.click('.modal footer .btn.ghost')).catch(() => {});
+  await page.waitForSelector('.sck', { timeout: 8000 }).then(() => page.keyboard.press('Escape')).catch(() => {});
   const btn = await page.waitForSelector('.nav-update', { timeout: 20000 }).catch(() => null);
   check(btn && /Update to 9\.9\.9/.test(await btn.textContent()), 'the menu shows “Update to 9.9.9” at the top');
   check((await page.locator('.toast:has-text("Stagehand 9.9.9 is out")').count()) === 1, 'and a note says it’s out');

@@ -1196,10 +1196,6 @@ span.official svg { width: 11px; height: 11px; fill: none; stroke: currentColor;
 .gs-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #8a8f9c; }
 .gs-status.ok { color: var(--ink); }
 .gs-status.ok .gs-dot { background: #45d07c; box-shadow: 0 0 10px #45d07c; }
-.gs-strings { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 5px; }
-.gs-strings li { display: grid; grid-template-columns: 34px 62px minmax(0, 1fr); align-items: center; gap: 8px; font-size: 13px; color: var(--ink-3); }
-.gs-strings li i { height: 4px; border-radius: 2px; }
-.gs-strings li b { color: var(--ink); font-weight: 600; }
 .modal footer .grow { flex: 1; }
 @media (max-width: 760px) { .gs { grid-template-columns: 1fr; } .gs-steps { flex-direction: row; overflow-x: auto; border-right: 0; padding-right: 0; } .gs-step span { display: none; } }
 
@@ -1271,36 +1267,10 @@ span.official svg { width: 11px; height: 11px; fill: none; stroke: currentColor;
 .lib-q .q-clear:hover { color: var(--ink); border-color: var(--riser-2); }
 .lib-q .q-clear svg { width: 12px; height: 12px; }
 
-/* 4.1.6 Getting started: groups, step count, Show me, the keys */
-.gs-group { margin: 12px 10px 4px; color: var(--ink-3); font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
-.gs-group:first-child { margin-top: 0; }
-/* 4.17.1: the parts you're not in fold to one line you can press; everything on one page of cards */
-.gs-group.on { color: var(--tungsten-hi); }
-.gs-group-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 0; padding: 8px 10px; border: 0; border-radius: 8px; background: none; font-family: inherit; text-align: left; cursor: pointer; }
-.gs-group-btn:hover { background: var(--deck-2); color: var(--ink); }
-.gs-group-btn i { display: grid; place-items: center; flex: none; min-width: 20px; height: 20px; border-radius: 10px; background: var(--deck-2); font-style: normal; font-size: 11px; letter-spacing: 0; }
-.gs-group-btn i svg { width: 12px; height: 12px; }
-.gs-group-btn.done i { color: #45d07c; }
-.gs-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin: 4px 0 6px; }
-.gs-card { display: grid; grid-template-columns: 22px minmax(0, 1fr); column-gap: 10px; row-gap: 2px; align-items: center; padding: 10px 12px; border: 1px solid var(--rule-soft); border-radius: 10px; background: var(--deck-2); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-.gs-card:hover { border-color: var(--tungsten-hi); }
-.gs-card svg { width: 20px; height: 20px; color: var(--tungsten-hi); }
-.gs-card b { font-size: 13.5px; font-weight: 650; }
-.gs-card span { grid-column: 2; color: var(--ink-3); font-size: 12px; line-height: 1.4; }
+/* Step lists with a count (Create tone) */
 .gs-steps { overflow-y: auto; max-height: min(70vh, 640px); }
 .gs-body { overflow-y: auto; max-height: min(70vh, 640px); padding-right: 6px; }
 .gs-count { margin-bottom: 4px; color: var(--ink-3); font-size: 11.5px; letter-spacing: 0.02em; }
-.gs-show { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--rule-soft); }
-.gs-keys { list-style: none; margin: 0 0 14px; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 18px; }
-.gs-keys li { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--ink-2); }
-.gs-keys kbd { flex: none; min-width: 74px; text-align: center; font-size: 11.5px; padding: 3px 6px; color: var(--ink); background: var(--deck-2); }
-.gs-ring { position: fixed; z-index: 1200; pointer-events: none; border-radius: 12px; border: 2px solid var(--tungsten); box-shadow: 0 0 0 4000px rgba(5, 8, 16, 0.45), 0 0 24px rgba(255, 181, 71, 0.55); animation: gs-pulse 1.6s ease-in-out infinite; transition: left 0.2s, top 0.2s, width 0.2s, height 0.2s; }
-.gs-ring[hidden] { display: none; }
-@keyframes gs-pulse { 50% { box-shadow: 0 0 0 4000px rgba(5, 8, 16, 0.45), 0 0 6px rgba(255, 181, 71, 0.25); } }
-.gs-tip { position: fixed; z-index: 1201; padding: 14px 16px; border-radius: 12px; background: #1a2134; border: 1px solid var(--tungsten-line); box-shadow: 0 18px 48px -10px rgba(0, 0, 0, 0.75); }
-.gs-tip b { display: block; margin-bottom: 4px; font-size: 14px; color: var(--ink); }
-.gs-tip p { margin: 0 0 12px; color: var(--ink-2); font-size: 13px; line-height: 1.5; }
-.gs-tip-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .hw-syncbox p.fine { color: var(--ink-3); font-size: 12px; margin-top: -4px; }
 
 /* 4.1.7: a toast's buttons sit on their own row under the text */

@@ -54,19 +54,6 @@ html[data-calm='true'] .cameo { animation:none !important; }
 .cameo-stamp { position:absolute; z-index:30; }
 .rr-board .cameo-scrap.saved-stamp { right:24px; top:18px; --size:260px; }
 
-/* ------------------------------------------------- Getting started: marker ring -- */
-.gs-ring.marker { border-color:transparent; box-shadow:0 0 0 4000px rgba(5,8,16,.45); animation:none; }
-.gs-ring.marker::after { content:''; position:absolute; inset:-16px -22px; background:url('../art/scraps/marker-double-circle.avif') center/100% 100% no-repeat;
-  filter:drop-shadow(0 0 6px #4a7dff88); animation:cameo-draw .7s ease-out both, gs-wobble 2.4s .7s ease-in-out infinite; }
-@keyframes gs-wobble { 0%,100% { rotate:0deg; scale:1; } 50% { rotate:1.5deg; scale:1.03; } }
-.gs-tip .cameo-scrap.gs-arrow { position:absolute; --size:76px; left:var(--ax,50%); margin-left:-38px; filter:drop-shadow(0 0 4px #000); }
-/* the chalk arrow points left: turned to point at the circled control */
-.gs-tip[data-side='below'] .cameo-scrap.gs-arrow { bottom:calc(100% + 30px); rotate:90deg; }
-.gs-tip[data-side='above'] .cameo-scrap.gs-arrow { top:calc(100% + 30px); rotate:-90deg; }
-.gs-tip:not([data-side]) .cameo-scrap.gs-arrow { display:none; }
-html[data-calm='true'] .gs-ring.marker::after { animation:none; }
-html[data-decoration='reduced'] .gs-ring.marker { border-color:var(--tungsten); }
-html[data-decoration='reduced'] .gs-ring.marker::after { display:none; }
 
 /* ------------------------------------- Rehearsal Room banner: the UI pack's scraps -- */
 /* real tape on the flyer's corner (data-tape picked each visit) */
