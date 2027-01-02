@@ -68,6 +68,8 @@ newest releases here: move the older one to the top of `docs/HISTORY.md` (under 
 
 **Piano difficulty in plain sight (asked 2027-01-01: “not seeing where to adjust piano difficulty … even for watching”):** it was only in the quick menu. Now a button beside Piano in the top bar (`keys.chip`, as the drums have), playing or watching: level, hands, More for the piano. Called **Difficulty** everywhere (drums' menu, quick menu, Go to: “easier”, “level”). Checked once: shown only on piano, Easy while playing, Expert while watching, nothing off the bar at 1366 wide.
 
+**Level up (asked: the Rock on button is “a little small”):** big and gold now (`.lvup-go`), as is Nice on a trophy; it was the small button, in a colour from an old look. Not looked at here.
+
 **The tour, decided so far (2027-01-01):** the setlist tour (six stops, big pictures, features lighting up) printed as a newspaper page, with a stamp per stop earned only by going there; the last page is a front page with every feature. **The highway is the main feature:** anything musical (capo, loops, parts, riffs) is shown on the highway; Tab and Waveform are basics, off the tour, a small name on the last page. **Each instrument is shown off** on the second stop: guitar, bass, drums, piano, singing. Wind instruments aren't pushed for now (more are planned): a small name on the last page, not in Getting started. **No Ghost Piano** anywhere in the tour: the user may take it out of the app (not decided; don't remove it unasked).
 
 **Ask the user:** run Get songs on ones it used to skip.

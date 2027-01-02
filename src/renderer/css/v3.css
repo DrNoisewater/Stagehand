@@ -1989,9 +1989,17 @@ body.modal-open .toasts { right: auto; left: 18px; width: min(320px, calc(100vw 
   background: linear-gradient(160deg, #1a1426, #0c0a14); border: 2px solid var(--t1); box-shadow: 0 0 40px -8px var(--t1); animation: lvPop .6s cubic-bezier(.2, 1.6, .4, 1) both; }
 .lvup-card small { font: 900 14px var(--font); letter-spacing: .3em; text-transform: uppercase; color: var(--t1); }
 .lvup-n { font: 900 88px/1 var(--font); background: linear-gradient(180deg, #fff, var(--t1)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.lvup-tier { font-weight: 750; font-size: 16px; }
-.lvup-new { font-size: 13.5px; color: #9ff0bf; }
-.lvup-card .btn { margin-top: 8px; }
+.lvup-tier { font-weight: 750; font-size: 19px; }
+.lvup-new { font-size: 16px; color: #9ff0bf; }
+/* 4.75: the one thing to press, as big as the moment (Rock on, Take a bow), in the stage's gold */
+.lvup .lvup-card .lvup-go {
+  justify-content: center; min-width: 260px; height: 64px; margin-top: 16px; padding: 0 40px; border: 1px solid #ffe9b5; border-radius: 4px;
+  font: 900 28px/1 var(--font); font-stretch: 76%; letter-spacing: .04em; text-transform: uppercase; color: #241c0d;
+  background: linear-gradient(#ffe08a, #f1b93c); box-shadow: 0 4px 0 #8a5f14, 0 0 34px #ffb54766; transition: transform .1s, box-shadow .1s, filter .15s;
+}
+.lvup .lvup-card .lvup-go:hover { filter: brightness(1.08); transform: translateY(-2px); box-shadow: 0 6px 0 #8a5f14, 0 0 46px #ffb54799; }
+.lvup .lvup-card .lvup-go:active { transform: translateY(4px); box-shadow: 0 0 0 #8a5f14, 0 0 24px #ffb54766; }
+.lv-trophy-up .lvup-card .lvup-go { min-width: 190px; height: 52px; margin-top: 12px; font-size: 22px; } /* a trophy: a smaller moment */
 @keyframes lvIn { from { opacity: 0; } }
 @keyframes lvOut { to { opacity: 0; } }
 @keyframes lvPop { from { transform: scale(.4); opacity: 0; } }
