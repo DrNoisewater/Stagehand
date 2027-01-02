@@ -2709,6 +2709,7 @@ export function createHighway(stage) {
   /** Drums: their own camera and road, in the same room with the same look. */
   function drawDrums(t, dt) {
     life.rest();
+    steel.hide(); // (coming from the guitar, its last strings lay across the drums)
     drums.road.size(W, HH);
     drums.road.feel = hitFeel(prefs);
     drums.road.look(LK);
