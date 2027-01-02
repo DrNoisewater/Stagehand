@@ -111,20 +111,49 @@ function end(c, quick = false) {
     hideBar();
     markEngine(0);
   }
+  fadeAway(c, quick);
+}
+
+/**
+ * A clip ready to play for `length` seconds, faded in and out on the sound clock.
+ * Also used by Discover's Hear button, so every clip sounds the same.
+ */
+export function fadedClip({ ctx, node }, sound, length, fadeIn = FADE_IN) {
+  const src = ctx.createBufferSource();
+  src.buffer = sound;
+  const gain = ctx.createGain();
+  gain.gain.value = 0;
+  src.connect(gain);
+  gain.connect(node);
+  const start = (offset) => {
+    const t = ctx.currentTime + 0.02;
+    const g = gain.gain;
+    const rise = Math.min(fadeIn, length / 3);
+    g.setValueAtTime(0, t);
+    g.linearRampToValueAtTime(LEVEL, t + rise);
+    g.setValueAtTime(LEVEL, t + Math.max(rise, length - FADE_OUT));
+    g.linearRampToValueAtTime(0, t + length);
+    src.start(t, offset, length);
+  };
+  return { ctx, src, gain, start };
+}
+
+/** Cut a clip short with a quick fade, then let go of it. */
+export function fadeAway({ ctx, src, gain }, quick = false) {
   try {
-    const t = c.ctx.currentTime;
-    const g = c.gain.gain;
+    const t = ctx.currentTime;
+    const g = gain.gain;
     g.cancelScheduledValues(t);
     g.setValueAtTime(g.value, t);
     const fade = quick ? 0.02 : QUICK;
     g.linearRampToValueAtTime(0, t + fade);
-    c.src.stop(t + fade + 0.01);
+    src.stop(t + fade + 0.01);
   } catch (_) {}
   // let go of the nodes once the fade is over
   setTimeout(() => {
     try {
-      c.src.disconnect();
-      c.gain.disconnect();
+      src.disconnect();
+      gain.disconnect();
     } catch (_) {}
   }, 400);
 }
@@ -229,27 +258,14 @@ export async function previewSong(id) {
     if (!still()) return hideBar();
     if (!out || out.ctx.state !== 'running') return showBar(song, false, whyNot({ code: 'NO_SOUND' }));
   }
-  const { ctx, node } = out;
-  const src = ctx.createBufferSource();
-  src.buffer = sound;
-  const gain = ctx.createGain();
-  gain.gain.value = 0;
-  src.connect(gain);
-  gain.connect(node);
   const offset = Math.max(0, Math.min(sound.duration - 0.5, clip.start || 0));
   const length = Math.max(0.5, Math.min(sound.duration - offset, clip.length || sound.duration));
+  const { ctx, src, gain, start } = fadedClip(out, sound, length);
   const c = { id, url: clip.url, src, gain, ctx, ended: false, timer: 0 };
   cur = c;
   src.onended = () => end(c, true);
-  const t = ctx.currentTime + 0.02;
-  const g = gain.gain;
-  g.setValueAtTime(0, t);
-  g.linearRampToValueAtTime(LEVEL, t + Math.min(FADE_IN, length / 3));
-  const out0 = t + Math.max(Math.min(FADE_IN, length / 3), length - FADE_OUT);
-  g.setValueAtTime(LEVEL, out0);
-  g.linearRampToValueAtTime(0, t + length);
   try {
-    src.start(t, offset, length);
+    start(offset);
   } catch (err) {
     end(c, true);
     return showBar(song, false, whyNot(err));
